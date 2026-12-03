@@ -49,7 +49,8 @@ def new_visitor(key: bytes) -> tuple[str, str]:
 def verify(key: bytes, value: Optional[str]) -> Optional[str]:
     """The visitor a cookie value names, or None unless its signature holds."""
     visitor, sep, mac = (value or "").rpartition(".")
-    if not sep or not visitor.startswith(_ANON) or not visitor.isascii():
+    # compare_digest raises TypeError on non-ASCII str: a forged cookie must not 500.
+    if not sep or not visitor.startswith(_ANON) or not (visitor + mac).isascii():
         return None
     return visitor if hmac.compare_digest(mac, _sign(key, visitor)) else None
 

@@ -85,7 +85,7 @@ def test_visitor_cookie_round_trips_and_rejects_tampering():
     name, _, mac = value.rpartition(".")
     assert verify(KEY, f"anon:chosen.{mac}") is None  # chosen id, copied mac
     assert verify(KEY, f"user:1.{mac}") is None
-    for bad in (None, "", "anon:x", ".", "anon:x.", value + "x"):
+    for bad in (None, "", "anon:x", ".", "anon:x.", value + "x", "anon:x.é"):
         assert verify(KEY, bad) is None
 
 
@@ -116,6 +116,7 @@ def test_returning_visitor_keeps_the_cookie():
         f"{COOKIE}=garbage",
         f"{COOKIE}=",
         f'{COOKIE}="unterminated',
+        f'{COOKIE}="anon:x.\\351"',  # quoted octal: the parser unescapes it to non-ASCII
     ],
 )
 def test_forged_cookie_gets_a_fresh_visitor(forged):

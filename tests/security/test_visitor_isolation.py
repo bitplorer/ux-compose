@@ -8,10 +8,10 @@ PasswordField and Typeahead, stays out of B's HTML.
 """
 from __future__ import annotations
 
-from fastapi.responses import HTMLResponse
-
+from tests import visitor_flow
 from tests.asgi_http import asgi_get, asgi_post_json
-from tests.security.test_kit_wire_fields import _KITS, _Tree, _boot, _controls
+from tests.security.test_kit_wire_fields import _KITS, _Tree, _controls
+from tests.security.test_kit_wire_fields import _boot as _visited
 from ux_compose.components.login import Login
 from ux_compose.components.otp import Otp
 from ux_compose.components.passwordfield import PasswordField
@@ -50,16 +50,21 @@ def _marker(name, typ, kit, nth):
     return f"zzvis-{kit}-{nth}-{key}"
 
 
-def _page(asgi, inst):
-    @asgi.get("/")
-    def home():
-        return HTMLResponse(str(inst.render()))
-
-    return asgi
-
-
 # Each client keeps the visitor cookie its first page set, as a browser does.
 _COOKIES: dict[tuple, str] = {}
+
+
+def _boot(component, prelude):
+    """A fresh app. Client A has visited (and clicked *prelude*); B has not yet."""
+    _COOKIES.clear()
+    app, asgi, inst, cookie, _html = _visited(component, prelude)
+    _COOKIES[_CLIENT_A] = cookie
+    return app, asgi, inst
+
+
+def _as(app, client):
+    """Read per-visitor state (MorphState) as *client*."""
+    return visitor_flow.reading(app, _COOKIES[client])
 
 
 def _session(client):
@@ -97,12 +102,11 @@ def test_other_visitor_does_not_see_posted_kit_fields():
     leaks = []
     kits = (*_KITS, ("passwordfield", PasswordField, None))
     for kit, component, prelude in kits:
-        _listing_asgi, listing = _boot(component, prelude)
-        controls = _controls(str(listing.render()))
+        *_listing, listed_html = _visited(component, prelude)
+        controls = _controls(listed_html)
         for nth, _listed in enumerate(controls):
-            asgi, inst = _boot(component, prelude)
-            _page(asgi, inst)
-            ctrl = _controls(str(inst.render()))[nth]
+            _app, asgi, _inst = _boot(component, prelude)
+            ctrl = _controls(_get(asgi, _CLIENT_A).text)[nth]
             if not ctrl["form"]:
                 continue
             markers = {
@@ -130,8 +134,7 @@ def test_other_visitor_does_not_see_posted_kit_fields():
 
 def test_passwordfield_revealed_secret_is_not_painted():
     """Main paints the secret in the lede and the type=text input after Reveal."""
-    asgi, inst = _boot(PasswordField, None)
-    _page(asgi, inst)
+    _app, asgi, _inst = _boot(PasswordField, None)
     ctrl = _controls(_get(asgi, _CLIENT_A).text)
     setter = next(item for item in ctrl if item["action"] == "password.set")
     secret = "zzvis-secret-revealed"
@@ -191,12 +194,12 @@ def test_refused_otp_digits_are_absent_from_the_next_visitor():
     and that shared code both have to be clear.
     """
     digits = "000000"
-    asgi, inst = _boot(Otp, None)
-    _page(asgi, inst)
+    app, asgi, inst = _boot(Otp, None)
     verify = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
     posted = _post(asgi, verify, {"code": digits}, _CLIENT_A)
     assert posted.status_code == 200, posted.text
-    assert not bool(inst.ok)
+    with _as(app, _CLIENT_A):
+        assert not bool(inst.ok)
     assert "not valid" in str(inst.err)
     html = _get(asgi, _CLIENT_B).text
     assert digits not in html
@@ -220,12 +223,12 @@ def test_short_otp_is_not_stored_for_either_visitor():
     code is empty.
     """
     digits = "83921"
-    asgi, inst = _boot(Otp, None)
-    _page(asgi, inst)
+    app, asgi, inst = _boot(Otp, None)
     verify = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
     posted = _post(asgi, verify, {"code": digits}, _CLIENT_A)
     assert posted.status_code == 200, posted.text
-    assert not bool(inst.ok)
+    with _as(app, _CLIENT_A):
+        assert not bool(inst.ok)
     assert "Enter all six digits" in str(inst.err)
     for client in (_CLIENT_A, _CLIENT_B):
         html = _get(asgi, client).text
@@ -235,12 +238,14 @@ def test_short_otp_is_not_stored_for_either_visitor():
 
 
 def _otp_page_for(code):
-    asgi, inst = _boot(Otp, None)
-    _page(asgi, inst)
+    """A posts *code*. Returns ``(A's ok, the err text, B's page)``."""
+    app, asgi, inst = _boot(Otp, None)
     verify = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
     posted = _post(asgi, verify, {"code": code}, _CLIENT_A)
     assert posted.status_code == 200, posted.text
-    return inst, _get(asgi, _CLIENT_B).text
+    with _as(app, _CLIENT_A):
+        ok = bool(inst.ok)
+    return ok, str(inst.err), _get(asgi, _CLIENT_B).text
 
 
 def test_otp_input_does_not_paint_another_clients_digits():
@@ -250,14 +255,13 @@ def test_otp_input_does_not_paint_another_clients_digits():
     A code that is still stored is also unpainted. ``value=str(self.code)``
     would put that stored code on both clients' pages.
     """
-    refused, refused_html = _otp_page_for("000000")
-    assert not bool(refused.ok)
-    assert "not valid" in str(refused.err)
+    refused_ok, refused_err, refused_html = _otp_page_for("000000")
+    assert not refused_ok
+    assert "not valid" in refused_err
     assert "000000" not in refused_html
-    _short, short_html = _otp_page_for("83921")
+    *_short, short_html = _otp_page_for("83921")
     assert "83921" not in short_html
-    stored_asgi, stored = _boot(Otp, None)
-    _page(stored_asgi, stored)
+    _app, stored_asgi, stored = _boot(Otp, None)
     stored.code = "83921"
     stored_pages = (_get(stored_asgi, _CLIENT_A).text, _get(stored_asgi, _CLIENT_B).text)
     assert all("83921" not in html for html in stored_pages)
@@ -304,8 +308,7 @@ def test_empty_submit_does_not_sign_in_with_a_stored_password():
     B is refused. ``authenticate`` is not called. The stored password is "".
     """
     secret = "password12"
-    asgi, inst = _boot(Login, None)
-    _page(asgi, inst)
+    app, asgi, inst = _boot(Login, None)
     _store_password(asgi, inst, secret)
     seen = _watch_authenticate(inst)
     submit = next(
@@ -319,7 +322,8 @@ def test_empty_submit_does_not_sign_in_with_a_stored_password():
     )
     assert posted.status_code == 200, posted.text
     html = _get(asgi, _CLIENT_B).text
-    assert not bool(inst.authed)
+    with _as(app, _CLIENT_B):
+        assert not bool(inst.authed)
     assert "You're in" not in html
     assert secret not in html
     assert seen == []
@@ -333,8 +337,7 @@ def test_empty_password_does_not_sign_in_with_another_clients_secret():
     keep A's secret either. The stored password after the empty Show is "".
     """
     secret = "password12"
-    asgi, inst = _boot(Login, None)
-    _page(asgi, inst)
+    app, asgi, inst = _boot(Login, None)
     _store_password(asgi, inst, secret)
     revealed = _controls(_get(asgi, _CLIENT_B).text)
     empty_toggle = next(item for item in revealed if item["action"] == "login.toggle_password")
@@ -357,7 +360,8 @@ def test_empty_password_does_not_sign_in_with_another_clients_secret():
     )
     assert posted.status_code == 200, posted.text
     html = _get(asgi, _CLIENT_B).text
-    assert not bool(inst.authed)
+    with _as(app, _CLIENT_B):
+        assert not bool(inst.authed)
     assert "You're in" not in html
     assert secret not in html
     assert str(inst.password or "") == ""
@@ -370,8 +374,7 @@ def test_empty_password_through_set_mode_clears_the_stored_secret():
     empty password and does not toggle. The intended stored password is "".
     """
     secret = "password12"
-    asgi, inst = _boot(Login, None)
-    _page(asgi, inst)
+    app, asgi, inst = _boot(Login, None)
     _store_password(asgi, inst, secret)
     controls = _controls(_get(asgi, _CLIENT_B).text)
     set_mode = next(
@@ -387,4 +390,5 @@ def test_empty_password_through_set_mode_clears_the_stored_secret():
     )
     assert posted.status_code == 200, posted.text
     assert str(inst.password or "") == ""
-    assert not bool(inst.authed)
+    with _as(app, _CLIENT_B):
+        assert not bool(inst.authed)

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Session state is per visitor. Pins ux-channel @ `11b8390`: a
+- Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a
   session-plane `MorphState` belongs to the verified Cap subject.
   `VisitorMiddleware` reads it as the request's visitor (`reading_as`), so
   a page GET paints that visitor's values. Counter's count and Newsletter's

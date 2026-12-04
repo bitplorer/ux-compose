@@ -145,8 +145,13 @@ def mint_cap(
 
     Keyword args pass through to Channel.mint (``once=``, ``sub=``, …).
     Default is ``once=False`` (reusable). ``once=True`` is single-use at
-    the Cap Host — compose does not own the once store.
+    the Cap Host — compose does not own the once store. Inside a request
+    the Cap is bound to its visitor unless ``sub=`` is given, as in
+    ``control_attrs``.
     """
+    subject = current_subject()
+    if subject and "sub" not in kwargs:
+        kwargs["sub"] = subject
     if channel is None:
         raise RuntimeError(
             "mint_cap requires a live Channel. Call App.use_channel() first "

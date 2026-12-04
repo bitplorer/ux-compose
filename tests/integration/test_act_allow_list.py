@@ -156,3 +156,13 @@ def test_pulse_action_runs_public_action_as_its_visitor():
 
     ux, asgi, _ = build()
     _per_visitor(ux, asgi, "/action")
+
+
+def test_shop_has_no_mint_anything_intent_door():
+    """A JSON door that minted a Cap for any posted name ran capped actions anonymously."""
+    from apps.atelier_shop import server
+
+    server.UX.add(Vault)
+    r = TestClient(server.asgi).post("/intent/vault.wipe", json={"mint": True})
+    assert r.status_code in (404, 405), r.text[:300]
+    assert server.UX.behavior.get("vault").wiped is False

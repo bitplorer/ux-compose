@@ -39,7 +39,7 @@ from apps.atelier_shop.shop import Cart, ConfirmModal, catalog_grid
 
 try:
     from fastapi import FastAPI, Request
-    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+    from fastapi.responses import FileResponse, HTMLResponse, Response
     HAS_FASTAPI = True
 except ImportError:  # pragma: no cover
     HAS_FASTAPI = False
@@ -398,28 +398,6 @@ def build_asgi():
             flash = str(exc)
         html = _fragment_or_page(request, flash=flash)
         return _html_response(html)
-
-    @asgi.post("/intent/{action}")
-    async def intent_api(action: str, request: Request):
-        """JSON Intent door for tests: body {args, cap?, mint?}."""
-        try:
-            body = await request.json()
-        except Exception:
-            body = {}
-        args = dict(body.get("args") or {})
-        cap = body.get("cap")
-        mint = bool(body.get("mint", False))
-        result = await UX.submit_intent_async(action, cap=cap, mint=mint, args=args)
-        payload = {
-            "ok": bool(getattr(result, "ok", False)),
-            "ops": list(getattr(result, "ops", None) or []),
-            "error": None,
-        }
-        err = getattr(result, "error", None)
-        if err is not None:
-            payload["error"] = getattr(err, "code", None) or str(err)
-        status = 200 if payload["ok"] else 401
-        return JSONResponse(payload, status_code=status)
 
     @asgi.get("/doctor")
     def doctor_endpoint():

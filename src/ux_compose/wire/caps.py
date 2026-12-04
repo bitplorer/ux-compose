@@ -163,6 +163,20 @@ def mint_cap(
     return mint(action, dict(args or {}), **kwargs)
 
 
+def _visitor_principal() -> dict:
+    """``principal=`` for an in-process dispatch: this request's visitor, if any.
+
+    In-process there is no request for ``auth_resolver``; without this a Cap
+    bound to the visitor (``mint_cap`` inside a request) would be refused.
+    """
+    subject = current_subject()
+    if not subject:
+        return {}
+    from ux_channel import Principal  # Isolation: only wire/
+
+    return {"principal": Principal(id=subject)}
+
+
 _HTML_OPS = frozenset({"morph", "swap"})
 
 
@@ -276,7 +290,7 @@ def submit_intent(
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        return registry.dispatch(intent)
+        return registry.dispatch(intent, **_visitor_principal())
     raise RuntimeError(
         "submit_intent() called from a running event loop; "
         "use await async_submit_intent(...) instead"
@@ -314,8 +328,8 @@ async def async_submit_intent(
         raise TypeError("channel has no registry")
     adisp = getattr(registry, "async_dispatch", None)
     if not callable(adisp):
-        return registry.dispatch(intent)
-    return await adisp(intent)
+        return registry.dispatch(intent, **_visitor_principal())
+    return await adisp(intent, **_visitor_principal())
 
 
 def bridge_actions(behavior: Any, channel: Any) -> list[str]:

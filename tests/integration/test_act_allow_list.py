@@ -10,7 +10,9 @@ import pytest
 pytest.importorskip("fastapi")
 from starlette.testclient import TestClient
 
-from ux_compose import Component, action
+from tests import visitor_flow
+from ux_compose import Component, MorphState, action
+from ux_compose.visitor import COOKIE
 
 
 class Vault(Component):
@@ -36,6 +38,35 @@ class Vault(Component):
     @action(caps=())
     def peek(self):
         self.peeks = int(self.peeks or 0) + 1
+
+
+class Tally(Component):
+    id = "tally"
+    n = MorphState(0)
+
+    def render(self):
+        return '<div id="tally"></div>'
+
+    @action(caps=())
+    def bump(self):
+        self.n = int(self.n or 0) + 1
+
+
+def _per_visitor(ux, asgi, path):
+    """A public action through the door writes only the posting visitor's state."""
+    ux.add(Tally)
+    inst = ux.behavior.get("tally")
+    counts = {}
+    for name, clicks in (("alice", 2), ("bob", 1)):
+        browser = TestClient(asgi)
+        for _ in range(clicks):
+            r = browser.post(f"{path}/tally.bump", data={})
+            assert r.status_code == 200, r.text[:300]
+        cookie = browser.cookies.get(COOKIE)
+        assert cookie, f"{name} got no visitor cookie"
+        with visitor_flow.reading(ux, cookie):
+            counts[name] = inst.n
+    assert counts == {"alice": 2, "bob": 1}
 
 
 def _check(ux, asgi, path):
@@ -92,3 +123,36 @@ def test_pulse_checkout_suffix_does_not_auto_mint():
     ux.add(Vault)
     TestClient(asgi).post("/action/vault.checkout", data={})
     assert ux.behavior.get("vault").wiped is False
+
+
+def test_shop_act_refuses_capped_fall_through():
+    from apps.atelier_shop import server
+
+    _check(server.UX, server.asgi, "/act")
+
+
+def test_studio_act_runs_public_action_as_its_visitor():
+    from apps.atelier_studio import server
+
+    _per_visitor(server.UX, server.asgi, "/act")
+
+
+def test_shop_act_runs_public_action_as_its_visitor():
+    from apps.atelier_shop import server
+
+    _per_visitor(server.UX, server.asgi, "/act")
+
+
+def test_pulseboard_act_runs_public_action_as_its_visitor():
+    from apps.pulseboard.app import main
+    from apps.pulseboard.server import attach_doors
+
+    ux, asgi, _ = main()
+    _per_visitor(ux, attach_doors(asgi, ux), "/act")
+
+
+def test_pulse_action_runs_public_action_as_its_visitor():
+    from apps.pulse.server import build
+
+    ux, asgi, _ = build()
+    _per_visitor(ux, asgi, "/action")

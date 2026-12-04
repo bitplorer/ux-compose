@@ -300,7 +300,11 @@ def build():
                 await app.submit_intent_async(action_name, cap=cap, args=sealed)
                 # Cap refuse must not fall through to dispatch.
             elif _is_public_action(app, action_name):
-                app.dispatch(action_name, **sealed)
+                # A once Cap bound to this visitor: per-visitor state needs the
+                # verified subject that a bare dispatch lacks.
+                result = await app.submit_intent_async(action_name, mint=True, once=True, args=sealed)
+                if not getattr(result, "ok", False):
+                    raise RuntimeError(f"{action_name} refused: {getattr(result, 'error', None)}")
             else:
                 return _html_response(
                     p("Refused — not a public action.", className="text-stone-500"),

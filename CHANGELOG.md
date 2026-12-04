@@ -101,6 +101,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A fresh install 500'd on every request: opentelemetry-api 1.46.0 made
+  `get_logger`'s arguments keyword-only and FastAPI 0.165.1 passes them
+  positionally. ux-compose now requires `opentelemetry-api<1.46` (so
+  create-app bundles get it too) until a FastAPI release works with 1.46.
 - `docs/internals/PLACE.md`: identity for authorization is the verified
   principal; a subject-bound Cap requires principal == subject
   (ux-channel#68); a subject-less Cap's `ctx.principal` may come from client

@@ -47,9 +47,15 @@ class Tally(Component):
     def render(self):
         return '<div id="tally"></div>'
 
+    who = MorphState("")
+
     @action(caps=())
     def bump(self):
         self.n = int(self.n or 0) + 1
+
+    @action(caps=())
+    def sign(self, name: str = ""):
+        self.who = name
 
 
 def _per_visitor(ux, asgi, path):
@@ -62,11 +68,14 @@ def _per_visitor(ux, asgi, path):
         for _ in range(clicks):
             r = browser.post(f"{path}/tally.bump", data={})
             assert r.status_code == 200, r.text[:300]
+        # A posted field called "name" must reach the action, not the door helper.
+        r = browser.post(f"{path}/tally.sign", data={"name": name})
+        assert r.status_code == 200 and "multiple values" not in r.text, r.text[:300]
         cookie = browser.cookies.get(COOKIE)
         assert cookie, f"{name} got no visitor cookie"
         with visitor_flow.reading(ux, cookie):
-            counts[name] = inst.n
-    assert counts == {"alice": 2, "bob": 1}
+            counts[name] = (inst.n, inst.who)
+    assert counts == {"alice": (2, "alice"), "bob": (1, "bob")}
 
 
 def _check(ux, asgi, path):

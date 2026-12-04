@@ -170,7 +170,7 @@ def attach_doors(asgi, ux=UX):
             "diagnostics": report.diagnostics,
         }
 
-    async def _as_visitor(name: str, **args):
+    async def _as_visitor(name: str, /, **args):  # positional-only: a form field may be called "name"
         """Run *name* as this request's visitor: a once Cap bound to them."""
         result = await ux.submit_intent_async(name, mint=True, once=True, args=args)
         if not getattr(result, "ok", False):

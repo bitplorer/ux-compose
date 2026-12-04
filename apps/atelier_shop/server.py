@@ -351,7 +351,7 @@ def build_asgi():
             return Response(status_code=404)
         return FileResponse(css, media_type="text/css")
 
-    async def _as_visitor(name: str, **args):
+    async def _as_visitor(name: str, /, **args):  # positional-only: a form field may be called "name"
         """Run *name* as this request's visitor: a once Cap bound to them."""
         result = await UX.submit_intent_async(name, mint=True, once=True, args=args)
         if not getattr(result, "ok", False):

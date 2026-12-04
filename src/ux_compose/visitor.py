@@ -22,7 +22,7 @@ import hmac
 import secrets
 from contextvars import ContextVar
 from http.cookies import CookieError, SimpleCookie
-from typing import Any, Mapping, Optional
+from typing import Any, Callable, ContextManager, Mapping, Optional
 
 COOKIE = "uxc_visitor"
 _ANON = "anon:"
@@ -80,11 +80,24 @@ def resolve(key: bytes, scope: Mapping[str, Any]) -> Optional[str]:
 
 
 class VisitorMiddleware:
-    """ASGI middleware: bind the request's subject; mint a visitor when absent."""
+    """ASGI middleware: bind the request's subject; mint a visitor when absent.
 
-    def __init__(self, app: Any, *, key: bytes) -> None:
+    ``reading(subject)`` is a context manager that makes session reads in
+    the request (the page render, a streamed body) that visitor's values.
+    ``wire/`` passes Channel's ``reading_as``; inside an action the Cap
+    subject still wins.
+    """
+
+    def __init__(
+        self,
+        app: Any,
+        *,
+        key: bytes,
+        reading: Optional[Callable[[str], ContextManager[Any]]] = None,
+    ) -> None:
         self.app = app
         self.key = key
+        self.reading = reading
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         if scope["type"] not in ("http", "websocket"):
@@ -109,7 +122,12 @@ class VisitorMiddleware:
 
         token = _subject.set(subject)
         try:
-            await self.app(scope, receive, send_with_cookie)
+            # A websocket with no cookie has no subject: it reads defaults.
+            if subject and self.reading is not None:
+                with self.reading(subject):
+                    await self.app(scope, receive, send_with_cookie)
+            else:
+                await self.app(scope, receive, send_with_cookie)
         finally:
             _subject.reset(token)
 

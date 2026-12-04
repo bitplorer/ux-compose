@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -23,13 +22,14 @@ from ux_compose.author import act, optional_plan, mark_dirty
 class Counter(Component):
     """Increment is public. Reset is Cap-protected (Authority Clock).
 
-    ``n`` is RefState because Channel's session plane refuses quantity
-    MorphState values. ``dirty`` is the qualitative MorphState so the unit still morphs.
+    ``n`` and ``last`` are MorphState: session state, so each visitor sees
+    their own count. A plain count is not a risky quantity (Channel refuses
+    money-shaped keys such as ``price`` or ``total`` on the session plane).
     """
 
     id = "counter"
-    n = RefState(0)
-    last = RefState("")
+    n = MorphState(0)
+    last = MorphState("")
     dirty = MorphState("idle")
 
     def render(self):
@@ -37,7 +37,7 @@ class Counter(Component):
         last = str(self.last or "—")
         body = (
             header(
-                p("Magnitude lives in RefState", className="kicker"),
+                p("Each visitor has their own count", className="kicker"),
                 h2("Counter", className="widget-title"),
                 className="widget-head",
             ),

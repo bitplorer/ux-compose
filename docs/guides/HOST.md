@@ -115,10 +115,16 @@ def health():
     return {"ok": True}
 
 @asgi.post("/act/{name}")
-def act(name: str, sku: str = ""):
-    ops = app.dispatch(name, sku=sku)   # same door as tests
-    return {"ops": [str(o) for o in ops]}
+async def act(name: str, sku: str = ""):
+    if name not in PUBLIC_ACTIONS:      # your allow-list: never fall through to capped actions
+        return {"ok": False}
+    # Run as this request's visitor: a once Cap bound to the visitor cookie.
+    result = await app.submit_intent_async(name, mint=True, once=True, args={"sku": sku})
+    return {"ok": bool(getattr(result, "ok", False))}
 ```
+
+A bare `app.dispatch` has no visitor, so it cannot write per-visitor
+(session) state. Keep it for tests and scripts.
 
 Do not put `get` / `post` on the Component. FastAPI must not inspect classmethods.
 

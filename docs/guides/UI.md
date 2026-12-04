@@ -225,8 +225,10 @@ class ConfirmModal(Component):
 
 ## Counter (live-safe)
 
-Magnitude lives in `RefState`. A qualitative `dirty` MorphState marks the unit so the
-unit still morphs. Reset is Cap-protected (Authority Clock).
+The count is per visitor, so it is session-plane `MorphState` (each visitor's
+own value; a `RefState` here would be one count for the whole process). A
+qualitative `dirty` MorphState marks the unit so it morphs. Reset is
+Cap-protected (Authority Clock).
 
 ```python
 from ux_compose import (
@@ -237,8 +239,8 @@ from ux_compose import (
 
 class Counter(Component):
     id = "counter"
-    n = RefState(0)
-    last = RefState("")
+    n = MorphState(0)
+    last = MorphState("")
     dirty = MorphState("idle")
 
     def render(self):

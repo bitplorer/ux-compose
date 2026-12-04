@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `submit_intent[_async]` runs as the request's visitor. The example apps'
   `/act` and `/action` doors run actions through Channel as that visitor.
   atelier_shop's door now runs only public actions, like the other apps.
+  atelier_shop's `/intent/{action}` route is removed: it minted a Cap for
+  any posted action name, so it ran capped actions for anyone. A Cap
+  without a visitor is refused with a 401 (`NoSessionSubject`) when it
+  writes per-visitor state.
 - Every page Cap is bound to its visitor (`sub=`). A logged-in user is
   `scope["user"].identity`. Anyone else gets a server-minted `anon:<random>`
   in a signed `uxc_visitor` cookie (HttpOnly, SameSite=Lax, Secure over

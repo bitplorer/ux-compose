@@ -33,6 +33,17 @@ dependencies = [
     "starlette>=0.40",
     "uvicorn>=0.30",
     # Dependency intake
+    # name: opentelemetry-api (upper bound only; FastAPI already requires it)
+    # version: <1.46
+    # licence: Apache-2.0
+    # maintenance: OpenTelemetry (https://github.com/open-telemetry/opentelemetry-python)
+    # why: FastAPI 0.165.1 calls opentelemetry._logs.get_logger with
+    #      positional args that otel-api 1.46.0 made keyword-only, so every
+    #      request 500s on a fresh install.
+    # shortcut: caps a transitive dep for an upstream bug; drop it once a
+    #      FastAPI release works with otel-api 1.46.
+    "opentelemetry-api<1.46",
+    # Dependency intake
     # name: packaging
     # version: >=24
     # licence: Apache-2.0 OR BSD-2-Clause

@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 
 from tests.asgi_http import asgi_get, asgi_post_json
 from ux_compose import App
-from ux_compose.visitor import COOKIE, verify
+from ux_compose.visitor import verify
 from ux_compose.wire.boot import visitor_key
 
 CHANNEL = "application/ux-channel+json"
@@ -58,7 +58,7 @@ def reading(app: Any, cookie: str) -> Iterator[str]:
     """Read session state as the visitor *cookie* names (outside a request)."""
     from ux_channel.host.ssr_state import reading_as
 
-    value = cookie.split("=", 1)[1] if cookie.startswith(f"{COOKIE}=") else cookie
+    value = cookie.split("=", 1)[-1]  # "name=value" or the bare value; a value has no "="
     subject = verify(visitor_key(app._channel), value)
     assert subject, f"cookie does not verify: {cookie!r}"
     with reading_as(subject):

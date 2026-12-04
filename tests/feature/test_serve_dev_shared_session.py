@@ -51,6 +51,33 @@ def _load_document(root: Path, mod_name: str):
             sys.path.pop(0)
 
 
+# serve dev hands every worker one UX_CHANNEL_SECRET, so a visitor cookie
+# minted by one worker verifies on the other.
+_SECRET = "serve-dev-shared-secret-for-tests-0123456789"
+
+
+def _clicks(asgi, path: str, action: str, times: int) -> dict:
+    """GET *path* as a new browser, click *action* *times*. Returns its cookie header."""
+    from ux_compose.live_client import CHANNEL_ENDPOINT
+    from tests.asgi_http import asgi_get, asgi_post_json
+
+    page = asgi_get(asgi, path)
+    assert page.status_code == 200, page.text[:400]
+    minted = intent_from_control(page.text, action)
+    assert minted["cap"].strip(), minted
+    # The Cap is bound to the page's visitor; the browser sends its cookie.
+    visitor = {"cookie": page.headers["set-cookie"].split(";", 1)[0]}
+    for _ in range(times):
+        ok = asgi_post_json(
+            asgi,
+            CHANNEL_ENDPOINT,
+            {"v": "1", "action": minted["action"], "args": minted["args"], "cap": minted["cap"]},
+            headers=visitor,
+        )
+        assert ok.status_code == 200, ok.text[:500]
+    return visitor
+
+
 def _build_worker(root: Path, *, name: str, cek: str = "require"):
     from ux_compose.build import build
 
@@ -73,11 +100,11 @@ def _build_worker(root: Path, *, name: str, cek: str = "require"):
 )
 def test_ui_document_get_paints_channel_morphstate_via_shared_store(tmp_path, monkeypatch):
     """Action on a channel-worker ASGI + GET on a ui-worker ASGI share MorphState."""
-    from ux_compose.live_client import CHANNEL_ENDPOINT
-    from tests.asgi_http import asgi_get, asgi_post_json
+    from tests.asgi_http import asgi_get
 
     store = tmp_path / "serve-dev-state.sqlite"
     monkeypatch.setenv(STATE_STORE_ENV, str(store))
+    monkeypatch.setenv("UX_CHANNEL_SECRET", _SECRET)
     monkeypatch.delenv("REDIS_URL", raising=False)
 
     channel_root = create_app(tmp_path / "chapp", name="chapp", level=1, host="fastapi")
@@ -87,28 +114,9 @@ def test_ui_document_get_paints_channel_morphstate_via_shared_store(tmp_path, mo
     if asgi_ch is None or app_ch._channel is None:
         pytest.skip("Channel did not bind ASGI")
 
-    page = asgi_get(asgi_ch, "/hello")
-    assert page.status_code == 200, page.text[:400]
-    minted = intent_from_control(page.text, "hello.inc")
-    assert minted["cap"].strip(), minted
+    visitor = _clicks(asgi_ch, "/hello", "hello.inc", 3)
 
-    # The Cap is bound to the page's visitor; the browser sends its cookie.
-    visitor = {"cookie": page.headers["set-cookie"].split(";", 1)[0]}
-    for _ in range(3):
-        ok = asgi_post_json(
-            asgi_ch,
-            CHANNEL_ENDPOINT,
-            {
-                "v": "1",
-                "action": minted["action"],
-                "args": minted["args"],
-                "cap": minted["cap"],
-            },
-            headers=visitor,
-        )
-        assert ok.status_code == 200, ok.text[:500]
-
-    channel_after = asgi_get(asgi_ch, "/hello")
+    channel_after = asgi_get(asgi_ch, "/hello", headers=visitor)
     assert channel_after.status_code == 200, channel_after.text[:400]
     ch_counts = _hello_counters(channel_after.text)
     assert ch_counts, channel_after.text[:500]
@@ -118,7 +126,7 @@ def test_ui_document_get_paints_channel_morphstate_via_shared_store(tmp_path, mo
     if asgi_ui is None or app_ui._channel is None:
         pytest.skip("UI Channel did not bind ASGI")
 
-    ui_page = asgi_get(asgi_ui, "/hello")
+    ui_page = asgi_get(asgi_ui, "/hello", headers=visitor)
     assert ui_page.status_code == 200, ui_page.text[:400]
     ui_counts = _hello_counters(ui_page.text)
     assert ui_counts, ui_page.text[:500]
@@ -136,6 +144,7 @@ def test_without_shared_store_ui_get_stays_at_default(tmp_path, monkeypatch):
     """Split workers with no shared store keep process-local MorphState."""
     monkeypatch.delenv(STATE_STORE_ENV, raising=False)
     monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", _SECRET)
 
     from tests.asgi_http import asgi_get
 
@@ -146,9 +155,8 @@ def test_without_shared_store_ui_get_stays_at_default(tmp_path, monkeypatch):
     if asgi_ch is None or app_ch._channel is None:
         pytest.skip("Channel did not bind ASGI")
 
-    app_ch.dispatch("hello.inc")
-    app_ch.dispatch("hello.inc")
-    ch_page = asgi_get(asgi_ch, "/hello")
+    visitor = _clicks(asgi_ch, "/hello", "hello.inc", 2)
+    ch_page = asgi_get(asgi_ch, "/hello", headers=visitor)
     assert ch_page.status_code == 200
     ch_counts = _hello_counters(ch_page.text)
     assert ch_counts and ch_counts[0] == 2, ch_counts
@@ -156,7 +164,7 @@ def test_without_shared_store_ui_get_stays_at_default(tmp_path, monkeypatch):
     _app_ui, asgi_ui, _ = _build_worker(ui_root, name="memui", cek="off")
     if asgi_ui is None:
         pytest.skip("UI ASGI missing")
-    ui_page = asgi_get(asgi_ui, "/hello")
+    ui_page = asgi_get(asgi_ui, "/hello", headers=visitor)
     assert ui_page.status_code == 200
     ui_counts = _hello_counters(ui_page.text)
     assert ui_counts and ui_counts[0] == 0, ui_counts

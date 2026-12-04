@@ -183,6 +183,10 @@ class _Chrome:
             raise RuntimeError(payload.get("description") or payload)
         return payload.get("value")
 
+    def new_visitor(self):
+        """Drop the visitor cookie: the next page is a new visitor with default session state."""
+        self.call("Network.clearBrowserCookies", session=self.session)
+
     def goto(self, url: str):
         self.call("Page.enable", session=self.session)
         self.call("Page.navigate", {"url": url}, self.session)
@@ -215,10 +219,7 @@ def chrome():
 
 
 def _reset(inst) -> None:
-    inst.authed = False
-    inst.show_password = False
-    inst.submitting = False
-    inst.mode = "login"
+    """Reset the process-wide fields. Per-visitor ones start fresh with ``new_visitor``."""
     inst.password = _STORED
     inst.email = ""
     inst.name = ""
@@ -243,6 +244,7 @@ def _sign_in_after(chrome: _Chrome, page: dict, steps: list[str]) -> str:
     inst = page["inst"]
     _watch_authenticate(inst)
     _reset(inst)
+    chrome.new_visitor()
     chrome.goto(page["origin"])
     chrome.evaluate(
         f"""

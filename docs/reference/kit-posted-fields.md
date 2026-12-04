@@ -4,7 +4,7 @@
 
 How a live control posts a field, and whether that field arrives on the action.
 
-A rendered control posts every named field of its enclosing form (`args` from `data-channel-args`, `cap` from `data-channel-cap`, `form` from `collectForm`). Kit `set_field` matches main `c22e419`: the control's name is not a parameter, `**kwargs` does not receive it, and the value is not stored. There is one instance per component id and one shared store, so storing that value and painting it would show one visitor's input on the next visitor's page. Restoring kit fields waits on a per-visitor state decision. This does not start `@action(fields=...)` work.
+A rendered control posts every named field of its enclosing form (`args` from `data-channel-args`, `cap` from `data-channel-cap`, `form` from `collectForm`). Kit `set_field` matches main `c22e419`: the control's name is not a parameter, `**kwargs` does not receive it, and the value is not stored. There is one instance per component id. Session-plane `MorphState` is per visitor (Newsletter `email` is MorphState now), but `RefState` is still one value per process, so storing a RefState field and painting it would show one visitor's input on the next visitor's page. Restoring kit RefState fields waits on bitplorer/ux-behavior#24 (RefState per visitor). This does not start `@action(fields=...)` work.
 
 `FilterBar.choose` names `q` and ignores it. The chips sit in the query form, so the click has to accept `q` or the action does not run. The query is not written. `Otp.verify` checks the posted code and then clears it, on success and on every refusal, including a short code. A password and an OTP code are not painted back into the page. PasswordField's lede is eight bullets when a secret is stored, and `empty` when it is not. Actions that already named their field on main (`submit`, `send`, `type_query`, `search`, `add`, `set_value`, `query_hits`) still store it. Isolating those waits on the same per-visitor decision.
 
@@ -22,8 +22,8 @@ Measured with `App.dispatch` on compose main `c22e419` (ux-behavior `2ae5c3de6c6
 | FormLayout | `submit` `components/formlayout.py:143` | same names | Dynamic | no | no |
 | Login | `set_field` `components/login.py:435` | `email`, `password`, `name` | Static | no | no |
 | Login | `submit` `components/login.py:450` | `email`, `password`, `name` | Static, already parameters | yes | yes |
-| Newsletter | `set_field` `components/newsletter.py:105` | `email` | Static | no | no |
-| Newsletter | `subscribe` `components/newsletter.py:113` | `email` | Static, already a parameter | yes | yes |
+| Newsletter | `set_field` `components/newsletter.py:104` | `email` | Static | no | no |
+| Newsletter | `subscribe` `components/newsletter.py:112` | `email` | Static, already a parameter | yes | yes |
 | Otp | `set_field` `components/otp.py:158` | `code` | Static | no | no |
 | Otp | `verify` `components/otp.py:168` | `code` | Static, already a parameter | yes | yes |
 | Combobox | `set_field` `components/combobox.py:212` | `q` (also accepts `field="query"`) | Static | no | no |

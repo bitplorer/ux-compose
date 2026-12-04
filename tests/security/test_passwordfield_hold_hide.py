@@ -141,15 +141,15 @@ def _secret_input(chrome: _Chrome) -> dict:
 
 
 def _reset(inst) -> None:
+    """Reset the process-wide secret. ``shown`` / ``dirty`` start fresh with ``new_visitor``."""
     inst.secret = ""
-    inst.shown = False
-    inst.dirty = "idle"
 
 
 @pytest.mark.parametrize("parent", ["dialog", "sheet"])
 def test_hold_and_hide_leave_no_plain_text_secret(chrome, password_origin, parent):
     inst = password_origin["inst"]
     _reset(inst)
+    chrome.new_visitor()
     chrome.goto(password_origin["origin"] + f"?parent={parent}")
     placed = _secret_input(chrome)
     assert placed["channelId"] == parent

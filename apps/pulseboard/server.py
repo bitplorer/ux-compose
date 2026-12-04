@@ -170,6 +170,13 @@ def attach_doors(asgi, ux=UX):
             "diagnostics": report.diagnostics,
         }
 
+    async def _as_visitor(name: str, /, **args):  # positional-only: a form field may be called "name"
+        """Run *name* as this request's visitor: a once Cap bound to them."""
+        result = await ux.submit_intent_async(name, mint=True, once=True, args=args)
+        if not getattr(result, "ok", False):
+            raise RuntimeError(f"{name} refused: {getattr(result, 'error', None)}")
+        return result
+
     async def _run_action(name: str, request: Request):
         args = await _parse_action_args(request)
         action_name = name
@@ -188,9 +195,9 @@ def attach_doors(asgi, ux=UX):
                 ok = bool(getattr(result, "ok", False))
                 if not ok:
                     flash = "Refused — no Cap."
-                    ux.dispatch("desk_close.mark_refused", reason="no Cap")
+                    await _as_visitor("desk_close.mark_refused", reason="no Cap")
             elif _is_public_action(ux, action_name):
-                ux.dispatch(action_name, **sealed)
+                await _as_visitor(action_name, **sealed)
             else:
                 flash = "Refused — not a public action."
 

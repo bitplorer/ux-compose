@@ -70,10 +70,12 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
 
     The Channel principal is the request's subject (``visitor.resolve``):
     the logged-in user, else the signed anonymous visitor. On a real ASGI
-    app, ``VisitorMiddleware`` binds the same subject for page renders and
-    mints the visitor cookie.
+    app, ``VisitorMiddleware`` binds the same subject for page renders,
+    reads session state as that visitor (``reading_as``), and mints the
+    visitor cookie.
     """
     from ux_channel import Principal  # Isolation: only here
+    from ux_channel.host.ssr_state import reading_as
 
     key = visitor_key(channel)
 
@@ -83,7 +85,7 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
 
     channel.registry.auth_resolver = principal
     if asgi is not None:
-        asgi.add_middleware(visitor.VisitorMiddleware, key=key)
+        asgi.add_middleware(visitor.VisitorMiddleware, key=key, reading=reading_as)
 
 
 def attach_channel(

@@ -39,7 +39,7 @@ from apps.atelier_shop.shop import Cart, ConfirmModal, catalog_grid
 
 try:
     from fastapi import FastAPI, Request
-    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+    from fastapi.responses import FileResponse, HTMLResponse, Response
     HAS_FASTAPI = True
 except ImportError:  # pragma: no cover
     HAS_FASTAPI = False
@@ -167,6 +167,23 @@ UX = App.boot("Atelier", strict_caps=True)
 UX.use_dom(DOCUMENT)
 UX.use_behavior()
 UX.add(Cart, ConfirmModal)
+
+
+def _is_public_action(ux, name: str) -> bool:
+    """Allow-list for the /act fall-through: only @action(caps=()) runs.
+
+    The door mints a Cap for what it runs, so a capped or unknown name must
+    never reach it: that would turn an anonymous POST into a Cap.
+    """
+    try:
+        cid, meth = str(name).rsplit(".", 1)
+        inst = ux.behavior.get(cid)
+    except (ValueError, KeyError):
+        return False
+    fn = getattr(inst, meth, None)
+    if not callable(fn) or not getattr(fn, "_ux_behavior_action", False):
+        return False
+    return not tuple(getattr(fn, "_ux_behavior_caps", ()) or ())
 
 
 def _inst(cid: str):
@@ -334,6 +351,13 @@ def build_asgi():
             return Response(status_code=404)
         return FileResponse(css, media_type="text/css")
 
+    async def _as_visitor(name: str, /, **args):  # positional-only: a form field may be called "name"
+        """Run *name* as this request's visitor: a once Cap bound to them."""
+        result = await UX.submit_intent_async(name, mint=True, once=True, args=args)
+        if not getattr(result, "ok", False):
+            raise RuntimeError(f"{name} refused: {getattr(result, 'error', None)}")
+        return result
+
     @asgi.post("/act/{action}")
     async def act(action: str, request: Request):
         raw = await request.body()
@@ -343,11 +367,11 @@ def build_asgi():
         flash = ""
         try:
             if name == "cart.open_checkout":
-                UX.dispatch("cart.open_checkout")
+                await _as_visitor("cart.open_checkout")
                 cart = _inst("cart")
                 total = cart.subtotal() if cart is not None else 0
                 n = sum(q for _, q in cart._rows()) if cart is not None else 0
-                UX.dispatch(
+                await _as_visitor(
                     "confirm-modal.open_modal",
                     title="Place this order",
                     body=f"{n} piece(s) · {total}. The host will mint a Cap for checkout.",
@@ -362,38 +386,18 @@ def build_asgi():
                 if not ok:
                     flash = "Checkout refused — no Cap."
                 else:
-                    UX.dispatch("confirm-modal.close")
+                    await _as_visitor("confirm-modal.close")
                     flash = "Order placed."
             elif name == "confirm-modal.close":
-                UX.dispatch("confirm-modal.close")
+                await _as_visitor("confirm-modal.close")
+            elif _is_public_action(UX, name):
+                await _as_visitor(name, **args)
             else:
-                UX.dispatch(name, **args)
+                flash = "Refused — not a public action."
         except Exception as exc:
             flash = str(exc)
         html = _fragment_or_page(request, flash=flash)
         return _html_response(html)
-
-    @asgi.post("/intent/{action}")
-    async def intent_api(action: str, request: Request):
-        """JSON Intent door for tests: body {args, cap?, mint?}."""
-        try:
-            body = await request.json()
-        except Exception:
-            body = {}
-        args = dict(body.get("args") or {})
-        cap = body.get("cap")
-        mint = bool(body.get("mint", False))
-        result = await UX.submit_intent_async(action, cap=cap, mint=mint, args=args)
-        payload = {
-            "ok": bool(getattr(result, "ok", False)),
-            "ops": list(getattr(result, "ops", None) or []),
-            "error": None,
-        }
-        err = getattr(result, "error", None)
-        if err is not None:
-            payload["error"] = getattr(err, "code", None) or str(err)
-        status = 200 if payload["ok"] else 401
-        return JSONResponse(payload, status_code=status)
 
     @asgi.get("/doctor")
     def doctor_endpoint():

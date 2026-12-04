@@ -462,6 +462,13 @@ def build_asgi():
             return Response(status_code=404)
         return FileResponse(css, media_type="text/css")
 
+    async def _as_visitor(name: str, /, **args):  # positional-only: a form field may be called "name"
+        """Run *name* as this request's visitor: a once Cap bound to them."""
+        result = await UX.submit_intent_async(name, mint=True, once=True, args=args)
+        if not getattr(result, "ok", False):
+            raise RuntimeError(f"{name} refused: {getattr(result, 'error', None)}")
+        return result
+
     @asgi.post("/act/{action}")
     async def act(action: str, request: Request):
         raw_b = await request.body()
@@ -484,13 +491,13 @@ def build_asgi():
         last_ops: list[Any] = []
         try:
             if name == "cart.open_checkout":
-                _collect_ops(last_ops, UX.dispatch("cart.open_checkout"))
+                _collect_ops(last_ops, await _as_visitor("cart.open_checkout"))
                 cart = _inst("cart")
                 total = cart.subtotal() if cart is not None else 0
                 n = sum(q for _, q in cart._rows()) if cart is not None else 0
                 _collect_ops(
                     last_ops,
-                    UX.dispatch(
+                    await _as_visitor(
                         "confirm-modal.open_modal",
                         title="Place this order",
                         body=f"{n} piece(s) · {total}. The host will mint a Cap for checkout.",
@@ -512,10 +519,10 @@ def build_asgi():
                 if not ok:
                     flash = "Refused — no Cap."
                     if intent_name == "liveorder.place":
-                        _collect_ops(last_ops, UX.dispatch("liveorder.mark_refused", reason="no Cap"))
+                        _collect_ops(last_ops, await _as_visitor("liveorder.mark_refused", reason="no Cap"))
                 else:
                     if name == "cart.checkout":
-                        _collect_ops(last_ops, UX.dispatch("confirm-modal.close"))
+                        _collect_ops(last_ops, await _as_visitor("confirm-modal.close"))
                         flash = "Order placed."
                         slug = "shop"
             elif name in REFUSE:
@@ -524,11 +531,11 @@ def build_asgi():
                 ok = bool(getattr(result, "ok", False))
                 flash = "Placed." if ok else "Refused — no Cap."
                 if not ok and name == "liveorder.place":
-                    _collect_ops(last_ops, UX.dispatch("liveorder.mark_refused", reason="no Cap"))
+                    _collect_ops(last_ops, await _as_visitor("liveorder.mark_refused", reason="no Cap"))
                 if not ok and name == "desk_close.wipe":
-                    _collect_ops(last_ops, UX.dispatch("desk_close.mark_refused", reason="no Cap"))
+                    _collect_ops(last_ops, await _as_visitor("desk_close.mark_refused", reason="no Cap"))
             elif _is_public_action(UX, name):
-                _collect_ops(last_ops, UX.dispatch(name, **args))
+                _collect_ops(last_ops, await _as_visitor(name, **args))
             else:
                 flash = "Refused — not a public action."
 

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a
+  session-plane `MorphState` belongs to the verified Cap subject.
+  `VisitorMiddleware` reads it as the request's visitor (`reading_as`), so
+  a page GET paints that visitor's values. Counter's count and Newsletter's
+  email are `MorphState` now, so one visitor's clicks or address never show
+  on another's page. `mint_cap` inside a request binds the Cap to the
+  visitor (`sub=`) unless `sub=` is given. In-process
+  `submit_intent[_async]` runs as the request's visitor. The example apps'
+  `/act` and `/action` doors run actions through Channel as that visitor.
+  atelier_shop's door now runs only public actions, like the other apps.
+  atelier_shop's `/intent/{action}` route is removed: it minted a Cap for
+  any posted action name, so it ran capped actions for anyone. A Cap
+  without a visitor is refused with a 401 (`NoSessionSubject`) when it
+  writes per-visitor state.
 - Every page Cap is bound to its visitor (`sub=`). A logged-in user is
   `scope["user"].identity`. Anyone else gets a server-minted `anon:<random>`
   in a signed `uxc_visitor` cookie (HttpOnly, SameSite=Lax, Secure over

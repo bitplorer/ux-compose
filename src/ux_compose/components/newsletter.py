@@ -5,7 +5,7 @@ Accepted: (none — ``shell`` only); ``shell`` (bool; ``False`` renders only the
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``done``, ``dirty``. RefState: ``email``, ``error``.
+MorphState (per visitor): ``email``, ``error``, ``done``, ``dirty``.
 Caps: ``list.subscribe``. A11y: label ``for`` ↔ input id; ``aria-invalid``
 + ``aria-describedby`` on errors.
 """
@@ -17,7 +17,6 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose.arrange import build_heading
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -31,7 +30,7 @@ from ux_compose import (
 
 
 class Newsletter(Component):
-    """Join the winter list. Email is RefState. Subscribe is a Cap."""
+    """Join the winter list. Each visitor has their own email. Subscribe is a Cap."""
 
     id = "newsletter"
     _SEAMS = {}
@@ -56,8 +55,8 @@ class Newsletter(Component):
         "text-sm font-semibold text-stone-50 hover:bg-stone-700"
     )
 
-    email = RefState("")
-    error = RefState("")
+    email = MorphState("")
+    error = MorphState("")
     done = MorphState(False)
     dirty = MorphState("idle")
 

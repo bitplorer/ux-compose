@@ -53,6 +53,24 @@ def _httpx(asgi, method: str, path: str, **kwargs) -> httpx.Response:
     return asyncio.run(_go())
 
 
+def _click(asgi, html: str, action: str) -> httpx.Response:
+    """Click the first *action* control in *html*, as the browser that got that page."""
+    minted = intent_from_control(html, action)
+    clicked = _httpx(
+        asgi,
+        "POST",
+        CHANNEL_ENDPOINT,
+        json={"v": "1", "action": action, "args": minted["args"], "cap": minted["cap"]},
+        headers={"x-channel": "1"},
+    )
+    assert clicked.status_code == 200, clicked.text[:500]
+    return clicked
+
+
+def _morphed(response: httpx.Response) -> str:
+    return "".join(str(op.get("html") or "") for op in response.json().get("ops") or [])
+
+
 @pytest.fixture(scope="module")
 def pulse_app():
     from apps.pulse.server import build
@@ -188,13 +206,12 @@ def test_matrix_3_bind_action_verified_ops(pulse):
     assert attrs.get("data-ux-action") == "lab.inc"
     assert str(attrs.get("data-channel-cap") or "").strip()
 
-    ops = ux.dispatch("lab.inc")
+    # Lab state is per visitor: click as the visitor whose page minted the Cap.
+    ops = _click(asgi, page.text, "lab.inc").json().get("ops")
     assert isinstance(ops, list) and ops
     first = ops[0]
-    assert getattr(first, "ns", None) == "ui.dom"
-    assert getattr(first, "name", None) == "morph"
-    payload = getattr(first, "payload", {}) or {}
-    html = str(payload.get("patch") or payload.get("html") or "")
+    assert first.get("op") == "morph"
+    html = str(first.get("html") or "")
     assert 'id="lab"' in html
     assert "<html" not in html.lower()
 
@@ -321,8 +338,7 @@ def test_matrix_5_isolation_no_ux_channel_outside_wire():
 
 def test_matrix_6_cap_deny_fail_closed(pulse):
     """Cap-gated shop.checkout without cap is 401; minted cap is 200."""
-    ux, asgi, _ = pulse
-    from ux_compose.helpers import control as live_control
+    _, asgi, _ = pulse
 
     denied = _httpx(
         asgi,
@@ -333,9 +349,12 @@ def test_matrix_6_cap_deny_fail_closed(pulse):
     )
     assert denied.status_code == 401, denied.text[:500]
 
-    minted = live_control("shop.checkout")
-    cap = str(minted.get("data-channel-cap") or "").strip()
-    assert cap, minted
+    # Confirm is painted for this visitor once their cart has a line and they ask.
+    page = _httpx(asgi, "GET", "/shop")
+    added = _morphed(_click(asgi, page.text, "shop.add"))
+    modal = _morphed(_click(asgi, added, "shop.request_checkout"))
+    cap = str(intent_from_control(modal, "shop.checkout")["cap"] or "").strip()
+    assert cap, modal[:400]
     ok = _httpx(
         asgi,
         "POST",

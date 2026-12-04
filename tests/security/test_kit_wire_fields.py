@@ -17,10 +17,7 @@ from __future__ import annotations
 import json
 from html.parser import HTMLParser
 
-from fastapi import FastAPI
-
-from tests.asgi_http import asgi_post_json
-from ux_compose import App
+from tests import visitor_flow
 from ux_compose.components.chat import Chat
 from ux_compose.components.colorpicker import ColorPicker
 from ux_compose.components.combobox import Combobox
@@ -67,7 +64,6 @@ _MAIN_KEEPS = {
     ("spinbutton", "set_value"): frozenset({"value"}),
     ("typeahead", "query_hits"): frozenset({"q"}),
 }
-_CHANNEL = "application/ux-channel+json"
 
 
 class _Node:
@@ -203,65 +199,69 @@ def _controls(html):
 
 
 def _boot(component, prelude):
-    app = App.boot("WireFields", strict_caps=True)
-    app.add(component)
-    asgi = FastAPI()
-    app.use_channel(asgi_app=asgi)
-    inst = app.behavior.get(component.id)
+    """A fresh app and one visitor, with *prelude* clicked as that visitor."""
+    app, asgi, inst = visitor_flow.boot(component, "WireFields")
+    cookie, html = visitor_flow.visit(asgi)
     if prelude:
-        with app.trust():
-            app.dispatch(prelude)
-    return asgi, inst
+        ctrl = next(c for c in _controls(html) if c["action"] == prelude)
+        r = visitor_flow.post(
+            asgi, cookie, {"action": prelude, "args": ctrl["sealed"], "cap": ctrl["cap"]}
+        )
+        assert r.status_code == 200, r.text[:240]
+        cookie, html = visitor_flow.visit(asgi, cookie)
+    return app, asgi, inst, cookie, html
 
 
 def _post_row(kit, component, prelude):
     # One instance per control. A later click must not inherit an earlier marker.
-    _asgi, listing = _boot(component, prelude)
-    controls = _controls(str(listing.render()))
+    *_listing, listed_html = _boot(component, prelude)
+    controls = _controls(listed_html)
     rows = []
     for nth, _listed in enumerate(controls):
-        asgi, inst = _boot(component, prelude)
-        ctrl = _controls(str(inst.render()))[nth]
+        app, asgi, inst, cookie, html = _boot(component, prelude)
+        ctrl = _controls(html)[nth]
         markers = {
             name: _marker(name, ctrl["types"].get(name, ""), kit, nth)
             for name in ctrl["form"]
         }
-        response = asgi_post_json(
+        response = visitor_flow.post(
             asgi,
-            "/ux-channel/action",
+            cookie,
             {
-                "v": "1",
                 "action": ctrl["action"],
                 "args": ctrl["sealed"],
                 "cap": ctrl["cap"],
                 "form": markers,
             },
-            headers={"content-type": _CHANNEL, "accept": _CHANNEL},
         )
-        state = _public_state(inst)
-        missing = [name for name, marker in markers.items() if not _holds(state, marker)]
-        method = ctrl["action"].split(".", 1)[1]
-        chip = ""
-        if ctrl["action"] == "filterbar.choose":
-            key = str(ctrl["sealed"].get("key", ""))
-            if str(inst.which) != key:
-                chip = key
-        rows.append(
-            {
-                "kit": kit,
-                "method": method,
-                "action": ctrl["action"],
-                "sealed": ctrl["sealed"],
-                "status": response.status_code,
-                "missing": missing,
-                "chip": chip,
-                "body": response.text[:240],
-                "fields": sorted(markers),
-                "email": str(getattr(inst, "email", "") or ""),
-                "authed": bool(getattr(inst, "authed", False)),
-            }
-        )
+        with visitor_flow.reading(app, cookie):
+            row = _row(kit, inst, ctrl, markers, response)
+        rows.append(row)
     return rows
+
+
+def _row(kit, inst, ctrl, markers, response):
+    """What one click left in *inst*. Call while reading as the visitor."""
+    state = _public_state(inst)
+    missing = [name for name, marker in markers.items() if not _holds(state, marker)]
+    chip = ""
+    if ctrl["action"] == "filterbar.choose":
+        key = str(ctrl["sealed"].get("key", ""))
+        if str(inst.which) != key:
+            chip = key
+    return {
+        "kit": kit,
+        "method": ctrl["action"].split(".", 1)[1],
+        "action": ctrl["action"],
+        "sealed": ctrl["sealed"],
+        "status": response.status_code,
+        "missing": missing,
+        "chip": chip,
+        "body": response.text[:240],
+        "fields": sorted(markers),
+        "email": str(getattr(inst, "email", "") or ""),
+        "authed": bool(getattr(inst, "authed", False)),
+    }
 
 
 def _all_rows():

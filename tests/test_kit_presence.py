@@ -390,10 +390,10 @@ HAS_CEK = importlib.util.find_spec("cek_host") is not None
 def test_toast_push_intent_empty_args_401_sealed_args_200():
     """toast.push with {} is 401 sealed-args; html-unescaped sealed args are 200."""
     from fastapi import FastAPI
+    from fastapi.responses import HTMLResponse
 
-    from ux_compose.live_client import CHANNEL_ENDPOINT
+    from tests import visitor_flow
     from ux_compose.wire.caps import register_live_channel
-    from tests.asgi_http import asgi_post_json
     from tests.intent_from_control import intent_from_control
 
     asgi = FastAPI(title="ToastSealed")
@@ -404,34 +404,25 @@ def test_toast_push_intent_empty_args_401_sealed_args_200():
     app.use_cek(mode="require")
     register_live_channel(app._channel)
 
-    html = _html(app, "toast")
+    @asgi.get("/")
+    def page():
+        return HTMLResponse(_html(app, "toast"))
+
+    # A visitor's own page: its Caps name that visitor (toast state is per visitor).
+    cookie, html = visitor_flow.visit(asgi)
     minted = intent_from_control(html, "toast.push")
     assert minted["cap"].strip(), minted
     assert minted["args"], "toast.push must seal message= into data-channel-args"
 
-    refused = asgi_post_json(
-        asgi,
-        CHANNEL_ENDPOINT,
-        {
-            "v": "1",
-            "action": minted["action"],
-            "args": {},
-            "cap": minted["cap"],
-        },
+    refused = visitor_flow.post(
+        asgi, cookie, {"action": minted["action"], "args": {}, "cap": minted["cap"]}
     )
     assert refused.status_code == 401, refused.text[:500]
     blob = refused.text.lower()
     assert "args" in blob or "mismatch" in blob or "unauthor" in blob or "cap" in blob
 
-    ok = asgi_post_json(
-        asgi,
-        CHANNEL_ENDPOINT,
-        {
-            "v": "1",
-            "action": minted["action"],
-            "args": minted["args"],
-            "cap": minted["cap"],
-        },
+    ok = visitor_flow.post(
+        asgi, cookie, {"action": minted["action"], "args": minted["args"], "cap": minted["cap"]}
     )
     assert ok.status_code == 200, ok.text[:500]
     body = ok.json()

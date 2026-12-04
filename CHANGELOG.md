@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Security
+
+- A visitor is minted only on a `GET` or `HEAD`. A `POST` without a valid
+  visitor cookie gets no visitor and no cookie, so its per-visitor writes
+  are refused (401). A cross-site form can no longer plant an
+  attacker-filled anonymous session, and cookieless POSTs no longer grow
+  the store.
+- `VisitorMiddleware` is installed innermost, so an
+  `AuthenticationMiddleware` added before `use_channel` is seen: the
+  logged-in user is the subject, not `anon:`.
+- Off localhost the visitor cookie is `__Host-uxc_visitor` with `Secure`,
+  also behind a TLS-terminating proxy. Local http dev (`localhost`,
+  `127.0.0.1`, `[::1]`) keeps the plain `uxc_visitor` without `Secure`.
+  See [host reference](docs/reference/host.md#visitor-identity).
+
 ### Added
 
 - Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a

@@ -127,7 +127,7 @@ def test_forged_cookie_gets_a_fresh_visitor(forged):
     assert "anon:attacker" not in cookie
 
 
-def _run(method="GET", cookie=None, scheme="http", proto=None, scope_type="http"):
+def _run(method="GET", cookie=None, scheme="http", proto=None, scope_type="http", host=b"app.example.com"):
     """One request through VisitorMiddleware. Returns (subject seen, Set-Cookie or None)."""
     from ux_compose.visitor import current_subject
 
@@ -142,7 +142,7 @@ def _run(method="GET", cookie=None, scheme="http", proto=None, scope_type="http"
         if message["type"] == "http.response.start":
             seen["set-cookie"] = dict(message["headers"]).get(b"set-cookie")
 
-    headers = [(b"host", b"app.example.com")]
+    headers = [(b"host", host)]
     if proto:
         headers.append((b"x-forwarded-proto", proto.encode()))
     if cookie:
@@ -188,6 +188,12 @@ def test_https_gets_a_host_prefixed_secure_cookie(scheme, proto):
     assert name == HOST_COOKIE
     assert attrs.split("; ")[1:] == ["Path=/", "HttpOnly", "SameSite=Lax", "Secure"]
     assert "Domain" not in attrs
+
+
+def test_proxy_that_rewrites_host_to_loopback_still_gets_the_host_cookie():
+    """nginx's default proxy_pass sends Host: 127.0.0.1:8000; the scheme decides, not the host."""
+    _subject, set_cookie = _run(proto="https", host=b"127.0.0.1:8000")
+    assert set_cookie.startswith(HOST_COOKIE.encode()) and set_cookie.endswith(b"; Secure")
 
 
 @pytest.mark.parametrize("proto", [None, "http", "http, https"])

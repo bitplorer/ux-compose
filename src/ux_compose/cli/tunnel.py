@@ -76,6 +76,12 @@ def local_probe_host(bind_host: str) -> str:
     return bind_host.strip()
 
 
+def browse_host(bind_host: str) -> str:
+    """``local_probe_host`` for a URL: an IPv6 address keeps its brackets."""
+    h = local_probe_host(bind_host)
+    return f"[{h}]" if ":" in h else h
+
+
 def provider_available(provider: Provider) -> bool:
     if provider == "none":
         return True

@@ -254,8 +254,14 @@ def test_stop_ends_a_child_and_its_grandchild(tmp_path):
     assert not _pid_alive(grandchild)
 
 
-def test_serve_prints_a_url_a_browser_can_open(tmp_path, monkeypatch, capsys):
-    """--host defaults to 0.0.0.0, a bind address; the printed URL is 127.0.0.1."""
+@pytest.mark.parametrize(
+    "args, url",
+    [([], "http://127.0.0.1:8080"), (["--host", "::1"], "http://[::1]:8080"),
+     (["--host", "[::1]"], "http://[::1]:8080")],
+)
+def test_serve_prints_a_url_a_browser_can_open(tmp_path, monkeypatch, capsys, args, url):
+    """--host defaults to 0.0.0.0, a bind address; the printed URL is 127.0.0.1.
+    An IPv6 host keeps its brackets."""
     import uvicorn
 
     from ux_compose.cli import serve
@@ -263,9 +269,9 @@ def test_serve_prints_a_url_a_browser_can_open(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UX_CHANNEL_SECRET", "s" * 32)
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
-    assert serve.main(["prod"]) == 0
+    assert serve.main(["prod", *args]) == 0
     out = capsys.readouterr().out
-    assert "http://127.0.0.1:8080" in out
+    assert url in out
     assert "0.0.0.0" not in out
 
 

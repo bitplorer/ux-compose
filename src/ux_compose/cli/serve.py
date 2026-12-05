@@ -125,7 +125,7 @@ def main(argv: list[str]) -> int:
         print("uvicorn required: pip install uvicorn", file=sys.stderr)
         return 1
 
-    from ux_compose.cli.tunnel import local_probe_host, parse_provider
+    from ux_compose.cli.tunnel import browse_host, parse_provider
 
     try:
         provider = parse_provider(tunnel_value)
@@ -133,7 +133,7 @@ def main(argv: list[str]) -> int:
         print(str(e), file=sys.stderr)
         return 2
     # The URL to open: 0.0.0.0 is a bind address, not one a browser can use.
-    browse = local_probe_host(args.host)
+    browse = browse_host(args.host)
 
     if mode == "dev":
         missing = _missing_serve_dev_extras()

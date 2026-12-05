@@ -646,7 +646,7 @@ def run(
 
     from ux_compose.tailwind import start_tailwind_watch
     from ux_compose.cli.tunnel import (
-        local_probe_host,
+        browse_host,
         parse_provider,
         start_tunnel,
         wait_for_health,
@@ -838,7 +838,7 @@ def run(
             return 1
         session = REDIS_URL_ENV if redis_url() else os.environ.get(STATE_STORE_ENV)
         print(
-            f"serve-dev: origin http://{local_probe_host(host)}:{port}  "
+            f"serve-dev: origin http://{browse_host(host)}:{port}  "
             f"ui {ui_url} (reload *.py)  "
             f"channel {channel_url} (stable, pid {channel_holder[0].pid})  "
             f"session {session}"

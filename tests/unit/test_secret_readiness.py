@@ -116,7 +116,7 @@ def test_serve_prod_without_secret_exits_2_with_one_line(tmp_path):
     assert "Traceback" not in out
 
 
-def _run_serve_dev(tmp_path, monkeypatch, fake_origin):
+def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours"):
     """serve_dev.run with fake workers; ``fake_origin(spawned)`` stands in for the origin."""
     import signal
 
@@ -141,7 +141,8 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin):
 
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)
     monkeypatch.setattr(serve_dev, "_stop", lambda *procs: None)
-    monkeypatch.setattr(serve_dev, "_port_open", lambda port, host="127.0.0.1": True)
+    monkeypatch.setattr(serve_dev, "worker_state", lambda port, key: state)
+    monkeypatch.setenv(serve_dev.WORKER_KEY_ENV, "")  # run() sets it; undone after the test
     monkeypatch.setattr(serve_dev, "_watch_workers", lambda *a: None)
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
@@ -207,3 +208,12 @@ def test_a_stale_request_token_does_not_restart_the_channel(tmp_path, monkeypatc
     rc, spawned = _run_serve_dev(tmp_path, monkeypatch, fake_origin)
     assert rc == 0
     assert len(spawned) == 3, spawned  # channel, ui, one respawn
+
+
+def test_a_port_taken_by_another_process_stops_serve_dev(tmp_path, monkeypatch, capsys):
+    """Windows bind gap: page GETs and cookies must never go to a squatter."""
+    rc, spawned = _run_serve_dev(
+        tmp_path, monkeypatch, lambda spawned: pytest.fail("origin must not start"), state="foreign"
+    )
+    assert rc == 1
+    assert "another process took the ui worker port" in capsys.readouterr().err

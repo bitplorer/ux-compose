@@ -122,7 +122,11 @@ directory → exit 1.
 `serve dev` runs the same three processes on Windows, Linux and macOS.
 Windows differences, all inside `serve_dev.py`:
 
-- workers bind `--port N` on 127.0.0.1, not an inherited `--fd`;
+- workers bind `--port N` on 127.0.0.1, not an inherited `--fd`. The
+  port is free for a moment first (and the channel's on each
+  `restart-channel`), so origin only routes to a worker that proves
+  this run's key; if another process took the port, `serve dev` stops
+  with one line saying so;
 - `watchfiles` (part of `[serve]`, required on Windows) reloads the ui
   worker on `*.py`; channel still never reloads;
 - Ctrl-C or Ctrl-Break stops origin, which ends each child tree with

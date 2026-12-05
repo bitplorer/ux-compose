@@ -171,7 +171,8 @@ def test_win32_ui_reloads_with_watchfiles_on_py_only(monkeypatch):
     assert cmd[cmd.index("--filter") + 1] == "python"
     assert "--reload" not in cmd and "--fd" not in cmd
     args = cmd[cmd.index("--args") + 1]
-    assert args == "ux_compose.hmr:asgi_factory --factory --host 127.0.0.1 --port 5"
+    # hmr:asgi_factory behind the worker identity check (worker_state)
+    assert args == "ux_compose.cli.serve_dev:ui_worker --factory --host 127.0.0.1 --port 5"
     assert cmd[-3:] == ["uvicorn.main", ".", "routes"]
 
 

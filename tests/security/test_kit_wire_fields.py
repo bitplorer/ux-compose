@@ -6,8 +6,9 @@ name and value. Each field carries a marker. After ``POST /ux-channel/action``
 the marker has to be in the component's public state.
 
 Posted names follow main ``c22e419``. A ``set_field`` that takes the
-control name only through ``**kwargs`` does not store it. Login ``submit``
-keeps the email and clears the password. ``Otp.verify`` clears the code.
+control name only through ``**kwargs`` does not store it. Login keeps the
+email and never stores the password. ``Otp.verify`` never stores the code.
+RefState is per visitor, so state is read as the posting visitor.
 ``FilterBar.choose`` accepts ``q`` and does not store it. FormLayout does
 not store its dynamic names. Restoring those fields waits on per-visitor
 state.
@@ -53,7 +54,7 @@ _KITS = (
 )
 # Form fields main's action writes into public state. Anything else is not stored.
 _MAIN_KEEPS = {
-    ("login", "toggle_password"): frozenset({"email", "password"}),
+    ("login", "toggle_password"): frozenset({"email"}),  # the password is never stored
     ("login", "submit"): frozenset({"email"}),
     ("newsletter", "subscribe"): frozenset({"email"}),
     ("combobox", "type_query"): frozenset({"q"}),
@@ -133,7 +134,7 @@ def _public_state(inst):
         for name, attr in vars(cls).items():
             if name.startswith("_"):
                 continue
-            if type(attr).__name__ in {"RefState", "MorphState"}:
+            if type(attr).__name__ in {"RefState", "MorphState", "Field"}:  # Field: ux-behavior's descriptor
                 out[name] = getattr(inst, name)
     for name, val in vars(inst).items():
         if name.startswith("_") or callable(val):

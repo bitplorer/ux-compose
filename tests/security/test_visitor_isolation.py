@@ -1,10 +1,10 @@
-"""One process, two clients. A's posted field must not be on B's page.
+"""One process, two clients. A's posted field must not reach B.
 
-Each visitor is a separate ASGI client. Actions that already paint a
-posted field on main ``c22e419`` are listed in ``_MAIN_PAINTS``. That
-list is only the baseline. Isolating those fields waits on the pending
-per-visitor state decision. Every other posted value, including
-PasswordField and Typeahead, stays out of B's HTML.
+Each visitor is a separate ASGI client. RefState is per visitor (the
+verified Cap subject), so A's posted value is on neither B's page nor B's
+own action response. ``_SHARED`` lists the posted fields that land in a
+``RefState(shared=True)`` field on purpose (the chat room is one room).
+Secrets (Login password, OTP code, PasswordField secret) are never stored.
 """
 from __future__ import annotations
 
@@ -15,26 +15,49 @@ from tests.security.test_kit_wire_fields import _boot as _visited
 from ux_compose.components.login import Login
 from ux_compose.components.otp import Otp
 from ux_compose.components.passwordfield import PasswordField
+from ux_compose.components.slider import Slider
+from ux_compose.components.sliderfield import SliderField
+from ux_compose.components.spinbutton import SpinButton
 
 _CHANNEL = "application/ux-channel+json"
 _CLIENT_A = ("10.1.0.1", 4101)
 _CLIENT_B = ("10.2.0.2", 4102)
-# Baseline only: fields main c22e419 already paints. Isolating them waits
-# on the pending per-visitor state decision. Do not add to this list.
-_MAIN_PAINTS = {
-    ("login.toggle_password", "email"),
-    ("login.submit", "email"),
-    ("chat.send", "text"),
-    ("tagsinput.add", "tag"),
-    ("searchbar.search", "q"),
-    ("combobox.type_query", "q"),
-    ("command.type_query", "q"),
-    ("spinbutton.set_value", "value"),
-    ("typeahead.query_hits", "q"),
-}
+# Posted into app-wide state by design. Do not add a visitor's own input here.
+_SHARED = {("chat.send", "text")}
 
 
-def _marker(name, typ, kit, nth):
+def _visitor_bags(app) -> list:
+    """Every visitor's RefState bag.
+
+    shortcut: ux-behavior has no public read of the per-visitor bags, so this
+    reads the private ``Behavior._refs._bags``. A rename there fails loudly
+    here (AttributeError). Switch to the public read when ux-behavior adds one.
+    """
+    return list(app.behavior._refs._bags.values())
+
+
+def _stored(app, inst) -> str:
+    """Everything the process keeps for *inst*: its ``__dict__`` and every visitor's RefState bag."""
+    return repr(vars(inst)) + repr(_visitor_bags(app))
+
+
+# In-range numbers (SpinButton is 1..9) that differ from every kit seed.
+_NUMBER_A, _NUMBER_B = "7", "3"
+
+
+def _number_needles(m):
+    """Where a kit paints a number. A bare digit would match unrelated markup."""
+    return (f'aria-valuenow="{m}"', f'data-value="{m}"', f'value="{m}"', f">{m}%<", f">{m} of ")
+
+
+def _html(response) -> str:
+    """The HTML a response paints: the page, or every op's ``html`` of an action."""
+    if "json" not in response.headers.get("content-type", ""):
+        return response.text
+    return "\n".join(str(op.get("html", "")) for op in response.json().get("ops", []))
+
+
+def _marker(name, typ, kit, nth, number=_NUMBER_A):
     key = (name or "").lower()
     kind = (typ or "").lower()
     if key == "email" or kind == "email":
@@ -43,8 +66,8 @@ def _marker(name, typ, kit, nth):
         return f"{310000 + (nth % 100000):06d}"
     if key in {"hex", "color"} or kind == "color":
         return f"#b{nth % 100000:05d}"
-    if kind == "number" or key == "value":
-        return "8"
+    if kind in {"number", "range"} or key in {"value", "n"}:
+        return number
     if key == "password" or key == "secret":
         return f"zzvis-secret-{kit}-{nth}"
     return f"zzvis-{kit}-{nth}-{key}"
@@ -100,7 +123,12 @@ def _get(asgi, client):
 
 def test_other_visitor_does_not_see_posted_kit_fields():
     leaks = []
-    kits = (*_KITS, ("passwordfield", PasswordField, None))
+    kits = (
+        *_KITS,
+        ("passwordfield", PasswordField, None),
+        ("slider", Slider, None),
+        ("sliderfield", SliderField, None),
+    )
     for kit, component, prelude in kits:
         *_listing, listed_html = _visited(component, prelude)
         controls = _controls(listed_html)
@@ -123,18 +151,66 @@ def test_other_visitor_does_not_see_posted_kit_fields():
                 toggled = _post(asgi, toggle, {}, _CLIENT_A)
                 if toggled.status_code != 200:
                     leaks.append(f"password.toggle status={toggled.status_code}")
-            html = _get(asgi, _CLIENT_B).text
+            seen_by_b = {"page": _get(asgi, _CLIENT_B).text}
+            if prelude:
+                opener = next(c for c in _controls(seen_by_b["page"]) if c["action"] == prelude)
+                assert _post(asgi, opener, {}, _CLIENT_B).status_code == 200
+            # B clicks the same control with B's own values: B's repaint is rendered as B.
+            b_ctrl = _controls(_get(asgi, _CLIENT_B).text)[nth]
+            b_form = {
+                name: _marker(name, b_ctrl["types"].get(name, ""), f"{kit}b", nth + 500, _NUMBER_B)
+                for name in b_ctrl["form"]
+            }
+            seen_by_b["action"] = _html(_post(asgi, b_ctrl, b_form, _CLIENT_B))
             for name, marker in markers.items():
-                if (ctrl["action"], name) in _MAIN_PAINTS:
+                if (ctrl["action"], name) in _SHARED:
                     continue
-                if marker in html:
-                    leaks.append(f"{ctrl['action']} {name}={marker}")
+                needles = _number_needles(marker) if marker == _NUMBER_A else (marker,)
+                for where, html in seen_by_b.items():
+                    if any(needle in html for needle in needles):
+                        leaks.append(f"{ctrl['action']} {name}={marker} in B's {where}")
     assert leaks == [], "\n".join(leaks)
 
 
-def test_passwordfield_revealed_secret_is_not_painted():
-    """Main paints the secret in the lede and the type=text input after Reveal."""
-    _app, asgi, _inst = _boot(PasswordField, None)
+def test_numeric_values_stay_with_their_visitor():
+    """A sets a number, B sets another. A's repaint shows A's; B's page and repaint never do."""
+    cases = (
+        # component, action, posted name, A's number, B's number, where the value paints
+        (SpinButton, "spinbutton.set_value", "value", _NUMBER_A, _NUMBER_B, lambda m: f'aria-valuenow="{m}"'),
+        (Slider, "slider.set_value", "value", _NUMBER_A, _NUMBER_B, lambda m: f'aria-valuenow="{m}"'),
+        # SliderField's steps are sealed in each button (0, 25, 50, 75, 100).
+        (SliderField, "slider.set", "n", "75", "25", lambda m: f">{m}%<"),
+    )
+    for component, action, name, number_a, number_b, painted in cases:
+        _app, asgi, _inst = _boot(component, None)
+
+        def click(client, number):
+            ctrl = next(
+                c for c in _controls(_get(asgi, client).text)
+                if c["action"] == action and c["sealed"].get(name, number) == number
+            )
+            form = {} if name in ctrl["sealed"] else {name: number}
+            r = _post(asgi, ctrl, form, client)
+            assert r.status_code == 200, (action, r.text)
+            return _html(r)
+
+        assert painted(number_a) in click(_CLIENT_A, number_a), action
+        b_page = _get(asgi, _CLIENT_B).text
+        b_repaint = click(_CLIENT_B, number_b)
+        assert painted(number_b) in b_repaint, action
+        assert painted(number_a) not in b_page, action
+        assert painted(number_a) not in b_repaint, action
+
+
+def _inputs(html, name):
+    tree = _Tree()
+    tree.feed(html)
+    return [node.attrs for node in tree.all if node.tag == "input" and node.attrs.get("name") == name]
+
+
+def test_passwordfield_revealed_secret_is_not_painted_or_stored():
+    """Hold then Reveal: the secret is on no page, no repaint, and nowhere in state."""
+    app, asgi, inst = _boot(PasswordField, None)
     ctrl = _controls(_get(asgi, _CLIENT_A).text)
     setter = next(item for item in ctrl if item["action"] == "password.set")
     secret = "zzvis-secret-revealed"
@@ -143,42 +219,36 @@ def test_passwordfield_revealed_secret_is_not_painted():
     toggle = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "password.toggle")
     revealed = _post(asgi, toggle, {}, _CLIENT_A)
     assert revealed.status_code == 200, revealed.text
+    assert "••••••••" in revealed.text  # A's own repaint says a secret is held
+    assert secret not in posted.text + revealed.text
+    assert secret not in _stored(app, inst)
     for html in (_get(asgi, _CLIENT_A).text, _get(asgi, _CLIENT_B).text):
         assert secret not in html
-        tree = _Tree()
-        tree.feed(html)
-        inputs = [
-            node.attrs
-            for node in tree.all
-            if node.tag == "input" and node.attrs.get("name") == "secret"
-        ]
+        inputs = _inputs(html, "secret")
         assert inputs
         assert all(node.get("type") == "text" for node in inputs)
         assert all(node.get("value", "") == "" for node in inputs)
 
 
 def test_password_mask_does_not_vary_with_secret_length():
-    """A stored secret renders as eight bullets, for any length.
-
-    One bullet per character would tell the next visitor the length.
-    """
-    for shown in (False, True):
-        pages = []
-        for secret in ("ab", "abcdefghijkl"):
-            inst = PasswordField()
-            inst.secret = secret
-            inst.shown = shown
-            pages.append(str(inst.render()))
-        assert pages[0] == pages[1]
-        assert "••••••••" in pages[0]
-        assert pages[0].count("•") == 8
+    """A held secret renders as eight bullets, for any length."""
+    pages = []
+    for secret in ("ab", "abcdefghijkl"):
+        _app, asgi, _inst = _boot(PasswordField, None)
+        setter = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "password.set")
+        posted = _post(asgi, setter, {"secret": secret}, _CLIENT_A)
+        assert posted.status_code == 200, posted.text
+        pages.append(posted.text.replace(secret, ""))
+        assert "••••••••" in posted.text
+        assert posted.text.count("•") == 8
+    lede = [page.split('class=\\"lede\\">', 1)[1].split("<", 1)[0] for page in pages]
+    assert lede[0] == lede[1]
 
 
 def test_passwordfield_with_no_secret_renders_empty():
-    """With no secret stored, the lede is ``empty`` and has no mask."""
+    """With no secret held, the lede is ``empty`` and has no mask."""
     for shown in (False, True):
         inst = PasswordField()
-        inst.secret = ""
         inst.shown = shown
         html = str(inst.render())
         lede = html.split('class="lede">', 1)[1].split("</p>", 1)[0]
@@ -186,95 +256,51 @@ def test_passwordfield_with_no_secret_renders_empty():
         assert "•" not in html
 
 
-def test_refused_otp_digits_are_absent_from_the_next_visitor():
-    """A refused verify must not leave A's digits for B.
-
-    Demo ``000000`` is refused. The input is already ``value=""``, so the
-    page can hide the digits while ``Otp.code`` still holds them. B's HTML
-    and that shared code both have to be clear.
-    """
-    digits = "000000"
-    app, asgi, inst = _boot(Otp, None)
-    verify = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
-    posted = _post(asgi, verify, {"code": digits}, _CLIENT_A)
-    assert posted.status_code == 200, posted.text
-    with _as(app, _CLIENT_A):
-        assert not bool(inst.ok)
-    assert "not valid" in str(inst.err)
-    html = _get(asgi, _CLIENT_B).text
-    assert digits not in html
-    assert str(inst.code or "") == ""
-    tree = _Tree()
-    tree.feed(html)
-    inputs = [
-        node.attrs
-        for node in tree.all
-        if node.tag == "input" and node.attrs.get("name") == "code"
-    ]
-    assert inputs
-    assert all(node.get("value", "") == "" for node in inputs)
-
-
-def test_short_otp_is_not_stored_for_either_visitor():
-    """A code refused for its length must not stay stored.
-
-    Client A posts a short code and sees ``Enter all six digits``. A's
-    repaint and client B's page show none of those digits, and the shared
-    code is empty.
-    """
-    digits = "83921"
-    app, asgi, inst = _boot(Otp, None)
-    verify = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
-    posted = _post(asgi, verify, {"code": digits}, _CLIENT_A)
-    assert posted.status_code == 200, posted.text
-    with _as(app, _CLIENT_A):
-        assert not bool(inst.ok)
-    assert "Enter all six digits" in str(inst.err)
-    for client in (_CLIENT_A, _CLIENT_B):
-        html = _get(asgi, client).text
-        assert digits not in html
-        assert "Enter all six digits" in html
-    assert str(inst.code or "") == ""
-
-
-def _otp_page_for(code):
-    """A posts *code*. Returns ``(A's ok, the err text, B's page)``."""
+def _otp_verify(code):
+    """A posts *code* to ``otp.verify``. Returns ``(app, asgi, inst, A's response)``."""
     app, asgi, inst = _boot(Otp, None)
     verify = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
     posted = _post(asgi, verify, {"code": code}, _CLIENT_A)
     assert posted.status_code == 200, posted.text
+    return app, asgi, inst, posted
+
+
+def test_refused_otp_digits_are_absent_from_the_next_visitor():
+    """Demo ``000000`` is refused. The digits are on no page and nowhere in state."""
+    digits = "000000"
+    app, asgi, inst, posted = _otp_verify(digits)
     with _as(app, _CLIENT_A):
-        ok = bool(inst.ok)
-    return ok, str(inst.err), _get(asgi, _CLIENT_B).text
+        assert not bool(inst.ok)
+        assert "not valid" in str(inst.err)
+    html = _get(asgi, _CLIENT_B).text
+    assert digits not in html.replace("000000 is refused", "")  # the demo hint names the code
+    assert "not valid" not in html  # A's error is A's
+    assert digits not in _stored(app, inst)
+    assert _inputs(html, "code")
+    assert all(node.get("value", "") == "" for node in _inputs(html, "code"))
 
 
-def test_otp_input_does_not_paint_another_clients_digits():
-    """``otp.py`` paints ``value=""``. A second client must not see the digits.
+def test_short_otp_is_not_stored_for_either_visitor():
+    """A code refused for its length is not stored. A sees the error; B does not."""
+    digits = "83921"
+    app, asgi, inst, posted = _otp_verify(digits)
+    assert "Enter all six digits" in posted.text
+    assert digits not in posted.text
+    with _as(app, _CLIENT_A):
+        assert not bool(inst.ok)
+    html = _get(asgi, _CLIENT_B).text
+    assert digits not in html
+    assert "Enter all six digits" not in html
+    assert digits not in _stored(app, inst)
 
-    A refused code and a short code are cleared, so neither page shows them.
-    A code that is still stored is also unpainted. ``value=str(self.code)``
-    would put that stored code on both clients' pages.
-    """
-    refused_ok, refused_err, refused_html = _otp_page_for("000000")
-    assert not refused_ok
-    assert "not valid" in refused_err
-    assert "000000" not in refused_html
-    *_short, short_html = _otp_page_for("83921")
-    assert "83921" not in short_html
-    _app, stored_asgi, stored = _boot(Otp, None)
-    stored.code = "83921"
-    stored_pages = (_get(stored_asgi, _CLIENT_A).text, _get(stored_asgi, _CLIENT_B).text)
-    assert all("83921" not in html for html in stored_pages)
-    for html in (refused_html, short_html, *stored_pages):
-        tree = _Tree()
-        tree.feed(html)
-        inputs = [
-            node.attrs
-            for node in tree.all
-            if node.tag == "input" and node.attrs.get("name") == "code"
-        ]
-        assert inputs
-        assert all(node.get("value", "") == "" for node in inputs)
+
+def test_accepted_otp_code_is_not_stored():
+    digits = "123456"
+    app, _asgi, inst, posted = _otp_verify(digits)
+    assert "Code accepted" in posted.text
+    with _as(app, _CLIENT_A):
+        assert bool(inst.ok)
+    assert digits not in _stored(app, inst)
 
 
 def _watch_authenticate(inst) -> list[str]:
@@ -289,106 +315,83 @@ def _watch_authenticate(inst) -> list[str]:
     return seen
 
 
-def _store_password(asgi, inst, secret: str):
-    controls = _controls(_get(asgi, _CLIENT_A).text)
-    toggle = next(item for item in controls if item["action"] == "login.toggle_password")
-    typed = _post(
-        asgi,
-        toggle,
-        {"email": "ada-a@x.test", "password": secret, "name": ""},
-        _CLIENT_A,
-    )
-    assert typed.status_code == 200, typed.text
-    assert str(inst.password or "") == secret
-
-
-def test_empty_submit_does_not_sign_in_with_a_stored_password():
-    """A types a password and uses Show. B submits an empty password and never toggles.
-
-    B is refused. ``authenticate`` is not called. The stored password is "".
-    """
-    secret = "password12"
-    app, asgi, inst = _boot(Login, None)
-    _store_password(asgi, inst, secret)
-    seen = _watch_authenticate(inst)
-    submit = next(
-        item for item in _controls(_get(asgi, _CLIENT_B).text) if item["action"] == "login.submit"
-    )
-    posted = _post(
-        asgi,
-        submit,
-        {"email": "bee-b@x.test", "password": "", "name": ""},
-        _CLIENT_B,
-    )
-    assert posted.status_code == 200, posted.text
-    html = _get(asgi, _CLIENT_B).text
-    with _as(app, _CLIENT_B):
-        assert not bool(inst.authed)
-    assert "You're in" not in html
-    assert secret not in html
-    assert seen == []
-    assert str(inst.password or "") == ""
-
-
-def test_empty_password_does_not_sign_in_with_another_clients_secret():
-    """A stores a password. B's empty Show clears it before any submit.
-
-    B must then be refused on an empty submit. The empty post must not
-    keep A's secret either. The stored password after the empty Show is "".
-    """
-    secret = "password12"
-    app, asgi, inst = _boot(Login, None)
-    _store_password(asgi, inst, secret)
-    revealed = _controls(_get(asgi, _CLIENT_B).text)
-    empty_toggle = next(item for item in revealed if item["action"] == "login.toggle_password")
-    cleared = _post(
-        asgi,
-        empty_toggle,
-        {"email": "bee-b@x.test", "password": "", "name": ""},
-        _CLIENT_B,
-    )
-    assert cleared.status_code == 200, cleared.text
-    # B's empty Show drops A's secret before any submit. The intended
-    # stored password is "".
-    assert str(inst.password or "") == ""
-    submit = next(item for item in _controls(_get(asgi, _CLIENT_B).text) if item["action"] == "login.submit")
-    posted = _post(
-        asgi,
-        submit,
-        {"email": "bee-b@x.test", "password": "", "name": ""},
-        _CLIENT_B,
-    )
-    assert posted.status_code == 200, posted.text
-    html = _get(asgi, _CLIENT_B).text
-    with _as(app, _CLIENT_B):
-        assert not bool(inst.authed)
-    assert "You're in" not in html
-    assert secret not in html
-    assert str(inst.password or "") == ""
-
-
-def test_empty_password_through_set_mode_clears_the_stored_secret():
-    """``set_mode`` is on the sign-in path. An empty password clears the stored one.
-
-    A has stored a password with Show. B switches the sign-in tab with an
-    empty password and does not toggle. The intended stored password is "".
-    """
-    secret = "password12"
-    app, asgi, inst = _boot(Login, None)
-    _store_password(asgi, inst, secret)
-    controls = _controls(_get(asgi, _CLIENT_B).text)
-    set_mode = next(
+def _login_ctrl(asgi, client, action, **sealed):
+    return next(
         item
-        for item in controls
-        if item["action"] == "login.set_mode" and item["sealed"].get("mode") == "login"
+        for item in _controls(_get(asgi, client).text)
+        if item["action"] == action and all(item["sealed"].get(k) == v for k, v in sealed.items())
     )
-    posted = _post(
-        asgi,
-        set_mode,
-        {"email": "bee-b@x.test", "password": "", "name": ""},
-        _CLIENT_B,
-    )
+
+
+def _a_types_and_shows(app, asgi, inst, secret: str):
+    """A types an email and a password, then uses Show. Nothing of the password is kept."""
+    toggle = _login_ctrl(asgi, _CLIENT_A, "login.toggle_password")
+    typed = _post(asgi, toggle, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
+    assert typed.status_code == 200, typed.text
+    assert "ada-a@x.test" in typed.text  # A's own repaint keeps A's email
+    assert secret not in typed.text
+    assert secret not in _stored(app, inst)
+
+
+def test_empty_submit_does_not_sign_in_with_another_clients_password():
+    """A types a password and uses Show. B submits an empty password.
+
+    B is refused, ``authenticate`` is not called, and A's email is not on B's repaint.
+    """
+    secret = "password12"
+    app, asgi, inst = _boot(Login, None)
+    _a_types_and_shows(app, asgi, inst, secret)
+    seen = _watch_authenticate(inst)
+    submit = _login_ctrl(asgi, _CLIENT_B, "login.submit")
+    posted = _post(asgi, submit, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
     assert posted.status_code == 200, posted.text
-    assert str(inst.password or "") == ""
     with _as(app, _CLIENT_B):
         assert not bool(inst.authed)
+    assert seen == []
+    for html in (posted.text, _get(asgi, _CLIENT_B).text):
+        assert "You're in" not in html
+        assert secret not in html
+        assert "ada-a@x.test" not in html
+    assert secret not in _stored(app, inst)
+
+
+def test_empty_show_and_set_mode_do_not_sign_b_in():
+    """B uses Show and the sign-in tab with an empty password after A typed one. B stays out."""
+    secret = "password12"
+    app, asgi, inst = _boot(Login, None)
+    _a_types_and_shows(app, asgi, inst, secret)
+    seen = _watch_authenticate(inst)
+    for action, sealed in (("login.toggle_password", {}), ("login.set_mode", {"mode": "login"})):
+        ctrl = _login_ctrl(asgi, _CLIENT_B, action, **sealed)
+        r = _post(asgi, ctrl, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
+        assert r.status_code == 200, r.text
+        assert "ada-a@x.test" not in r.text
+    submit = _login_ctrl(asgi, _CLIENT_B, "login.submit")
+    posted = _post(asgi, submit, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
+    assert posted.status_code == 200, posted.text
+    with _as(app, _CLIENT_B):
+        assert not bool(inst.authed)
+    assert "You're in" not in posted.text
+    assert seen == []
+    assert secret not in _stored(app, inst)
+
+
+def test_successful_login_keeps_no_password():
+    """A signs in. The password is in no repaint and nowhere in state; A's email is A's only."""
+    secret = "password12"
+    app, asgi, inst = _boot(Login, None)
+    seen = _watch_authenticate(inst)
+    submit = _login_ctrl(asgi, _CLIENT_A, "login.submit")
+    posted = _post(asgi, submit, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
+    assert posted.status_code == 200, posted.text
+    assert seen == [secret]
+    assert "Signed in as ada-a@x.test" in posted.text
+    with _as(app, _CLIENT_A):
+        assert bool(inst.authed)
+        assert inst.email == "ada-a@x.test"
+    assert "ada-a@x.test" not in _get(asgi, _CLIENT_B).text
+    with _as(app, _CLIENT_B):
+        assert inst.email == ""
+    assert "password" not in vars(type(inst))
+    assert secret not in _stored(app, inst)
+    assert "ada-a@x.test" not in repr(vars(inst))  # per visitor, not app-wide

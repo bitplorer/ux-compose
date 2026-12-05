@@ -26,7 +26,7 @@ class Presence(Component):
 
     id = "presence"
     self_state = MorphState("here")
-    peers = RefState(("Noor · here", "Atelier · away"))
+    peers = RefState(("Noor · here", "Atelier · away"), shared=True)
     dirty = MorphState("idle")
 
     def render(self):

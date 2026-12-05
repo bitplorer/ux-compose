@@ -54,7 +54,7 @@ class Stats(Component):
         ("held", "On hold", "1"),
     )
 
-    items = RefState(())
+    items = RefState((), shared=True)
     dirty = MorphState("idle")
 
     def _items(self):

@@ -31,7 +31,7 @@ class Shelf(Component):
     id = "shelf"
     query = MorphState("")
     order = MorphState("alpha")
-    items = RefState(tuple(s for s, _, _ in CATALOG))
+    items = RefState(tuple(s for s, _, _ in CATALOG), shared=True)
     dirty = MorphState("idle")
 
     def _visible(self):

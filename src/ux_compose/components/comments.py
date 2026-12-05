@@ -28,20 +28,32 @@ from ux_compose.author import act, field, mark_dirty
 class Comments(Component):
     """Thread. Lines in RefState. Reply-to is a named MorphState.
 
-    Posting is public here. A moderated / billed post would take a Cap.
-    Hide (moderate) is Cap-protected.
+    The thread is one shared list for every visitor. Posting takes a Cap; a
+    post is clipped to ``MAX_TEXT`` characters and the thread keeps the last
+    ``MAX_ROWS`` rows. Rows carry a neutral author (``AUTHOR``).
+    Hide (moderate) is Cap-protected and also needs ``can_moderate()``,
+    which is False by default: override it with the host's moderator check.
     """
+
+    AUTHOR = "Guest"
+    MAX_TEXT = 500
+    MAX_ROWS = 100
+
+    def can_moderate(self) -> bool:
+        """Host seam. True lets this visitor hide comments for everyone."""
+        return False
 
     id = "comments"
     lines = RefState(
         (
             {"id": "c1", "who": "Noor", "text": "Hold the oil finish."},
             {"id": "c2", "who": "Atelier", "text": "Noted — batch on Friday."},
-        )
+        ),
+        shared=True,
     )
     reply_to = MorphState("")
     dirty = MorphState("idle")
-    _seq = RefState(2)
+    _seq = RefState(2, shared=True)
 
     def render(self):
         rows = list(self.lines or ())
@@ -75,7 +87,7 @@ class Comments(Component):
 
             div(
                 act("comments.post", "Post a stand-in", kind="ghost", text="Ship to the house."),
-                act("comments.moderate", "Hide last (Cap)", kind="text"),
+                act("comments.moderate", "Hide last (Cap)", kind="text") if self.can_moderate() else "",
                 className="row-actions",
             ),
         )
@@ -88,18 +100,21 @@ class Comments(Component):
 
     @action(caps=("comments.post",))
     def post(self, text: str = ""):
-        text = (text or "").strip() or "…"
+        text = (text or "").strip()[: self.MAX_TEXT] or "…"
         self._seq = int(self._seq or 0) + 1
-        row = {"id": f"c{self._seq}", "who": "You", "text": text}
+        row = {"id": f"c{self._seq}", "who": self.AUTHOR, "text": text}
         if self.reply_to:
             row["text"] = f"↳ {text}"
-        self.lines = tuple(self.lines or ()) + (row,)
+        self.lines = (tuple(self.lines or ()) + (row,))[-self.MAX_ROWS:]
         self.reply_to = ""
         mark_dirty(self)
         return update_with(self, extra_ops=[notify("posted")])
 
     @action(caps=("comments.moderate",))
     def moderate(self):
+        if not self.can_moderate():
+            # The thread is shared: hiding a row hides it for every visitor.
+            return update_with(self, extra_ops=[notify("Only a moderator can hide comments")])
         rows = list(self.lines or ())
         if rows:
             rows = rows[:-1]

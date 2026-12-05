@@ -28,7 +28,7 @@ def _html(app) -> str:
     return str(inst.render())
 
 
-def test_toggle_attaches_password_on_morph():
+def test_toggle_morphs_without_keeping_the_password():
     app = _boot(strict_caps=False)
     ops = app.dispatch(
         "login.toggle_password",
@@ -39,18 +39,18 @@ def test_toggle_attaches_password_on_morph():
     html = _html(app)
     assert 'id="login"' in html
     assert "password12" not in html
-    assert str(app.behavior.get("login").password or "") == "password12"
+    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
     assert 'type="text"' in html
     assert "Hide" in html
 
 
-def test_toggle_hide_keeps_value():
+def test_toggle_hide_paints_no_value():
     app = _boot(strict_caps=False)
     app.dispatch("login.toggle_password", password="password12", email="a@b.co")
     app.dispatch("login.toggle_password", password="password12", email="a@b.co")
     html = _html(app)
     assert "password12" not in html
-    assert str(app.behavior.get("login").password or "") == "password12"
+    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
     assert 'type="password"' in html
     assert "Show" in html
 
@@ -76,7 +76,7 @@ def test_set_mode_keeps_typed_values():
     assert "Create account" in html
     assert "you@atelier.test" in html
     assert "password12" not in html
-    assert str(app.behavior.get("login").password or "") == "password12"
+    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
     assert 'name="name"' in html
     assert 'aria-selected="true"' in html
     assert 'id="login-p-signup"' in html
@@ -117,7 +117,7 @@ def test_empty_password_asks_for_a_password():
     inst = app.behavior.get("login")
     assert not bool(inst.authed)
     assert str(inst.err_password) == "Enter your password."
-    assert str(inst.password or "") == ""
+    assert not hasattr(inst, "password")
     assert "8" not in str(inst.err_password)
 
 
@@ -192,7 +192,7 @@ def test_submit_accepts_and_clears_secret():
     )
     inst = app.behavior.get("login")
     assert bool(inst.authed)
-    assert str(inst.password or "") == ""
+    assert not hasattr(inst, "password")
     html = _html(app)
     assert "You're in" in _htmlmod.unescape(html)  # ux-dom 0.2: &#39;
 

@@ -31,9 +31,9 @@ ROWS = (
 
 class Kanban(Component):
     id = "kanban"
-    cut = RefState(("linen-01", "clay-04"))
-    make = RefState(("oak-02",))
-    keep = RefState(("wool-03",))
+    cut = RefState(("linen-01", "clay-04"), shared=True)
+    make = RefState(("oak-02",), shared=True)
+    keep = RefState(("wool-03",), shared=True)
     dirty = MorphState("idle")
     COLS = ("cut", "make", "keep")
 

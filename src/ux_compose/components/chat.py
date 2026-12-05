@@ -35,9 +35,16 @@ from ux_compose import (
 
 
 class Chat(Component):
-    """A short desk thread. The log is RefState; typing is MorphState."""
+    """A short desk thread. The log is one shared RefState room; typing is MorphState.
+
+    Sent lines carry a neutral author (``AUTHOR``), are clipped to
+    ``MAX_TEXT`` characters, and the room keeps the last ``MAX_ROWS`` lines.
+    """
 
     id = "chat"
+    AUTHOR = "Guest"
+    MAX_TEXT = 500
+    MAX_ROWS = 100
     _SEAMS = {}
 
     class_card = (
@@ -59,7 +66,7 @@ class Chat(Component):
         "border-0 bg-stone-800 px-5 text-sm font-medium text-stone-50"
     )
 
-    lines = RefState(("Atelier: the table is set.",))
+    lines = RefState(("Atelier: the table is set.",), shared=True)
     draft = RefState("")
     typing = MorphState(False)
     dirty = MorphState("idle")
@@ -69,6 +76,10 @@ class Chat(Component):
 
     def _mark(self):
         self.dirty = "b" if self.dirty == "a" else "a"
+
+    def _append(self, line: str) -> None:
+        # The room is shared: bound it so one visitor cannot grow every page.
+        self.lines = (tuple(self.lines or ()) + (line,))[-self.MAX_ROWS:]
 
     def render(self, *, shell=None, **slots):
         arrange_slots(self, seams=getattr(self, '_SEAMS', {}), shell=shell, **slots)
@@ -127,8 +138,8 @@ class Chat(Component):
 
     @action(caps=("chat.send",))
     def send(self, text: str = ""):
-        line = (text or str(self.draft or "")).strip() or "…"
-        self.lines = tuple(self.lines or ()) + (f"You: {line}",)
+        line = (text or str(self.draft or "")).strip()[: self.MAX_TEXT] or "…"
+        self._append(f"{self.AUTHOR}: {line}")
         self.draft = ""
         self.typing = False
         self._mark()
@@ -142,6 +153,6 @@ class Chat(Component):
     @action(caps=())
     def peer_done(self):
         self.typing = False
-        self.lines = tuple(self.lines or ()) + ("Atelier: held until you place.",)
+        self._append("Atelier: held until you place.")
         self._mark()
         return update_with(self)

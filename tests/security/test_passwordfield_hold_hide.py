@@ -1,6 +1,6 @@
 """Reveal and Hide must not leave the secret in a plain-text input.
 
-Hold stores the secret and paints ``value=""``. Reveal and Hide only
+Hold never stores the secret and paints ``value=""``. Reveal and Hide only
 change the button. The typed secret must be gone from the DOM after
 Hold and after Hide.
 
@@ -140,15 +140,9 @@ def _secret_input(chrome: _Chrome) -> dict:
     )
 
 
-def _reset(inst) -> None:
-    """Reset the process-wide secret. ``shown`` / ``dirty`` start fresh with ``new_visitor``."""
-    inst.secret = ""
-
-
 @pytest.mark.parametrize("parent", ["dialog", "sheet"])
 def test_hold_and_hide_leave_no_plain_text_secret(chrome, password_origin, parent):
-    inst = password_origin["inst"]
-    _reset(inst)
+    # Nothing to reset: the secret is never stored; ``has_secret`` / ``shown`` start fresh per visitor.
     chrome.new_visitor()
     chrome.goto(password_origin["origin"] + f"?parent={parent}")
     placed = _secret_input(chrome)

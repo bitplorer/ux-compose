@@ -29,7 +29,6 @@ from ux_compose.wire.caps import register_live_channel
 
 _EMAIL = "you@atelier.test"
 _PASSWORD = "password12"
-_STORED = "stored-secret-99"
 
 
 def _chrome_bin() -> str:
@@ -219,11 +218,7 @@ def chrome():
 
 
 def _reset(inst) -> None:
-    """Reset the process-wide fields. Per-visitor ones start fresh with ``new_visitor``."""
-    inst.password = _STORED
-    inst.email = ""
-    inst.name = ""
-    inst.err_password = inst.err_email = inst.err_name = inst.err_form = ""
+    """Login fields are per visitor and start fresh with ``new_visitor``. The password is never stored."""
     inst.signed_in_with = []
 
 
@@ -268,9 +263,7 @@ def _sign_in_after(chrome: _Chrome, page: dict, steps: list[str]) -> str:
                 "document.querySelector('[data-channel-action=\"login.toggle_password\"]').textContent.includes('Show')",
             )
         elif step == "sign":
-            # Show stored the typed password. Put a different secret back
-            # so sign-in has to post the typed one.
-            inst.password = _STORED
+            # Nothing stores the password, so sign-in has to post the typed one.
             inst.signed_in_with = []
             chrome.evaluate(
                 "document.querySelector('[data-channel-action=\"login.submit\"]').click()"
@@ -319,7 +312,6 @@ def _assert_typed_password(page: dict, text: str) -> None:
     assert "You're in" in text
     signed = list(page["inst"].signed_in_with)
     assert signed == [_PASSWORD]
-    assert _STORED not in signed
 
 
 def test_typed_password_survives_show_then_sign_in(chrome, login_origin):

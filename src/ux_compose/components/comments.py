@@ -45,8 +45,10 @@ class Comments(Component):
         It runs twice: on the page GET (to paint Hide) and in ``moderate``.
         A page GET has no verified Cap subject, so per-visitor state reads
         its seed there. Decide from ``ux_compose.visitor.current_subject()``
-        (bound on both) or the host's own session, and return False when
-        there is no subject. The default is False (fail-closed).
+        (bound on both) or the host's own session: compare the logged-in
+        identity against your moderators, never an ``anon:`` visitor id
+        (anyone can get a fresh one), and return False when there is no
+        logged-in subject. The default is False (fail-closed).
         """
         return False
 

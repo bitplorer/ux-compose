@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from ux_behavior import AuthorityError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -84,7 +85,7 @@ def test_chat_log_and_send():
     assert bool(inst.typing)
     html = _html(app, "chat")
     assert "typing" in html.lower()
-    with pytest.raises(Exception):
+    with pytest.raises(AuthorityError):
         app.dispatch("chat.peer_done")  # the shared room: a Cap, not a public action
     with app.trust():
         app.dispatch("chat.peer_done")

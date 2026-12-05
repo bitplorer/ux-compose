@@ -6,7 +6,10 @@ that a shared write by A is on B's page while A's own input is not.
 from __future__ import annotations
 
 from apps.pulseboard.widgets import PulseFeed, PulseKanban, PulsePresence, PulseProgress, PulseSlider, PulseWatchlist
-from tests.security.test_visitor_isolation import _CLIENT_A, _CLIENT_B, _boot, _controls, _get, _html, _post
+import pytest
+from ux_behavior import AuthorityError
+
+from tests.security.test_visitor_isolation import _CLIENT_A, _CLIENT_B, _as, _boot, _controls, _get, _html, _post
 from ux_compose.components.activityfeed import ActivityFeed
 from ux_compose.components.chat import Chat
 from ux_compose.components.comments import Comments
@@ -192,13 +195,16 @@ def test_a_comment_reply_is_clipped_with_its_prefix():
 
 def test_can_moderate_documents_the_page_get():
     """The hook's docstring tells a host what it can read on the page GET, and to fail closed."""
-    doc = Comments.can_moderate.__doc__ or ""
-    for needed in ("page GET", "current_subject()", "False"):
+    doc = " ".join((Comments.can_moderate.__doc__ or "").split())
+    for needed in ("page GET", "current_subject()", "logged-in identity", "anon:", "False"):
         assert needed in doc, needed
 
 
 def test_can_moderate_can_decide_from_the_visitor_on_page_get_and_action():
-    """``current_subject()`` is bound on the page GET and in ``moderate``, so a host check sees the same visitor."""
+    """``current_subject()`` is bound on the page GET and in ``moderate``, so a host check sees the same visitor.
+
+    The test compares an anonymous visitor id only to prove the binding; a host compares a logged-in identity.
+    """
 
     class ByVisitor(Comments):
         id = "comments"
@@ -222,8 +228,12 @@ def test_can_moderate_can_decide_from_the_visitor_on_page_get_and_action():
 
 
 def test_a_visitor_cannot_post_the_house_reply_into_the_shared_room():
-    """``peer_done`` writes the shared room: no visitor control, and a visitor's other Cap does not fit."""
-    _app, asgi, chat = _boot(Chat, None)
+    """``peer_done`` writes the shared room, so it needs ``chat.peer``: a visitor cannot run it."""
+    app, asgi, chat = _boot(Chat, None)
+    before = tuple(chat.lines)
+    with _as(app, _CLIENT_A), pytest.raises(AuthorityError):
+        app.dispatch("chat.peer_done")  # as the visitor, no Cap: public on main, refused with chat.peer
+    assert tuple(chat.lines) == before
     page = _get(asgi, _CLIENT_A).text
     assert "chat.peer_done" not in page
     send = next(c for c in _controls(page) if c["action"] == "chat.send")

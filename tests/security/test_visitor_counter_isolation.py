@@ -10,7 +10,7 @@ import re
 
 from tests.security.test_visitor_identity import _boot, _click, _visit
 from tests.asgi_http import asgi_get
-from ux_compose.visitor import HOST_COOKIE
+from ux_compose.visitor import COOKIE
 
 _NUM = re.compile(r'class="num"[^>]*>(\d+)<')
 
@@ -46,6 +46,6 @@ def test_forged_cookie_is_a_new_visitor_with_a_fresh_count():
 
     # Alice's visitor id with a made-up signature: not Alice, a new visitor.
     forged = alice.rsplit(".", 1)[0] + ".AAAA"
-    assert forged.startswith(f"{HOST_COOKIE}=anon:")
+    assert forged.startswith(f"{COOKIE}=anon:")
     assert _count(asgi, forged) == 0
     assert _count(asgi, None) == 0

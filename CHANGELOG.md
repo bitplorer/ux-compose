@@ -17,10 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `VisitorMiddleware` is installed innermost, so an
   `AuthenticationMiddleware` added before `use_channel` is seen: the
   logged-in user is the subject, not `anon:`.
-- Off localhost the visitor cookie is `__Host-uxc_visitor` with `Secure`,
-  also behind a TLS-terminating proxy. Local http dev (`localhost`,
-  `127.0.0.1`, `[::1]`) keeps the plain `uxc_visitor` without `Secure`.
-  See [host reference](docs/reference/host.md#visitor-identity).
+- Over https the visitor cookie is `__Host-uxc_visitor` with `Secure`
+  (Path=/, no Domain), and only that name is read. https is the request
+  scheme or the first `X-Forwarded-Proto` value, so it holds behind a
+  TLS-terminating proxy that sets that header. Plain http keeps
+  `uxc_visitor` without `Secure`. `uxcompose serve dev` forwards
+  `X-Forwarded-Proto` on both hops (HTTP and WebSocket). See
+  [host reference](docs/reference/host.md#visitor-identity).
+- A logged-in identity that starts with `anon:` is not accepted as the
+  subject, so a login cannot take an anonymous visitor's state.
 
 ### Added
 
@@ -40,8 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes per-visitor state.
 - Every page Cap is bound to its visitor (`sub=`). A logged-in user is
   `scope["user"].identity`. Anyone else gets a server-minted `anon:<random>`
-  in a signed `uxc_visitor` cookie (HttpOnly, SameSite=Lax, Secure over
-  HTTPS). A forged cookie gets a new visitor. The Channel principal is the
+  in a signed, HttpOnly, SameSite=Lax visitor cookie (name and `Secure`
+  as in the Security entry above). A forged cookie gets a new visitor. The Channel principal is the
   same subject, so a Cap painted for one visitor does not run for another.
   See [host reference](docs/reference/host.md#visitor-identity). Pins
   ux-channel @ `c7b763b`.

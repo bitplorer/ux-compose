@@ -28,7 +28,6 @@ from typing import Any, Callable, ContextManager, Mapping, Optional
 
 COOKIE = "uxc_visitor"
 HOST_COOKIE = "__Host-" + COOKIE
-_LOCAL = frozenset({"localhost", "127.0.0.1", "[::1]"})
 _ANON = "anon:"
 
 _subject: ContextVar[Optional[str]] = ContextVar("ux_compose_visitor_subject", default=None)
@@ -64,14 +63,16 @@ def _header(scope: Mapping[str, Any], name: bytes) -> list[str]:
 
 
 def cookie_name(scope: Mapping[str, Any]) -> str:
-    """``uxc_visitor`` on localhost (plain http dev), else ``__Host-uxc_visitor``.
+    """``__Host-uxc_visitor`` over https, else ``uxc_visitor``.
 
-    The ``__Host-`` name is Secure, Path=/, no Domain: only this exact host
-    over TLS can set it, whatever scheme a TLS-terminating proxy forwards.
+    https is the request scheme or the first ``X-Forwarded-Proto`` value (a
+    TLS-terminating proxy). The ``__Host-`` name is Secure, Path=/, no
+    Domain: only this exact host over TLS can set it. A spoofed header only
+    gives the sender a cookie its own browser drops on http.
     """
-    host = (_header(scope, b"host") or [""])[0].lower()
-    name = host if host.endswith("]") else host.rsplit(":", 1)[0]
-    return COOKIE if name in _LOCAL else HOST_COOKIE
+    proto = (_header(scope, b"x-forwarded-proto") or [""])[0].split(",")[0].strip().lower()
+    https = scope.get("scheme") in ("https", "wss") or proto == "https"
+    return HOST_COOKIE if https else COOKIE
 
 
 def _cookie(scope: Mapping[str, Any]) -> Optional[str]:
@@ -88,7 +89,9 @@ def identity(scope: Mapping[str, Any]) -> Optional[str]:
     """Logged-in subject from the identity port, else None."""
     user = scope.get("user")
     if user is not None and getattr(user, "is_authenticated", False):
-        return str(user.identity)
+        subject = str(user.identity)
+        # anon: is the server-minted namespace; a login must not claim a visitor's state.
+        return None if subject.startswith(_ANON) else subject
     return None
 
 

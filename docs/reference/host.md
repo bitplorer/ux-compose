@@ -460,21 +460,35 @@ Every request has a subject, and every page Cap is minted for it
 - **Logged in:** `scope["user"].identity` when `scope["user"].is_authenticated`
   (Starlette `AuthenticationMiddleware`, the identity port). Add it before
   or after `use_channel`: compose's `VisitorMiddleware` is installed
-  innermost, so it always sees `scope["user"]`.
+  innermost, so it always sees `scope["user"]`. An identity that starts
+  with `anon:` is not accepted: that namespace belongs to the server's
+  anonymous visitors, so the request falls back to the cookie visitor.
 - **Anonymous:** `anon:<random>`, minted by the server on a `GET` or
   `HEAD` response. Any other request (a `POST`, a WebSocket) without a
   valid cookie gets no visitor and no cookie, so its per-visitor writes
   are refused with a 401. A cross-site form therefore cannot plant a
   session. The browser's page `GET` always comes first and sets the
   cookie. The cookie is `HttpOnly; SameSite=Lax; Path=/`, no `Domain`,
-  no `Max-Age` (the visitor lasts for the browser session):
-  - Host `localhost`, `127.0.0.1` or `[::1]` (any port): named
-    `uxc_visitor`, without `Secure`, because browsers drop `Secure`
-    cookies on plain-http dev.
-  - Any other host: named `__Host-uxc_visitor`, with `Secure`, whatever
-    the request scheme (a TLS-terminating proxy forwards `http`). The
-    `__Host-` prefix means only this exact host, over TLS, can set it; a
-    plain `uxc_visitor` cookie is ignored there.
+  no `Max-Age` (the visitor lasts for the browser session). The scheme
+  picks the name. A request is https when the ASGI scheme is `https`
+  (`wss` for a WebSocket) or the first `X-Forwarded-Proto` value is
+  `https`:
+  - https: named `__Host-uxc_visitor`, with `Secure`. The `__Host-`
+    prefix means only this exact host, over TLS, can set it. Only this
+    name is read, so a plain `uxc_visitor` planted over http or by a
+    sibling host is ignored.
+  - Otherwise: named `uxc_visitor`, without `Secure`, because browsers
+    drop `Secure` cookies on http. Only this name is read.
+
+  Plain http works on any host (a LAN address, a docker name,
+  `serve prod`), but its cookie has no `Secure`. Use https in production.
+  Behind a TLS-terminating proxy (nginx, a load balancer), the proxy must
+  say so, or the cookie stays plain: set
+  `proxy_set_header X-Forwarded-Proto $scheme;` and run uvicorn with
+  `--proxy-headers` and `--forwarded-allow-ips` naming the proxy.
+  `uxcompose serve dev` forwards its own scheme to both workers as
+  `X-Forwarded-Proto`, so the page and the channel WebSocket read the same
+  name, also through a `--tunnel` https URL.
 
   The value is the id and an HMAC-SHA256 over it. The key is derived from
   the Channel secret for this one purpose, so a visitor cookie never

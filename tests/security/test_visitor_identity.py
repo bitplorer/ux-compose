@@ -1,7 +1,7 @@
 """Every visitor gets a server-minted subject, and page Caps are bound to it.
 
 An anonymous visitor is ``anon:<random>`` in a signed, HttpOnly,
-SameSite=Lax cookie (``__Host-`` and Secure off localhost). A page GET with
+SameSite=Lax cookie (``__Host-`` and Secure over https). A page GET with
 a missing or forged cookie gets a new visitor; a cookieless POST gets none. A logged-in user (``scope["user"]``) replaces the anonymous
 one. A Cap minted on one visitor's page does not run for another visitor.
 """
@@ -96,7 +96,7 @@ def test_first_visit_sets_a_signed_http_only_lax_cookie():
     _cookie, caps, set_cookie = _visit(_boot())
     assert set_cookie is not None
     assert re.fullmatch(
-        rf"{HOST_COOKIE}=anon:[\w-]+\.[\w-]+; Path=/; HttpOnly; SameSite=Lax; Secure", set_cookie
+        rf"{COOKIE}=anon:[\w-]+\.[\w-]+; Path=/; HttpOnly; SameSite=Lax", set_cookie
     ), set_cookie
     assert "counter.inc" in caps
 
@@ -112,11 +112,11 @@ def test_returning_visitor_keeps_the_cookie():
 @pytest.mark.parametrize(
     "forged",
     [
-        f"{HOST_COOKIE}=anon:attacker.AAAA",
-        f"{HOST_COOKIE}=garbage",
-        f"{HOST_COOKIE}=",
-        f'{HOST_COOKIE}="unterminated',
-        f'{HOST_COOKIE}="anon:x.\\351"',  # quoted octal: the parser unescapes it to non-ASCII
+        f"{COOKIE}=anon:attacker.AAAA",
+        f"{COOKIE}=garbage",
+        f"{COOKIE}=",
+        f'{COOKIE}="unterminated',
+        f'{COOKIE}="anon:x.\\351"',  # quoted octal: the parser unescapes it to non-ASCII
     ],
 )
 def test_forged_cookie_gets_a_fresh_visitor(forged):
@@ -127,11 +127,11 @@ def test_forged_cookie_gets_a_fresh_visitor(forged):
     assert "anon:attacker" not in cookie
 
 
-def _run(method="GET", host=b"example.com", cookie=None, scheme="http"):
+def _run(method="GET", cookie=None, scheme="http", proto=None, scope_type="http"):
     """One request through VisitorMiddleware. Returns (subject seen, Set-Cookie or None)."""
     from ux_compose.visitor import current_subject
 
-    seen = {}
+    seen = {"set-cookie": None}
 
     async def inner(scope, receive, send):
         seen["subject"] = current_subject()
@@ -142,17 +142,14 @@ def _run(method="GET", host=b"example.com", cookie=None, scheme="http"):
         if message["type"] == "http.response.start":
             seen["set-cookie"] = dict(message["headers"]).get(b"set-cookie")
 
-    headers = [(b"host", host)] if host else []
+    headers = [(b"host", b"app.example.com")]
+    if proto:
+        headers.append((b"x-forwarded-proto", proto.encode()))
     if cookie:
         headers.append((b"cookie", cookie.encode()))
-    scope = {"type": "http", "method": method, "scheme": scheme, "headers": headers}
+    scope = {"type": scope_type, "method": method, "scheme": scheme, "headers": headers}
     asyncio.run(VisitorMiddleware(inner, key=KEY)(scope, None, send))
     return seen["subject"], seen["set-cookie"]
-
-
-def test_https_cookie_is_secure():
-    _subject, set_cookie = _run(scheme="https")
-    assert set_cookie.endswith(b"; HttpOnly; SameSite=Lax; Secure")
 
 
 # --- A: only a page read mints a visitor (no CSRF session swap) ----------------
@@ -169,7 +166,7 @@ def test_cookieless_write_mints_no_visitor(method):
 def test_cookieless_read_mints_a_visitor(method):
     subject, set_cookie = _run(method)
     assert subject.startswith("anon:")
-    assert set_cookie.startswith(f"{HOST_COOKIE}={subject}.".encode())
+    assert set_cookie.startswith(f"{COOKIE}={subject}.".encode())
 
 
 def test_cookieless_post_cannot_click_a_cap():
@@ -180,35 +177,135 @@ def test_cookieless_post_cannot_click_a_cap():
     assert status == 401 and body["ok"] is False, body
 
 
-# --- C: __Host- cookie, Secure off localhost ------------------------------------
+# --- C: the scheme picks the cookie: __Host- + Secure over https ----------------
 
 
-def test_proxied_https_gets_a_host_prefixed_secure_cookie():
-    """Behind a TLS-terminating proxy the scheme is http: still Secure, __Host-."""
-    _subject, set_cookie = _run(host=b"app.example.com:8000")
+@pytest.mark.parametrize("scheme, proto", [("https", None), ("http", "https"), ("http", "https, http")])
+def test_https_gets_a_host_prefixed_secure_cookie(scheme, proto):
+    """Direct TLS, or a TLS-terminating proxy that sends X-Forwarded-Proto."""
+    _subject, set_cookie = _run(scheme=scheme, proto=proto)
     name, _, attrs = set_cookie.decode().partition("=")
     assert name == HOST_COOKIE
     assert attrs.split("; ")[1:] == ["Path=/", "HttpOnly", "SameSite=Lax", "Secure"]
     assert "Domain" not in attrs
 
 
-@pytest.mark.parametrize("host", [b"localhost", b"localhost:8000", b"127.0.0.1:8000", b"[::1]", b"[::1]:8000"])
-def test_local_http_dev_gets_the_plain_cookie(host):
-    _subject, set_cookie = _run(host=host)
+@pytest.mark.parametrize("proto", [None, "http", "http, https"])
+def test_plain_http_gets_the_plain_cookie(proto):
+    _subject, set_cookie = _run(proto=proto)
     assert set_cookie.startswith(f"{COOKIE}=anon:".encode())
     assert b"Secure" not in set_cookie
 
 
-def test_plain_cookie_is_not_read_off_localhost():
-    """A plain (non-__Host-) cookie can be planted by a sibling host: ignore it."""
+def test_https_reads_only_the_host_cookie():
+    """A plain cookie can be planted over http or by a sibling host: ignore it on https."""
     planted = f"{COOKIE}={new_visitor(KEY)[1]}"
-    subject, set_cookie = _run(cookie=planted)
+    subject, set_cookie = _run(cookie=planted, proto="https")
     assert subject != planted.split("=", 1)[1].rpartition(".")[0]
-    assert set_cookie is not None
+    assert set_cookie.startswith(HOST_COOKIE.encode())
     value = f"{HOST_COOKIE}={new_visitor(KEY)[1]}"
-    subject, set_cookie = _run(cookie=value)
+    subject, set_cookie = _run(cookie=value, proto="https")
     assert subject == value.split("=", 1)[1].rpartition(".")[0]
     assert set_cookie is None
+    # And the __Host- cookie is not read on plain http.
+    subject, _ = _run("POST", cookie=value)
+    assert subject is None
+
+
+def test_wss_websocket_reads_the_host_cookie():
+    value = f"{HOST_COOKIE}={new_visitor(KEY)[1]}"
+    subject, _ = _run(cookie=value, scheme="wss", scope_type="websocket")
+    assert subject == value.split("=", 1)[1].rpartition(".")[0]
+
+
+def _jar_round_trip(base_url, headers=None):
+    """A real cookie jar: GET the page, click its Cap. Returns (Set-Cookie, click status)."""
+    import httpx
+
+    async def go():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=_boot()), base_url=base_url, headers=headers
+        ) as client:
+            page = await client.get("/")
+            parser = _Controls()
+            parser.feed(page.text)
+            click = await client.post(
+                "/ux-channel/action",
+                json={"v": "1", "action": "counter.inc", "args": {"sku": "tick"}, "cap": parser.caps["counter.inc"]},
+                headers={"content-type": _CHANNEL, "accept": _CHANNEL, "x-channel": "1"},
+            )
+            return page.headers.get("set-cookie"), click.status_code, click.text
+
+    return asyncio.run(go())
+
+
+@pytest.mark.parametrize("base_url", ["http://192.168.1.20:8000", "http://myapp:8000", "http://localhost:8000"])
+def test_plain_http_on_any_host_round_trips(base_url):
+    """LAN IP, docker name, serve prod on 0.0.0.0: the browser keeps the cookie, the click runs."""
+    set_cookie, status, text = _jar_round_trip(base_url)
+    assert set_cookie.startswith(f"{COOKIE}=anon:") and "Secure" not in set_cookie
+    assert status == 200, text
+
+
+def test_https_round_trips_with_the_host_cookie():
+    set_cookie, status, text = _jar_round_trip("https://myapp")
+    assert set_cookie.startswith(f"{HOST_COOKIE}=anon:") and set_cookie.endswith("; Secure")
+    assert status == 200, text
+
+
+def test_forwarded_https_sets_the_host_cookie_and_clicks():
+    """Behind a TLS proxy the app sees http plus X-Forwarded-Proto: https."""
+    asgi = _boot()
+    proxy = {"x-forwarded-proto": "https"}
+    r = asgi_get(asgi, "/", headers=proxy)
+    set_cookie = r.headers["set-cookie"]
+    assert set_cookie.startswith(f"{HOST_COOKIE}=anon:") and set_cookie.endswith("; Secure")
+    parser = _Controls()
+    parser.feed(r.text)
+    r = asgi_post_json(
+        asgi,
+        "/ux-channel/action",
+        {"v": "1", "action": "counter.inc", "args": {"sku": "tick"}, "cap": parser.caps["counter.inc"]},
+        headers={"content-type": _CHANNEL, "accept": _CHANNEL, "cookie": set_cookie.split(";", 1)[0], **proxy},
+    )
+    assert r.status_code == 200 and r.json()["ok"] is True, r.text
+
+
+def test_https_cookie_is_secure():
+    _subject, set_cookie = _run(scheme="https")
+    assert set_cookie.endswith(b"; HttpOnly; SameSite=Lax; Secure")
+
+
+def test_use_channel_after_the_app_started_raises():
+    app = App.boot("Late", strict_caps=True)
+    app.add(Counter)
+    asgi = FastAPI()
+    asgi.middleware_stack = asgi.build_middleware_stack()  # what the first request does
+    with pytest.raises(RuntimeError, match="before the ASGI app starts"):
+        app.use_channel(asgi_app=asgi)
+
+
+def test_logged_in_identity_cannot_claim_the_anon_namespace():
+    """A login named anon:<id> must not read or write that visitor's state."""
+    from ux_compose.visitor import current_subject
+
+    class User:
+        is_authenticated = True
+        identity = new_visitor(KEY)[0]
+
+    seen = {}
+
+    async def inner(scope, receive, send):
+        seen["subject"] = current_subject()
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    async def send(message):
+        pass
+
+    scope = {"type": "http", "method": "GET", "scheme": "http", "user": User(), "headers": []}
+    asyncio.run(VisitorMiddleware(inner, key=KEY)(scope, None, send))
+    assert seen["subject"] != User.identity
+    assert seen["subject"].startswith("anon:")  # a fresh server-minted visitor
 
 
 def test_logged_in_user_replaces_the_anonymous_visitor():

@@ -24,6 +24,7 @@ REQUEST_NAME = ".uxcompose-serve-dev.restart"
 # locked bag is reported as a failed clear, not a timeout.
 CLEAR_TIMEOUT_S = 10.0
 _TOKEN = re.compile(r"\A[0-9a-f]{32}\Z")
+_REPLACE_TRIES = 100  # x 10 ms: bounded, far past any reader's open window
 
 
 def pid_path(cwd: str | None = None) -> Path:
@@ -48,10 +49,26 @@ def _atomic_write(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     tmp.write_text(text, encoding="utf-8")
     try:
+        # Windows refuses a replace while another process has the target open
+        # (a poller reading it, or a concurrent replace); that lasts microseconds.
+        for _ in range(_REPLACE_TRIES - 1):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                time.sleep(0.01)
         os.replace(tmp, path)
     except Exception:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _read(path: Path) -> str | None:
+    """File text, or None when missing or briefly locked by a Windows replace."""
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
 
 
 def write_restart_request(cwd: str | None, token: str) -> None:
@@ -60,11 +77,8 @@ def write_restart_request(cwd: str | None, token: str) -> None:
 
 
 def read_restart_request(cwd: str | None = None) -> str | None:
-    path = restart_request_path(cwd)
-    if not path.is_file():
-        return None
-    text = path.read_text(encoding="utf-8").strip()
-    if _TOKEN.fullmatch(text) is None:
+    text = _read(restart_request_path(cwd))
+    if text is None or _TOKEN.fullmatch(text) is None:
         return None
     return text
 
@@ -89,11 +103,7 @@ def matching_clear_status(cwd: str | None, token: str) -> str | None:
 
 
 def read_clear_result(cwd: str | None = None) -> str | None:
-    path = clear_result_path(cwd)
-    if not path.is_file():
-        return None
-    text = path.read_text(encoding="utf-8").strip()
-    return text or None
+    return _read(clear_result_path(cwd)) or None
 
 
 def _drop_clear_result(cwd: str | None) -> bool:

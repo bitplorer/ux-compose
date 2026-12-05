@@ -196,6 +196,37 @@ def test_restart_channel_without_sigusr1_pokes_by_token(tmp_path, monkeypatch):
     assert restart_channel(cwd=str(tmp_path), timeout=5) == 0
 
 
+def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
+    """Windows refuses os.replace onto a file another thread has open, and the
+    open fails during a replace. Neither side may raise: the origin's poll
+    thread would die, and restart-channel would time out for the session."""
+    from ux_compose.cli import serve_restart as mod
+
+    stop = threading.Event()
+    errors: list[BaseException] = []
+
+    def poller() -> None:
+        while not stop.is_set():
+            try:
+                mod.read_restart_request(str(tmp_path))
+                mod.read_clear_result(str(tmp_path))
+            except BaseException as exc:
+                errors.append(exc)
+                return
+
+    t = threading.Thread(target=poller, daemon=True)
+    t.start()
+    try:
+        for i in range(500):
+            mod.write_restart_request(str(tmp_path), f"{i:032x}")
+            mod.write_clear_result(str(tmp_path), True, f"{i:032x}")
+    finally:
+        stop.set()
+        t.join(5)
+    assert errors == []
+    assert mod.read_restart_request(str(tmp_path)) == f"{499:032x}"
+
+
 def test_stop_ends_a_child_and_its_grandchild(tmp_path):
     """Teardown works on this OS (Windows has no killpg) and stops the whole tree,
     like the ui reloader and its worker, or the Tailwind watcher."""

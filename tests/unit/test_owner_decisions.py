@@ -229,7 +229,7 @@ def test_clear_result_writes_use_a_distinct_tmp_name(tmp_path: Path, monkeypatch
     first.join(timeout=2)
     second.join(timeout=2)
     assert errors == []
-    assert len(names) == 2
+    # Windows refuses one of two concurrent replaces; the retry reuses its tmp name.
     assert len(set(names)) == 2
     text = mod.clear_result_path(str(tmp_path)).read_text(encoding="utf-8").strip()
     assert text in {f"{'ab' * 16} ok", f"{'cd' * 16} ok"}

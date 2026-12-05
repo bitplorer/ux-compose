@@ -115,6 +115,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `uxcompose serve dev` works on Windows. It crashed at once with `AssertionError: pass_fds not supported on Windows`. Same origin + ui + channel processes. On Windows each worker binds `--port` on 127.0.0.1 instead of an inherited `--fd`, `watchfiles` reloads the ui worker on `*.py` (uvicorn `--reload` there stops every process on the console), Ctrl-C ends each child tree with `taskkill /T /F`, and `serve restart-channel` pokes origin through its request token instead of SIGUSR1. Channel never reloads on a ui edit. POSIX is unchanged. `watchfiles` is required for `serve dev` on Windows. CI runs a serve dev smoke test on Linux, macOS and Windows.
+
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).
 
 - A fresh install 500'd on every request: opentelemetry-api 1.46.0 made

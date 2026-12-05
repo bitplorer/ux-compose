@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ast
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,9 +15,11 @@ from ux_compose.cli.serve_dev import (
     RELOAD_EXCLUDES,
     RELOAD_INCLUDES,
     listen_loopback,
+    ui_command,
+    worker_bind,
     worker_for,
 )
-from ux_compose.cli.serve_restart import PID_NAME, pid_path, restart_channel
+from ux_compose.cli.serve_restart import PID_NAME, _pid_alive, pid_path, restart_channel
 
 
 def test_channel_paths_stay_on_channel_worker():
@@ -123,3 +127,52 @@ def test_origin_keeps_channel_socket_for_restart():
     assert "SIGUSR1" in src
     assert "_respawn_channel" in src
     assert "channel_sock.close()" not in src.split("def run")[1].split("finally:")[0]
+
+
+def test_posix_worker_inherits_the_held_fd(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    sock = listen_loopback()
+    try:
+        bind, fds = worker_bind(sock)
+        assert bind == ["--fd", str(sock.fileno())]
+        assert fds == (sock.fileno(),)
+        assert sock.fileno() != -1  # still held
+    finally:
+        sock.close()
+
+
+def test_win32_worker_gets_a_port_and_no_pass_fds(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    sock = listen_loopback()
+    port = sock.getsockname()[1]
+    bind, fds = worker_bind(sock)
+    assert bind == ["--host", "127.0.0.1", "--port", str(port)]
+    assert fds == ()
+    assert sock.fileno() == -1  # closed, so the worker can bind it
+
+
+def test_posix_ui_reloads_with_uvicorn(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    cmd = ui_command("py", ["--fd", "7"], [".", "routes"])
+    assert cmd[:3] == ["py", "-m", "uvicorn"]
+    assert "--reload" in cmd and "--fd" in cmd
+    assert cmd[cmd.index("--reload-include") + 1] == "*.py"
+    assert cmd[-4:] == ["--reload-dir", ".", "--reload-dir", "routes"]
+
+
+def test_win32_ui_reloads_with_watchfiles_on_py_only(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    cmd = ui_command("py", ["--host", "127.0.0.1", "--port", "5"], [".", "routes"])
+    assert cmd[:3] == ["py", "-m", "watchfiles"]
+    assert cmd[cmd.index("--filter") + 1] == "python"
+    assert "--reload" not in cmd and "--fd" not in cmd
+    args = cmd[cmd.index("--args") + 1]
+    assert args == "ux_compose.hmr:asgi_factory --factory --host 127.0.0.1 --port 5"
+    assert cmd[-3:] == ["uvicorn.main", ".", "routes"]
+
+
+def test_pid_alive_sees_live_and_dead_processes():
+    assert _pid_alive(os.getpid())
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    assert not _pid_alive(proc.pid)

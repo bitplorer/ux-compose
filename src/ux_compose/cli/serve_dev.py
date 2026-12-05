@@ -31,7 +31,14 @@ run in ``serve prod`` or deploy.
 
 Every child leads its own process group. SIGINT, SIGTERM and SIGHUP stop
 each group (SIGTERM, wait, then SIGKILL). Then Ctrl-C returns 0, and
-SIGTERM / SIGHUP end origin by that signal. POSIX only, like ``--fd``.
+SIGTERM / SIGHUP end origin by that signal.
+
+Windows has no ``pass_fds`` or ``killpg``. There each worker gets
+``--port`` instead of ``--fd`` (``worker_bind``), each child starts in a
+new process group, ``watchfiles`` reloads the ui (``ui_command``), and
+``_stop`` is ``taskkill /T /F``. Ctrl-C and Ctrl-Break stop it. With
+no SIGUSR1, origin polls the restart-request file for a new token.
+channel never reloads on any OS; only ``serve restart-channel`` restarts it.
 
 The WebSocket proxy ends when either side closes. The close code and
 reason go to the other side.
@@ -292,7 +299,7 @@ class _StopSignals:
     forwarded as SIGTERM and the origin shuts down the same way.
     """
 
-    NAMES = ("SIGINT", "SIGTERM", "SIGHUP")
+    NAMES = ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK")  # SIGBREAK: Windows Ctrl-Break
 
     def __init__(self) -> None:
         self.signum = 0
@@ -363,7 +370,40 @@ def _spawn(
         pass_fds=pass_fds,
         close_fds=True,
         start_new_session=True,
+        # Windows: terminal Ctrl-C reaches origin alone; origin stops the rest.
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
     )
+
+
+def ui_command(py: str, bind: list[str], reload_dirs: list[str]) -> list[str]:
+    """The ui worker: ``hmr:asgi_factory`` under a ``*.py`` reloader.
+
+    POSIX: uvicorn ``--reload``. Windows: uvicorn ``--reload`` restarts
+    its worker with a CTRL_C_EVENT to the whole console, which stops
+    origin too, and a worker in its own process group never sees it.
+    There ``watchfiles`` (``--filter python``: ``*.py`` only, so CSS
+    writes do not restart it) restarts a plain uvicorn instead.
+    """
+    app = ["ux_compose.hmr:asgi_factory", "--factory", *bind]
+    if sys.platform == "win32":
+        return [
+            py, "-m", "watchfiles",
+            "--filter", "python",
+            "--target-type", "function",
+            "--args", " ".join(app),
+            "uvicorn.main",
+            *reload_dirs,
+        ]
+    cmd = [
+        py, "-m", "uvicorn", *app,
+        "--reload",
+        "--reload-include", "*.py",
+        "--reload-exclude", "*.css",
+        "--reload-exclude", "assets/*",
+    ]
+    for directory in reload_dirs:
+        cmd.extend(["--reload-dir", directory])
+    return cmd
 
 
 def _killpg(proc: subprocess.Popen, sig: int) -> bool:
@@ -383,6 +423,9 @@ def _stop(*procs: subprocess.Popen | None, timeout: float = 3.0) -> None:
     group to empty, not only for the Popen.
     """
     live = [p for p in procs if p is not None]
+    if sys.platform == "win32":
+        _stop_windows(live)
+        return
     for proc in live:
         _killpg(proc, signal.SIGTERM)
     deadline = time.monotonic() + timeout
@@ -395,6 +438,22 @@ def _stop(*procs: subprocess.Popen | None, timeout: float = 3.0) -> None:
         time.sleep(0.05)
     for proc in live:
         _killpg(proc, signal.SIGKILL)
+        proc.wait()
+
+
+def _stop_windows(live: list[subprocess.Popen]) -> None:
+    """``taskkill /T /F`` each child's tree, the ui reloader's worker too.
+
+    A hard stop: no console signal of ours reaches the ui on its own
+    console. Dev state is in the sqlite bag, which survives a hard stop.
+    """
+    for proc in live:
+        if proc.poll() is None:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         proc.wait()
 
 
@@ -418,6 +477,22 @@ def listen_loopback() -> socket.socket:
     sock.listen(2048)
     sock.set_inheritable(True)
     return sock
+
+
+def worker_bind(sock: socket.socket) -> tuple[list[str], tuple[int, ...]]:
+    """uvicorn bind args and ``pass_fds`` for the worker on ``sock``.
+
+    POSIX: the worker inherits the held listener (``--fd``). Windows has
+    no ``pass_fds``, so the socket is closed and its port passed.
+    """
+    if sys.platform != "win32":
+        return ["--fd", str(sock.fileno())], (sock.fileno(),)
+    port = sock.getsockname()[1]
+    # shortcut: the port is free from this close until uvicorn binds, so
+    # another process can take it then. Upgrade if uvicorn grows a
+    # Windows socket handoff (its --fd assumes an inherited POSIX fd).
+    sock.close()
+    return ["--host", "127.0.0.1", "--port", str(port)], ()
 
 
 def _watch_workers(
@@ -444,7 +519,11 @@ def _watch_workers(
                 "serve-dev: a worker exited — stopping the origin process",
                 file=sys.stderr,
             )
-            os.kill(os.getpid(), signal.SIGTERM)
+            if sys.platform == "win32":
+                # os.kill on our own pid is TerminateProcess there: no teardown.
+                signal.raise_signal(signal.SIGTERM)
+            else:
+                os.kill(os.getpid(), signal.SIGTERM)
             return
 
 
@@ -477,6 +556,8 @@ def run(
     channel_port = int(channel_sock.getsockname()[1])
     ui_url = f"http://127.0.0.1:{ui_port}"
     channel_url = f"http://127.0.0.1:{channel_port}"
+    ui_bind, ui_fds = worker_bind(ui_sock)
+    channel_bind, channel_fds = worker_bind(channel_sock)
 
     os.environ[UI_URL_ENV] = ui_url
     os.environ[CHANNEL_URL_ENV] = channel_url
@@ -510,21 +591,8 @@ def run(
             target=_tunnel_worker, name="uxcompose-tunnel", daemon=True
         ).start()
 
-    channel_cmd = [
-        py, "-m", "uvicorn", app_ref,
-        "--fd", str(channel_sock.fileno()),
-    ]
-    ui_cmd = [
-        py, "-m", "uvicorn", "ux_compose.hmr:asgi_factory",
-        "--factory",
-        "--fd", str(ui_sock.fileno()),
-        "--reload",
-        "--reload-include", "*.py",
-        "--reload-exclude", "*.css",
-        "--reload-exclude", "assets/*",
-    ]
-    for directory in reload_dirs:
-        ui_cmd.extend(["--reload-dir", directory])
+    channel_cmd = [py, "-m", "uvicorn", app_ref, *channel_bind]
+    ui_cmd = ui_command(py, ui_bind, reload_dirs)
 
     channel_holder: list = [None]
     ui_proc = None
@@ -558,7 +626,7 @@ def run(
                     channel_cmd,
                     cwd=root,
                     extra_env=session_env,
-                    pass_fds=(channel_sock.fileno(),),
+                    pass_fds=channel_fds,
                 )
             deadline = time.time() + 8
             while time.time() < deadline:
@@ -584,7 +652,7 @@ def run(
     def _on_restart_signal(signum, frame) -> None:
         if not claim_channel_restart(restarting, restart_lock):
             print(
-                "serve-dev: restart already in progress; ignoring SIGUSR1",
+                "serve-dev: restart already in progress; ignoring this one",
                 file=sys.stderr,
             )
             return
@@ -604,6 +672,16 @@ def run(
             release_channel_restart(restarting, restart_lock)
             raise
 
+    def _poll_restart_requests() -> None:
+        """No SIGUSR1 (Windows): a new token in the request file is the poke."""
+        seen = read_restart_request(root)
+        while not stopping.is_set():
+            time.sleep(0.2)
+            token = read_restart_request(root)
+            if token and token != seen:
+                seen = token
+                _on_restart_signal(None, None)
+
     stop.install()
     try:
         if css_watch:
@@ -614,14 +692,14 @@ def run(
                 channel_cmd,
                 cwd=root,
                 extra_env=session_env,
-                pass_fds=(channel_sock.fileno(),),
+                pass_fds=channel_fds,
             )
         with stop.held():
             ui_proc = _spawn(
                 ui_cmd,
                 cwd=root,
                 extra_env={**session_env, "UXCOMPOSE_APP": app_ref},
-                pass_fds=(ui_sock.fileno(),),
+                pass_fds=ui_fds,
             )
         ui_sock.close()
         deadline = time.time() + 12
@@ -645,7 +723,7 @@ def run(
         print(
             f"serve-dev: origin http://{host}:{port}  "
             f"ui {ui_url} (reload *.py)  "
-            f"channel {channel_url} (stable)  "
+            f"channel {channel_url} (stable, pid {channel_holder[0].pid})  "
             f"session {session}"
         )
         try:
@@ -659,6 +737,12 @@ def run(
         usr1 = getattr(signal, "SIGUSR1", None)
         if usr1 is not None:
             signal.signal(usr1, _on_restart_signal)
+        else:
+            threading.Thread(
+                target=_poll_restart_requests,
+                name="serve-dev-restart-poll",
+                daemon=True,
+            ).start()
         write_pid(root)
         pid_written = True
         threading.Thread(

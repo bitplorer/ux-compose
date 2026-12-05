@@ -12,7 +12,9 @@ import sys
 def _missing_serve_dev_extras() -> list[str]:
     """Packages origin needs. Missing → fail closed, no second architecture."""
     missing: list[str] = []
-    for name in ("httpx", "starlette", "websockets"):
+    # Windows: watchfiles reloads the ui worker (serve_dev.ui_command).
+    extra = ("watchfiles",) if sys.platform == "win32" else ()
+    for name in ("httpx", "starlette", "websockets", *extra):
         try:
             __import__(name)
         except ImportError:

@@ -52,7 +52,8 @@ serve prod
 
 serve restart-channel
   not a clock — one SIGUSR1 to the origin pidfile
-  origin respawns only the channel worker on the same fd
+  (Windows: no SIGUSR1; origin polls the request token)
+  origin respawns only the channel worker on the same fd (Windows: port)
   next *.py save still leaves Channel up
   missing / stale pidfile → exit 1, fail closed
 ```
@@ -115,6 +116,20 @@ directory → exit 1.
 - Channel RAM drop is `serve restart-channel`, not a sticky clock.
 - Do not make `location.reload()` the happy path again.
   Soft morph first; hard reload is the fallback only.
+
+## Windows
+
+`serve dev` runs the same three processes on Windows, Linux and macOS.
+Windows differences, all inside `serve_dev.py`:
+
+- workers bind `--port N` on 127.0.0.1, not an inherited `--fd`;
+- `watchfiles` (part of `[serve]`, required on Windows) reloads the ui
+  worker on `*.py`; channel still never reloads;
+- Ctrl-C or Ctrl-Break stops origin, which ends each child tree with
+  `taskkill /T /F`. Killing origin itself from Task Manager leaves the
+  children running, as SIGKILL does on POSIX;
+- `serve restart-channel` works: origin polls the request token
+  instead of waiting for SIGUSR1.
 
 ## Tunnel
 

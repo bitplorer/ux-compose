@@ -2,7 +2,7 @@
 
 Not a clock. Not a sticky flag. ``uxcompose serve restart-channel``
 reads ``.uxcompose-serve-dev.pid``, writes a one-run token, and sends
-SIGUSR1 to the origin. The origin clears the sqlite bag, echoes that
+SIGUSR1 to the origin (Windows has none: the origin polls that token). The origin clears the sqlite bag, echoes that
 token into ``.uxcompose-serve-dev.clear``, and respawns only the channel
 worker. The command accepts only a result carrying its own token.
 """
@@ -122,16 +122,34 @@ def clear_pid(cwd: str) -> None:
         return
 
 
+def _pid_alive(pid: int) -> bool:
+    """POSIX: signal 0. Windows: os.kill would terminate it, so ask the kernel."""
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    code = ctypes.c_ulong()
+    ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+    kernel32.CloseHandle(handle)
+    return bool(ok) and code.value == 259  # STILL_ACTIVE
+
+
 def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S) -> int:
     """Signal a running serve dev origin to respawn Channel. Fail closed.
 
     Waits until the origin writes the sqlite-clear result, or until
     ``timeout`` seconds pass.
     """
+    # No SIGUSR1 (Windows): the origin polls the request file instead.
     sig = getattr(signal, "SIGUSR1", None)
-    if sig is None:
-        print("serve restart-channel: SIGUSR1 is not available on this OS", file=sys.stderr)
-        return 1
     path = pid_path(cwd)
     if not path.is_file():
         print(
@@ -148,9 +166,7 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
     if pid <= 0:
         print("serve restart-channel: pidfile is not an integer", file=sys.stderr)
         return 1
-    try:
-        os.kill(pid, 0)
-    except OSError:
+    if not _pid_alive(pid):
         print("serve restart-channel: pidfile is stale — no such process", file=sys.stderr)
         try:
             path.unlink()
@@ -172,7 +188,8 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
             file=sys.stderr,
         )
         return 1
-    os.kill(pid, sig)
+    if sig is not None:
+        os.kill(pid, sig)
     deadline = time.monotonic() + timeout
     while True:
         status = matching_clear_status(cwd, token)

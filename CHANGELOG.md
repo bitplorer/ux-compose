@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Pins ux-behavior @ `20907fb` (#24): once Channel is attached, `RefState`
+  is per visitor (the verified Cap subject), in process, starting from a
+  deep copy of the seed. A page GET paints the seed; an action's repaint
+  paints that visitor's value. A `RefState` write with no subject raises
+  `AuthorityError` (the client sees `unauthorized`). So one visitor's Login
+  email, search query, tags or draft is on no other visitor's page or
+  repaint.
+- Kit and demo world state is `RefState(..., shared=True)`, one value for
+  every visitor: StockBadge `qty`, KpiStrip `bag`/`held`/`placed`, Presence
+  `peers`, NotifyCenter `items` (`unread` stays per visitor), ActivityFeed
+  and Feed `items`, Comments `lines`/`_seq`, Chat `lines` (the `draft`
+  stays per visitor), Kanban columns, Shelf `items`, Stats `items`, and
+  pulseboard's progress `value`, feed `items`, deal columns and `peers`. A
+  visitor's own input and selection stay per visitor.
+- Kit secrets are never stored. Login `submit` authenticates with the
+  posted password; the `password` RefState is gone, and Show, the mode tabs
+  and `set_field` no longer keep it. `Otp.verify` checks the posted code
+  and keeps nothing. `OtpGate.verify` takes `code` from its form; the
+  `otpgate.type` action and the digit face are gone. PasswordField keeps a
+  per-visitor `has_secret` MorphState flag for its eight-bullet lede
+  instead of the secret.
+
 ### Added
 
 - Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a

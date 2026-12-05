@@ -16,7 +16,9 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | Kind | Field |
 |------|--------|
 | Open / value / query / named step / named band | `MorphState` (qualitative) |
-| Magnitude, lists, money | `RefState` + `dirty = MorphState("idle")` |
+| Magnitude, lists, money | `RefState` + `dirty = MorphState("idle")` (per visitor once Channel is attached) |
+| One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)` |
+| Password, OTP code, any secret | not stored: read it from the action argument |
 | One-shot message | `notify(...)` |
 | Protected verb | `@action(caps=("…",))` |
 
@@ -226,7 +228,8 @@ class ConfirmModal(Component):
 ## Counter (live-safe)
 
 The count is per visitor, so it is session-plane `MorphState` (each visitor's
-own value; a `RefState` here would be one count for the whole process). A
+own value, painted on that visitor's page GET; a `RefState` is per visitor
+too, but a page GET paints its app-wide seed). A
 qualitative `dirty` MorphState marks the unit so it morphs. Reset is
 Cap-protected (Authority Clock).
 

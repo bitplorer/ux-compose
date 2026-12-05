@@ -86,6 +86,13 @@ def test_apply_html_document_logs_and_keeps_the_fragment(caplog):
     assert "shell-broke" in caplog.text
 
 
+def _poke_by_signal(monkeypatch, mod, fake_kill) -> None:
+    """Drive restart_channel's SIGUSR1 path on any OS, with ``fake_kill`` as os.kill."""
+    monkeypatch.setattr(mod.os, "kill", fake_kill)
+    monkeypatch.setattr(mod.signal, "SIGUSR1", 10, raising=False)
+    monkeypatch.setattr(mod, "_pid_alive", lambda pid: fake_kill(pid, 0) is None)
+
+
 def test_restart_channel_times_out_without_a_clear_result(tmp_path: Path, monkeypatch):
     from ux_compose.cli import serve_restart as mod
 
@@ -97,7 +104,7 @@ def test_restart_channel_times_out_without_a_clear_result(tmp_path: Path, monkey
             return None
         return None
 
-    monkeypatch.setattr(mod.os, "kill", fake_kill)
+    _poke_by_signal(monkeypatch, mod, fake_kill)
     assert mod.restart_channel(cwd=str(tmp_path), timeout=0.2) == 1
 
 
@@ -113,7 +120,7 @@ def test_restart_channel_returns_nonzero_when_clear_fails(tmp_path: Path, monkey
         mod.write_clear_result(str(tmp_path), False, token)
         return None
 
-    monkeypatch.setattr(mod.os, "kill", fake_kill)
+    _poke_by_signal(monkeypatch, mod, fake_kill)
     assert mod.restart_channel(cwd=str(tmp_path), timeout=1.0) == 1
 
 
@@ -129,7 +136,7 @@ def test_restart_channel_returns_zero_only_after_clear_ok(tmp_path: Path, monkey
         mod.write_clear_result(str(tmp_path), True, token)
         return None
 
-    monkeypatch.setattr(mod.os, "kill", fake_kill)
+    _poke_by_signal(monkeypatch, mod, fake_kill)
     assert mod.restart_channel(cwd=str(tmp_path), timeout=1.0) == 0
 
 
@@ -153,7 +160,7 @@ def test_restart_channel_ignores_a_late_write_for_another_token(tmp_path: Path, 
         threading.Thread(target=late, daemon=True).start()
         return None
 
-    monkeypatch.setattr(mod.os, "kill", fake_kill)
+    _poke_by_signal(monkeypatch, mod, fake_kill)
     assert mod.restart_channel(cwd=str(tmp_path), timeout=0.35) == 1
 
 
@@ -178,7 +185,7 @@ def test_restart_channel_accepts_its_token_after_a_foreign_write(tmp_path: Path,
         threading.Thread(target=late, daemon=True).start()
         return None
 
-    monkeypatch.setattr(mod.os, "kill", fake_kill)
+    _poke_by_signal(monkeypatch, mod, fake_kill)
     assert mod.restart_channel(cwd=str(tmp_path), timeout=1.0) == 0
     assert seen and seen[0] and seen[0] != "ab" * 16
 

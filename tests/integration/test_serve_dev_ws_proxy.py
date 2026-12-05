@@ -40,7 +40,13 @@ def upstream():
     def handle(conn):
         state["handler"](conn, state)
 
-    server = serve(handle, "127.0.0.1", 0)
+    # The fake worker speaks ux.v1, so a subprotocol test can see its choice.
+    server = serve(
+        handle,
+        "127.0.0.1",
+        0,
+        select_subprotocol=lambda conn, offered: "ux.v1" if "ux.v1" in offered else None,
+    )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield state, server.socket.getsockname()[1]
@@ -113,3 +119,20 @@ def test_client_close_reaches_worker_with_code_and_reason(origin):
     ws.close(4001, "tab closed")
     assert state["closed"].wait(2), "upstream never saw the close"
     assert (seen["code"], seen["reason"]) == (4001, "tab closed")
+
+
+def test_subprotocol_reaches_worker_and_its_choice_reaches_client(origin):
+    state, port = origin
+
+    def handler(conn, state):
+        conn.send(conn.request.headers.get("Sec-WebSocket-Protocol") or "")
+        conn.close()
+
+    state["handler"] = handler
+    with connect(
+        f"ws://127.0.0.1:{port}/ux-channel/ws",
+        open_timeout=5,
+        subprotocols=["ux.v1", "ux.v0"],
+    ) as ws:
+        assert ws.recv(timeout=2) == "ux.v1, ux.v0"
+        assert ws.subprotocol == "ux.v1"

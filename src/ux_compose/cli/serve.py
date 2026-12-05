@@ -125,13 +125,15 @@ def main(argv: list[str]) -> int:
         print("uvicorn required: pip install uvicorn", file=sys.stderr)
         return 1
 
-    from ux_compose.cli.tunnel import parse_provider
+    from ux_compose.cli.tunnel import local_probe_host, parse_provider
 
     try:
         provider = parse_provider(tunnel_value)
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2
+    # The URL to open: 0.0.0.0 is a bind address, not one a browser can use.
+    browse = local_probe_host(args.host)
 
     if mode == "dev":
         missing = _missing_serve_dev_extras()
@@ -146,7 +148,7 @@ def main(argv: list[str]) -> int:
         from ux_compose.cli.serve_dev import run as run_serve_dev
 
         print(
-            f"uxcompose serve dev {args.app} http://{args.host}:{args.port} "
+            f"uxcompose serve dev {args.app} http://{browse}:{args.port} "
             f"origin+ui+channel css_watch=on tunnel={provider}"
         )
         return run_serve_dev(
@@ -168,7 +170,7 @@ def main(argv: list[str]) -> int:
         print(missing, file=sys.stderr)
         return 2
     print(
-        f"uxcompose serve prod {args.app} http://{args.host}:{args.port} "
+        f"uxcompose serve prod {args.app} http://{browse}:{args.port} "
         f"clocks=off"
     )
     # The uvicorn CLI defaults to --app-dir "."; uvicorn.run does not, and a

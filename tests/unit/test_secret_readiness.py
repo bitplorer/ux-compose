@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import pytest
 
 from ux_compose.cli.serve_dev import dev_session_env
+from ux_compose.cli.serve_restart import write_restart_request
 from ux_compose.doctor import secret_readiness
 from ux_compose.scaffold import create_app
 
@@ -129,6 +130,7 @@ def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkey
 
     class _Proc:
         returncode = None
+        pid = 0
 
         def poll(self):
             return None
@@ -137,10 +139,15 @@ def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkey
         spawned.append((cmd, dict(extra_env or {})))
         return _Proc()
 
+    usr1 = getattr(signal, "SIGUSR1", None)
+
     def fake_origin(*args, **kwargs):
-        # Ask for one channel restart, as `serve restart-channel` does.
-        handler = signal.getsignal(signal.SIGUSR1)
-        handler(signal.SIGUSR1, None)
+        # Ask for one channel restart, as `serve restart-channel` does:
+        # SIGUSR1 on POSIX, a new request token on Windows.
+        if usr1 is not None:
+            signal.getsignal(usr1)(usr1, None)
+        else:
+            write_restart_request(str(tmp_path), "ab" * 16)
         deadline = time.monotonic() + 5
         while len(spawned) < 3 and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -153,14 +160,15 @@ def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkey
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "clear_shared_state", lambda: True)
     monkeypatch.setattr(uvicorn, "run", fake_origin)
-    old_usr1 = signal.getsignal(signal.SIGUSR1)
+    old_usr1 = signal.getsignal(usr1) if usr1 is not None else None
     try:
         rc = serve_dev.run(
             app_ref="app:asgi", host="127.0.0.1", port=_free_port(),
             reload_dirs=["."], cwd=str(tmp_path), css_watch=False,
         )
     finally:
-        signal.signal(signal.SIGUSR1, old_usr1)
+        if usr1 is not None:
+            signal.signal(usr1, old_usr1)
     assert rc == 0
     assert len(spawned) == 3, spawned
     secrets_seen = {env.get("UX_CHANNEL_SECRET") for _cmd, env in spawned}

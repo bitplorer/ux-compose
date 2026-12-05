@@ -5,7 +5,11 @@ import ast
 import os
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -169,6 +173,68 @@ def test_win32_ui_reloads_with_watchfiles_on_py_only(monkeypatch):
     args = cmd[cmd.index("--args") + 1]
     assert args == "ux_compose.hmr:asgi_factory --factory --host 127.0.0.1 --port 5"
     assert cmd[-3:] == ["uvicorn.main", ".", "routes"]
+
+
+def test_restart_channel_without_sigusr1_pokes_by_token(tmp_path, monkeypatch):
+    """Windows: no SIGUSR1, and os.kill would terminate origin. The token is the poke."""
+    from ux_compose.cli import serve_restart as mod
+
+    monkeypatch.delattr(mod.signal, "SIGUSR1", raising=False)
+    monkeypatch.setattr(mod, "_pid_alive", lambda pid: True)
+    monkeypatch.setattr(mod.os, "kill", lambda *a: pytest.fail("os.kill must not run"))
+    pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
+
+    def origin() -> None:  # what serve_dev's poll thread does
+        for _ in range(100):
+            token = mod.read_restart_request(str(tmp_path))
+            if token:
+                mod.write_clear_result(str(tmp_path), True, token)
+                return
+            time.sleep(0.02)
+
+    threading.Thread(target=origin, daemon=True).start()
+    assert restart_channel(cwd=str(tmp_path), timeout=5) == 0
+
+
+def test_stop_ends_a_child_and_its_grandchild(tmp_path):
+    """Teardown works on this OS (Windows has no killpg) and stops the whole tree,
+    like the ui reloader and its worker, or the Tailwind watcher."""
+    from ux_compose.cli.serve_dev import _spawn, _stop
+
+    out = tmp_path / "grandchild.pid"
+    code = (
+        "import pathlib, subprocess, sys, time;"
+        "g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']);"
+        f"pathlib.Path({str(out)!r}).write_text(str(g.pid)); time.sleep(60)"
+    )
+    child = _spawn([sys.executable, "-c", code], cwd=str(tmp_path))
+    for _ in range(200):
+        if out.is_file() and out.read_text():
+            break
+        time.sleep(0.05)
+    grandchild = int(out.read_text())
+    _stop(child)
+    assert child.poll() is not None
+    for _ in range(100):
+        if not _pid_alive(grandchild):
+            break
+        time.sleep(0.05)
+    assert not _pid_alive(grandchild)
+
+
+def test_serve_prints_a_url_a_browser_can_open(tmp_path, monkeypatch, capsys):
+    """--host defaults to 0.0.0.0, a bind address; the printed URL is 127.0.0.1."""
+    import uvicorn
+
+    from ux_compose.cli import serve
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "s" * 32)
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    assert serve.main(["prod"]) == 0
+    out = capsys.readouterr().out
+    assert "http://127.0.0.1:8080" in out
+    assert "0.0.0.0" not in out
 
 
 def test_pid_alive_sees_live_and_dead_processes():

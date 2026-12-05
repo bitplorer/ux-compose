@@ -496,8 +496,6 @@ def start_tailwind_watch(*, cwd: str | None = None):
             env=env,
             stdin=subprocess.DEVNULL,
             start_new_session=True,
-            # Windows: own group, so terminal Ctrl-C reaches serve dev, which stops this.
-            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
         )
     except OSError as exc:
         print(f"CSS: sibling --watch spawn failed: {exc}", file=sys.stderr)

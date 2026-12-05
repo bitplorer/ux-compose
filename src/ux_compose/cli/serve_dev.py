@@ -194,15 +194,19 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         url = worker_base(path) + path
         if request.url.query:
             url += "?" + request.url.query
-        headers = {k: v for k, v in request.headers.items() if k.lower() not in hop}
+        # Raw pairs, not dicts: a dict keeps one of two Cookie headers, and
+        # httpx joins two Set-Cookie headers with ", " into one broken one.
+        headers = [(k, v) for k, v in request.headers.raw if k.decode("latin-1") not in hop]
         body = await request.body()
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
             r = await client.request(request.method, url, headers=headers, content=body)
-        out = {k: v for k, v in r.headers.items() if k.lower() not in hop}
-        return Response(content=r.content, status_code=r.status_code, headers=out)
+        resp = Response(content=r.content, status_code=r.status_code)
+        resp.raw_headers.extend(
+            (k.lower(), v) for k, v in r.headers.raw if k.lower().decode("latin-1") not in hop
+        )
+        return resp
 
     async def forward_ws(ws: WebSocket):
-        await ws.accept()
         path = ws.url.path
         parts = urlsplit(worker_base(path))
         scheme = "wss" if parts.scheme == "https" else "ws"
@@ -222,7 +226,13 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         if origin:
             extra.append(("Origin", origin))
         try:
-            async with websockets.connect(dest, additional_headers=extra) as up:
+            # Accept after the worker does, with the subprotocol it chose.
+            async with websockets.connect(
+                dest,
+                additional_headers=extra,
+                subprotocols=ws.scope.get("subprotocols") or None,
+            ) as up:
+                await ws.accept(subprotocol=up.subprotocol)
 
                 async def client_to_worker():
                     while True:
@@ -266,7 +276,8 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
                 for task in done:
                     task.result()
         except Exception:
-            if ws.client_state == WebSocketState.CONNECTED:
+            # Not accepted yet (worker down): this close refuses the handshake.
+            if ws.client_state != WebSocketState.DISCONNECTED:
                 await ws.close(code=1011)
 
     methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
@@ -547,7 +558,12 @@ def run(
     import uvicorn
 
     from ux_compose.tailwind import start_tailwind_watch
-    from ux_compose.cli.tunnel import parse_provider, start_tunnel, wait_for_health
+    from ux_compose.cli.tunnel import (
+        local_probe_host,
+        parse_provider,
+        start_tunnel,
+        wait_for_health,
+    )
 
     root = cwd or os.getcwd()
     ui_sock = listen_loopback()
@@ -672,9 +688,8 @@ def run(
             release_channel_restart(restarting, restart_lock)
             raise
 
-    def _poll_restart_requests() -> None:
+    def _poll_restart_requests(seen: str | None) -> None:
         """No SIGUSR1 (Windows): a new token in the request file is the poke."""
-        seen = read_restart_request(root)
         while not stopping.is_set():
             time.sleep(0.2)
             token = read_restart_request(root)
@@ -721,7 +736,7 @@ def run(
             return 1
         session = REDIS_URL_ENV if redis_url() else os.environ.get(STATE_STORE_ENV)
         print(
-            f"serve-dev: origin http://{host}:{port}  "
+            f"serve-dev: origin http://{local_probe_host(host)}:{port}  "
             f"ui {ui_url} (reload *.py)  "
             f"channel {channel_url} (stable, pid {channel_holder[0].pid})  "
             f"session {session}"
@@ -740,6 +755,7 @@ def run(
         else:
             threading.Thread(
                 target=_poll_restart_requests,
+                args=(read_restart_request(root),),  # a stale token is not a request
                 name="serve-dev-restart-poll",
                 daemon=True,
             ).start()

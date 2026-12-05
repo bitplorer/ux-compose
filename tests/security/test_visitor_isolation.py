@@ -15,6 +15,9 @@ from tests.security.test_kit_wire_fields import _boot as _visited
 from ux_compose.components.login import Login
 from ux_compose.components.otp import Otp
 from ux_compose.components.passwordfield import PasswordField
+from ux_compose.components.slider import Slider
+from ux_compose.components.sliderfield import SliderField
+from ux_compose.components.spinbutton import SpinButton
 
 _CHANNEL = "application/ux-channel+json"
 _CLIENT_A = ("10.1.0.1", 4101)
@@ -23,13 +26,38 @@ _CLIENT_B = ("10.2.0.2", 4102)
 _SHARED = {("chat.send", "text")}
 
 
+def _visitor_bags(app) -> list:
+    """Every visitor's RefState bag.
+
+    shortcut: ux-behavior has no public read of the per-visitor bags, so this
+    reads the private ``Behavior._refs._bags``. A rename there fails loudly
+    here (AttributeError). Switch to the public read when ux-behavior adds one.
+    """
+    return list(app.behavior._refs._bags.values())
+
+
 def _stored(app, inst) -> str:
     """Everything the process keeps for *inst*: its ``__dict__`` and every visitor's RefState bag."""
-    bags = app.behavior._refs._bags
-    return repr(vars(inst)) + repr(list(bags.values()))
+    return repr(vars(inst)) + repr(_visitor_bags(app))
 
 
-def _marker(name, typ, kit, nth):
+# In-range numbers (SpinButton is 1..9) that differ from every kit seed.
+_NUMBER_A, _NUMBER_B = "7", "3"
+
+
+def _number_needles(m):
+    """Where a kit paints a number. A bare digit would match unrelated markup."""
+    return (f'aria-valuenow="{m}"', f'data-value="{m}"', f'value="{m}"', f">{m}%<", f">{m} of ")
+
+
+def _html(response) -> str:
+    """The HTML a response paints: the page, or every op's ``html`` of an action."""
+    if "json" not in response.headers.get("content-type", ""):
+        return response.text
+    return "\n".join(str(op.get("html", "")) for op in response.json().get("ops", []))
+
+
+def _marker(name, typ, kit, nth, number=_NUMBER_A):
     key = (name or "").lower()
     kind = (typ or "").lower()
     if key == "email" or kind == "email":
@@ -38,8 +66,8 @@ def _marker(name, typ, kit, nth):
         return f"{310000 + (nth % 100000):06d}"
     if key in {"hex", "color"} or kind == "color":
         return f"#b{nth % 100000:05d}"
-    if kind == "number" or key == "value":
-        return "8"
+    if kind in {"number", "range"} or key in {"value", "n"}:
+        return number
     if key == "password" or key == "secret":
         return f"zzvis-secret-{kit}-{nth}"
     return f"zzvis-{kit}-{nth}-{key}"
@@ -95,7 +123,12 @@ def _get(asgi, client):
 
 def test_other_visitor_does_not_see_posted_kit_fields():
     leaks = []
-    kits = (*_KITS, ("passwordfield", PasswordField, None))
+    kits = (
+        *_KITS,
+        ("passwordfield", PasswordField, None),
+        ("slider", Slider, None),
+        ("sliderfield", SliderField, None),
+    )
     for kit, component, prelude in kits:
         *_listing, listed_html = _visited(component, prelude)
         controls = _controls(listed_html)
@@ -124,15 +157,49 @@ def test_other_visitor_does_not_see_posted_kit_fields():
                 assert _post(asgi, opener, {}, _CLIENT_B).status_code == 200
             # B clicks the same control with B's own values: B's repaint is rendered as B.
             b_ctrl = _controls(_get(asgi, _CLIENT_B).text)[nth]
-            b_form = {name: _marker(name, b_ctrl["types"].get(name, ""), f"{kit}b", nth + 500) for name in b_ctrl["form"]}
-            seen_by_b["action"] = _post(asgi, b_ctrl, b_form, _CLIENT_B).text
+            b_form = {
+                name: _marker(name, b_ctrl["types"].get(name, ""), f"{kit}b", nth + 500, _NUMBER_B)
+                for name in b_ctrl["form"]
+            }
+            seen_by_b["action"] = _html(_post(asgi, b_ctrl, b_form, _CLIENT_B))
             for name, marker in markers.items():
-                if (ctrl["action"], name) in _SHARED or len(marker) < 4:
-                    continue  # short numeric markers ("8") match unrelated markup
+                if (ctrl["action"], name) in _SHARED:
+                    continue
+                needles = _number_needles(marker) if marker == _NUMBER_A else (marker,)
                 for where, html in seen_by_b.items():
-                    if marker in html:
+                    if any(needle in html for needle in needles):
                         leaks.append(f"{ctrl['action']} {name}={marker} in B's {where}")
     assert leaks == [], "\n".join(leaks)
+
+
+def test_numeric_values_stay_with_their_visitor():
+    """A sets a number, B sets another. A's repaint shows A's; B's page and repaint never do."""
+    cases = (
+        # component, action, posted name, A's number, B's number, where the value paints
+        (SpinButton, "spinbutton.set_value", "value", _NUMBER_A, _NUMBER_B, lambda m: f'aria-valuenow="{m}"'),
+        (Slider, "slider.set_value", "value", _NUMBER_A, _NUMBER_B, lambda m: f'aria-valuenow="{m}"'),
+        # SliderField's steps are sealed in each button (0, 25, 50, 75, 100).
+        (SliderField, "slider.set", "n", "75", "25", lambda m: f">{m}%<"),
+    )
+    for component, action, name, number_a, number_b, painted in cases:
+        _app, asgi, _inst = _boot(component, None)
+
+        def click(client, number):
+            ctrl = next(
+                c for c in _controls(_get(asgi, client).text)
+                if c["action"] == action and c["sealed"].get(name, number) == number
+            )
+            form = {} if name in ctrl["sealed"] else {name: number}
+            r = _post(asgi, ctrl, form, client)
+            assert r.status_code == 200, (action, r.text)
+            return _html(r)
+
+        assert painted(number_a) in click(_CLIENT_A, number_a), action
+        b_page = _get(asgi, _CLIENT_B).text
+        b_repaint = click(_CLIENT_B, number_b)
+        assert painted(number_b) in b_repaint, action
+        assert painted(number_a) not in b_page, action
+        assert painted(number_a) not in b_repaint, action
 
 
 def _inputs(html, name):

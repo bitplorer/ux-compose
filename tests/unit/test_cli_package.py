@@ -36,6 +36,29 @@ SOURCE = {
 GENERATED = {"run.sh", "README.RUN.txt", "MANIFEST.json"}
 
 
+def _can_symlink() -> bool:
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            (Path(tmp) / "link").symlink_to(tmp, target_is_directory=True)
+        except OSError:
+            return False
+    return True
+
+
+needs_symlinks = pytest.mark.skipif(
+    not _can_symlink(), reason="this account cannot create symlinks (Windows without Developer Mode: WinError 1314)"
+)
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="NTFS junctions exist only on Windows")
+
+
+def _junction(link: Path, target: Path) -> None:
+    import _winapi
+
+    _winapi.CreateJunction(str(target), str(link))
+
+
 @pytest.fixture(autouse=True)
 def _prod_env(monkeypatch):
     for name in ("DEBUG", "UX_BEHAVIOR_SECRET", "REDIS_URL", "UXCOMPOSE_STATE_STORE", "SOURCE_DATE_EPOCH"):
@@ -147,6 +170,7 @@ def test_refuses_key_shaped_files_in_allowed_dirs(app, capsys, rel, text):
     assert not (app / "dist").exists()
 
 
+@needs_symlinks
 def test_refuses_every_symlink_in_the_tree(app, tmp_path, capsys):
     """The bundle copies regular files only; no link target is classified."""
     outside = tmp_path / "outside"
@@ -165,6 +189,143 @@ def test_refuses_every_symlink_in_the_tree(app, tmp_path, capsys):
         "routes/creds.json (symlink), routes/env.txt (symlink), shared (symlink)"
     ) in out
     assert not (app / "dist").exists()
+
+
+@windows_only
+def test_refuses_a_junction_like_a_symlink(app, tmp_path, capsys):
+    """A junction is not a symlink to is_symlink(), but it reaches outside the app all the same."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "leak.py").write_text("SECRET = 'outside the app'\n", encoding="utf-8")
+    _junction(app / "routes" / "shared", outside)
+    assert _package() == 1
+    assert "[FAIL] package: refusing to bundle: routes/shared (junction)" in capsys.readouterr().out
+    assert not (app / "dist").exists()
+
+
+@windows_only
+def test_a_junction_inside_a_bundle_is_a_change_and_is_not_walked(app, tmp_path, monkeypatch):
+    """bundle_changes names a planted junction and never walks into it."""
+    import importlib
+
+    doctor = importlib.import_module("ux_compose.doctor")  # the package attribute is the doctor() function
+    assert _package() == 0
+    bundle = app / "dist" / "demo"
+    assert doctor.bundle_changes(bundle) == []
+    (tmp_path / "outside" / "sub").mkdir(parents=True)
+    (tmp_path / "outside" / "sub" / "x.py").write_text("X = 1\n", encoding="utf-8")
+    _junction(bundle / "routes" / "elsewhere", tmp_path / "outside")
+    seen: list[Path] = []
+    real_is_venv = doctor.is_venv
+    monkeypatch.setattr(doctor, "is_venv", lambda p: seen.append(Path(p)) or real_is_venv(p))
+    assert doctor.bundle_changes(bundle) == ["routes/elsewhere/"]
+    assert not [p for p in seen if p.is_relative_to(bundle / "routes" / "elsewhere")]
+
+
+@windows_only
+def test_doctor_does_not_walk_a_junction(app, tmp_path):
+    """A junction pointing up the tree made the doctor walk loop (the app scanned ~40 times over)."""
+    from ux_compose.doctor import _walk_py
+
+    _junction(app / "routes" / "loop", app)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "far.py").write_text("X = 1\n", encoding="utf-8")
+    _junction(app / "routes" / "far", outside)
+    found = _walk_py(app)
+    assert len(found) == len(set(p.resolve() for p in found))
+    assert not [p for p in found if "loop" in p.parts or "far" in p.parts]
+
+
+@windows_only
+def test_out_holding_a_junction_to_a_bundle_is_not_ours(app, tmp_path, capsys):
+    """A junction in --out to a real bundle elsewhere is not a bundle this tool wrote there."""
+    assert _package("--out", str(tmp_path / "real")) == 0
+    out = tmp_path / "out"
+    out.mkdir()
+    _junction(out / "other", tmp_path / "real" / "demo")
+    assert _package("--out", str(out)) == 1
+    assert "not a dedicated bundle directory (it holds other)" in capsys.readouterr().out
+
+
+@windows_only
+def test_a_bundle_name_that_is_a_junction_is_not_ours(app, tmp_path, capsys):
+    """--out/<name> as a junction is foreign, even when it reaches a bundle someone edited."""
+    assert _package("--out", str(tmp_path / "real")) == 0
+    (tmp_path / "real" / "demo" / "notes.txt").write_text("mine", encoding="utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    _junction(out / "demo", tmp_path / "real" / "demo")
+    assert _package("--out", str(out)) == 1
+    printed = capsys.readouterr().out
+    assert "not a dedicated bundle directory (it holds demo)" in printed
+    assert "not written by uxcompose" not in printed
+    assert (tmp_path / "real" / "demo" / "notes.txt").read_text(encoding="utf-8") == "mine"
+
+
+@windows_only
+def test_a_bundle_swapped_for_a_junction_mid_build_is_not_replaced(app, tmp_path, capsys, monkeypatch):
+    """The last check before the rename refuses a junction that appeared after check_out."""
+    import ux_compose.cli.package as package
+
+    assert _package() == 0
+    assert _package("--out", str(tmp_path / "real")) == 0
+    dest = app / "dist" / "demo"
+    real_check = package._check_staged
+
+    def swap(staged, entry, warnings):
+        resolved = real_check(staged, entry, warnings)
+        dest.rename(tmp_path / "moved")
+        _junction(dest, tmp_path / "real" / "demo")
+        return resolved
+
+    monkeypatch.setattr(package, "_check_staged", swap)
+    assert _package() == 1
+    assert "changed during the build and is no longer a bundle this tool wrote" in capsys.readouterr().out
+    assert dest.is_junction()
+    assert (tmp_path / "real" / "demo" / "MANIFEST.json").is_file()
+
+
+def test_a_rename_that_stays_locked_raises_after_the_retries(app, monkeypatch):
+    import ux_compose.cli.package as package
+
+    calls = []
+
+    def locked(src, dst):
+        calls.append(src)
+        raise PermissionError(13, "The process cannot access the file", str(src))
+
+    monkeypatch.setattr(package.os, "rename", locked)
+    monkeypatch.setattr(package.time, "sleep", lambda s: None)
+    with pytest.raises(PermissionError):
+        _package()
+    assert len(calls) == 5
+
+
+def test_a_briefly_locked_rename_is_retried(app, monkeypatch):
+    """Windows: a scanner or indexer holding a fresh file makes the rename raise PermissionError for a moment."""
+    import ux_compose.cli.package as package
+
+    real, calls = os.rename, []
+
+    def flaky(src, dst):
+        calls.append(src)
+        if len(calls) == 1:
+            raise PermissionError(13, "The process cannot access the file", str(src))
+        return real(src, dst)
+
+    monkeypatch.setattr(package.os, "rename", flaky)
+    assert _package() == 0
+    assert len(calls) == 2
+    assert (app / "dist" / "demo" / "run.sh").is_file()
+
+
+def test_package_hint_is_one_command_per_line(app, capsys):
+    assert _package() == 0
+    out = capsys.readouterr().out
+    assert "&&" not in out and "UX_CHANNEL_SECRET=" not in out
+    assert "  pip install -r requirements.txt\n" in out
+    assert out.rstrip().endswith("  ./run.sh")
 
 
 def _write(root: Path, files: dict[str, str]) -> None:
@@ -211,7 +372,7 @@ def test_refuses_a_bundle_that_cannot_import_alone(app, capsys):
     assert _package() == 1
     out = capsys.readouterr().out
     assert "[FAIL] package: import app:asgi from the bundle alone failed: FileNotFoundError: " in out
-    assert "lib/data.yaml" in out
+    assert f"No such file or directory: {str(Path('lib/data.yaml'))!r}" in out  # the bundle copy's path is cut
     assert not (app / "dist").exists()
 
 
@@ -243,7 +404,7 @@ def test_replaces_a_bundle_that_ran_but_not_one_holding_user_files(app, tmp_path
     (bundle / ".env").write_text("SECRET=1", encoding="utf-8")
     assert _package("--out", out_dir) == 1
     out = capsys.readouterr().out
-    assert f"{bundle} holds .env: not written by uxcompose, so it is not replaced" in out
+    assert f"{bundle.as_posix()} holds .env: not written by uxcompose, so it is not replaced" in out
     assert (bundle / ".env").read_text(encoding="utf-8") == "SECRET=1"
     (bundle / ".env").unlink()
     (bundle / "routes" / "hello.py").write_text("# edited", encoding="utf-8")
@@ -253,7 +414,7 @@ def test_replaces_a_bundle_that_ran_but_not_one_holding_user_files(app, tmp_path
 
 def test_rebuilt_from_scratch(app):
     assert _package() == 0
-    (app / "routes" / "hello.py").write_text("# v2\n" + (app / "routes" / "hello.py").read_text(encoding="utf-8"))
+    (app / "routes" / "hello.py").write_text("# v2\n" + (app / "routes" / "hello.py").read_text(encoding="utf-8"), encoding="utf-8")
     (app / "util.py").write_text("X = 1\n", encoding="utf-8")
     assert _package() == 0
     bundle = app / "dist" / "demo"
@@ -290,6 +451,8 @@ def test_run_sh(app):
     assert _package() == 0
     run_sh = app / "dist" / "demo" / "run.sh"
     assert os.access(run_sh, os.X_OK)
+    for rel in GENERATED:  # LF on every OS: sh rejects "\r", and the archive is the same bytes everywhere
+        assert b"\r" not in (run_sh.parent / rel).read_bytes(), rel
     text = run_sh.read_text(encoding="utf-8")
     assert 'exec uvicorn app:asgi --app-dir . --host "$HOST" --port "$PORT"' in text
     assert "secret_readiness" in text
@@ -297,6 +460,7 @@ def test_run_sh(app):
     assert subprocess.run(["sh", "-n", str(run_sh)], check=False).returncode == 0
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="run.sh runs python3 under a POSIX sh; the bundle ships no Windows launcher")
 def test_run_sh_refuses_missing_secret_in_one_line(app):
     assert _package() == 0
     env = {k: v for k, v in os.environ.items() if k not in ("UX_CHANNEL_SECRET", "DEBUG")}
@@ -361,12 +525,28 @@ def test_archive_is_one_root_and_byte_identical(app, tmp_path):
     assert {m.name.split("/", 1)[0] for m in members} == {"demo"}
     assert [m.name for m in members] == sorted(m.name for m in members)
     assert {(m.mtime, m.uid, m.gid, m.uname, m.gname) for m in members} == {(0, 0, 0, "", "")}
-    assert next(m for m in members if m.name == "demo/run.sh").mode == 0o755
+    for m in members:  # explicit, not the build machine's mode bits (on Windows every file passes X_OK)
+        assert m.mode == (0o755 if m.isdir() or m.name == "demo/run.sh" else 0o644), m.name
 
     # Touch the sources: a second archive is still byte-identical.
     os.utime(app / "app.py", (1, 1))
     assert main(["build", "--skip-tailwind", "--archive"]) == 0
     assert tar_path.read_bytes() == first
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no exec bit: only run.sh is executable there")
+def test_archive_keeps_the_exec_bit_the_folder_bundle_has(app):
+    """POSIX: an executable deploy script is executable in the folder bundle and in the archive alike."""
+    script = app / "deploy" / "start.sh"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\necho start\n", encoding="utf-8")
+    script.chmod(0o755)
+    assert main(["build", "--skip-tailwind", "--archive"]) == 0
+    assert os.access(app / "dist" / "demo" / "deploy" / "start.sh", os.X_OK)
+    with tarfile.open(app / "dist" / "demo.tar.gz") as tf:
+        modes = {m.name: m.mode for m in tf.getmembers()}
+    assert modes["demo/deploy/start.sh"] == 0o755
+    assert modes["demo/app.py"] == 0o644
 
 
 def test_archive_mtime_from_source_date_epoch(app, monkeypatch):
@@ -483,6 +663,7 @@ def test_refuses_a_foreign_dir_with_the_bundle_name(app, tmp_path, capsys):
     assert (out / "demo" / "MANIFEST.json").is_file()
 
 
+@needs_symlinks
 def test_refuses_a_symlinked_out_to_the_app_or_a_foreign_dir(app, tmp_path, capsys):
     (tmp_path / "to-parent").symlink_to(app.parent, target_is_directory=True)
     assert _package("--out", str(tmp_path / "to-parent")) == 1
@@ -496,6 +677,7 @@ def test_refuses_a_symlinked_out_to_the_app_or_a_foreign_dir(app, tmp_path, caps
     assert sorted(p.name for p in foreign.iterdir()) == ["x.txt"]
 
 
+@needs_symlinks
 def test_refuses_a_symlink_inside_out(app, tmp_path, capsys):
     assert _package("--out", str(tmp_path / "out")) == 0
     (tmp_path / "out" / "elsewhere").symlink_to(app, target_is_directory=True)

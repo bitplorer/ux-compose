@@ -77,6 +77,16 @@ def test_every_provider_declares_the_secret_without_a_value(tmp_path, monkeypatc
     ), "a literal secret value was written"
 
 
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_written_files_are_lf_and_hints_one_command_per_line(tmp_path, monkeypatch, provider):
+    """The files run on Linux hosts (CRLF breaks sh and systemd); `&&` is not a PowerShell 5 operator."""
+    _app(tmp_path, monkeypatch)
+    result = prepare_deploy(provider, app_name="demo")
+    for name in result.files_written:
+        assert b"\r" not in (tmp_path / name).read_bytes(), name
+    assert not [step for step in result.instructions if "&&" in step]
+
+
 def test_vps_unit_reads_an_environment_file(tmp_path, monkeypatch):
     _app(tmp_path, monkeypatch)
     result = prepare_deploy("vps", app_name="demo")

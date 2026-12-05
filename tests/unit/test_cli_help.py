@@ -14,6 +14,27 @@ def test_help_exits_zero():
     assert main(["--help"]) == 0
 
 
+def test_help_survives_a_pipe_that_cannot_encode_it():
+    """A piped Windows console is cp1252: "—" raised UnicodeEncodeError."""
+    import os
+    import subprocess
+
+    env = {**os.environ, "PYTHONIOENCODING": "ascii", "PYTHONPATH": str(ROOT / "src")}
+    proc = subprocess.run([sys.executable, "-m", "ux_compose.cli", "--help"], capture_output=True, env=env, check=False)
+    assert proc.returncode == 0, proc.stderr.decode(errors="replace")
+    assert b"\\u2014" in proc.stdout
+
+
+def test_create_app_hints_are_one_command_per_line(tmp_path, monkeypatch, capsys):
+    """`&&` is not a PowerShell 5 operator: every printed command stands alone."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["create-app", "shop"]) == 0
+    out = capsys.readouterr().out
+    assert "&&" not in out
+    for cmd in ("uxcompose serve dev", "uxcompose build", "uxcompose deploy --provider docker"):
+        assert any(line.endswith(f" {cmd}") for line in out.splitlines()), cmd
+
+
 def test_help_lists_serve_modes():
     src = (ROOT / "src" / "ux_compose" / "cli" / "__init__.py").read_text(encoding="utf-8")
     assert "uxcompose serve dev" in src

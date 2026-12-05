@@ -88,7 +88,7 @@ def test_includes_are_followed_relative_to_the_including_file(tmp_path):
         **{"reqs/base.txt": "-rshared.txt\n", "reqs/shared.txt": "ux-dom\n"},
     )
     assert scan.problem == (
-        "ux-dom (reqs/shared.txt:1) pinned beside ux-compose; specialists come with the ux-compose line"
+        f"ux-dom ({Path('reqs/shared.txt')}:1) pinned beside ux-compose; specialists come with the ux-compose line"
     )
 
 

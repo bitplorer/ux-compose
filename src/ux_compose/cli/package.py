@@ -24,6 +24,7 @@ import re
 import shutil
 import tarfile
 import tempfile
+import time
 from dataclasses import dataclass, field
 from importlib import metadata
 from pathlib import Path
@@ -144,6 +145,8 @@ def collect(root: Path, *, skip: Path | None = None) -> Collected:
         rel = path.relative_to(root).as_posix()
         if path.is_symlink():
             out.refused.append(f"{rel} (symlink)")
+        elif path.is_junction():
+            out.refused.append(f"{rel} (junction)")
         elif path.is_dir():
             source = path.parent == root and path.name in SOURCE_DIRS
             if path == skip or is_skipped_dir(path, source=source):
@@ -202,7 +205,7 @@ def check_out(root: Path, out_dir: Path, name: str) -> Path:
         if not out.is_dir():
             raise PackageError(f"--out {out_dir} is not a directory")
         dest = out / name
-        if dest.is_dir() and not dest.is_symlink() and (changes := bundle_changes(dest, allow_venv=False)):
+        if dest.is_dir() and not dest.is_symlink() and not dest.is_junction() and (changes := bundle_changes(dest, allow_venv=False)):
             shown = ", ".join(changes[:5]) + (", …" if len(changes) > 5 else "")
             where = dest.relative_to(root) if dest.is_relative_to(root) else dest
             raise PackageError(
@@ -213,9 +216,9 @@ def check_out(root: Path, out_dir: Path, name: str) -> Path:
             p.name
             for p in sorted(out.iterdir())
             if not (
-                (p.is_dir() and not p.is_symlink() and is_bundle(p, allow_venv=False))
+                (p.is_dir() and not p.is_symlink() and not p.is_junction() and is_bundle(p, allow_venv=False))
                 or _is_bundle_archive(p)
-                or (p.name.startswith(_TMP) and p.is_dir() and not p.is_symlink())
+                or (p.name.startswith(_TMP) and p.is_dir() and not p.is_symlink() and not p.is_junction())
             )
         ]
         if foreign:
@@ -303,6 +306,17 @@ def _resolved(root: Path, warnings: list[str]) -> dict:
     return resolved
 
 
+def _rename(src: Path, dst: Path, tries: int = 5) -> None:
+    """``os.rename``, retried on PermissionError: on Windows a scanner or indexer briefly holds new files."""
+    for attempt in range(tries):
+        try:
+            return os.rename(src, dst)
+        except PermissionError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(0.1)
+
+
 def _write_archive(src: Path, tar_path: Path, name: str, mtime: int) -> None:
     """Sorted members, one ``<name>/`` root, fixed mtime, owner 0; temp file, then rename."""
     paths = sorted(src.rglob("*"), key=lambda p: p.relative_to(src).as_posix())
@@ -314,7 +328,10 @@ def _write_archive(src: Path, tar_path: Path, name: str, mtime: int) -> None:
             for p in [src, *paths]:
                 info = tf.gettarinfo(str(p), arcname="/".join([name, *p.relative_to(src).parts]))
                 info.mtime, info.uid, info.gid, info.uname, info.gname = mtime, 0, 0, "", ""
-                info.mode = 0o755 if p.is_dir() or os.access(p, os.X_OK) else 0o644
+                # POSIX: the staged file's exec bit (copymode from the source), as the folder bundle has it.
+                # Windows has no exec bit (every file passes X_OK): only run.sh is executable.
+                exe = p == src / "run.sh" if os.name == "nt" else bool(p.stat().st_mode & 0o100)
+                info.mode = 0o755 if p.is_dir() or exe else 0o644
                 if info.isfile():
                     with open(p, "rb") as fh:
                         tf.addfile(info, fh)
@@ -476,7 +493,9 @@ def _smoke_import(bundle: Path, entry: str) -> None:
         shutil.rmtree(probe, ignore_errors=True)
     if proc.returncode != 0:
         lines = [ln for ln in (proc.stderr or proc.stdout or "").splitlines() if ln.strip()]
-        reason = lines[-1].replace(str(probe / "bundle") + "/", "") if lines else f"exit {proc.returncode}"
+        # The temp copy's path, as printed and as repr'd ('C:\\...' on Windows), is not the user's.
+        prefix = str(probe / "bundle") + os.sep
+        reason = lines[-1].replace(prefix, "").replace(repr(prefix)[1:-1], "") if lines else f"exit {proc.returncode}"
         if reason.startswith(_STATIC):
             raise PackageError(reason.removeprefix(_STATIC).strip())
         raise PackageError(f"import {entry} from the bundle alone failed: {reason}")
@@ -573,10 +592,11 @@ def write_bundle(
             "files": manifest_files,
             "resolved": _check_staged(tmp, entry, warnings),
         }
-        (tmp / "README.RUN.txt").write_text(README_RUN.format(name=name), encoding="utf-8")
-        (tmp / "run.sh").write_text(RUN_SH.format(entry=entry), encoding="utf-8")
+        # newline="\n": the same bytes on every OS, and sh rejects a CRLF run.sh.
+        (tmp / "README.RUN.txt").write_text(README_RUN.format(name=name), encoding="utf-8", newline="\n")
+        (tmp / "run.sh").write_text(RUN_SH.format(entry=entry), encoding="utf-8", newline="\n")
         (tmp / "run.sh").chmod(0o755)
-        (tmp / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        (tmp / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
         tmp.chmod(0o755)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -590,15 +610,15 @@ def write_bundle(
     dest = out / name
     tar_path = out / f"{name}.tar.gz"
     if dest.exists():
-        if dest.is_symlink() or not is_bundle(dest, allow_venv=False):  # changed since check_out
+        if dest.is_symlink() or dest.is_junction() or not is_bundle(dest, allow_venv=False):  # changed since check_out
             shutil.rmtree(tmp, ignore_errors=True)
             raise PackageError(f"{dest} changed during the build and is no longer a bundle this tool wrote")
         trash = Path(tempfile.mkdtemp(prefix=_TMP, dir=out))
-        os.rename(dest, trash / name)
-        os.rename(tmp, dest)
+        _rename(dest, trash / name)
+        _rename(tmp, dest)
         shutil.rmtree(trash)
     else:
-        os.rename(tmp, dest)
+        _rename(tmp, dest)
     bundle = Bundle(path=dest, excluded=found.excluded, warnings=warnings)
     if archive:
         _write_archive(dest, tar_path, name, mtime)

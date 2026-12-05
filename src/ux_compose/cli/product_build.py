@@ -67,7 +67,7 @@ def _product_root_hint(app_ref: Optional[str]) -> Optional[Path]:
     """Directory to search when ``--app`` looks like a filesystem path."""
     if not app_ref:
         return None
-    loc, _, _attr = str(app_ref).partition(":")
+    loc, _, _attr = str(app_ref).rpartition(":")
     loc = loc.strip()
     if not loc:
         return None
@@ -233,12 +233,14 @@ def run_product_build(
                             cwd=str(root),
                             capture_output=True,
                             text=True,
+                            encoding="utf-8",
+                            errors="replace",
                             timeout=180,
                             env=env,
                         )
                     except OSError as exc:
                         report.steps.append(
-                            BuildStep("tailwind", False, f"{hit.source}: cannot run {exc}")
+                            BuildStep("tailwind", False, f"{hit.source}: cannot run {hit.argv[0]}: {exc.strerror or exc}")
                         )
                     else:
                         out = ((proc.stdout or "") + (proc.stderr or "")).strip()
@@ -267,7 +269,7 @@ def run_product_build(
                 )
             )
         else:
-            mod_name, _, attr = app_ref.partition(":")
+            mod_name, _, attr = _entry(app_ref).partition(":")
             code = (
                 f"import importlib, sys\n"
                 f"sys.path.insert(0, {str(root)!r})\n"
@@ -282,6 +284,8 @@ def run_product_build(
                 cwd=str(root),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
                 env=env,
             )
@@ -357,10 +361,11 @@ def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -
         cmd = argv_with_io(hit.argv, input_css=input_css, output_css=fresh, minify=minify)
         try:
             proc = subprocess.run(
-                cmd, cwd=str(root), capture_output=True, text=True, timeout=180, env=_tailwind_env(root)
+                cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=180, env=_tailwind_env(root),
             )
         except OSError as exc:
-            return BuildStep("tailwind", False, f"{hit.source}: cannot run {exc}")
+            return BuildStep("tailwind", False, f"{hit.source}: cannot run {hit.argv[0]}: {exc.strerror or exc}")
         if proc.returncode != 0 or not fresh.is_file():
             out = ((proc.stdout or "") + (proc.stderr or "")).strip()
             return BuildStep("tailwind", False, f"{hit.source} exit {proc.returncode} · {out[:200]}")
@@ -373,8 +378,10 @@ def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -
 
 
 def _entry(app_ref: str) -> str:
-    loc, _, attr = app_ref.partition(":")
-    return f"{Path(loc).stem}:{attr}"
+    """``module:attr`` for ``--app``: a file path (``C:\\apps\\shop\\app.py:asgi``) names its module; ``pkg.mod`` stays."""
+    loc, _, attr = app_ref.rpartition(":")
+    mod = Path(loc).stem if loc.endswith(".py") or "/" in loc or "\\" in loc else loc
+    return f"{mod}:{attr}"
 
 
 def _package_check_step(report: ProductBuildReport, app_ref: str) -> None:
@@ -450,10 +457,13 @@ def format_product_build_report(report: ProductBuildReport) -> str:
     if report.check:
         lines[-1] += " (--check: nothing written)"
     elif report.ok and report.package_path:
-        lines.append(
-            f"Run: cd {report.package_path} && pip install -r requirements.txt "
-            "&& UX_CHANNEL_SECRET=... ./run.sh"
-        )
+        lines += [
+            "Run:",
+            f"  cd {report.package_path}",
+            "  pip install -r requirements.txt",
+            "  set UX_CHANNEL_SECRET in the environment (16+ chars)",
+            "  ./run.sh",
+        ]
     elif report.ok:
         lines.append("Next: uxcompose serve prod")
         if report.output_css:

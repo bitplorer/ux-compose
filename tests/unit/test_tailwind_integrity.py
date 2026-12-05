@@ -156,7 +156,8 @@ def test_no_npx_ever(only_download, monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     "system, machine",
-    [("FreeBSD", "amd64"), ("Linux", "riscv64"), ("Windows", "ARM64"), ("Linux", "i686")],
+    # Windows ARM64 runs the x64 asset (test_tailwind_resolver.py); 32-bit Windows has none.
+    [("FreeBSD", "amd64"), ("Linux", "riscv64"), ("Windows", "x86"), ("Linux", "i686")],
 )
 def test_unsupported_platform_fails_closed(only_download, monkeypatch, system, machine):
     monkeypatch.setattr(tw.platform, "system", lambda: system)

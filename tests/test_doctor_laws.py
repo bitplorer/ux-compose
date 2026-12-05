@@ -314,7 +314,7 @@ def test_no_prod_report_unchanged_on_isolation_violation(tmp_path, monkeypatch, 
     assert capsys.readouterr().out == (
         "ux-compose doctor — protective coach\n"
         "  Progressive level available: L3\n"
-        "    - Isolation violation in routes/bad.py: importing `ux_channel`. Move behind wire/.\n"
+        f"    - Isolation violation in {Path('routes/bad.py')}: importing `ux_channel`. Move behind wire/.\n"
     )
 
 

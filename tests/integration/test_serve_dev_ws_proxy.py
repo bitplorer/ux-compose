@@ -99,6 +99,49 @@ def test_worker_close_reaches_client_with_code_and_reason(origin):
     assert (info.value.rcvd.code, info.value.rcvd.reason) == (1012, "ui reload")
 
 
+def _upstream_proto(origin, headers):
+    state, port = origin
+    seen: dict = {}
+
+    def handler(conn, state):
+        seen["proto"] = conn.request.headers.get("X-Forwarded-Proto")
+        conn.close()
+
+    state["handler"] = handler
+    try:
+        with connect(f"ws://127.0.0.1:{port}/ux-channel/ws", open_timeout=5, additional_headers=headers) as ws:
+            ws.recv(timeout=2)
+    except ConnectionClosed:
+        pass
+    return seen["proto"]
+
+
+@pytest.mark.parametrize("sent, forwarded", [({}, "http"), ({"X-Forwarded-Proto": "https"}, "https")])
+def test_ws_hop_forwards_the_origin_scheme(origin, sent, forwarded):
+    """The channel websocket must pick the same visitor cookie name as the page."""
+    assert _upstream_proto(origin, sent) == forwarded
+
+
+def test_http_hop_forwards_the_origin_scheme(origin, monkeypatch):
+    import httpx
+
+    seen = []
+    real = httpx.AsyncClient
+
+    def client(**kwargs):
+        def answer(request):
+            seen.append(request.headers.get("x-forwarded-proto"))
+            return httpx.Response(200, text="ok")
+
+        return real(transport=httpx.MockTransport(answer), **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+    _state, port = origin
+    httpx.get(f"http://127.0.0.1:{port}/", headers={"x-forwarded-proto": "https"})
+    httpx.get(f"http://127.0.0.1:{port}/")
+    assert seen == ["https", "http"]
+
+
 def test_client_close_reaches_worker_with_code_and_reason(origin):
     state, port = origin
     seen: dict = {}

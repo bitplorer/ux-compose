@@ -189,6 +189,11 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
     def worker_base(path: str) -> str:
         return channel() if worker_for(path) == "channel" else ui()
 
+    def proto(conn) -> str:
+        # Origin's own scheme (its uvicorn already applied trusted proxy headers):
+        # page and channel websocket then pick the same visitor cookie name.
+        return "https" if conn.url.scheme in ("https", "wss") else "http"
+
     async def forward_http(request):
         path = request.url.path
         url = worker_base(path) + path
@@ -196,7 +201,12 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
             url += "?" + request.url.query
         # Raw pairs, not dicts: a dict keeps one of two Cookie headers, and
         # httpx joins two Set-Cookie headers with ", " into one broken one.
-        headers = [(k, v) for k, v in request.headers.raw if k.decode("latin-1") not in hop]
+        headers = [
+            (k, v)
+            for k, v in request.headers.raw
+            if k.decode("latin-1") not in hop and k != b"x-forwarded-proto"
+        ]
+        headers.append((b"x-forwarded-proto", proto(request).encode("latin-1")))
         body = await request.body()
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
             r = await client.request(request.method, url, headers=headers, content=body)
@@ -218,7 +228,7 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         except ImportError:
             await ws.close(code=1011)
             return
-        extra = []
+        extra = [("X-Forwarded-Proto", proto(ws))]
         cookie = ws.headers.get("cookie")
         origin = ws.headers.get("origin")
         if cookie:

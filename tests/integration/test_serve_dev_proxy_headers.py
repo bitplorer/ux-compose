@@ -30,6 +30,16 @@ COOKIES = [
 
 
 async def worker(scope, receive, send):
+    if scope["path"] == "/hop":
+        # Report the hop-by-hop headers that reached us; reply chunked, with keep-alive.
+        names = [k for k, _ in scope["headers"]]
+        host = dict(scope["headers"])[b"host"]
+        body = b"%s %d" % (host, names.count(b"content-length"))
+        headers = [(b"content-type", b"text/plain"), (b"keep-alive", b"timeout=5")]
+        await send({"type": "http.response.start", "status": 200, "headers": headers})
+        await send({"type": "http.response.body", "body": body[:3], "more_body": True})
+        await send({"type": "http.response.body", "body": body[3:]})
+        return
     dup = b"|".join(v for k, v in scope["headers"] if k == b"x-dup")
     headers = [(b"content-type", b"text/plain")] + [(b"set-cookie", c) for c in COOKIES]
     await send({"type": "http.response.start", "status": 200, "headers": headers})
@@ -64,3 +74,18 @@ def test_repeated_headers_pass_through_the_origin(worker_url):
     assert r.status_code == 200
     assert r.text == "one|two"
     assert [c.encode() for c in r.headers.get_list("set-cookie")] == COOKIES
+
+
+def test_hop_by_hop_headers_stop_at_the_origin(worker_url):
+    """Content-Length plus a worker's Transfer-Encoding is the request-smuggling
+    shape; the client's Host would also misaddress the worker."""
+    origin = make_origin_asgi(ui_url=worker_url, channel_url=worker_url)
+    with TestClient(origin) as client:
+        r = client.post("/hop", content=b"hello", headers={"keep-alive": "timeout=9"})
+    assert r.status_code == 200
+    # Request side: the worker sees its own host and one content-length.
+    assert r.text == f"{worker_url.removeprefix('http://')} 1"
+    # Response side: the worker's chunked framing and keep-alive stay behind.
+    assert "transfer-encoding" not in r.headers
+    assert "keep-alive" not in r.headers
+    assert r.headers.get_list("content-length") == [str(len(r.content))]

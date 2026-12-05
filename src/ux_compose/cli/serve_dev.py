@@ -204,7 +204,7 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         headers = [
             (k, v)
             for k, v in request.headers.raw
-            if k.decode("latin-1") not in hop and k != b"x-forwarded-proto"
+            if k.lower().decode("latin-1") not in hop and k.lower() != b"x-forwarded-proto"
         ]
         headers.append((b"x-forwarded-proto", proto(request).encode("latin-1")))
         body = await request.body()

@@ -116,8 +116,8 @@ def test_serve_prod_without_secret_exits_2_with_one_line(tmp_path):
     assert "Traceback" not in out
 
 
-def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkeypatch):
-    """serve_dev.run hands the same dev_session_env to ui, channel and a channel respawn."""
+def _run_serve_dev(tmp_path, monkeypatch, fake_origin):
+    """serve_dev.run with fake workers; ``fake_origin(spawned)`` stands in for the origin."""
     import signal
 
     import uvicorn
@@ -139,19 +139,6 @@ def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkey
         spawned.append((cmd, dict(extra_env or {})))
         return _Proc()
 
-    usr1 = getattr(signal, "SIGUSR1", None)
-
-    def fake_origin(*args, **kwargs):
-        # Ask for one channel restart, as `serve restart-channel` does:
-        # SIGUSR1 on POSIX, a new request token on Windows.
-        if usr1 is not None:
-            signal.getsignal(usr1)(usr1, None)
-        else:
-            write_restart_request(str(tmp_path), "ab" * 16)
-        deadline = time.monotonic() + 5
-        while len(spawned) < 3 and time.monotonic() < deadline:
-            time.sleep(0.05)
-
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)
     monkeypatch.setattr(serve_dev, "_stop", lambda *procs: None)
     monkeypatch.setattr(serve_dev, "_port_open", lambda port, host="127.0.0.1": True)
@@ -159,7 +146,8 @@ def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkey
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "clear_shared_state", lambda: True)
-    monkeypatch.setattr(uvicorn, "run", fake_origin)
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: fake_origin(spawned))
+    usr1 = getattr(signal, "SIGUSR1", None)
     old_usr1 = signal.getsignal(usr1) if usr1 is not None else None
     try:
         rc = serve_dev.run(
@@ -169,9 +157,53 @@ def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkey
     finally:
         if usr1 is not None:
             signal.signal(usr1, old_usr1)
+    return rc, spawned
+
+
+def _wait_spawns(spawned, n: int) -> None:
+    deadline = time.monotonic() + 5
+    while len(spawned) < n and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
+def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkeypatch):
+    """serve_dev.run hands the same dev_session_env to ui, channel and a channel respawn."""
+    import signal
+
+    usr1 = getattr(signal, "SIGUSR1", None)
+
+    def fake_origin(spawned):
+        # Ask for one channel restart, as `serve restart-channel` does:
+        # SIGUSR1 on POSIX, a new request token on Windows.
+        if usr1 is not None:
+            signal.getsignal(usr1)(usr1, None)
+        else:
+            write_restart_request(str(tmp_path), "ab" * 16)
+        _wait_spawns(spawned, 3)
+
+    rc, spawned = _run_serve_dev(tmp_path, monkeypatch, fake_origin)
     assert rc == 0
     assert len(spawned) == 3, spawned
     secrets_seen = {env.get("UX_CHANNEL_SECRET") for _cmd, env in spawned}
     assert len(secrets_seen) == 1 and None not in secrets_seen
     assert all(env.get("DEBUG") == "1" for _cmd, env in spawned)
     assert "UX_CHANNEL_SECRET" not in os.environ
+
+
+def test_a_stale_request_token_does_not_restart_the_channel(tmp_path, monkeypatch):
+    """The polled request file (no SIGUSR1) may hold a token from an earlier
+    session. Only a new token restarts the channel, which clears the sqlite bag."""
+    import signal
+
+    monkeypatch.delattr(signal, "SIGUSR1", raising=False)  # the Windows path, on every OS
+    write_restart_request(str(tmp_path), "ab" * 16)
+
+    def fake_origin(spawned):
+        time.sleep(1)  # five poll ticks: the stale token must not fire
+        write_restart_request(str(tmp_path), "cd" * 16)
+        _wait_spawns(spawned, 3)
+        time.sleep(0.6)  # room for an extra restart to show up
+
+    rc, spawned = _run_serve_dev(tmp_path, monkeypatch, fake_origin)
+    assert rc == 0
+    assert len(spawned) == 3, spawned  # channel, ui, one respawn

@@ -58,7 +58,6 @@ def demo() -> None:
     print("date", app.dispatch("datefield.set_window", key="week"))
     print("file", app.dispatch("filedrop.add", name="linen.jpg"))
     print("slider", app.dispatch("slider.set", n="75"))
-    print("otp", app.dispatch("otpgate.type", code="2468"))
     print("pass", app.dispatch("password.set", secret="held"))
     print("auto", app.dispatch("autosave.type", text="draft"))
     print("note", app.dispatch("limited.type", text="hello"))

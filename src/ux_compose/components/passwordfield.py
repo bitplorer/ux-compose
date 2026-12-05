@@ -1,4 +1,4 @@
-"""PasswordField — Reveal is boolean MorphState. The secret stays on RefState and is never painted.
+"""PasswordField — Reveal is boolean MorphState. The secret is never stored or painted.
 
 Ported from the ``fields`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     update_with,
     div,
@@ -23,19 +22,17 @@ from ux_compose import (
 from ux_compose.author import act, mark_dirty
 
 class PasswordField(Component):
-    """Reveal is boolean MorphState. The secret stays on RefState and is never painted."""
+    """Reveal is boolean MorphState. The secret is never stored or painted."""
 
     id = "password"
     shown = MorphState(False)
-    secret = RefState("")
+    has_secret = MorphState(False)  # per visitor; the secret itself is never stored
     dirty = MorphState("idle")
 
     def render(self):
         shown = bool(self.shown)
-        raw_s = str(self.secret or "")
-        # Fixed mask. One bullet per character would tell the next visitor the length.
-        # ``empty`` stays when there is no secret.
-        face = "••••••••" if raw_s else "empty"
+        # Fixed mask: it says a secret was held, never its length.
+        face = "••••••••" if self.has_secret else "empty"
         kids = (
             header(
                 p("Bool reveal · secret silent", className="kicker"),
@@ -68,7 +65,7 @@ class PasswordField(Component):
 
     @action(caps=())
     def set(self, secret: str = ""):
-        self.secret = secret
+        self.has_secret = bool(secret)
         mark_dirty(self)
         return update_with(self)
 

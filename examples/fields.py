@@ -8,8 +8,8 @@ control a product actually ships:
     date                     named window MorphState; ISO in RefState
     file drop                filenames RefState + dirty
     slider                   magnitude RefState + dirty
-    OTP                      digits RefState; verify is a Cap
-    password reveal          bool MorphState; secret RefState
+    OTP                      posted digits, never stored; verify is a Cap
+    password reveal          bool MorphState; secret never stored
     autosave                 unsaved MorphState; draft RefState
     limited note             length derived from RefState
 

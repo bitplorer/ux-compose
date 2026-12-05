@@ -3,12 +3,14 @@
 Every visitor gets a subject. A logged-in user is ``scope["user"].identity``
 (Starlette ``AuthenticationMiddleware``, the identity port). Anyone else is
 an anonymous visitor ``anon:<random>`` that the server mints and signs into
-an HttpOnly cookie. The client never chooses it: a missing, malformed or
-forged cookie means a new visitor.
+an HttpOnly cookie. The client never chooses it: a GET or HEAD with a
+missing, malformed or forged cookie gets a new visitor. Any other request
+without a valid cookie has no subject, so per-visitor writes fail closed.
 
 ``VisitorMiddleware`` binds the subject for the request so ``wire.caps``
 mints each page Cap with ``sub=<subject>``, and sets the cookie on the
-response when it minted a new visitor. ``wire.boot`` resolves the same
+response when it minted a new visitor. It must run inside any
+``AuthenticationMiddleware`` so it sees ``scope["user"]``. ``wire.boot`` resolves the same
 subject as the Channel principal, so the Cap runs only for that visitor.
 
 No ``ux_channel`` import here; the signing key is derived in ``wire/``.
@@ -25,6 +27,7 @@ from http.cookies import CookieError, SimpleCookie
 from typing import Any, Callable, ContextManager, Mapping, Optional
 
 COOKIE = "uxc_visitor"
+HOST_COOKIE = "__Host-" + COOKIE
 _ANON = "anon:"
 
 _subject: ContextVar[Optional[str]] = ContextVar("ux_compose_visitor_subject", default=None)
@@ -55,14 +58,30 @@ def verify(key: bytes, value: Optional[str]) -> Optional[str]:
     return visitor if hmac.compare_digest(mac, _sign(key, visitor)) else None
 
 
-def _cookie(headers: Any) -> Optional[str]:
-    raw = [v.decode("latin-1") for k, v in headers if k.lower() == b"cookie"]
+def _header(scope: Mapping[str, Any], name: bytes) -> list[str]:
+    return [v.decode("latin-1") for k, v in scope.get("headers") or () if k.lower() == name]
+
+
+def cookie_name(scope: Mapping[str, Any]) -> str:
+    """``__Host-uxc_visitor`` over https, else ``uxc_visitor``.
+
+    https is the request scheme or the first ``X-Forwarded-Proto`` value (a
+    TLS-terminating proxy). The ``__Host-`` name is Secure, Path=/, no
+    Domain: only this exact host over TLS can set it. A spoofed header only
+    gives the sender a cookie its own browser drops on http.
+    """
+    proto = (_header(scope, b"x-forwarded-proto") or [""])[0].split(",")[0].strip().lower()
+    https = scope.get("scheme") in ("https", "wss") or proto == "https"
+    return HOST_COOKIE if https else COOKIE
+
+
+def _cookie(scope: Mapping[str, Any]) -> Optional[str]:
     jar = SimpleCookie()
     try:
-        jar.load("; ".join(raw))
+        jar.load("; ".join(_header(scope, b"cookie")))
     except CookieError:
         return None
-    morsel = jar.get(COOKIE)
+    morsel = jar.get(cookie_name(scope))
     return morsel.value if morsel is not None else None
 
 
@@ -70,13 +89,15 @@ def identity(scope: Mapping[str, Any]) -> Optional[str]:
     """Logged-in subject from the identity port, else None."""
     user = scope.get("user")
     if user is not None and getattr(user, "is_authenticated", False):
-        return str(user.identity)
+        subject = str(user.identity)
+        # anon: is the server-minted namespace; a login must not claim a visitor's state.
+        return None if subject.startswith(_ANON) else subject
     return None
 
 
 def resolve(key: bytes, scope: Mapping[str, Any]) -> Optional[str]:
     """Subject for a request: the logged-in user, else a verified visitor."""
-    return identity(scope) or verify(key, _cookie(scope.get("headers") or ()))
+    return identity(scope) or verify(key, _cookie(scope))
 
 
 class VisitorMiddleware:
@@ -105,10 +126,12 @@ class VisitorMiddleware:
             return
         subject = resolve(self.key, scope)
         set_cookie: Optional[bytes] = None
-        if subject is None and scope["type"] == "http":
+        # Mint only on a page read: a cross-site POST must not plant a session.
+        if subject is None and scope["type"] == "http" and scope.get("method") in ("GET", "HEAD"):
             subject, value = new_visitor(self.key)
-            attrs = f"{COOKIE}={value}; Path=/; HttpOnly; SameSite=Lax"
-            if scope.get("scheme") == "https":
+            name = cookie_name(scope)
+            attrs = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax"
+            if name == HOST_COOKIE:
                 attrs += "; Secure"
             set_cookie = attrs.encode("latin-1")
 
@@ -122,7 +145,7 @@ class VisitorMiddleware:
 
         token = _subject.set(subject)
         try:
-            # A websocket with no cookie has no subject: it reads defaults.
+            # No cookie on a websocket or a write: no subject, reads defaults.
             if subject and self.reading is not None:
                 with self.reading(subject):
                     await self.app(scope, receive, send_with_cookie)
@@ -134,7 +157,9 @@ class VisitorMiddleware:
 
 __all__ = [
     "COOKIE",
+    "HOST_COOKIE",
     "VisitorMiddleware",
+    "cookie_name",
     "current_subject",
     "identity",
     "new_visitor",

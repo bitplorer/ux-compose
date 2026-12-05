@@ -35,7 +35,7 @@ class StockBadge(Component):
     """
 
     id = "stock"
-    qty = RefState(3)
+    qty = RefState(3, shared=True)
     band = MorphState("low")
     dirty = MorphState("idle")
 

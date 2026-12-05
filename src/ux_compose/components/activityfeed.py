@@ -25,7 +25,7 @@ class ActivityFeed(Component):
     """Infinite-ish feed. Cursor is an opaque string MorphState. Items RefState."""
 
     id = "actfeed"
-    items = RefState(("Reserved the throw.", "Oiled the oak board."))
+    items = RefState(("Reserved the throw.", "Oiled the oak board."), shared=True)
     cursor = MorphState("p1")
     has_more = MorphState(True)
     dirty = MorphState("idle")

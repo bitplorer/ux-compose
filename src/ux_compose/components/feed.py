@@ -53,7 +53,7 @@ class Feed(Component):
     SEED = (("cut", "Shirt marked"),)
     MORE = ("Board oiled", "Throw folded", "List sent")
 
-    items = RefState(("Shirt marked",))
+    items = RefState(("Shirt marked",), shared=True)
     dirty = MorphState("idle")
 
     def _mark(self):

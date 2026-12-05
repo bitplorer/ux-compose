@@ -59,7 +59,7 @@ class Chat(Component):
         "border-0 bg-stone-800 px-5 text-sm font-medium text-stone-50"
     )
 
-    lines = RefState(("Atelier: the table is set.",))
+    lines = RefState(("Atelier: the table is set.",), shared=True)
     draft = RefState("")
     typing = MorphState(False)
     dirty = MorphState("idle")

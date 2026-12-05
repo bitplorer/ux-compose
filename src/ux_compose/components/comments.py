@@ -37,11 +37,12 @@ class Comments(Component):
         (
             {"id": "c1", "who": "Noor", "text": "Hold the oil finish."},
             {"id": "c2", "who": "Atelier", "text": "Noted — batch on Friday."},
-        )
+        ),
+        shared=True,
     )
     reply_to = MorphState("")
     dirty = MorphState("idle")
-    _seq = RefState(2)
+    _seq = RefState(2, shared=True)
 
     def render(self):
         rows = list(self.lines or ())

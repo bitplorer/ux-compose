@@ -25,7 +25,7 @@ class NotifyCenter(Component):
     id = "inbox"
     open = MorphState(False)
     unread = RefState(3)
-    items = RefState(("Order reserved.", "Throw restocked.", "Cap minted for checkout."))
+    items = RefState(("Order reserved.", "Throw restocked.", "Cap minted for checkout."), shared=True)
     dirty = MorphState("idle")
 
     def render(self):

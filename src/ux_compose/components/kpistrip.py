@@ -27,9 +27,9 @@ class KpiStrip(Component):
     """
 
     id = "kpi"
-    bag = RefState(3)
-    held = RefState(48)
-    placed = RefState(2)
+    bag = RefState(3, shared=True)
+    held = RefState(48, shared=True)
+    placed = RefState(2, shared=True)
     dirty = MorphState("idle")
 
     def render(self):

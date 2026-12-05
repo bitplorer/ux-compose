@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Breaking:** `Chat.peer_done` (the house's reply into the shared room)
+  needs the `chat.peer` Cap. It was public (`caps=()`), so any visitor
+  could POST it through a host `/act` door and push the room's 100-row
+  window. A host that runs it calls it with that Cap.
+- A Comments reply is clipped after its `↳ ` prefix, so it is at most
+  `MAX_TEXT` characters.
+- `Comments.can_moderate()` documents that it also runs on the page GET,
+  where per-visitor state reads its seed: decide from
+  `ux_compose.visitor.current_subject()`, and return False without one.
 - A visitor is minted only on a `GET` or `HEAD`. A `POST` without a valid
   visitor cookie gets no visitor and no cookie, so its per-visitor writes
   are refused (401). A cross-site form can no longer plant an

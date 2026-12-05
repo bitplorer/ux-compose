@@ -14,6 +14,7 @@ from tests.security.test_kit_wire_fields import _KITS, _Tree, _controls
 from tests.security.test_kit_wire_fields import _boot as _visited
 from ux_compose.components.login import Login
 from ux_compose.components.otp import Otp
+from ux_compose.components.otpgate import OtpGate
 from ux_compose.components.passwordfield import PasswordField
 from ux_compose.components.slider import Slider
 from ux_compose.components.sliderfield import SliderField
@@ -301,6 +302,43 @@ def test_accepted_otp_code_is_not_stored():
     with _as(app, _CLIENT_A):
         assert bool(inst.ok)
     assert digits not in _stored(app, inst)
+
+
+def _stored_values(app, inst) -> list:
+    """Every leaf value the process keeps for *inst* (``__dict__`` and every visitor's bag).
+
+    Compared by equality, so a random Cap token or visitor id that happens
+    to contain the digits cannot match.
+    """
+    leaves, todo = [], [vars(inst), *_visitor_bags(app)]
+    while todo:
+        item = todo.pop()
+        if isinstance(item, dict):
+            todo.extend(item.values())
+        elif isinstance(item, (list, tuple, set, frozenset)):
+            todo.extend(item)
+        else:
+            leaves.append(item)
+    return leaves
+
+
+def test_otpgate_digits_are_not_stored_or_shown_to_the_next_visitor():
+    """OtpGate.verify reads the posted digits only: refused or accepted, they are kept nowhere."""
+    for digits, outcome in (("1357", "Code does not match"), ("2468", "Gate open.")):
+        app, asgi, inst = _boot(OtpGate, None)
+        verify = next(
+            c for c in _controls(_get(asgi, _CLIENT_A).text)
+            if c["action"] == "otpgate.verify" and "code" not in c["sealed"]
+        )
+        posted = _post(asgi, verify, {"code": digits}, _CLIENT_A)
+        assert posted.status_code == 200, posted.text
+        assert outcome in _html(posted)
+        assert digits not in [str(v) for v in _stored_values(app, inst)], digits
+        b_page = _get(asgi, _CLIENT_B).text
+        assert outcome not in b_page  # A's result is A's
+        typed = [n for n in _inputs(b_page, "code") if n.get("type") != "hidden"]  # hidden: the demo "Verify 2468" act
+        assert typed
+        assert all(node.get("value") in (None, "") for node in typed), typed
 
 
 def _watch_authenticate(inst) -> list[str]:

@@ -6,7 +6,10 @@ that a shared write by A is on B's page while A's own input is not.
 from __future__ import annotations
 
 from apps.pulseboard.widgets import PulseFeed, PulseKanban, PulsePresence, PulseProgress, PulseSlider, PulseWatchlist
-from tests.security.test_visitor_isolation import _CLIENT_A, _CLIENT_B, _boot, _controls, _get, _html, _post
+import pytest
+from ux_behavior import AuthorityError
+
+from tests.security.test_visitor_isolation import _CLIENT_A, _CLIENT_B, _as, _boot, _controls, _get, _html, _post
 from ux_compose.components.activityfeed import ActivityFeed
 from ux_compose.components.chat import Chat
 from ux_compose.components.comments import Comments
@@ -19,6 +22,7 @@ from ux_compose.components.presence import Presence
 from ux_compose.components.shelf import Shelf
 from ux_compose.components.stats import Stats
 from ux_compose.components.stockbadge import StockBadge
+from ux_compose.visitor import current_subject
 
 SHARED = {
     StockBadge: ("qty",),
@@ -172,3 +176,69 @@ def test_shared_rows_are_clipped_and_bounded():
     feed.items = tuple(f"n{i}" for i in range(Feed.MAX_ROWS))
     _click(asgi, _CLIENT_A, "feed.append")
     assert len(feed.items) == Feed.MAX_ROWS
+
+    _app, asgi, log = _boot(ActivityFeed, None)
+    log.items = tuple(f"a{i}" for i in range(ActivityFeed.MAX_ROWS))
+    _click(asgi, _CLIENT_A, "actfeed.more")
+    assert len(log.items) == ActivityFeed.MAX_ROWS
+    assert log.items[-1] in ActivityFeed.REST
+
+
+def test_a_comment_reply_is_clipped_with_its_prefix():
+    """The ``↳ `` reply prefix counts toward ``MAX_TEXT``."""
+    _app, asgi, comments = _boot(Comments, None)
+    _click(asgi, _CLIENT_A, "comments.reply", key="c1")
+    _click(asgi, _CLIENT_A, "comments.post", {"text": "r" * 5000})
+    assert comments.lines[-1]["text"].startswith("↳ ")
+    assert len(comments.lines[-1]["text"]) == Comments.MAX_TEXT
+
+
+def test_can_moderate_documents_the_page_get():
+    """The hook's docstring tells a host what it can read on the page GET, and to fail closed."""
+    doc = " ".join((Comments.can_moderate.__doc__ or "").split())
+    for needed in ("page GET", "current_subject()", "logged-in identity", "anon:", "False"):
+        assert needed in doc, needed
+
+
+def test_can_moderate_can_decide_from_the_visitor_on_page_get_and_action():
+    """``current_subject()`` is bound on the page GET and in ``moderate``, so a host check sees the same visitor.
+
+    The test compares an anonymous visitor id only to prove the binding; a host compares a logged-in identity.
+    """
+
+    class ByVisitor(Comments):
+        id = "comments"
+        moderator = None
+        seen: list = []
+
+        def can_moderate(self):
+            sub = current_subject()
+            type(self).seen.append(sub)
+            return sub is not None and sub == type(self).moderator
+
+    _app, asgi, inst = _boot(ByVisitor, None)
+    assert "comments.moderate" not in _get(asgi, _CLIENT_A).text  # fail-closed
+    ByVisitor.moderator = ByVisitor.seen[-1]
+    assert ByVisitor.moderator is not None
+    assert "comments.moderate" in _get(asgi, _CLIENT_A).text
+    assert "comments.moderate" not in _get(asgi, _CLIENT_B).text
+    before = tuple(inst.lines)
+    _click(asgi, _CLIENT_A, "comments.moderate")
+    assert tuple(inst.lines) == before[:-1]
+
+
+def test_a_visitor_cannot_post_the_house_reply_into_the_shared_room():
+    """``peer_done`` writes the shared room, so it needs ``chat.peer``: a visitor cannot run it."""
+    app, asgi, chat = _boot(Chat, None)
+    before = tuple(chat.lines)
+    with _as(app, _CLIENT_A), pytest.raises(AuthorityError):
+        app.dispatch("chat.peer_done")  # as the visitor, no Cap: public on main, refused with chat.peer
+    assert tuple(chat.lines) == before
+    page = _get(asgi, _CLIENT_A).text
+    assert "chat.peer_done" not in page
+    send = next(c for c in _controls(page) if c["action"] == "chat.send")
+    before = tuple(chat.lines)
+    for cap in ("", send["cap"]):
+        r = _post(asgi, {"action": "chat.peer_done", "sealed": {}, "cap": cap}, {}, _CLIENT_A)
+        assert r.status_code == 401, r.text
+    assert tuple(chat.lines) == before

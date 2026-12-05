@@ -42,9 +42,9 @@ jobs:
           python_bin="$(python -c 'import sys; print(sys.executable)')"
           uv venv "$RUNNER_TEMP/cooldown-venv" --python "$python_bin"
           if [ "$RUNNER_OS" = "Windows" ]; then bin="$RUNNER_TEMP/cooldown-venv/Scripts"; else bin="$RUNNER_TEMP/cooldown-venv/bin"; fi
-          uv pip install --python "$bin/python" --exclude-newer "$UV_EXCLUDE_NEWER" \
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" \
             --reinstall pip setuptools wheel
-          uv pip install --python "$bin/python" --exclude-newer "$UV_EXCLUDE_NEWER" \
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" \
             -e ".[dev]"
           echo "$bin" >> "$GITHUB_PATH"
       - name: Unit tests

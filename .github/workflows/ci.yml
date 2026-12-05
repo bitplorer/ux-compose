@@ -6,6 +6,52 @@ on:
   pull_request:
 
 jobs:
+  # serve dev and the unit suite on Windows and macOS. Linux runs the
+  # full suite in full-stack below (it includes the serve dev smoke test).
+  serve-dev-os:
+    name: serve dev (${{ matrix.os }}, py3.14)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install uv
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+          enable-cache: false
+      - name: Dependency cooldown cutoff
+        id: cooldown
+        # GNU date -d is not on macOS; Python is.
+        run: |
+          cutoff=$(python -c "import datetime as d; print((d.datetime.now(d.UTC) - d.timedelta(days=14)).strftime('%Y-%m-%dT%H:%M:%SZ'))")
+          echo "cutoff=$cutoff" >> "$GITHUB_OUTPUT"
+          echo "uv exclude-newer cutoff (14 days before this run): $cutoff"
+      - name: Install specialists + package
+        env:
+          UV_EXCLUDE_NEWER: ${{ steps.cooldown.outputs.cutoff }}
+        run: |
+          python_bin="$(python -c 'import sys; print(sys.executable)')"
+          uv venv "$RUNNER_TEMP/cooldown-venv" --python "$python_bin"
+          if [ "$RUNNER_OS" = "Windows" ]; then bin="$RUNNER_TEMP/cooldown-venv/Scripts"; else bin="$RUNNER_TEMP/cooldown-venv/bin"; fi
+          uv pip install --python "$bin/python" --exclude-newer "$UV_EXCLUDE_NEWER" \
+            --reinstall pip setuptools wheel
+          uv pip install --python "$bin/python" --exclude-newer "$UV_EXCLUDE_NEWER" \
+            -e ".[dev]"
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Unit tests
+        run: python -m pytest tests/unit -q -p no:randomly
+      - name: serve dev smoke (create-app, GET, click, ui reload, restart-channel, stop)
+        run: python -m pytest tests/integration/test_serve_dev_smoke.py -v -p no:randomly
+
   full-stack:
     name: full-stack (py3.14)
     runs-on: ubuntu-latest

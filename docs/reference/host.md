@@ -483,9 +483,12 @@ Every request has a subject, and every page Cap is minted for it
   Plain http works on any host (a LAN address, a docker name,
   `serve prod`), but its cookie has no `Secure`. Use https in production.
   Behind a TLS-terminating proxy (nginx, a load balancer), the proxy must
-  say so, or the cookie stays plain: set
-  `proxy_set_header X-Forwarded-Proto $scheme;` and run uvicorn with
-  `--proxy-headers` and `--forwarded-allow-ips` naming the proxy.
+  say so: set (overwrite) `proxy_set_header X-Forwarded-Proto $scheme;`.
+  The cookie rule reads that header itself, so the uvicorn
+  `--proxy-headers` / `--forwarded-allow-ips` flags are optional for it.
+  If the proxy does not set it, the cookie stays plain: no `Secure`, sent
+  over plain http, and a sibling subdomain or an http page can plant one
+  (session fixation).
   `uxcompose serve dev` forwards its own scheme to both workers as
   `X-Forwarded-Proto`, so the page and the channel WebSocket read the same
   name, also through a `--tunnel` https URL.

@@ -115,6 +115,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).
+
 - A fresh install 500'd on every request: opentelemetry-api 1.46.0 made
   `get_logger`'s arguments keyword-only and FastAPI 0.165.1 passes them
   positionally. ux-compose now requires `opentelemetry-api<1.46` (so

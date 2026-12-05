@@ -95,12 +95,10 @@ APP_PY = dedent('''\
         print("Host ASGI:", type(asgi).__name__ if asgi is not None else None)
         print("Surfaces:", list(bundle.surfaces.keys()) if bundle else [])
         print("Routes:", [r.get("path") for r in (bundle.route_table or [])] if bundle else [])
-        try:
-            ops = app.dispatch("hello.inc")
-            for op in ops:
+        if int(app.level) < 2:
+            # Live apps keep state per visitor: a bare dispatch has none. Click in a browser.
+            for op in app.dispatch("hello.inc"):
                 print(" ", op)
-        except Exception as exc:
-            print(" dispatch:", exc)
         report = doctor([], fail=False, bundle=bundle, app=app)
         print("Doctor surfaces:", report.surfaces)
         print("Doctor routes:", report.routes)

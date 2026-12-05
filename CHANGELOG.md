@@ -409,7 +409,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Pins ux-behavior @ `20907fb` (#24): once Channel is attached, `RefState`
+- Pins ux-behavior @ `c18971c` (#24, #25; `REF_SHARED` is info): once Channel is attached, `RefState`
   is per visitor (the verified Cap subject), in process, starting from a
   deep copy of the seed. An action's repaint paints that visitor's value,
   so one visitor's Login email, search query, tags or draft is on no other

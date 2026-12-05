@@ -665,10 +665,11 @@ def run(
     os.environ[UI_URL_ENV] = ui_url
     os.environ[CHANNEL_URL_ENV] = channel_url
     os.environ["UXCOMPOSE_APP"] = app_ref
-    worker_key = os.environ[WORKER_KEY_ENV] = secrets.token_hex(16)
+    worker_key = secrets.token_hex(16)
     prepare_shared_state(root)
 
-    session_env = dev_session_env(os.environ)
+    # The key goes to the workers only: not os.environ, so Tailwind and the tunnel never see it.
+    session_env = {**dev_session_env(os.environ), WORKER_KEY_ENV: worker_key}
     py = sys.executable
     provider = parse_provider(tunnel)
     stop = _StopSignals()

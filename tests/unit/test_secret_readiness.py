@@ -116,7 +116,7 @@ def test_serve_prod_without_secret_exits_2_with_one_line(tmp_path):
     assert "Traceback" not in out
 
 
-def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours"):
+def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False):
     """serve_dev.run with fake workers; ``fake_origin(spawned)`` stands in for the origin."""
     import signal
 
@@ -142,7 +142,6 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours"):
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)
     monkeypatch.setattr(serve_dev, "_stop", lambda *procs: None)
     monkeypatch.setattr(serve_dev, "worker_state", lambda port, key: state)
-    monkeypatch.setenv(serve_dev.WORKER_KEY_ENV, "")  # run() sets it; undone after the test
     monkeypatch.setattr(serve_dev, "_watch_workers", lambda *a: None)
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
@@ -153,7 +152,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours"):
     try:
         rc = serve_dev.run(
             app_ref="app:asgi", host="127.0.0.1", port=_free_port(),
-            reload_dirs=["."], cwd=str(tmp_path), css_watch=False,
+            reload_dirs=["."], cwd=str(tmp_path), css_watch=css_watch,
         )
     finally:
         if usr1 is not None:
@@ -208,6 +207,28 @@ def test_a_stale_request_token_does_not_restart_the_channel(tmp_path, monkeypatc
     rc, spawned = _run_serve_dev(tmp_path, monkeypatch, fake_origin)
     assert rc == 0
     assert len(spawned) == 3, spawned  # channel, ui, one respawn
+
+
+def test_the_worker_key_reaches_only_the_workers(tmp_path, monkeypatch):
+    """Tailwind --watch and the tunnel inherit os.environ; the key must not be there."""
+    from ux_compose import tailwind
+    from ux_compose.cli.serve_dev import WORKER_KEY_ENV
+
+    monkeypatch.delenv(WORKER_KEY_ENV, raising=False)
+    seen: dict[str, str | None] = {}
+
+    def fake_tailwind_watch(cwd):
+        seen["tailwind"] = os.environ.get(WORKER_KEY_ENV)
+
+    def fake_origin(spawned):
+        seen["origin"] = os.environ.get(WORKER_KEY_ENV)  # what a tunnel child would inherit
+
+    monkeypatch.setattr(tailwind, "start_tailwind_watch", fake_tailwind_watch)
+    rc, spawned = _run_serve_dev(tmp_path, monkeypatch, fake_origin, css_watch=True)
+    assert rc == 0
+    assert seen == {"tailwind": None, "origin": None}
+    keys = {env.get(WORKER_KEY_ENV) for _cmd, env in spawned}
+    assert len(keys) == 1 and None not in keys  # channel and ui share one per-run key
 
 
 def test_a_port_taken_by_another_process_stops_serve_dev(tmp_path, monkeypatch, capsys):

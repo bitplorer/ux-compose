@@ -171,6 +171,41 @@ def test_node_modules_bin_runs_on_this_os(tmp_path):
     assert proc.returncode == 0 and "shim-ran" in proc.stdout, (hit.argv, proc.stderr)
 
 
+def test_node_modules_bin_never_picks_a_binary_from_the_cwd(tmp_path, monkeypatch):
+    """Windows searches the cwd before a path= list: a planted tailwindcss.bat there must not win."""
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
+    project = tmp_path / "project"
+    bin_ = project / "node_modules" / ".bin"
+    bin_.mkdir(parents=True)
+    shim = bin_ / "tailwindcss"
+    shim.write_text("#!/bin/sh\necho shim-ran\n", encoding="utf-8", newline="\n")
+    shim.chmod(0o755)
+    (bin_ / "tailwindcss.cmd").write_text("@echo shim-ran\r\n", encoding="utf-8", newline="")
+    planted = tmp_path / "cwd"
+    planted.mkdir()
+    for name in ("tailwindcss", "tailwindcss.bat", "tailwindcss.exe", "tailwindcss.cmd"):
+        (planted / name).write_text("planted", encoding="utf-8")
+        (planted / name).chmod(0o755)
+    monkeypatch.chdir(planted)
+    hit = tw._from_node_modules(project)
+    assert hit is not None and Path(hit.argv[0]).parent == bin_, hit.argv
+
+
+def test_css_check_reads_compiler_output_as_utf8(tmp_path, monkeypatch):
+    """--check decoded a failing compiler's output as cp1252 on Windows."""
+    from ux_compose.cli.product_build import _css_check
+    from ux_compose.tailwind import discover_css_io
+
+    root = create_app(tmp_path / "built", name="built")
+    fake = tmp_path / "fake_tw.py"
+    fake.write_text('import sys\nsys.stdout.buffer.write("\\u2713 failed\\n".encode("utf-8"))\nsys.exit(1)\n', encoding="utf-8")
+    monkeypatch.setenv("UXCOMPOSE_TAILWIND", f"{sys.executable} -B {fake}")
+    inp, out = discover_css_io(root)
+    out.write_text("/* old */", encoding="utf-8")
+    step = _css_check(root, inp, out, minify=True)
+    assert not step.ok and "✓ failed" in step.detail, step.detail
+
+
 def test_env_path_with_spaces_is_one_argv_item(tmp_path, monkeypatch):
     """C:\\Program Files\\... or macOS Application Support: a file path is not split on spaces."""
     fake = tmp_path / "Program Files" / "tailwindcss"

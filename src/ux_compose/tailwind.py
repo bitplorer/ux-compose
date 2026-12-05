@@ -181,8 +181,9 @@ def _from_node_modules(start: Optional[Path] = None) -> Optional[TailwindResolut
     """Local install only."""
     cur = Path(start or Path.cwd()).resolve()
     for base in [cur, *cur.parents]:
-        # which() picks tailwindcss.cmd on Windows, where the bare file is a POSIX shim.
-        bin_ = shutil.which("tailwindcss", path=str(base / "node_modules" / ".bin"))
+        # which() picks tailwindcss.cmd on Windows, where the bare file is a POSIX shim. A full
+        # path, not path=: with path= Windows searches the cwd first, so a planted tailwindcss.bat won.
+        bin_ = shutil.which(str(base / "node_modules" / ".bin" / "tailwindcss"))
         if bin_:
             return TailwindResolution([bin_], "node")
         cli = base / "node_modules" / "@tailwindcss" / "cli"

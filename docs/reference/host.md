@@ -458,20 +458,49 @@ Every request has a subject, and every page Cap is minted for it
 (`sub=`), so a Cap runs only for the visitor whose page it was painted on.
 
 - **Logged in:** `scope["user"].identity` when `scope["user"].is_authenticated`
-  (Starlette `AuthenticationMiddleware`, the identity port). Add it after
-  `build()`, so it wraps compose's middleware and runs first.
-- **Anonymous:** `anon:<random>`, minted by the server on the first page
-  response in the `uxc_visitor` cookie: `HttpOnly; SameSite=Lax; Path=/`,
-  plus `Secure` when the request scheme is `https`. No `Max-Age`: the
-  visitor lasts for the browser session. The value is the id and an
-  HMAC-SHA256 over it. The key is derived from the Channel secret for this
-  one purpose, so a visitor cookie never verifies as a Cap. A missing,
-  malformed, or forged cookie gets a new visitor. The client never chooses
-  the id.
+  (Starlette `AuthenticationMiddleware`, the identity port). Add it before
+  or after `use_channel`: compose's `VisitorMiddleware` is installed
+  innermost, so it always sees `scope["user"]`. An identity that starts
+  with `anon:` is not accepted: that namespace belongs to the server's
+  anonymous visitors, so the request falls back to the cookie visitor.
+- **Anonymous:** `anon:<random>`, minted by the server on a `GET` or
+  `HEAD` response. Any other request (a `POST`, a WebSocket) without a
+  valid cookie gets no visitor and no cookie, so its per-visitor writes
+  are refused with a 401. A cross-site form therefore cannot plant a
+  session. The browser's page `GET` always comes first and sets the
+  cookie. The cookie is `HttpOnly; SameSite=Lax; Path=/`, no `Domain`,
+  no `Max-Age` (the visitor lasts for the browser session). The scheme
+  picks the name. A request is https when the ASGI scheme is `https`
+  (`wss` for a WebSocket) or the first `X-Forwarded-Proto` value is
+  `https`:
+  - https: named `__Host-uxc_visitor`, with `Secure`. The `__Host-`
+    prefix means only this exact host, over TLS, can set it. Only this
+    name is read, so a plain `uxc_visitor` planted over http or by a
+    sibling host is ignored.
+  - Otherwise: named `uxc_visitor`, without `Secure`, because browsers
+    drop `Secure` cookies on http. Only this name is read.
+
+  Plain http works on any host (a LAN address, a docker name,
+  `serve prod`), but its cookie has no `Secure`. Use https in production.
+  Behind a TLS-terminating proxy (nginx, a load balancer), the proxy must
+  say so: set (overwrite) `proxy_set_header X-Forwarded-Proto $scheme;`.
+  The cookie rule reads that header itself, so the uvicorn
+  `--proxy-headers` / `--forwarded-allow-ips` flags are optional for it.
+  If the proxy does not set it, the cookie stays plain: no `Secure`, sent
+  over plain http, and a sibling subdomain or an http page can plant one
+  (session fixation).
+  `uxcompose serve dev` forwards its own scheme to both workers as
+  `X-Forwarded-Proto`, so the page and the channel WebSocket read the same
+  name, also through a `--tunnel` https URL.
+
+  The value is the id and an HMAC-SHA256 over it. The key is derived from
+  the Channel secret for this one purpose, so a visitor cookie never
+  verifies as a Cap. A malformed or forged cookie is ignored like a
+  missing one. The client never chooses the id.
 
 `use_channel(asgi_app=...)` adds `ux_compose.visitor.VisitorMiddleware` and
-sets the Channel `registry.auth_resolver` to the same subject. The cookie
-is not set on a WebSocket. A Cap minted outside a request (a test, a
+sets the Channel `registry.auth_resolver` to the same subject. Call it
+before the app starts serving. A Cap minted outside a request (a test, a
 script) names no subject, as before.
 
 ## Attach secret

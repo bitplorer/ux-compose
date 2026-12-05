@@ -44,7 +44,8 @@ def _httpx(asgi, method: str, path: str, **kwargs) -> httpx.Response:
     async def _go():
         transport = httpx.ASGITransport(app=asgi)
         async with httpx.AsyncClient(
-            transport=transport, base_url="http://pulse.test", cookies=_BROWSER
+            # https: the jar only sends the Secure __Host- visitor cookie over TLS.
+            transport=transport, base_url="https://pulse.test", cookies=_BROWSER
         ) as client:
             response = await client.request(method, path, **kwargs)
             _BROWSER.update(client.cookies)

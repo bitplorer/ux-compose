@@ -85,7 +85,15 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
 
     channel.registry.auth_resolver = principal
     if asgi is not None:
-        asgi.add_middleware(visitor.VisitorMiddleware, key=key, reading=reading_as)
+        from starlette.middleware import Middleware
+
+        if asgi.middleware_stack is not None:
+            raise RuntimeError("use_channel must run before the ASGI app starts")
+        # Innermost (add_middleware inserts outermost): it must see scope["user"]
+        # from an AuthenticationMiddleware added before use_channel.
+        asgi.user_middleware.append(
+            Middleware(visitor.VisitorMiddleware, key=key, reading=reading_as)
+        )
 
 
 def attach_channel(

@@ -12,7 +12,7 @@ from starlette.testclient import TestClient
 
 from tests import visitor_flow
 from ux_compose import Component, MorphState, action
-from ux_compose.visitor import COOKIE
+from ux_compose.visitor import HOST_COOKIE
 
 
 class Vault(Component):
@@ -64,14 +64,16 @@ def _per_visitor(ux, asgi, path):
     inst = ux.behavior.get("tally")
     counts = {}
     for name, clicks in (("alice", 2), ("bob", 1)):
-        browser = TestClient(asgi)
+        # https: the jar sends the Secure __Host- cookie back. The page GET mints it.
+        browser = TestClient(asgi, base_url="https://testserver")
+        assert browser.get("/").status_code == 200
         for _ in range(clicks):
             r = browser.post(f"{path}/tally.bump", data={})
             assert r.status_code == 200, r.text[:300]
         # A posted field called "name" must reach the action, not the door helper.
         r = browser.post(f"{path}/tally.sign", data={"name": name})
         assert r.status_code == 200 and "multiple values" not in r.text, r.text[:300]
-        cookie = browser.cookies.get(COOKIE)
+        cookie = browser.cookies.get(HOST_COOKIE)
         assert cookie, f"{name} got no visitor cookie"
         with visitor_flow.reading(ux, cookie):
             counts[name] = (inst.n, inst.who)
@@ -165,6 +167,19 @@ def test_pulse_action_runs_public_action_as_its_visitor():
 
     ux, asgi, _ = build()
     _per_visitor(ux, asgi, "/action")
+
+
+def test_cookieless_post_mints_no_visitor_and_writes_nothing():
+    """A cross-site form POST must not plant an anonymous session (CSRF swap)."""
+    from apps.atelier_studio import server
+
+    server.UX.add(Tally)
+    browser = TestClient(server.asgi, base_url="https://testserver")
+    r = browser.post("/act/tally.sign", data={"name": "attacker"})
+    assert "set-cookie" not in r.headers, r.headers
+    assert not browser.cookies
+    # No subject: Channel refuses the per-visitor write (the door still repaints).
+    assert server.UX.behavior.get("tally").who == ""
 
 
 def test_shop_has_no_mint_anything_intent_door():

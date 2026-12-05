@@ -7,29 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Changed
+### Security
 
-- Pins ux-behavior @ `20907fb` (#24): once Channel is attached, `RefState`
-  is per visitor (the verified Cap subject), in process, starting from a
-  deep copy of the seed. A page GET paints the seed; an action's repaint
-  paints that visitor's value. A `RefState` write with no subject raises
-  `AuthorityError` (the client sees `unauthorized`). So one visitor's Login
-  email, search query, tags or draft is on no other visitor's page or
-  repaint.
-- Kit and demo world state is `RefState(..., shared=True)`, one value for
-  every visitor: StockBadge `qty`, KpiStrip `bag`/`held`/`placed`, Presence
-  `peers`, NotifyCenter `items` (`unread` stays per visitor), ActivityFeed
-  and Feed `items`, Comments `lines`/`_seq`, Chat `lines` (the `draft`
-  stays per visitor), Kanban columns, Shelf `items`, Stats `items`, and
-  pulseboard's progress `value`, feed `items`, deal columns and `peers`. A
-  visitor's own input and selection stay per visitor.
-- Kit secrets are never stored. Login `submit` authenticates with the
-  posted password; the `password` RefState is gone, and Show, the mode tabs
-  and `set_field` no longer keep it. `Otp.verify` checks the posted code
-  and keeps nothing. `OtpGate.verify` takes `code` from its form; the
-  `otpgate.type` action and the digit face are gone. PasswordField keeps a
-  per-visitor `has_secret` MorphState flag for its eight-bullet lede
-  instead of the secret.
+- A visitor is minted only on a `GET` or `HEAD`. A `POST` without a valid
+  visitor cookie gets no visitor and no cookie, so its per-visitor writes
+  are refused (401). A cross-site form can no longer plant an
+  attacker-filled anonymous session, and cookieless POSTs no longer grow
+  the store.
+- `VisitorMiddleware` is installed innermost, so an
+  `AuthenticationMiddleware` added before `use_channel` is seen: the
+  logged-in user is the subject, not `anon:`.
+- Over https the visitor cookie is `__Host-uxc_visitor` with `Secure`
+  (Path=/, no Domain), and only that name is read. https is the request
+  scheme or the first `X-Forwarded-Proto` value, so it holds behind a
+  TLS-terminating proxy that sets that header. Plain http keeps
+  `uxc_visitor` without `Secure`. `uxcompose serve dev` forwards
+  `X-Forwarded-Proto` on both hops (HTTP and WebSocket). See
+  [host reference](docs/reference/host.md#visitor-identity).
+- A logged-in identity that starts with `anon:` is not accepted as the
+  subject, so a login cannot take an anonymous visitor's state.
 
 ### Added
 
@@ -49,8 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes per-visitor state.
 - Every page Cap is bound to its visitor (`sub=`). A logged-in user is
   `scope["user"].identity`. Anyone else gets a server-minted `anon:<random>`
-  in a signed `uxc_visitor` cookie (HttpOnly, SameSite=Lax, Secure over
-  HTTPS). A forged cookie gets a new visitor. The Channel principal is the
+  in a signed, HttpOnly, SameSite=Lax visitor cookie (name and `Secure`
+  as in the Security entry above). A forged cookie gets a new visitor. The Channel principal is the
   same subject, so a Cap painted for one visitor does not run for another.
   See [host reference](docs/reference/host.md#visitor-identity). Pins
   ux-channel @ `c7b763b`.

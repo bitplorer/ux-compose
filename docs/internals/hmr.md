@@ -51,6 +51,19 @@ to channel.
 `serve_dev.run` binds a held loopback socket (`listen_loopback`) and
 passes uvicorn `--fd`. No probe-and-close port race.
 
+Windows has no `pass_fds`, `killpg`, SIGHUP or SIGUSR1. There:
+
+- each worker gets `--host 127.0.0.1 --port N` from a closed probe
+  socket (`worker_bind`; a small bind race, noted in the code);
+- `watchfiles --filter python` restarts a plain uvicorn for the ui
+  (`ui_command`). uvicorn `--reload` restarts its worker with a
+  console-wide CTRL_C_EVENT, which would stop origin too;
+- children start in a new process group, and teardown is
+  `taskkill /T /F` per child tree;
+- `serve restart-channel` writes its token and origin polls for it.
+
+Channel never reloads on any OS.
+
 A sibling Tailwind `--watch` writes `output.css`. That is a compiler
 next to the three servers, not a fourth server.
 
@@ -74,8 +87,9 @@ process. Channel still runs — it just shares the one process.
 ## `serve restart-channel` — one shot
 
 Not a fourth clock. The origin writes `.uxcompose-serve-dev.pid`.
-The command sends `SIGUSR1`. Origin respawns only the channel
-worker on the held `--fd`. Ui and origin stay up.
+The command sends `SIGUSR1` (Windows: origin polls the request
+token). Origin respawns only the channel worker on the held `--fd`
+(Windows: the same port). Ui and origin stay up.
 
 Missing or stale pidfile → exit 1. Extra flags → exit 2.
 The next `*.py` save still leaves Channel up.
@@ -84,7 +98,7 @@ The next `*.py` save still leaves Channel up.
 
 | Clock | Owner | What happens |
 |-------|-------|----------------|
-| Process reload | ui worker, uvicorn `--reload` + `*.py` | new ui process, cold import, new page class |
+| Process reload | ui worker, uvicorn `--reload` + `*.py` (Windows: `watchfiles --filter python`) | new ui process, cold import, new page class |
 | Browser live-reload | `hmr.py` WebSocket `/__uxcompose/hmr` | ui death → GET 200 → morph page units; `location.reload()` on fail |
 | CSS | `tailwind.py` sibling Tailwind `--watch` + client HEAD `/css/output.css` | stylesheet swap. No process dies |
 

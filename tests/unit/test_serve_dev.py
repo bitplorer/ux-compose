@@ -2,8 +2,14 @@
 from __future__ import annotations
 
 import ast
+import os
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -13,9 +19,11 @@ from ux_compose.cli.serve_dev import (
     RELOAD_EXCLUDES,
     RELOAD_INCLUDES,
     listen_loopback,
+    ui_command,
+    worker_bind,
     worker_for,
 )
-from ux_compose.cli.serve_restart import PID_NAME, pid_path, restart_channel
+from ux_compose.cli.serve_restart import PID_NAME, _pid_alive, pid_path, restart_channel
 
 
 def test_channel_paths_stay_on_channel_worker():
@@ -123,3 +131,152 @@ def test_origin_keeps_channel_socket_for_restart():
     assert "SIGUSR1" in src
     assert "_respawn_channel" in src
     assert "channel_sock.close()" not in src.split("def run")[1].split("finally:")[0]
+
+
+def test_posix_worker_inherits_the_held_fd(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    sock = listen_loopback()
+    try:
+        bind, fds = worker_bind(sock)
+        assert bind == ["--fd", str(sock.fileno())]
+        assert fds == (sock.fileno(),)
+        assert sock.fileno() != -1  # still held
+    finally:
+        sock.close()
+
+
+def test_win32_worker_gets_a_port_and_no_pass_fds(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    sock = listen_loopback()
+    port = sock.getsockname()[1]
+    bind, fds = worker_bind(sock)
+    assert bind == ["--host", "127.0.0.1", "--port", str(port)]
+    assert fds == ()
+    assert sock.fileno() == -1  # closed, so the worker can bind it
+
+
+def test_posix_ui_reloads_with_uvicorn(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    cmd = ui_command("py", ["--fd", "7"], [".", "routes"])
+    assert cmd[:3] == ["py", "-m", "uvicorn"]
+    assert "--reload" in cmd and "--fd" in cmd
+    assert cmd[cmd.index("--reload-include") + 1] == "*.py"
+    assert cmd[-4:] == ["--reload-dir", ".", "--reload-dir", "routes"]
+
+
+def test_win32_ui_reloads_with_watchfiles_on_py_only(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    cmd = ui_command("py", ["--host", "127.0.0.1", "--port", "5"], [".", "routes"])
+    assert cmd[:3] == ["py", "-m", "watchfiles"]
+    assert cmd[cmd.index("--filter") + 1] == "python"
+    assert "--reload" not in cmd and "--fd" not in cmd
+    args = cmd[cmd.index("--args") + 1]
+    # hmr:asgi_factory behind the worker identity check (worker_state)
+    assert args == "ux_compose.cli.serve_dev:ui_worker --factory --host 127.0.0.1 --port 5"
+    assert cmd[-3:] == ["uvicorn.main", ".", "routes"]
+
+
+def test_restart_channel_without_sigusr1_pokes_by_token(tmp_path, monkeypatch):
+    """Windows: no SIGUSR1, and os.kill would terminate origin. The token is the poke."""
+    from ux_compose.cli import serve_restart as mod
+
+    monkeypatch.delattr(mod.signal, "SIGUSR1", raising=False)
+    monkeypatch.setattr(mod, "_pid_alive", lambda pid: True)
+    monkeypatch.setattr(mod.os, "kill", lambda *a: pytest.fail("os.kill must not run"))
+    pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
+
+    def origin() -> None:  # what serve_dev's poll thread does
+        for _ in range(100):
+            token = mod.read_restart_request(str(tmp_path))
+            if token:
+                mod.write_clear_result(str(tmp_path), True, token)
+                return
+            time.sleep(0.02)
+
+    threading.Thread(target=origin, daemon=True).start()
+    assert restart_channel(cwd=str(tmp_path), timeout=5) == 0
+
+
+def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
+    """Windows refuses os.replace onto a file another thread has open, and the
+    open fails during a replace. Neither side may raise: the origin's poll
+    thread would die, and restart-channel would time out for the session."""
+    from ux_compose.cli import serve_restart as mod
+
+    stop = threading.Event()
+    errors: list[BaseException] = []
+
+    def poller() -> None:
+        while not stop.is_set():
+            try:
+                mod.read_restart_request(str(tmp_path))
+                mod.read_clear_result(str(tmp_path))
+            except BaseException as exc:
+                errors.append(exc)
+                return
+
+    t = threading.Thread(target=poller, daemon=True)
+    t.start()
+    try:
+        for i in range(500):
+            mod.write_restart_request(str(tmp_path), f"{i:032x}")
+            mod.write_clear_result(str(tmp_path), True, f"{i:032x}")
+    finally:
+        stop.set()
+        t.join(5)
+    assert errors == []
+    assert mod.read_restart_request(str(tmp_path)) == f"{499:032x}"
+
+
+def test_stop_ends_a_child_and_its_grandchild(tmp_path):
+    """Teardown works on this OS (Windows has no killpg) and stops the whole tree,
+    like the ui reloader and its worker, or the Tailwind watcher."""
+    from ux_compose.cli.serve_dev import _spawn, _stop
+
+    out = tmp_path / "grandchild.pid"
+    code = (
+        "import pathlib, subprocess, sys, time;"
+        "g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']);"
+        f"pathlib.Path({str(out)!r}).write_text(str(g.pid)); time.sleep(60)"
+    )
+    child = _spawn([sys.executable, "-c", code], cwd=str(tmp_path))
+    for _ in range(200):
+        if out.is_file() and out.read_text():
+            break
+        time.sleep(0.05)
+    grandchild = int(out.read_text())
+    _stop(child)
+    assert child.poll() is not None
+    for _ in range(100):
+        if not _pid_alive(grandchild):
+            break
+        time.sleep(0.05)
+    assert not _pid_alive(grandchild)
+
+
+@pytest.mark.parametrize(
+    "args, url",
+    [([], "http://127.0.0.1:8080"), (["--host", "::1"], "http://[::1]:8080"),
+     (["--host", "[::1]"], "http://[::1]:8080")],
+)
+def test_serve_prints_a_url_a_browser_can_open(tmp_path, monkeypatch, capsys, args, url):
+    """--host defaults to 0.0.0.0, a bind address; the printed URL is 127.0.0.1.
+    An IPv6 host keeps its brackets."""
+    import uvicorn
+
+    from ux_compose.cli import serve
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "s" * 32)
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    assert serve.main(["prod", *args]) == 0
+    out = capsys.readouterr().out
+    assert url in out
+    assert "0.0.0.0" not in out
+
+
+def test_pid_alive_sees_live_and_dead_processes():
+    assert _pid_alive(os.getpid())
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    assert not _pid_alive(proc.pid)

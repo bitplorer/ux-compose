@@ -2,7 +2,7 @@
 
 Not a clock. Not a sticky flag. ``uxcompose serve restart-channel``
 reads ``.uxcompose-serve-dev.pid``, writes a one-run token, and sends
-SIGUSR1 to the origin. The origin clears the sqlite bag, echoes that
+SIGUSR1 to the origin (Windows has none: the origin polls that token). The origin clears the sqlite bag, echoes that
 token into ``.uxcompose-serve-dev.clear``, and respawns only the channel
 worker. The command accepts only a result carrying its own token.
 """
@@ -24,6 +24,7 @@ REQUEST_NAME = ".uxcompose-serve-dev.restart"
 # locked bag is reported as a failed clear, not a timeout.
 CLEAR_TIMEOUT_S = 10.0
 _TOKEN = re.compile(r"\A[0-9a-f]{32}\Z")
+_REPLACE_TRIES = 100  # x 10 ms: bounded, far past any reader's open window
 
 
 def pid_path(cwd: str | None = None) -> Path:
@@ -48,10 +49,26 @@ def _atomic_write(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     tmp.write_text(text, encoding="utf-8")
     try:
+        # Windows refuses a replace while another process has the target open
+        # (a poller reading it, or a concurrent replace); that lasts microseconds.
+        for _ in range(_REPLACE_TRIES - 1):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                time.sleep(0.01)
         os.replace(tmp, path)
     except Exception:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _read(path: Path) -> str | None:
+    """File text, or None when missing or briefly locked by a Windows replace."""
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
 
 
 def write_restart_request(cwd: str | None, token: str) -> None:
@@ -60,11 +77,8 @@ def write_restart_request(cwd: str | None, token: str) -> None:
 
 
 def read_restart_request(cwd: str | None = None) -> str | None:
-    path = restart_request_path(cwd)
-    if not path.is_file():
-        return None
-    text = path.read_text(encoding="utf-8").strip()
-    if _TOKEN.fullmatch(text) is None:
+    text = _read(restart_request_path(cwd))
+    if text is None or _TOKEN.fullmatch(text) is None:
         return None
     return text
 
@@ -89,11 +103,7 @@ def matching_clear_status(cwd: str | None, token: str) -> str | None:
 
 
 def read_clear_result(cwd: str | None = None) -> str | None:
-    path = clear_result_path(cwd)
-    if not path.is_file():
-        return None
-    text = path.read_text(encoding="utf-8").strip()
-    return text or None
+    return _read(clear_result_path(cwd)) or None
 
 
 def _drop_clear_result(cwd: str | None) -> bool:
@@ -122,16 +132,40 @@ def clear_pid(cwd: str) -> None:
         return
 
 
+def _pid_alive(pid: int) -> bool:
+    """POSIX: signal 0. Windows: os.kill would terminate it, so ask the kernel."""
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.windll.kernel32
+    # Default c_int would truncate a 64-bit HANDLE.
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    code = wintypes.DWORD()
+    ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+    kernel32.CloseHandle(handle)
+    return bool(ok) and code.value == 259  # STILL_ACTIVE
+
+
 def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S) -> int:
     """Signal a running serve dev origin to respawn Channel. Fail closed.
 
     Waits until the origin writes the sqlite-clear result, or until
     ``timeout`` seconds pass.
     """
+    # No SIGUSR1 (Windows): the origin polls the request file instead.
     sig = getattr(signal, "SIGUSR1", None)
-    if sig is None:
-        print("serve restart-channel: SIGUSR1 is not available on this OS", file=sys.stderr)
-        return 1
     path = pid_path(cwd)
     if not path.is_file():
         print(
@@ -148,9 +182,7 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
     if pid <= 0:
         print("serve restart-channel: pidfile is not an integer", file=sys.stderr)
         return 1
-    try:
-        os.kill(pid, 0)
-    except OSError:
+    if not _pid_alive(pid):
         print("serve restart-channel: pidfile is stale — no such process", file=sys.stderr)
         try:
             path.unlink()
@@ -172,7 +204,8 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
             file=sys.stderr,
         )
         return 1
-    os.kill(pid, sig)
+    if sig is not None:
+        os.kill(pid, sig)
     deadline = time.monotonic() + timeout
     while True:
         status = matching_clear_status(cwd, token)

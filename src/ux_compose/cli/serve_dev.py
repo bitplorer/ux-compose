@@ -31,7 +31,16 @@ run in ``serve prod`` or deploy.
 
 Every child leads its own process group. SIGINT, SIGTERM and SIGHUP stop
 each group (SIGTERM, wait, then SIGKILL). Then Ctrl-C returns 0, and
-SIGTERM / SIGHUP end origin by that signal. POSIX only, like ``--fd``.
+SIGTERM / SIGHUP end origin by that signal.
+
+Windows has no ``pass_fds`` or ``killpg``. There each worker gets
+``--port`` instead of ``--fd`` (``worker_bind``), each child starts in a
+new process group, ``watchfiles`` reloads the ui (``ui_command``), and
+``_stop`` is ``taskkill /T /F``. Ctrl-C and Ctrl-Break stop it. The
+port is free for a moment before a worker binds, so origin routes only
+to a worker that proves this run's key (``worker_state``). With
+no SIGUSR1, origin polls the restart-request file for a new token.
+channel never reloads on any OS; only ``serve restart-channel`` restarts it.
 
 The WebSocket proxy ends when either side closes. The close code and
 reason go to the other side.
@@ -39,6 +48,9 @@ reason go to the other side.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
+import http.client
 import os
 import secrets
 import signal
@@ -106,6 +118,10 @@ Worker = Literal["ui", "channel"]
 CHANNEL_PATH_PREFIX = "/ux-channel"
 UI_URL_ENV = "UXCOMPOSE_UI_URL"
 CHANNEL_URL_ENV = "UXCOMPOSE_CHANNEL_URL"
+# Windows workers prove they are ours (see worker_state).
+WORKER_KEY_ENV = "UXCOMPOSE_WORKER_KEY"
+IDENT_PATH = "/__uxcompose/worker"
+NONCE_HEADER = b"x-uxcompose-nonce"
 
 RELOAD_INCLUDES = ["*.py"]
 RELOAD_EXCLUDES = ["*.css", "assets/*", "**/assets/*"]
@@ -192,16 +208,24 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         url = worker_base(path) + path
         if request.url.query:
             url += "?" + request.url.query
-        headers = {k: v for k, v in request.headers.items() if k.lower() not in hop}
-        headers["x-forwarded-proto"] = proto(request)
+        # Raw pairs, not dicts: a dict keeps one of two Cookie headers, and
+        # httpx joins two Set-Cookie headers with ", " into one broken one.
+        headers = [
+            (k, v)
+            for k, v in request.headers.raw
+            if k.lower().decode("latin-1") not in hop and k.lower() != b"x-forwarded-proto"
+        ]
+        headers.append((b"x-forwarded-proto", proto(request).encode("latin-1")))
         body = await request.body()
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
             r = await client.request(request.method, url, headers=headers, content=body)
-        out = {k: v for k, v in r.headers.items() if k.lower() not in hop}
-        return Response(content=r.content, status_code=r.status_code, headers=out)
+        resp = Response(content=r.content, status_code=r.status_code)
+        resp.raw_headers.extend(
+            (k.lower(), v) for k, v in r.headers.raw if k.lower().decode("latin-1") not in hop
+        )
+        return resp
 
     async def forward_ws(ws: WebSocket):
-        await ws.accept()
         path = ws.url.path
         parts = urlsplit(worker_base(path))
         scheme = "wss" if parts.scheme == "https" else "ws"
@@ -221,7 +245,13 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         if origin:
             extra.append(("Origin", origin))
         try:
-            async with websockets.connect(dest, additional_headers=extra) as up:
+            # Accept after the worker does, with the subprotocol it chose.
+            async with websockets.connect(
+                dest,
+                additional_headers=extra,
+                subprotocols=ws.scope.get("subprotocols") or None,
+            ) as up:
+                await ws.accept(subprotocol=up.subprotocol)
 
                 async def client_to_worker():
                     while True:
@@ -265,7 +295,8 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
                 for task in done:
                     task.result()
         except Exception:
-            if ws.client_state == WebSocketState.CONNECTED:
+            # Not accepted yet (worker down): this close refuses the handshake.
+            if ws.client_state != WebSocketState.DISCONNECTED:
                 await ws.close(code=1011)
 
     methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
@@ -298,7 +329,7 @@ class _StopSignals:
     forwarded as SIGTERM and the origin shuts down the same way.
     """
 
-    NAMES = ("SIGINT", "SIGTERM", "SIGHUP")
+    NAMES = ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK")  # SIGBREAK: Windows Ctrl-Break
 
     def __init__(self) -> None:
         self.signum = 0
@@ -369,7 +400,41 @@ def _spawn(
         pass_fds=pass_fds,
         close_fds=True,
         start_new_session=True,
+        # Windows: terminal Ctrl-C reaches origin alone; origin stops the rest.
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
     )
+
+
+def ui_command(py: str, bind: list[str], reload_dirs: list[str]) -> list[str]:
+    """The ui worker: ``hmr:asgi_factory`` under a ``*.py`` reloader.
+
+    POSIX: uvicorn ``--reload``. Windows: uvicorn ``--reload`` restarts
+    its worker with a CTRL_C_EVENT to the whole console, which stops
+    origin too, and a worker in its own process group never sees it.
+    There ``watchfiles`` (``--filter python``: ``*.py`` only, so CSS
+    writes do not restart it) restarts a plain uvicorn instead.
+    """
+    app = ["ux_compose.hmr:asgi_factory", "--factory", *bind]
+    if sys.platform == "win32":
+        app[0] = "ux_compose.cli.serve_dev:ui_worker"
+        return [
+            py, "-m", "watchfiles",
+            "--filter", "python",
+            "--target-type", "function",
+            "--args", " ".join(app),
+            "uvicorn.main",
+            *reload_dirs,
+        ]
+    cmd = [
+        py, "-m", "uvicorn", *app,
+        "--reload",
+        "--reload-include", "*.py",
+        "--reload-exclude", "*.css",
+        "--reload-exclude", "assets/*",
+    ]
+    for directory in reload_dirs:
+        cmd.extend(["--reload-dir", directory])
+    return cmd
 
 
 def _killpg(proc: subprocess.Popen, sig: int) -> bool:
@@ -389,6 +454,9 @@ def _stop(*procs: subprocess.Popen | None, timeout: float = 3.0) -> None:
     group to empty, not only for the Popen.
     """
     live = [p for p in procs if p is not None]
+    if sys.platform == "win32":
+        _stop_windows(live)
+        return
     for proc in live:
         _killpg(proc, signal.SIGTERM)
     deadline = time.monotonic() + timeout
@@ -401,6 +469,22 @@ def _stop(*procs: subprocess.Popen | None, timeout: float = 3.0) -> None:
         time.sleep(0.05)
     for proc in live:
         _killpg(proc, signal.SIGKILL)
+        proc.wait()
+
+
+def _stop_windows(live: list[subprocess.Popen]) -> None:
+    """``taskkill /T /F`` each child's tree, the ui reloader's worker too.
+
+    A hard stop: no console signal of ours reaches the ui on its own
+    console. Dev state is in the sqlite bag, which survives a hard stop.
+    """
+    for proc in live:
+        if proc.poll() is None:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         proc.wait()
 
 
@@ -424,6 +508,89 @@ def listen_loopback() -> socket.socket:
     sock.listen(2048)
     sock.set_inheritable(True)
     return sock
+
+
+def worker_bind(sock: socket.socket) -> tuple[list[str], tuple[int, ...]]:
+    """uvicorn bind args and ``pass_fds`` for the worker on ``sock``.
+
+    POSIX: the worker inherits the held listener (``--fd``). Windows has
+    no ``pass_fds``, so the socket is closed and its port passed.
+    """
+    if sys.platform != "win32":
+        return ["--fd", str(sock.fileno())], (sock.fileno(),)
+    port = sock.getsockname()[1]
+    # shortcut: the port is free from this close until uvicorn binds, and
+    # the channel port again on every restart-channel (stop, then respawn).
+    # Another process can take it then; worker_state refuses to route to
+    # it. Upgrade if uvicorn grows a Windows socket handoff (its --fd
+    # assumes an inherited POSIX fd).
+    sock.close()
+    return ["--host", "127.0.0.1", "--port", str(port)], ()
+
+
+def _identity(key: str, port: int, nonce: str) -> bytes:
+    # The port is in the proof, so a squatter cannot relay the challenge to our other worker.
+    msg = f"{port}:{nonce}".encode()
+    return hmac.new(key.encode(), msg, hashlib.sha256).hexdigest().encode()
+
+
+def _with_identity(inner):
+    """Answer ``IDENT_PATH`` with proof of the session key; pass the rest on."""
+    key = os.environ[WORKER_KEY_ENV]
+
+    async def app(scope, receive, send):
+        if scope["type"] == "http" and scope["path"] == IDENT_PATH:
+            nonce = dict(scope["headers"]).get(NONCE_HEADER, b"").decode("latin-1")
+            proof = _identity(key, scope["server"][1], nonce)
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": proof})
+            return
+        await inner(scope, receive, send)
+
+    return app
+
+
+def ui_worker():
+    """uvicorn factory for the Windows ui: ``hmr:asgi_factory`` that can prove it is ours."""
+    from ux_compose.hmr import asgi_factory
+
+    return _with_identity(asgi_factory())
+
+
+def channel_worker():
+    """uvicorn factory for the Windows channel: the app, able to prove it is ours."""
+    from ux_compose.hmr import APP_ENV, load_asgi
+
+    return _with_identity(load_asgi(os.environ.get(APP_ENV, "app:asgi")))
+
+
+_PORT_TAKEN = "serve-dev: another process took the {} worker port {} before it bound; not routing to it"
+
+
+def worker_state(port: int, key: str) -> Literal["ours", "foreign", "closed"]:
+    """Is our worker serving ``port``? POSIX: it holds the inherited fd, so
+    an open port is ours. Windows: the port was free for a moment, so the
+    worker must answer a fresh nonce with the session key."""
+    if sys.platform != "win32":
+        return "ours" if _port_open(port) else "closed"
+    return _ask_worker(port, key)
+
+
+def _ask_worker(port: int, key: str) -> Literal["ours", "foreign", "closed"]:
+    nonce = secrets.token_hex(16)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+    try:
+        conn.request("GET", IDENT_PATH, headers={NONCE_HEADER.decode(): nonce})
+        resp = conn.getresponse()
+        body = resp.read(256)
+    except http.client.HTTPException:
+        return "foreign"
+    except OSError:
+        return "closed"  # not listening yet, or not answering: keep waiting
+    finally:
+        conn.close()
+    ok = resp.status == 200 and hmac.compare_digest(body, _identity(key, port, nonce))
+    return "ours" if ok else "foreign"
 
 
 def _watch_workers(
@@ -450,7 +617,11 @@ def _watch_workers(
                 "serve-dev: a worker exited — stopping the origin process",
                 file=sys.stderr,
             )
-            os.kill(os.getpid(), signal.SIGTERM)
+            if sys.platform == "win32":
+                # os.kill on our own pid is TerminateProcess there: no teardown.
+                signal.raise_signal(signal.SIGTERM)
+            else:
+                os.kill(os.getpid(), signal.SIGTERM)
             return
 
 
@@ -474,7 +645,12 @@ def run(
     import uvicorn
 
     from ux_compose.tailwind import start_tailwind_watch
-    from ux_compose.cli.tunnel import parse_provider, start_tunnel, wait_for_health
+    from ux_compose.cli.tunnel import (
+        browse_host,
+        parse_provider,
+        start_tunnel,
+        wait_for_health,
+    )
 
     root = cwd or os.getcwd()
     ui_sock = listen_loopback()
@@ -483,13 +659,17 @@ def run(
     channel_port = int(channel_sock.getsockname()[1])
     ui_url = f"http://127.0.0.1:{ui_port}"
     channel_url = f"http://127.0.0.1:{channel_port}"
+    ui_bind, ui_fds = worker_bind(ui_sock)
+    channel_bind, channel_fds = worker_bind(channel_sock)
 
     os.environ[UI_URL_ENV] = ui_url
     os.environ[CHANNEL_URL_ENV] = channel_url
     os.environ["UXCOMPOSE_APP"] = app_ref
+    worker_key = secrets.token_hex(16)
     prepare_shared_state(root)
 
-    session_env = dev_session_env(os.environ)
+    # The key goes to the workers only: not os.environ, so Tailwind and the tunnel never see it.
+    session_env = {**dev_session_env(os.environ), WORKER_KEY_ENV: worker_key}
     py = sys.executable
     provider = parse_provider(tunnel)
     stop = _StopSignals()
@@ -516,21 +696,10 @@ def run(
             target=_tunnel_worker, name="uxcompose-tunnel", daemon=True
         ).start()
 
-    channel_cmd = [
-        py, "-m", "uvicorn", app_ref,
-        "--fd", str(channel_sock.fileno()),
-    ]
-    ui_cmd = [
-        py, "-m", "uvicorn", "ux_compose.hmr:asgi_factory",
-        "--factory",
-        "--fd", str(ui_sock.fileno()),
-        "--reload",
-        "--reload-include", "*.py",
-        "--reload-exclude", "*.css",
-        "--reload-exclude", "assets/*",
-    ]
-    for directory in reload_dirs:
-        ui_cmd.extend(["--reload-dir", directory])
+    channel_cmd = [py, "-m", "uvicorn", app_ref, *channel_bind]
+    if sys.platform == "win32":
+        channel_cmd[3:4] = ["ux_compose.cli.serve_dev:channel_worker", "--factory"]
+    ui_cmd = ui_command(py, ui_bind, reload_dirs)
 
     channel_holder: list = [None]
     ui_proc = None
@@ -564,7 +733,7 @@ def run(
                     channel_cmd,
                     cwd=root,
                     extra_env=session_env,
-                    pass_fds=(channel_sock.fileno(),),
+                    pass_fds=channel_fds,
                 )
             deadline = time.time() + 8
             while time.time() < deadline:
@@ -575,8 +744,12 @@ def run(
                         file=sys.stderr,
                     )
                     return
-                if _port_open(channel_port):
+                state = worker_state(channel_port, worker_key)
+                if state == "ours":
                     print(f"serve-dev: channel worker restarted {channel_url}")
+                    return
+                if state == "foreign":
+                    print(_PORT_TAKEN.format("channel", channel_port), file=sys.stderr)
                     return
                 time.sleep(0.15)
             print("serve-dev: channel worker did not bind after restart", file=sys.stderr)
@@ -590,7 +763,7 @@ def run(
     def _on_restart_signal(signum, frame) -> None:
         if not claim_channel_restart(restarting, restart_lock):
             print(
-                "serve-dev: restart already in progress; ignoring SIGUSR1",
+                "serve-dev: restart already in progress; ignoring this one",
                 file=sys.stderr,
             )
             return
@@ -610,6 +783,15 @@ def run(
             release_channel_restart(restarting, restart_lock)
             raise
 
+    def _poll_restart_requests(seen: str | None) -> None:
+        """No SIGUSR1 (Windows): a new token in the request file is the poke."""
+        while not stopping.is_set():
+            time.sleep(0.2)
+            token = read_restart_request(root)
+            if token and token != seen:
+                seen = token
+                _on_restart_signal(None, None)
+
     stop.install()
     try:
         if css_watch:
@@ -620,14 +802,14 @@ def run(
                 channel_cmd,
                 cwd=root,
                 extra_env=session_env,
-                pass_fds=(channel_sock.fileno(),),
+                pass_fds=channel_fds,
             )
         with stop.held():
             ui_proc = _spawn(
                 ui_cmd,
                 cwd=root,
                 extra_env={**session_env, "UXCOMPOSE_APP": app_ref},
-                pass_fds=(ui_sock.fileno(),),
+                pass_fds=ui_fds,
             )
         ui_sock.close()
         deadline = time.time() + 12
@@ -641,7 +823,15 @@ def run(
             if ui_proc.poll() is not None:
                 print(f"serve-dev: ui worker exited {ui_proc.returncode}", file=sys.stderr)
                 return 1
-            if _port_open(ui_port) and _port_open(channel_port):
+            states = [
+                (name, p, worker_state(p, worker_key))
+                for name, p in (("ui", ui_port), ("channel", channel_port))
+            ]
+            for name, p, state in states:
+                if state == "foreign":
+                    print(_PORT_TAKEN.format(name, p), file=sys.stderr)
+                    return 1
+            if all(state == "ours" for _, _, state in states):
                 break
             time.sleep(0.15)
         else:
@@ -649,9 +839,9 @@ def run(
             return 1
         session = REDIS_URL_ENV if redis_url() else os.environ.get(STATE_STORE_ENV)
         print(
-            f"serve-dev: origin http://{host}:{port}  "
+            f"serve-dev: origin http://{browse_host(host)}:{port}  "
             f"ui {ui_url} (reload *.py)  "
-            f"channel {channel_url} (stable)  "
+            f"channel {channel_url} (stable, pid {channel_holder[0].pid})  "
             f"session {session}"
         )
         try:
@@ -665,6 +855,13 @@ def run(
         usr1 = getattr(signal, "SIGUSR1", None)
         if usr1 is not None:
             signal.signal(usr1, _on_restart_signal)
+        else:
+            threading.Thread(
+                target=_poll_restart_requests,
+                args=(read_restart_request(root),),  # a stale token is not a request
+                name="serve-dev-restart-poll",
+                daemon=True,
+            ).start()
         write_pid(root)
         pid_written = True
         threading.Thread(

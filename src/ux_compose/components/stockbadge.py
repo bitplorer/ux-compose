@@ -28,15 +28,15 @@ CATALOG = {
 }
 
 class StockBadge(Component):
-    """Qty is RefState. Band is a *derived name* (ok / low / out) stored as MorphState.
+    """Qty is one shared RefState (the stock). Band is a *derived name* (ok / low / out).
 
-    Never MorphState(3). The number is silent; the band is what the session plane
-    is allowed to see.
+    Never MorphState(3). The band is computed from the shared qty, so every
+    visitor sees the band that matches the number. Sell and restock are open
+    in the demo (``stock.adjust`` Cap only); a host gates them.
     """
 
     id = "stock"
     qty = RefState(3, shared=True)
-    band = MorphState("low")
     dirty = MorphState("idle")
 
     def _band(self, n: int) -> str:
@@ -46,9 +46,13 @@ class StockBadge(Component):
             return "low"
         return "ok"
 
+    @property
+    def band(self) -> str:
+        return self._band(int(self.qty or 0))
+
     def render(self):
         n = int(self.qty or 0)
-        band = str(self.band or self._band(n))
+        band = self._band(n)
         copy = {
             "ok": "On the table.",
             "low": "A few left. The house is holding them.",
@@ -77,7 +81,6 @@ class StockBadge(Component):
     def sell(self):
         n = max(0, int(self.qty or 0) - 1)
         self.qty = n
-        self.band = self._band(n)
         mark_dirty(self)
         return update_with(self, extra_ops=[notify(str(n))])
 
@@ -85,7 +88,6 @@ class StockBadge(Component):
     def restock(self):
         n = int(self.qty or 0) + 5
         self.qty = n
-        self.band = self._band(n)
         mark_dirty(self)
         return update_with(self)
 

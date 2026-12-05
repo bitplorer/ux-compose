@@ -52,6 +52,7 @@ class Feed(Component):
 
     SEED = (("cut", "Shirt marked"),)
     MORE = ("Board oiled", "Throw folded", "List sent")
+    MAX_ROWS = 100
 
     items = RefState(("Shirt marked",), shared=True)
     dirty = MorphState("idle")
@@ -90,6 +91,6 @@ class Feed(Component):
     def append(self):
         cur = tuple(self.items or ())
         nxt = self.MORE[len(cur) % len(self.MORE)]
-        self.items = cur + (nxt,)
+        self.items = (cur + (nxt,))[-self.MAX_ROWS:]  # shared: bounded for every page
         self._mark()
         return update_with(self, extra_ops=[notify("more")])

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-import stat
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -11,6 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
+import ux_compose.tailwind as tw
 from ux_compose.scaffold import create_app
 from ux_compose.tailwind import (
     argv_with_io,
@@ -118,30 +119,70 @@ def test_scaffold_document_links_the_compiled_file(tmp_path):
     assert io[1].name == "output.css"
 
 
-def test_product_build_runs_fake_compiler(tmp_path, monkeypatch):
-    """End-to-end: create-app layout + resolver + compile writes output.css."""
+# A Python stand-in (any OS runs it): writes -o, prints UTF-8 the way Tailwind prints its banner.
+FAKE_TAILWIND = """\
+import sys
+from pathlib import Path
+args = sys.argv[1:]
+out = Path(args[args.index("-o") + 1])
+out.parent.mkdir(parents=True, exist_ok=True)
+out.write_text("/* fake compiled css */", encoding="utf-8")
+sys.stdout.buffer.write("\\u2713 compiled\\n".encode("utf-8"))
+"""
+
+
+def _fake_build(tmp_path, monkeypatch):
     root = create_app(tmp_path / "built", name="built")
-    fake = tmp_path / "fake-tw"
-    fake.write_text(
-        "#!/bin/sh\n"
-        "out=''\n"
-        "while [ $# -gt 0 ]; do\n"
-        "  case \"$1\" in\n"
-        "    -o) out=$2; shift 2 ;;\n"
-        "    *) shift ;;\n"
-        "  esac\n"
-        "done\n"
-        "mkdir -p \"$(dirname \"$out\")\"\n"
-        "echo '/* fake compiled css */' > \"$out\"\n"
-        "exit 0\n",
-        encoding="utf-8",
-    )
-    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
-    monkeypatch.setenv("UXCOMPOSE_TAILWIND", str(fake))
+    fake = tmp_path / "fake_tw.py"
+    fake.write_text(FAKE_TAILWIND, encoding="utf-8")
+    monkeypatch.setenv("UXCOMPOSE_TAILWIND", f"{sys.executable} -B {fake}")
     monkeypatch.setenv("UXCOMPOSE_TAILWIND_DOWNLOAD", "0")
     monkeypatch.chdir(root)
-    report = run_product_build(cwd=root, skip_import=True)
+    return run_product_build(cwd=root, skip_import=True)
+
+
+def test_product_build_runs_fake_compiler(tmp_path, monkeypatch):
+    """End-to-end: create-app layout + resolver + compile writes output.css."""
+    report = _fake_build(tmp_path, monkeypatch)
     assert report.ok, report.steps
     assert report.output_css is not None
     assert report.output_css.is_file()
     assert "fake compiled css" in report.output_css.read_text(encoding="utf-8")
+
+
+def test_compiler_output_is_read_as_utf8(tmp_path, monkeypatch):
+    """Windows decoded it as cp1252: the check mark came back as mojibake."""
+    report = _fake_build(tmp_path, monkeypatch)
+    step = next(s for s in report.steps if s.name == "tailwind")
+    assert "\u2713 compiled" in step.detail, step.detail
+
+
+def test_node_modules_bin_runs_on_this_os(tmp_path):
+    """npm writes .bin/tailwindcss (a sh shim) and, on Windows, tailwindcss.cmd: the one that runs here wins."""
+    bin_ = tmp_path / "node_modules" / ".bin"
+    bin_.mkdir(parents=True)
+    shim = bin_ / "tailwindcss"
+    shim.write_text("#!/bin/sh\necho shim-ran\n", encoding="utf-8", newline="\n")
+    shim.chmod(0o755)
+    (bin_ / "tailwindcss.cmd").write_text("@echo shim-ran\r\n", encoding="utf-8", newline="")
+    hit = tw._from_node_modules(tmp_path)
+    assert hit is not None and hit.source == "node"
+    proc = subprocess.run(hit.argv, capture_output=True, text=True, check=False)
+    assert proc.returncode == 0 and "shim-ran" in proc.stdout, (hit.argv, proc.stderr)
+
+
+def test_env_path_with_spaces_is_one_argv_item(tmp_path, monkeypatch):
+    """C:\\Program Files\\... or macOS Application Support: a file path is not split on spaces."""
+    fake = tmp_path / "Program Files" / "tailwindcss"
+    fake.parent.mkdir()
+    fake.write_text("x", encoding="utf-8")
+    monkeypatch.setenv("UXCOMPOSE_TAILWIND", str(fake))
+    assert tw._from_env() == tw.TailwindResolution([str(fake)], "env")
+
+
+@pytest.mark.parametrize("machine", ["AMD64", "ARM64"])
+def test_windows_arm64_gets_the_x64_asset(monkeypatch, machine):
+    """Tailwind ships no windows-arm64 build; Windows on ARM runs the x64 one."""
+    monkeypatch.setattr(tw.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(tw.platform, "machine", lambda: machine)
+    assert tw.standalone_asset_name() == "tailwindcss-windows-x64.exe"

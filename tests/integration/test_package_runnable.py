@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import pytest
 from test_scaffold_requirements_resolve import fetchable_ref
 
 from ux_compose import scaffold
@@ -40,6 +41,7 @@ def _get(url: str) -> int:
         return 0
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="run.sh is a POSIX sh script; the bundle ships no Windows launcher")
 def test_bundle_runs_from_fresh_venv(tmp_path, monkeypatch):
     uv = shutil.which("uv")
     assert uv, "uv is required: this test installs the bundle's requirements.txt"

@@ -87,12 +87,15 @@ def bundle_changes(path: str | Path, *, allow_venv: bool = True) -> list[str] | 
     for dirpath, dirnames, filenames in os.walk(p):
         here = Path(dirpath)
         for d in dirnames:
-            if (here / d).is_symlink():
+            if (here / d).is_symlink() or (here / d).is_junction():
                 extra.add(f"{(here / d).relative_to(p).as_posix()}/")
         dirnames[:] = [
             d
             for d in dirnames
-            if d != "__pycache__" and not (here / d).is_symlink() and not (allow_venv and is_venv(here / d))
+            if d != "__pycache__"
+            and not (here / d).is_symlink()
+            and not (here / d).is_junction()
+            and not (allow_venv and is_venv(here / d))
         ]
         for f in filenames:
             rel = (here / f).relative_to(p)
@@ -481,9 +484,12 @@ def _lines(path: Path) -> list[str]:
 
 
 def _port_row(host: str, port: int) -> str:
-    """The bind uvicorn makes: SO_REUSEADDR, so TIME_WAIT does not count."""
+    """The bind uvicorn makes: SO_REUSEADDR, so TIME_WAIT does not count.
+
+    Windows: SO_EXCLUSIVEADDRUSE, since SO_REUSEADDR there binds over a live listener.
+    """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", socket.SO_REUSEADDR), 1)
         try:
             s.bind((host, port))
         except socket.gaierror:

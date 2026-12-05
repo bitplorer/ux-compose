@@ -10,8 +10,14 @@ sys.path.insert(0, str(ROOT / "src"))
 import pytest
 
 from ux_compose.cli import main
-from ux_compose.cli.product_build import find_product_root
+from ux_compose.cli.product_build import _entry, _product_root_hint, find_product_root
 from ux_compose.scaffold import create_app
+
+
+def test_app_ref_with_a_drive_letter_splits_on_the_last_colon():
+    """--app C:/apps/shop/app.py:asgi: the drive colon is not the module:attr colon."""
+    assert _entry("C:/apps/shop/app.py:asgi") == "app:asgi"
+    assert _product_root_hint("C:/apps/shop/app.py:asgi") == Path("C:/apps/shop")
 
 
 def test_help_lists_build(capsys):

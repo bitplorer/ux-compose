@@ -194,6 +194,7 @@ Product compile is here.
 standalone asset of v4.1.12 (linux x64/arm64 for glibc and musl, macOS
 x64/arm64, windows x64), copied from the release's
 [`sha256sums.txt`](https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.12/sha256sums.txt).
+Windows on ARM64 gets the x64 asset (there is no windows-arm64 one; it runs under emulation).
 Linux counts as musl when `platform.libc_ver()` is not glibc and this
 machine's loader, `/lib/ld-musl-<arch>.so.1` (`x86_64` or `aarch64`), exists;
 another arch's musl loader does not count. If detection still

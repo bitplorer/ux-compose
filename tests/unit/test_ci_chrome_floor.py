@@ -11,9 +11,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "chrome_floor.py"
 _CI = _ROOT / ".github" / "workflows" / "ci.yml"
+sh_fakes = pytest.mark.skipif(
+    sys.platform == "win32", reason="the fake Chrome binaries are #!/bin/sh scripts, which Windows cannot exec"
+)
 
 
 def _fake(tmp_path: Path, name: str, body: str) -> Path:
@@ -37,6 +42,7 @@ def test_ci_calls_the_chrome_floor_script():
     assert "scripts/chrome_floor.py" in text
 
 
+@sh_fakes
 def test_chrome_floor_accepts_155_and_156(tmp_path: Path):
     for major in (155, 156):
         binary = _fake(
@@ -50,6 +56,7 @@ def test_chrome_floor_accepts_155_and_156(tmp_path: Path):
         assert f"Chrome major: {major}" in result.stdout
 
 
+@sh_fakes
 def test_chrome_floor_rejects_old_broken_and_missing(tmp_path: Path):
     cases = {
         "154": _fake(tmp_path, "chrome-154", "#!/bin/sh\necho \"Google Chrome 154.0.0.0\"\n"),

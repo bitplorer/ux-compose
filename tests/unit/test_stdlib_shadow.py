@@ -138,7 +138,7 @@ def test_common_module_names(app, capsys, no_server, name):
     assert main(["build", "--skip-tailwind", "--package"]) == 0, capsys.readouterr().out
 
 
-@pytest.mark.parametrize("filename", ["secrets.pyc", "secrets.abi3.so"])
+@pytest.mark.parametrize("filename", ["secrets.pyc", "secrets.pyd" if sys.platform == "win32" else "secrets.abi3.so"])
 def test_sourceless_root_module_is_caught(app, filename):
     """``importlib.machinery.all_suffixes()`` decides what imports, not ``.py`` alone (#136)."""
     from ux_compose.doctor import stdlib_shadows

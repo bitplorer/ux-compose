@@ -28,9 +28,6 @@ def main(argv: list[str]) -> int:
         print(str(e), file=sys.stderr)
         return 1
     print(f"Created {root.resolve()} (level={args.level}, host={args.host})")
-    # One command per line: Windows PowerShell 5.1 has no `&&`.
-    print(f"  Next: cd {root}")
-    print("        uxcompose serve dev")
-    print("  Ship:  uxcompose build")
-    print("        uxcompose deploy --provider docker")
+    print(f"  Next: cd {root} && uxcompose serve dev")
+    print("  Ship:  uxcompose build && uxcompose deploy --provider docker")
     return 0

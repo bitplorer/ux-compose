@@ -113,6 +113,7 @@ def _runtime_caps(stem: str, fn: str) -> tuple[str, ...]:
         ("signupform", "submit", "account.create"),
         ("comments", "post", "comments.post"),
         ("chat", "send", "chat.send"),
+        ("chat", "peer_done", "chat.peer"),  # writes the shared room
     ],
 )
 def test_server_state_and_user_content_actions_are_gated(stem, fn, cap):

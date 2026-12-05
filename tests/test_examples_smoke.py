@@ -74,6 +74,18 @@ def test_each_pattern_renders_and_public_dispatch():
         assert isinstance(ops, list)
 
 
+def test_catalog_does_not_teach_stored_secrets():
+    """OTP digits and the password secret are never stored; the catalog must not say otherwise."""
+    from examples.catalog import PATTERNS
+
+    rows = {p["slug"]: p for p in PATTERNS}
+    for slug in ("otp", "password"):
+        text = " ".join(str(rows[slug][k]) for k in ("kicker", "summary", "detail"))
+        for stale in ("digits RefState", "secret is RefState", "holds the draft", "Typing is public"):
+            assert stale not in text, (slug, stale)
+        assert "never stored" in text, slug
+
+
 def test_examples_never_import_channel():
     root = ROOT / "examples"
     forbidden = {"ux_channel", "cek", "cek_host"}

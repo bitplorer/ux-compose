@@ -182,6 +182,19 @@ def test_cookieless_post_mints_no_visitor_and_writes_nothing():
     assert server.UX.behavior.get("tally").who == ""
 
 
+def test_studio_act_refuses_the_house_chat_reply():
+    """``chat.peer_done`` writes the shared room, so a visitor's /act POST must not run it."""
+    from apps.atelier_studio import server
+
+    chat = server.UX.behavior.get("chat")
+    before = tuple(chat.lines)
+    browser = TestClient(server.asgi, base_url="https://testserver")
+    assert browser.get("/").status_code == 200
+    for _ in range(3):
+        browser.post("/act/chat.peer_done", data={})
+    assert tuple(chat.lines) == before
+
+
 def test_shop_has_no_mint_anything_intent_door():
     """A JSON door that minted a Cap for any posted name ran capped actions anonymously."""
     from apps.atelier_shop import server

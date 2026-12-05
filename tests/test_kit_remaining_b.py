@@ -84,7 +84,10 @@ def test_chat_log_and_send():
     assert bool(inst.typing)
     html = _html(app, "chat")
     assert "typing" in html.lower()
-    app.dispatch("chat.peer_done")
+    with pytest.raises(Exception):
+        app.dispatch("chat.peer_done")  # the shared room: a Cap, not a public action
+    with app.trust():
+        app.dispatch("chat.peer_done")
     assert not bool(inst.typing)
     assert any("Atelier" in str(x) for x in tuple(inst.lines or ()))
 
@@ -127,9 +130,11 @@ def test_a11y_smoke_product_b():
 def test_product_b_caps():
     kit = ROOT / "src" / "ux_compose" / "components"
     chat_src = (kit / "chat.py").read_text(encoding="utf-8")
-    # 0.2.0: send posts user content -> gated; every other chat action stays public.
+    # send posts user content and peer_done writes the shared room -> gated; the rest stay public.
     assert '@action(caps=("chat.send",))' in chat_src
-    assert "caps=(" not in chat_src.replace('@action(caps=())', "").replace('@action(caps=("chat.send",))', "")
+    assert '@action(caps=("chat.peer",))' in chat_src
+    rest = chat_src.replace('@action(caps=())', "").replace('@action(caps=("chat.send",))', "")
+    assert "caps=(" not in rest.replace('@action(caps=("chat.peer",))', "")
     quiz_src = (kit / "questionnaire.py").read_text(encoding="utf-8")
     assert "form.submit" in quiz_src
 

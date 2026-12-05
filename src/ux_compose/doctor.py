@@ -127,7 +127,12 @@ def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
         here = Path(dirpath)
         top = here == Path(root)
         dirnames[:] = sorted(
-            d for d in dirnames if not is_skipped_dir(here / d, source=top and d in SOURCE_DIRS)
+            d
+            for d in dirnames
+            # os.walk follows a Windows junction: one pointing up the tree loops, one pointing out leaves the app.
+            if not (here / d).is_symlink()
+            and not (here / d).is_junction()
+            and not is_skipped_dir(here / d, source=top and d in SOURCE_DIRS)
         )
         if notes is not None and here != Path(root) and (changes := bundle_changes(here)):
             notes.append(

@@ -269,7 +269,7 @@ def run_product_build(
                 )
             )
         else:
-            mod_name, _, attr = app_ref.rpartition(":")
+            mod_name, _, attr = _entry(app_ref).partition(":")
             code = (
                 f"import importlib, sys\n"
                 f"sys.path.insert(0, {str(root)!r})\n"
@@ -378,8 +378,10 @@ def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -
 
 
 def _entry(app_ref: str) -> str:
+    """``module:attr`` for ``--app``: a file path (``C:\\apps\\shop\\app.py:asgi``) names its module; ``pkg.mod`` stays."""
     loc, _, attr = app_ref.rpartition(":")
-    return f"{Path(loc).stem}:{attr}"
+    mod = Path(loc).stem if loc.endswith(".py") or "/" in loc or "\\" in loc else loc
+    return f"{mod}:{attr}"
 
 
 def _package_check_step(report: ProductBuildReport, app_ref: str) -> None:

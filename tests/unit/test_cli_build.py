@@ -18,6 +18,24 @@ def test_app_ref_with_a_drive_letter_splits_on_the_last_colon():
     """--app C:/apps/shop/app.py:asgi: the drive colon is not the module:attr colon."""
     assert _entry("C:/apps/shop/app.py:asgi") == "app:asgi"
     assert _product_root_hint("C:/apps/shop/app.py:asgi") == Path("C:/apps/shop")
+    assert _entry("apps.shop.server:app") == "apps.shop.server:app"  # a dotted module is not a path
+    assert _entry("myapp/app:asgi") == "app:asgi"
+
+
+def test_build_imports_an_app_given_by_file_path(tmp_path, monkeypatch):
+    """build --app <path>/app.py:asgi imported the path as a module name and failed."""
+    from ux_compose.cli.product_build import run_product_build
+
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "explicit-secret-0123456789abcdef")
+    monkeypatch.delenv("DEBUG", raising=False)
+    root = create_app(tmp_path / "shop", name="shop")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    ref = f"{root / 'app.py'}:asgi"
+    report = run_product_build(cwd=elsewhere, app_ref=ref, skip_tailwind=True)
+    step = next(s for s in report.steps if s.name == f"import:{ref}")
+    assert step.ok, step.detail
 
 
 def test_help_lists_build(capsys):

@@ -143,8 +143,10 @@ def collect(root: Path, *, skip: Path | None = None) -> Collected:
 
     def visit(path: Path, allowed: set[str] | None) -> None:
         rel = path.relative_to(root).as_posix()
-        if path.is_symlink() or path.is_junction():
+        if path.is_symlink():
             out.refused.append(f"{rel} (symlink)")
+        elif path.is_junction():
+            out.refused.append(f"{rel} (junction)")
         elif path.is_dir():
             source = path.parent == root and path.name in SOURCE_DIRS
             if path == skip or is_skipped_dir(path, source=source):
@@ -326,8 +328,10 @@ def _write_archive(src: Path, tar_path: Path, name: str, mtime: int) -> None:
             for p in [src, *paths]:
                 info = tf.gettarinfo(str(p), arcname="/".join([name, *p.relative_to(src).parts]))
                 info.mtime, info.uid, info.gid, info.uname, info.gname = mtime, 0, 0, "", ""
-                # Explicit, not os.access: on Windows every file passes X_OK.
-                info.mode = 0o755 if p.is_dir() or p == src / "run.sh" else 0o644
+                # POSIX: the staged file's exec bit (copymode from the source), as the folder bundle has it.
+                # Windows has no exec bit (every file passes X_OK): only run.sh is executable.
+                exe = p == src / "run.sh" if os.name == "nt" else bool(p.stat().st_mode & 0o100)
+                info.mode = 0o755 if p.is_dir() or exe else 0o644
                 if info.isfile():
                     with open(p, "rb") as fh:
                         tf.addfile(info, fh)

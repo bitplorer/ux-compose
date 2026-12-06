@@ -26,10 +26,10 @@ Measured by posting each rendered control exactly as `fireControl` does (`tests/
 | Newsletter | `subscribe` `components/newsletter.py:112` | `email` | yes | yes |
 | Otp | `set_field` `components/otp.py:156` | `code` | no | no (discarded) |
 | Otp | `verify` `components/otp.py:167` | `code` | checked, not stored | checked, not stored |
-| Combobox | `set_field` `components/combobox.py:210` | `q` (also accepts `field="query"`) | no | yes |
-| Combobox | `type_query` `components/combobox.py:203` | `q` | yes | yes |
-| Command | `set_field` `components/command.py:260` | `q` (also accepts `field="query"`) | no | yes |
-| Command | `type_query` `components/command.py:253` | `q` | yes | yes |
+| Combobox | `set_field` `components/combobox.py:209` | `q` (also accepts `field="query"`) | no | yes |
+| Combobox | `type_query` `components/combobox.py:202` | `q` | yes | yes |
+| Command | `set_field` `components/command.py:259` | `q` (also accepts `field="query"`) | no | yes |
+| Command | `type_query` `components/command.py:252` | `q` | yes | yes |
 | Chat | `set_field` `components/chat.py:133` | `text` | no | yes |
 | Chat | `send` `components/chat.py:140` | `text` | yes | yes |
 | TagsInput | `set_field` `components/tagsinput.py:102` | `tag` | no | yes |
@@ -38,7 +38,8 @@ Measured by posting each rendered control exactly as `fireControl` does (`tests/
 | SearchBar | `search` `components/searchbar.py:112` | `q` | yes | yes |
 | FilterBar | `set_field` `components/filterbar.py:177` | `q` | no | yes |
 | FilterBar | `choose` `components/filterbar.py:184` | `q` (named so the chip click runs; not stored) | no | no |
-| SpinButton | `set_value` `components/spinbutton.py:131` | `value` | yes | yes |
+| SpinButton | `set_value` `components/spinbutton.py:131` | `value` (no `**kwargs`: other keys refused) | yes | yes |
+| Slider | `set_value` `components/slider.py:94` | `value` (no `**kwargs`: other keys refused) | yes | yes |
 | ColorPicker | `set_field` `components/colorpicker.py:121` | `hex` | no | yes |
 | FileUpload | `add` `components/fileupload.py:89` | `file` (the browser's fake path; not stored) | refused | runs |
 

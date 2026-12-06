@@ -23,6 +23,8 @@ from ux_compose.components.login import Login
 from ux_compose.components.newsletter import Newsletter
 from ux_compose.components.otp import Otp
 from ux_compose.components.searchbar import SearchBar
+from ux_compose.components.slider import Slider
+from ux_compose.components.spinbutton import SpinButton
 from ux_compose.components.tagsinput import TagsInput
 
 
@@ -116,3 +118,15 @@ def test_typed_secret_is_discarded(component, action, sealed, typed, secret, tmp
     store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
     assert secret.encode() not in store  # MorphState (FileStateStore)
     assert secret not in visitor_flow.visit(asgi, cookie)[1]
+
+
+@pytest.mark.parametrize("component,action", [(Slider, "slider.set_value"), (SpinButton, "spinbutton.set_value")])
+def test_set_value_refuses_an_unknown_posted_key(component, action):
+    """``value`` is named, so an extra key (here ``is_admin``) is refused, not dropped."""
+    app, asgi, inst = visitor_flow.boot(component, "SetValue")
+    cookie, html = visitor_flow.visit(asgi)
+    intent = visitor_flow.browser_intent(html, action, typed={"value": "3"})
+    intent["form"]["is_admin"] = "1"
+    response = visitor_flow.post(asgi, cookie, intent)
+    errors = _errors(response)
+    assert errors and "is_admin" in errors[0]["html"], response.text[:300]

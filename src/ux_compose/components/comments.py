@@ -40,7 +40,16 @@ class Comments(Component):
     MAX_ROWS = 100
 
     def can_moderate(self) -> bool:
-        """Host seam. True lets this visitor hide comments for everyone."""
+        """Host seam. True lets this visitor hide comments for everyone.
+
+        It runs twice: on the page GET (to paint Hide) and in ``moderate``.
+        A page GET has no verified Cap subject, so per-visitor state reads
+        its seed there. Decide from ``ux_compose.visitor.current_subject()``
+        (bound on both) or the host's own session: compare the logged-in
+        identity against your moderators, never an ``anon:`` visitor id
+        (anyone can get a fresh one), and return False when there is no
+        logged-in subject. The default is False (fail-closed).
+        """
         return False
 
     id = "comments"
@@ -100,11 +109,12 @@ class Comments(Component):
 
     @action(caps=("comments.post",))
     def post(self, text: str = ""):
-        text = (text or "").strip()[: self.MAX_TEXT] or "…"
+        text = (text or "").strip() or "…"
+        if self.reply_to:
+            text = f"↳ {text}"
+        text = text[: self.MAX_TEXT]  # after the prefix, so a reply is no longer than MAX_TEXT
         self._seq = int(self._seq or 0) + 1
         row = {"id": f"c{self._seq}", "who": self.AUTHOR, "text": text}
-        if self.reply_to:
-            row["text"] = f"↳ {text}"
         self.lines = (tuple(self.lines or ()) + (row,))[-self.MAX_ROWS:]
         self.reply_to = ""
         mark_dirty(self)

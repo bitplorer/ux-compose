@@ -401,10 +401,10 @@ PATTERNS: list[dict[str, Any]] = [
         "otp",
         "Forms",
         "OTP gate",
-        "Digits silent · verify Cap",
-        "Typing is public. Crossing the gate spends authority.",
+        "Digits never stored · verify Cap",
+        "Verify reads the posted digits only. Crossing the gate spends authority.",
         ("Cap Law",),
-        "digits RefState, error MorphState. verify requires auth.verify. Studio "
+        "No digits in state; error and ok are MorphState. verify requires auth.verify. Studio "
         "stand-in code is 2468. Live Host would SMS it. Fail-closed offline.",
         OtpGate,
         file="examples/fields.py",
@@ -413,11 +413,11 @@ PATTERNS: list[dict[str, Any]] = [
         "password",
         "Forms",
         "Password",
-        "Bool reveal · secret silent",
-        "The secret is RefState. Reveal is qualitative MorphState.",
+        "Bool reveal · secret never stored",
+        "The secret is never stored. Reveal is qualitative MorphState.",
         ("Ops-as-data",),
-        "Do not put the passphrase on MorphState. Host may hash; Behavior only "
-        "holds the draft and the reveal flag.",
+        "Do not put the passphrase in any state. Host may hash it inside the "
+        "action; Behavior only holds has_secret and the reveal flag.",
         PasswordField,
         file="examples/fields.py",
     ),
@@ -745,7 +745,8 @@ PATTERNS: list[dict[str, Any]] = [
         "Typing indicator + lines",
         "Presence flag MorphState. History RefState.",
         ("Ops-as-data",),
-        "send spends chat.send (user content); the Host mints the Cap.",
+        "send spends chat.send (user content); the Host mints the Cap. "
+        "peer_done (the house reply into the shared room) needs chat.peer.",
         Chat,
         file="examples/systems.py",
     ),

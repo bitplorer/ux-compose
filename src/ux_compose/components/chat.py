@@ -6,7 +6,7 @@ Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``typing``, ``dirty``. RefState: ``lines``, ``draft``.
-Caps: none (not spend / delete / identity). A11y: transcript ``role=log``
+Caps: ``chat.send``; ``chat.peer`` for ``peer_done`` (the house's reply, no visitor control). A11y: transcript ``role=log``
 ``aria-live=polite``; label ``for`` ↔ composer id ``{id}-draft``.
 Typing is qualitative MorphState. Lines are a list on RefState.
 """
@@ -150,7 +150,8 @@ class Chat(Component):
         self.typing = True
         return update_with(self)
 
-    @action(caps=())
+    # The house's reply lands in the shared room, so it takes a Cap a visitor is never painted.
+    @action(caps=("chat.peer",))
     def peer_done(self):
         self.typing = False
         self._append("Atelier: held until you place.")

@@ -36,6 +36,7 @@ import signal
 import stat
 import sys
 import threading
+import time
 import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -221,12 +222,19 @@ def _pinned() -> tuple[str, str]:
     return version, expected
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+def _sha256(path: Path, tries: int = 20) -> str:
+    """Hash ``path``. On Windows a parallel build's ``os.replace`` onto it refuses the open for a moment: retry."""
+    for attempt in range(tries):
+        try:
+            digest = hashlib.sha256()
+            with path.open("rb") as fh:
+                for block in iter(lambda: fh.read(1 << 20), b""):
+                    digest.update(block)
+            return digest.hexdigest()
+        except PermissionError:
+            if os.name != "nt" or attempt == tries - 1:
+                raise
+            time.sleep(0.05)
 
 
 def _cached_binary(*, read_only: bool = False) -> Optional[Path]:

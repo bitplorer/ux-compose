@@ -49,7 +49,7 @@ def _write(path: Path, content: str, *, force: bool) -> bool:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not content.endswith("\n"):
         content += "\n"
-    path.write_text(content, encoding="utf-8")
+    path.write_text(content, encoding="utf-8", newline="\n")  # LF: these files run on Linux
     return True
 
 
@@ -229,11 +229,13 @@ def prepare_deploy(
             result.files_written.append(unit)
         result.instructions = [
             f"rsync to /var/www/{name}",
-            "python -m venv .venv && pip install -r requirements.txt",
+            "python -m venv .venv",
+            ".venv/bin/pip install -r requirements.txt",
             f"sudo install -m 600 /dev/null /etc/{name}.env",
             f"echo \"UX_CHANNEL_SECRET={_MAKE_SECRET}\" "
             f"| sudo tee /etc/{name}.env >/dev/null",
-            f"sudo cp {unit} /etc/systemd/system/ && systemctl enable --now {name}",
+            f"sudo cp {unit} /etc/systemd/system/",
+            f"sudo systemctl enable --now {name}",
         ]
     else:
         raise ValueError(f"unknown provider {provider!r}")

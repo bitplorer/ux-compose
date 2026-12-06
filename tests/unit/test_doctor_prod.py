@@ -385,8 +385,9 @@ def test_port_in_time_wait_is_free(app):
         conn.close()  # the server closes first, so its side holds TIME_WAIT
         client.recv(1)
         client.close()
-    with socket.socket() as plain, pytest.raises(OSError):
-        plain.bind(("0.0.0.0", port))  # the probe without SO_REUSEADDR would WARN here
+    if sys.platform != "win32":  # Windows lets a plain bind take a TIME_WAIT port; POSIX needs SO_REUSEADDR
+        with socket.socket() as plain, pytest.raises(OSError):
+            plain.bind(("0.0.0.0", port))  # the probe without SO_REUSEADDR would WARN here
     assert _row(scan_product_readiness(app, env=PROD, port=port), f"port:{port}").startswith(
         "[OK  ]"
     )

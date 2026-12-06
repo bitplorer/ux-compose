@@ -36,6 +36,7 @@ import signal
 import stat
 import sys
 import threading
+import time
 import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -119,6 +120,8 @@ def standalone_asset_name() -> str:
     machine = platform.machine().lower()
     arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(machine)
     os_name = {"linux": "linux", "darwin": "macos", "windows": "windows"}.get(sysname)
+    if os_name == "windows" and arch == "arm64":
+        arch = "x64"  # Tailwind ships no windows-arm64 asset; x64 runs under emulation.
     name = f"tailwindcss-{os_name}-{arch}"
     if os_name == "windows":
         name += ".exe"
@@ -142,6 +145,8 @@ def _from_env() -> Optional[TailwindResolution]:
     raw = os.environ.get("UXCOMPOSE_TAILWIND")
     if not raw:
         return None
+    if Path(raw).is_file():  # a path with spaces is one argv item, not a command line
+        return TailwindResolution([raw], "env")
     parts = _split_cmd(raw)
     if not parts:
         return None
@@ -177,9 +182,11 @@ def _from_node_modules(start: Optional[Path] = None) -> Optional[TailwindResolut
     """Local install only."""
     cur = Path(start or Path.cwd()).resolve()
     for base in [cur, *cur.parents]:
-        bin_ = base / "node_modules" / ".bin" / "tailwindcss"
-        if bin_.is_file():
-            return TailwindResolution([str(bin_)], "node")
+        # which() picks tailwindcss.cmd on Windows, where the bare file is a POSIX shim. A full
+        # path, not path=: with path= Windows searches the cwd first, so a planted tailwindcss.bat won.
+        bin_ = shutil.which(str(base / "node_modules" / ".bin" / "tailwindcss"))
+        if bin_:
+            return TailwindResolution([bin_], "node")
         cli = base / "node_modules" / "@tailwindcss" / "cli"
         index = cli / "dist" / "index.mjs"
         if index.is_file() and shutil.which("node"):
@@ -215,12 +222,19 @@ def _pinned() -> tuple[str, str]:
     return version, expected
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+def _sha256(path: Path, tries: int = 20) -> str:
+    """Hash ``path``. On Windows a parallel build's ``os.replace`` onto it refuses the open for a moment: retry."""
+    for attempt in range(tries):
+        try:
+            digest = hashlib.sha256()
+            with path.open("rb") as fh:
+                for block in iter(lambda: fh.read(1 << 20), b""):
+                    digest.update(block)
+            return digest.hexdigest()
+        except PermissionError:
+            if os.name != "nt" or attempt == tries - 1:
+                raise
+            time.sleep(0.05)
 
 
 def _cached_binary(*, read_only: bool = False) -> Optional[Path]:
@@ -336,7 +350,8 @@ def _download_standalone(*, timeout: float = 60.0) -> Optional[Path]:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
                 req = urllib.request.Request(url, headers={"User-Agent": "ux-compose/0.1"})
-                with urllib.request.urlopen(req, timeout=timeout) as resp, os.fdopen(fd, "wb") as fh:
+                # fdopen first: a failed urlopen must still close fd (Windows cannot unlink an open file).
+                with os.fdopen(fd, "wb") as fh, urllib.request.urlopen(req, timeout=timeout) as resp:
                     for block in iter(lambda: resp.read(1 << 20), b""):
                         digest.update(block)
                         fh.write(block)

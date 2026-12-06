@@ -149,6 +149,7 @@ def test_serve_dev_sets_mode_only_on_spawned_workers(monkeypatch):
     monkeypatch.delenv("UX_COMPOSE_PLACEHOLDERS", raising=False)
     seen = {}
     monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.update(kw["env"]) or object())
+    monkeypatch.setattr(serve_dev, "_join_job", lambda proc, resume=False: None)  # fake Popen: no handle
     serve_dev._spawn(["true"], cwd=".")
     assert seen.get("UX_COMPOSE_PLACEHOLDERS") == "show"
     assert "UX_COMPOSE_PLACEHOLDERS" not in os.environ

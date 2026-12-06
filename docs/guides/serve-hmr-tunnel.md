@@ -130,8 +130,10 @@ Windows differences, all inside `serve_dev.py`:
 - `watchfiles` (part of `[serve]`, required on Windows) reloads the ui
   worker on `*.py`; channel still never reloads;
 - Ctrl-C or Ctrl-Break stops origin, which ends each child tree with
-  `taskkill /T /F`. Killing origin itself from Task Manager leaves the
-  children running, as SIGKILL does on POSIX;
+  `taskkill /T /F`. Every worker, the Tailwind watch and the tunnel sit
+  in a Job Object that only origin holds, so killing origin itself
+  (Task Manager, a test timeout) ends them too. On POSIX a SIGKILLed
+  origin still leaves its workers running;
 - `serve restart-channel` works: origin polls the request token
   instead of waiting for SIGUSR1.
 

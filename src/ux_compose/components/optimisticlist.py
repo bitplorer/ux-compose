@@ -27,7 +27,8 @@ class OptimisticList(Component):
     """Paint first, confirm or roll back. Token is RefState (stale guard)."""
 
     id = "optcart"
-    lines = RefState(())
+    MAX_LINES = 99
+    lines = MorphState(())  # per visitor: sku labels only, no prices; capped at MAX_LINES
     pending = MorphState(False)
     token = RefState("")
     dirty = MorphState("idle")
@@ -58,7 +59,7 @@ class OptimisticList(Component):
 
     @action(caps=())
     def add_optimistic(self, sku: str = "item"):
-        self.lines = tuple(self.lines or ()) + (f"{sku}…",)
+        self.lines = (tuple(self.lines or ()) + (f"{sku}…",))[-self.MAX_LINES:]
         self.pending = True
         self.token = f"tok-{len(self.lines)}"
         mark_dirty(self)

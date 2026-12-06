@@ -23,11 +23,14 @@ from ux_compose import App, button, control, div
 from ux_compose.components.actionsheet import ActionSheet
 from ux_compose.components.attachment import Attachment
 from ux_compose.components.autosave import Autosave
+from ux_compose.components.avatar import Avatar
 from ux_compose.components.chat import Chat
 from ux_compose.components.checkoutflow import CheckoutFlow
 from ux_compose.components.chips import Chips
 from ux_compose.components.choicegroup import ChoiceGroup
 from ux_compose.components.colorpicker import ColorPicker
+from ux_compose.components.combobox import Combobox
+from ux_compose.components.command import Command
 from ux_compose.components.comparetray import CompareTray
 from ux_compose.components.coupon import Coupon
 from ux_compose.components.datatable import DataTable
@@ -42,14 +45,17 @@ from ux_compose.components.login import Login
 from ux_compose.components.multiselect import MultiSelect
 from ux_compose.components.newsletter import Newsletter
 from ux_compose.components.notifycenter import NotifyCenter
+from ux_compose.components.optimisticlist import OptimisticList
 from ux_compose.components.questionnaire import Questionnaire
 from ux_compose.components.reorderlist import ReorderList
 from ux_compose.components.searchbar import SearchBar
+from ux_compose.components.shopview import ShopView
 from ux_compose.components.slider import Slider
 from ux_compose.components.sliderfield import SliderField
 from ux_compose.components.spinbutton import SpinButton
 from ux_compose.components.table import Table
 from ux_compose.components.tagsinput import TagsInput
+from ux_compose.components.typeahead import Typeahead
 from ux_compose.components.undosnack import UndoSnack
 from ux_compose.components.wishlist import Wishlist
 from ux_compose.components.wizard import Wizard
@@ -145,6 +151,13 @@ CASES = [
     (PulseWatchlist, [("desk_watch.toggle", {"sku": "oslo"}, {}), ("desk_watch.toggle", {"sku": "harbor"}, {})],
      _on("bg-teal-700", "sku", "oslo")),
     (Coupon, [("coupon.check", {"code": "HOUSE10"}, {"code": "HOUSE10"}), ("coupon.redeem", {}, {})], "Held · 10 off."),
+    (Combobox, [("combobox.type_query", {}, {"q": "zzq"})], 'value="zzq"'),
+    (Command, [("command.open_pal", {}, {}), ("command.type_query", {}, {"q": "zzq"})], 'value="zzq"'),
+    (Typeahead, [("typeahead.query_hits", {}, {"q": "zzq"})], 'value="zzq"'),
+    (Avatar, [("avatar.rename", {}, {})], "Oak Atelier"),
+    (ShopView, [("shopview.show_detail", {"sku": "oak"}, {})], "Quarter-sawn oak"),
+    (OptimisticList, [("optcart.add_optimistic", {}, {}), ("optcart.add_optimistic", {}, {})],
+     lambda html: html.count("tee…") == 2),
     (Cart, [("cart.add", {}, {}), ("cart.add", {}, {})], 'data-count="2"'),
     (Shop, [("shop.add", {"sku": "oak-tray"}, {}), ("shop.add", {"sku": "oak-tray"}, {})], "2 items"),
 ]
@@ -207,3 +220,17 @@ def test_the_taught_cart_runs_live_on_channel(load):
         alice = _click(asgi, alice, "cart.add", {"sku": "tee"})
     assert "Items: 2" in visitor_flow.visit(asgi, alice)[1]
     assert "Items: 0" in visitor_flow.visit(asgi)[1]
+
+def test_table_archive_stores_skus_not_rows(tmp_path):
+    """Archive keeps the archived skus only: no row copy and no price in the session store."""
+    app, asgi, _inst = visitor_flow.boot(Table, "TableStore")
+    alice, _ = visitor_flow.visit(asgi)
+    alice = _click(asgi, alice, "table.toggle_row", {"sku": "oak-02"})
+    alice = _click(asgi, alice, "table.archive")
+    page = visitor_flow.visit(asgi, alice)[1]
+    assert 'id="row-oak-02"' not in page and "$96" in page  # rows still painted from ROWS
+    store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
+    assert b"oak-02" in store  # the archive is in the store ...
+    assert b"price" not in store  # ... but no row copy
+    for _sku, cols in Table.ROWS:
+        assert f'"{cols["price"]}"'.encode() not in store, cols["price"]

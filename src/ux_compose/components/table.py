@@ -6,7 +6,8 @@ Instance attrs win over class consts.
 Archiving spends a Cap. Selecting is public.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``sort``, ``cleared``, ``items``, ``selected`` (per visitor), ``dirty``.
+MorphState: ``sort``, ``gone`` (archived skus), ``selected`` (per visitor), ``dirty``.
+Rows (and prices) always come from ``ROWS``; the session store holds skus only.
 Caps: ``items.archive`` on ``archive``. ``toggle_row`` / ``toggle_all`` / ``sort_by`` are public.
 A11y (APG Table): native ``<table>``, ``scope=col`` on ``th``. Row activation
 calls ``toggle_row`` (one sku). Header checkbox is ``toggle_all`` — it is not
@@ -105,8 +106,7 @@ class Table(Component):
         ("clay-04", {"name": "Pourer", "stage": "cut", "price": "38"}),
     )
 
-    items = MorphState(())
-    cleared = MorphState(False)
+    gone = MorphState(())  # archived skus only, never row copies (no prices in the store)
     sort = MorphState("name")
     selected = MorphState(())
     dirty = MorphState("idle")
@@ -121,11 +121,8 @@ class Table(Component):
 
     def _rows(self):
         key = str(self.sort or "name")
-        if bool(self.cleared):
-            rows = list(self.items or ())
-        else:
-            live = tuple(self.items or ())
-            rows = list(live if live else self.ROWS)
+        gone = set(self.gone or ())
+        rows = [row for row in self.ROWS if row[0] not in gone]
 
         def val(row):
             return str((row[1] or {}).get(key, ""))
@@ -269,9 +266,8 @@ class Table(Component):
         skus = tuple(self.selected or ())
         if not skus:
             return update_with(self, extra_ops=[notify("Nothing selected")])
-        remaining = tuple(row for row in self._rows() if row[0] not in set(skus))
-        self.items = remaining
-        self.cleared = True
+        known = {row[0] for row in self.ROWS}
+        self.gone = tuple(sorted((set(self.gone or ()) | set(skus)) & known))  # bounded by ROWS
         self.selected = ()
         self._mark_dirty()
         return update_with(self, extra_ops=[notify(self.on_archive(skus))])

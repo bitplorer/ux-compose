@@ -1,12 +1,12 @@
 """Drop-in combobox — type to filter, then pick.
 
-Query is RefState so the typed filter attaches on morph. Value is a name.
+Query is per-visitor MorphState, so the typed filter survives a page load. Value is a name.
 Host seam: render slots OR subclass.
 Accepted: ``options`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``value``, ``open``, ``dirty``. RefState: ``query``. Caps: none.
+MorphState: ``query``, ``value``, ``open``, ``dirty`` (per visitor). Caps: none.
 A11y (APG Combobox): input ``role=combobox`` ``aria-expanded`` ``aria-controls``
 ``aria-autocomplete=list``. Options ``role=option``. Label ``for`` ↔ input id.
 """
@@ -17,7 +17,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -94,7 +93,7 @@ class Combobox(Component):
         "Wool cap",
     )
 
-    query = RefState("")
+    query = MorphState("")
     value = MorphState("")
     open = MorphState(False)
     dirty = MorphState("idle")

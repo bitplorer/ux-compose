@@ -1,6 +1,6 @@
 """Drop-in typeahead — live filter on ``input delay:``.
 
-MorphState: ``value``, ``dirty``. RefState: ``query``. Caps: none.
+MorphState: ``query``, ``value``, ``dirty`` (per visitor). Caps: none.
 A11y: label ``for`` ↔ input id; ``aria-autocomplete`` ``aria-controls``.
 
 Unlike Combobox, there is no Filter submit. The field *is* the control.
@@ -16,7 +16,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -39,7 +38,7 @@ class Typeahead(Component):
     The input carries ``data-channel-action`` + ``data-channel-on=\"input delay:300\"``.
     Live Results morph ``#{id}-hits`` only — the field is not in that HTML, so
     a pause-fired Result cannot rewrite what is still being typed.
-    Query is RefState so pick / empty-q still know the string.
+    Query is per-visitor MorphState so pick / empty-q still know the string.
     """
 
     id = "typeahead"
@@ -80,7 +79,7 @@ class Typeahead(Component):
         "Clay cup",
     )
 
-    query = RefState("")
+    query = MorphState("")
     value = MorphState("")
     dirty = MorphState("idle")
 

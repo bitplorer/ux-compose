@@ -5,7 +5,7 @@ Accepted: ``commands`` (same type as the matching class const / attr); ``shell``
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``open``, ``dirty``. RefState: ``query``. Caps: ``auth.logout``
+MorphState: ``open``, ``query``, ``dirty`` (per visitor). Caps: ``auth.logout``
 on ``sign_out``. Other ``run`` keys are open mint.
 A11y: ``role=dialog`` ``aria-modal`` labelledby; search ``role=combobox``.
 Not OverlayEdge (popover family). Escape / scrim: local ``{id}-scrim`` /
@@ -19,7 +19,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -40,8 +39,8 @@ from ux_compose import (
 class Command(Component):
     """Filter commands, then run one.
 
-    ``COMMANDS`` is ``(key, label, hint)``. Query is RefState so typing
-    survives the morph. Override ``on_run`` in the product.
+    ``COMMANDS`` is ``(key, label, hint)``. Query is per-visitor MorphState, so
+    typing survives the morph and a page load. Override ``on_run`` in the product.
     The resting card stays in flow; the palette is presence on top of it.
     """
 
@@ -93,7 +92,7 @@ class Command(Component):
     )
 
     open = MorphState(False)
-    query = RefState("")
+    query = MorphState("")
     dirty = MorphState("idle")
 
     def on_run(self, key: str) -> str:

@@ -472,7 +472,8 @@ def _smoke_import(bundle: Path, entry: str) -> None:
         + _PROBE
     )
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
-    probe = Path(tempfile.mkdtemp(prefix="uxcompose-probe-"))
+    # resolve(): the child reports the real path (/private/var on macOS, no RUNNER~1 8.3 name on Windows).
+    probe = Path(tempfile.mkdtemp(prefix="uxcompose-probe-")).resolve()
     try:
         shutil.copytree(bundle, probe / "bundle")
         proc = subprocess.run(

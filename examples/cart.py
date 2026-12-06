@@ -34,23 +34,27 @@ class Cart(Component):
     """One class. One mental model. Works at every progressive level."""
 
     id = "cart"
-    count = MorphState(0)
+    # One sku per piece, per visitor. Session holds references, never a
+    # number: Channel refuses `cart.count = 3` ("cart" is a risky key).
+    lines = MorphState(())
     last_sku = RefState("")
+    MAX_ITEMS = 99
 
     def render(self):
         # Pure w.r.t. MorphState / RefState values at dispatch / SSR time.
         last = self.last_sku or ""
         return div(
-            h1(f"Items: {self.count}"),
+            h1(f"Items: {len(self.lines)}"),
             span(last, className="last"),
-            button("+ tee", **control("add", sku="tee")),
+            button("+ tee", **control("cart.add", sku="tee")),
             id="cart",
             className="cart",
         )
 
     @action(caps=())  # open mint / no Cap predicate
     def add(self, sku: str = ""):
-        self.count = int(self.count) + 1
+        if len(self.lines) < self.MAX_ITEMS:
+            self.lines = (*self.lines, sku)
         self.last_sku = sku
         # Prefer update_with when combining state + a motion Plan.
         # Offline: produces morph + notify. Live+Motion: same call, XOR-safe.

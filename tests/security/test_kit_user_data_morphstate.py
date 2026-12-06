@@ -9,7 +9,9 @@ seed (ux-behavior docs/reference/STATE.md, "What a page load shows").
 """
 from __future__ import annotations
 
+import importlib
 import re
+from pathlib import Path
 
 import pytest
 
@@ -188,3 +190,25 @@ def test_a_cart_holds_skus_only_and_is_bounded(component, add):
     inst.lines = ("oak-tray",) * component.MAX_ITEMS
     app.dispatch(add, sku="oak-tray")
     assert len(inst.lines) == component.MAX_ITEMS == 99
+
+def _ui_md_cart():
+    """The Cart taught in docs/guides/UI.md, exactly as written there."""
+    text = (Path(__file__).resolve().parents[2] / "docs" / "guides" / "UI.md").read_text(encoding="utf-8")
+    block = text.split("\n## Cart\n", 1)[1].split("```python\n", 1)[1].split("```", 1)[0]
+    ns: dict = {"__name__": "ui_md_cart"}
+    exec(compile(block, "docs/guides/UI.md", "exec"), ns)
+    return ns["Cart"]
+
+
+@pytest.mark.parametrize(
+    "load", [lambda: importlib.import_module("examples.cart").Cart, _ui_md_cart], ids=["examples-cart", "ui-md-cart"]
+)
+def test_the_taught_cart_runs_live_on_channel(load):
+    """The cart examples attach to Channel unchanged: no number under the risky ``cart`` key."""
+    cart = load()
+    app, asgi, _inst = visitor_flow.boot(cart, "LiveCart")
+    alice, _ = visitor_flow.visit(asgi)
+    for _ in range(2):
+        alice = _click(asgi, alice, "cart.add", {"sku": "tee"})
+    assert "Items: 2" in visitor_flow.visit(asgi, alice)[1]
+    assert "Items: 0" in visitor_flow.visit(asgi)[1]

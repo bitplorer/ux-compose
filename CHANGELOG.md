@@ -445,7 +445,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The atelier and pulse carts store one sku per piece (`lines` is
   `MorphState`; counts are derived; prices stay in the catalog) and hold
   at most `MAX_ITEMS` (99) pieces. No number is kept in session under the
-  risky `cart` key.
+  risky `cart` key. The taught Cart (`examples/cart.py`,
+  `examples/cart_document.py`, the Cart in docs/guides/UI.md) follows the
+  same pattern: its `count = MorphState(0)` under id `cart` was refused
+  (500, `QuantityError`) once Channel was attached. `examples/cart.py`'s
+  button now names `cart.add` (it painted `add`, an unknown action live).
 - Docs: the encoding rule (docs/guides/UI.md, examples/README.md,
   examples/fields.py) says what Channel refuses: a bare number or numeric
   string under a risky key, and a `Quantity` under any key.

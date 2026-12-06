@@ -306,13 +306,16 @@ from ux_compose import (
 
 class Cart(Component):
     id = "cart"
-    count = MorphState(0)
+    # One sku per piece, per visitor. Session holds references, never a
+    # number: Channel refuses `cart.count = 3` ("cart" is a risky key).
+    lines = MorphState(())
     last_sku = RefState("")
+    MAX_ITEMS = 99
 
     def render(self):
         last = self.last_sku or ""
         return div(
-            h1(f"Items: {self.count}"),
+            h1(f"Items: {len(self.lines)}"),
             span(last, className="text-sm text-stone-500"),
             button(
                 "+ tee",
@@ -326,7 +329,8 @@ class Cart(Component):
 
     @action(caps=())
     def add(self, sku: str = ""):
-        self.count = int(self.count) + 1
+        if len(self.lines) < self.MAX_ITEMS:
+            self.lines = (*self.lines, sku)
         self.last_sku = sku
         plan = scene("cart-pop").enter(f"#{self.id}", rise.enter(ms=160))
         return update_with(self, plan, extra_ops=[notify(f"Added {sku}")])

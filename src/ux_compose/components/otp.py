@@ -153,8 +153,10 @@ class Otp(Component):
         )
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        # Typing only clears the error. The code is never stored.
+    def set_field(self, field: str = "", value: str = "", code: str = ""):
+        # The browser posts the code under its own name. Typing only clears
+        # the error: the code is accepted here and discarded, never stored.
+        del value, code
         if field in ("code", ""):
             self.err = ""
             self._mark_dirty()
@@ -162,7 +164,7 @@ class Otp(Component):
         return None
 
     @action(caps=("auth.otp",))
-    def verify(self, code: str = "", **kwargs):
+    def verify(self, code: str = ""):
         digits = self._digits(code)  # this request's code only; never stored
         if len(digits) != 6:
             self.err = "Enter all six digits."

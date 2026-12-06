@@ -130,9 +130,9 @@ class Chat(Component):
         )
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("text", ""))
-        self.draft = "" if raw is None else str(raw)
+    def set_field(self, field: str = "", value: str = "", text: str = ""):
+        # The browser posts the input under its own name (text).
+        self.draft = str(value or text or "")
         self._mark()
         return update_with(self)
 

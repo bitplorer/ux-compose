@@ -99,9 +99,9 @@ class TagsInput(Component):
         )
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("tag", ""))
-        self.draft = "" if raw is None else str(raw)
+    def set_field(self, field: str = "", value: str = "", tag: str = ""):
+        # The browser posts the input under its own name (tag).
+        self.draft = str(value or tag or "")
         self._mark()
         return update_with(self)
 

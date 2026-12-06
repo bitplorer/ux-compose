@@ -19,7 +19,6 @@ from apps.atelier_shop.shop import Cart as ShopCart
 from apps.pulse.routes.shop import Shop
 from apps.pulseboard.widgets import PulseSlider, PulseWatchlist
 from tests import visitor_flow
-from tests.security.test_kit_wire_fields import _controls
 from ux_compose import App, button, control, div
 from ux_compose.components.actionsheet import ActionSheet
 from ux_compose.components.attachment import Attachment
@@ -41,6 +40,7 @@ from ux_compose.components.inlineedit import InlineEdit
 from ux_compose.components.limitednote import LimitedNote
 from ux_compose.components.login import Login
 from ux_compose.components.multiselect import MultiSelect
+from ux_compose.components.newsletter import Newsletter
 from ux_compose.components.notifycenter import NotifyCenter
 from ux_compose.components.questionnaire import Questionnaire
 from ux_compose.components.reorderlist import ReorderList
@@ -70,15 +70,9 @@ def _json_store(tmp_path, monkeypatch):
 
 
 def _click(asgi, cookie, action, sealed=None, form=None):
-    """Click *action* from this visitor's own page (its Caps carry ``sub=``)."""
+    """Type *form* into this visitor's own page, then fire *action* as the browser does."""
     cookie, html = visitor_flow.visit(asgi, cookie)
-    ctrl = next(
-        c for c in _controls(html)
-        if c["action"] == action and all(c["sealed"].get(k) == v for k, v in (sealed or {}).items())
-    )
-    r = visitor_flow.post(
-        asgi, cookie, {"action": action, "args": ctrl["sealed"], "cap": ctrl["cap"], "form": form or {}}
-    )
+    r = visitor_flow.post(asgi, cookie, visitor_flow.browser_intent(html, action, sealed, form))
     assert r.status_code == 200 and r.json()["ok"] is True, (action, r.text[:300])
     return cookie
 
@@ -102,11 +96,11 @@ def _gone(needle):
 
 # component, clicks (action, sealed, form), what Alice's page shows afterwards and Bob's does not
 CASES = [
-    (Chat, [("chat.set_field", {}, {"value": "zzdraft"})], 'value="zzdraft"'),
+    (Chat, [("chat.set_field", {}, {"text": "zzdraft"})], 'value="zzdraft"'),
     (Autosave, [("autosave.type", {}, {"text": "zzautosave"})], "zzautosave"),
     (ActionSheet, [("actionsheet.open_sheet", {}, {}), ("actionsheet.pick", {"key": "pin"}, {})], "Last pick · pin"),
     (TagsInput, [("tagsinput.add", {}, {"tag": "zza"}), ("tagsinput.add", {}, {"tag": "zzb"})], ("Remove zza", "Remove zzb")),
-    (TagsInput, [("tagsinput.set_field", {}, {"value": "zzdraft"})], 'value="zzdraft"'),
+    (TagsInput, [("tagsinput.set_field", {}, {"tag": "zzdraft"})], 'value="zzdraft"'),
     (Wishlist, [("wishlist.toggle", {"sku": "oak"}, {}), ("wishlist.toggle", {"sku": "wool"}, {})], "3 saved."),
     (CompareTray, [("compare.toggle", {"sku": "wool"}, {}), ("compare.toggle", {"sku": "linen"}, {})], 'is-on" id="cmp-wool"'),
     (Chips, [("chips.add", {"tag": "oak"}, {}), ("chips.add", {"tag": "wool"}, {})], ('id="chip-oak"', 'id="chip-wool"')),
@@ -117,24 +111,25 @@ CASES = [
     (DataTable, [("table.toggle_row", {"sku": "oak-02"}, {}), ("table.toggle_row", {"sku": "wool-03"}, {})], "2 selected"),
     (Table, [("table.toggle_row", {"sku": "oak-02"}, {}), ("table.archive", {}, {})],
      lambda html: 'id="row-oak-02"' not in html and 'id="row-wool-03"' in html),  # the rows left after archive
-    (ColorPicker, [("colorpicker.set_field", {}, {"value": "#123abc"})], "#123abc"),
+    (ColorPicker, [("colorpicker.set_field", {}, {"hex": "#123abc"})], "#123abc"),
     (DateField, [("datefield.set_window", {"key": "week"}, {})], "2026-08-27"),
     (InlineEdit, [("inline.edit", {}, {}), ("inline.save", {}, {"text": "Zzshirt"})], "Zzshirt"),
     (LimitedNote, [("limited.type", {}, {"text": "zznote"})], "zznote"),
     (ReorderList, [("reorder.down", {"sku": "linen"}, {}), ("reorder.down", {"sku": "linen"}, {})],
      _seq("ord-oak", "ord-wool", "ord-linen", "ord-clay")),
-    (FormLayout, [("formlayout.set_field", {"field": "name"}, {"value": "Zzname"})], 'value="Zzname"'),
+    (FormLayout, [("formlayout.set_field", {"field": "name"}, {"name": "Zzname"})], 'value="Zzname"'),
     (Questionnaire, [("questionnaire.choose", {"question": "fit", "key": "close"}, {}),
                      ("questionnaire.choose", {"question": "when", "key": "later"}, {})],
      _on('aria-checked="true"', "key", "later")),
     (Wizard, [("wizard.next", {}, {"name": "Zzada"})], "Hello Zzada"),
     (Wizard, [("wizard.next", {}, {"name": "Zzada"}), ("wizard.choose", {"piece": "wool"}, {"piece": "wool"})], "Zzada · wool"),
     (CheckoutFlow, [("checkout.next", {}, {"name": "Zzada"})], "Hello Zzada"),
-    (Login, [("login.set_field", {"field": "email"}, {"value": "zz@x.test"})], 'value="zz@x.test"'),
+    (Login, [("login.set_field", {"field": "email"}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
     (Login, [("login.set_mode", {"mode": "signup"}, {}),
-             ("login.set_field", {"field": "name"}, {"value": "Zzname"})], 'value="Zzname"'),
-    (SearchBar, [("searchbar.set_field", {}, {"value": "zzq"})], 'value="zzq"'),
-    (FilterBar, [("filterbar.set_field", {}, {"value": "zzq"})], 'value="zzq"'),
+             ("login.set_field", {"field": "name"}, {"name": "Zzname"})], 'value="Zzname"'),
+    (SearchBar, [("searchbar.set_field", {}, {"q": "zzq"})], 'value="zzq"'),
+    (FilterBar, [("filterbar.set_field", {}, {"q": "zzq"})], 'value="zzq"'),
+    (Newsletter, [("newsletter.set_field", {}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
     (Attachment, [("attachment.remove", {"name": "board.pdf"}, {}), ("attachment.add", {"name": "sketch.png"}, {})],
      ("Remove sketch.png", _gone("Remove board.pdf"))),
     (FileDrop, [("filedrop.add", {"name": "linen.jpg"}, {}), ("filedrop.add", {"name": "oak.pdf"}, {})], 'id="file-1"'),

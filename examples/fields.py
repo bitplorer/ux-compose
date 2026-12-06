@@ -3,19 +3,19 @@
 Signup / wizard / typeahead live in ``forms.py``. This file is every other
 control a product actually ships:
 
-    radio / checkbox set     names in RefState + dirty
+    radio / checkbox set     names in MorphState (per visitor)
     combobox                 query MorphState + value MorphState
-    date                     named window MorphState; ISO in RefState
-    file drop                filenames RefState + dirty
-    slider                   magnitude RefState + dirty
+    date                     named window MorphState; ISO string MorphState
+    file drop                filenames MorphState (per visitor)
+    slider                   value MorphState (per visitor)
     OTP                      posted digits, never stored; verify is a Cap
     password reveal          bool MorphState; secret never stored
-    autosave                 unsaved MorphState; draft RefState
-    limited note             length derived from RefState
+    autosave                 unsaved MorphState; draft MorphState
+    limited note             length derived from MorphState text
 
-Never put ints / money / counts on MorphState if the class will go live
-(Channel session plane refuses quantity). Named steps, bools, and short
-strings are legal.
+Channel's session plane refuses a bare number under a risky key
+(``cart``, ``order``, ``price``, ...) and any ``Quantity``. Money and stock
+live in a Host DB; session holds references (skus) and visitor input.
 
 Validation is public. The verb that *creates / charges / verifies identity*
 is Cap-protected.

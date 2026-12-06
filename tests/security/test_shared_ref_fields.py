@@ -43,7 +43,7 @@ SHARED = {
 PER_VISITOR = {
     Login: ("email", "name", "err_form"),
     Chat: ("draft",),
-    NotifyCenter: ("unread", "items"),  # one user's notifications
+    NotifyCenter: ("seen", "items"),  # one user's notifications
     PulseSlider: ("value",),
     PulseWatchlist: ("ids",),
 }

@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     update_with,
     div,
@@ -25,7 +24,7 @@ class LimitedNote(Component):
     """Remaining characters are *derived*. Store the text, not the count, as MorphState."""
 
     id = "limited"
-    text = RefState("")
+    text = MorphState("")
     dirty = MorphState("idle")
     LIMIT = 80
 

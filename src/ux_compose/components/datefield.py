@@ -1,4 +1,4 @@
-"""DateField — Dates are not ints. Window is a name; ISO lives in RefState.
+"""DateField — Dates are not ints. Window is a name; ISO is a string MorphState.
 
 Ported from the ``fields`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -20,14 +19,14 @@ from ux_compose import (
 from ux_compose.author import act, mark_dirty
 
 class DateField(Component):
-    """Dates are not ints. Window is a name; ISO lives in RefState.
+    """Dates are not ints. Window is a name; ISO is a string MorphState.
 
     Channel would refuse MorphState(20260820). Named windows survive.
     """
 
     id = "datefield"
     window = MorphState("today")
-    iso = RefState("2026-08-20")
+    iso = MorphState("2026-08-20")
     dirty = MorphState("idle")
     WINDOWS = (
         ("today", "Today", "2026-08-20"),

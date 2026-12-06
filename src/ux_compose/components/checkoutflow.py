@@ -1,4 +1,4 @@
-"""CheckoutFlow — Named steps (who / ship / pay / review). Payload in RefState. Place is a Cap.
+"""CheckoutFlow — Named steps (who / ship / pay / review). Payload in MorphState. Place is a Cap.
 
 Ported from the ``commerce_more`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -30,14 +29,14 @@ CATALOG = {
 }
 
 class CheckoutFlow(Component):
-    """Named steps (who / ship / pay / review). Payload in RefState. Place is a Cap.
+    """Named steps (who / ship / pay / review). Payload in MorphState. Place is a Cap.
 
     Same shape as the wizard — specialized so a storefront can copy it whole.
     """
 
     id = "checkout"
     step = MorphState("who")
-    name = RefState("")
+    name = MorphState("")
     ship = MorphState("house")
     pay = MorphState("cap")
     dirty = MorphState("idle")

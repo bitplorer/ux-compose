@@ -8,7 +8,7 @@ Instance attrs win over class consts.
 Swipe lives on the handle and Cancel, not the root. OverlayEdge owns
 scrim/panel/dismiss ids, handle grammar, and the open plan.
 
-MorphState: ``open``, ``dirty``. RefState: ``picked``. Caps: ``orders.archive``
+MorphState: ``open``, ``dirty``, ``picked`` (per visitor). Caps: ``orders.archive``
 on archive row. A11y: ``role=dialog`` ``aria-modal`` labelledby. First
 action autofocuses on open. Escape on scrim/Cancel via ``dismiss_on()``.
 """
@@ -22,7 +22,6 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose.arrange import build_heading
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -81,7 +80,7 @@ class ActionSheet(Component):
     )
 
     open = MorphState(False)
-    picked = RefState("")
+    picked = MorphState("")
     dirty = MorphState("idle")
 
     def on_pick(self, key: str) -> str:

@@ -24,12 +24,12 @@ from ux_compose.author import act, mark_dirty
 class NotifyCenter(Component):
     id = "inbox"
     open = MorphState(False)
-    unread = RefState(3)
+    seen = MorphState(False)  # per visitor; the badge count is derived, never stored
     items = RefState(("Order reserved.", "Throw restocked.", "Cap minted for checkout."))
     dirty = MorphState("idle")
 
     def render(self):
-        n = int(self.unread or 0)
+        n = 0 if self.seen else len(self.items or ())
         panel = (
             ul(*[li(x) for x in (self.items or ())], className="hit-list")
             if self.open
@@ -37,7 +37,7 @@ class NotifyCenter(Component):
         )
         kids = (
             header(
-                p("Badge is derived from RefState", className="kicker"),
+                p("Badge is derived from items", className="kicker"),
                 h2("Notifications", className="widget-title"),
             ),
             div(
@@ -60,7 +60,7 @@ class NotifyCenter(Component):
 
     @action(caps=())
     def mark_read(self):
-        self.unread = 0
+        self.seen = True
         mark_dirty(self)
         return update_with(self)
 

@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -23,12 +22,12 @@ class ChoiceGroup(Component):
     """Radio (one name) + checkbox (set of names).
 
     Radio value is MorphState (qualitative). Checkbox set is a tuple on
-    RefState because it is a list; dirty MorphState dirties.
+    MorphState per visitor (a list); dirty MorphState dirties.
     """
 
     id = "choices"
     finish = MorphState("oil")
-    extras = RefState(("cloth",))
+    extras = MorphState(("cloth",))
     dirty = MorphState("idle")
     FINISHES = (("oil", "Oil"), ("wax", "Wax"), ("raw", "Raw"))
     EXTRAS = (("cloth", "Care cloth"), ("box", "Gift box"), ("note", "Hand note"))

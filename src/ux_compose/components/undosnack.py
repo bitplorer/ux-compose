@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -28,8 +27,8 @@ class UndoSnack(Component):
     """Delete now, undo window via follow-up-shaped public action."""
 
     id = "undo"
-    items = RefState(("linen", "oak", "wool"))
-    gone = RefState("")
+    items = MorphState(("linen", "oak", "wool"))
+    gone = MorphState("")
     open = MorphState(False)
     dirty = MorphState("idle")
 

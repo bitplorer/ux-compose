@@ -5,7 +5,7 @@ Accepted: ``swatches`` (same type as the matching class const / attr); ``shell``
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``value``. RefState: ``hex``, ``dirty`` clock on MorphState.
+MorphState: ``value``, ``hex`` (per visitor), ``dirty``.
 Caps: none. A11y: swatches ``role=radiogroup`` / ``radio``; label ``for``
 ↔ hex id. Not Badge (status chips).
 """
@@ -16,7 +16,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -32,7 +31,7 @@ from ux_compose import (
 
 
 class ColorPicker(Component):
-    """Named ink. The swatch is a key; hex is RefState."""
+    """Named ink. The swatch is a key; hex is per visitor."""
 
     id = "colorpicker"
     _SEAMS = {'swatches': 'SWATCHES'}
@@ -59,7 +58,7 @@ class ColorPicker(Component):
     )
 
     value = MorphState("linen")
-    hex = RefState("#e7e5e4")
+    hex = MorphState("#e7e5e4")
     dirty = MorphState("idle")
 
     def _swatches(self):

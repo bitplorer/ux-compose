@@ -16,14 +16,20 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | Kind | Field |
 |------|--------|
 | Open / value / query / named step / named band | `MorphState` (qualitative) |
-| Magnitude, lists, money | `RefState` + `dirty = MorphState("idle")` (per visitor once Channel is attached) |
+| A visitor's own data: typed text, picks, lists of ids, a cart as one sku per piece | `MorphState` (per visitor; shows on a page load, survives a reload and a restart) |
+| Errors, dialog copy, search hits, scratch | `RefState` (per visitor, process-local; a page load paints its seed) |
+| Money, stock, anything with authority | Host DB; session holds only references (skus, order ids) |
 | One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)` |
 | Password, OTP code, any secret | not stored: read it from the action argument |
 | One-shot message | `notify(...)` |
 | Protected verb | `@action(caps=("…",))` |
 
-Channel's session plane **refuses quantity MorphState**. The live-safe form is
-what the studio uses, so attaching Channel does not rewrite the widget.
+Channel's session plane refuses two things: a bare number (or numeric
+string) under a risky key, and a `Quantity` under any key. The key is
+`{component.id}.{field}`; a segment such as `cart`, `order`, `price`,
+`total`, `stock`, `limit` or `score` makes it risky. So `slider.value = 40`
+is stored, while `cart.count = 3` is refused. Keep counts derived (count
+the skus) rather than stored.
 
 Register and drive from the backend:
 

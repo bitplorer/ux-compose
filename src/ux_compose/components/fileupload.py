@@ -5,7 +5,7 @@ Accepted: (none — ``shell`` only); ``shell`` (bool; ``False`` renders only the
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``dirty``. RefState: ``files``. Caps: none (Host may add a Cap).
+MorphState: ``files`` (per visitor), ``dirty``. Caps: none (Host may add a Cap).
 A11y: label ``for`` ↔ file input id; list of names. Demo honesty: add always
 names ``sketch.png`` — Host wires a real upload.
 """
@@ -16,7 +16,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -33,7 +32,7 @@ from ux_compose import (
 
 
 class FileUpload(Component):
-    """Named files on RefState. The input is labeled. Magnitude is the list."""
+    """Named files on MorphState. The input is labeled. The count is the list."""
 
     id = "fileupload"
     _SEAMS = {}
@@ -51,7 +50,7 @@ class FileUpload(Component):
     class_row = "flex min-h-11 items-center justify-between rounded-xl bg-stone-50 px-3 text-sm"
     class_x = "min-h-11 cursor-pointer rounded-full border-0 bg-transparent px-3 text-sm"
 
-    files = RefState(("moodboard.pdf",))
+    files = MorphState(("moodboard.pdf",))
     dirty = MorphState("idle")
 
     def on_add(self, name: str) -> str:

@@ -21,13 +21,15 @@ card. Product shop lives at `/shop`.
 | What | Where |
 |------|--------|
 | Open / value / query / named step / named band | `MorphState` (qualitative) |
-| Magnitude, lists, money, ISO dates, files, digits | `RefState` + `dirty = MorphState("idle")` |
+| A visitor's own lists, ISO dates, file names, typed text | `MorphState` (per visitor, shows on a page load) |
+| Errors, scratch | `RefState` + `dirty = MorphState("idle")` |
 | One-shot message | `notify(...)` |
 | Domain stock / money source | Host DB, never the client plane |
 | Protected verb | `@action(caps=("orders.place",))` + live `submit_intent` |
 
-Channel's session plane **refuses quantity MorphState** (ints, numeric strings).
-The live-safe form is what the studio uses.
+Channel's session plane refuses a bare number or numeric string under a
+risky key (`{id}.{field}` with a segment such as `cart`, `order`, `price`,
+`total`), and a `Quantity` under any key. Other numbers are stored.
 
 ## Map
 

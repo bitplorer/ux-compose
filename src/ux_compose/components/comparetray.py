@@ -1,4 +1,4 @@
-"""CompareTray — Up to three skus. Selection is a list — RefState + dirty. Not MorphState(int).
+"""CompareTray — Up to three skus. Selection is a list of skus in MorphState, never a count.
 
 Ported from the ``commerce_more`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     update_with,
     div,
@@ -29,10 +28,10 @@ CATALOG = {
 }
 
 class CompareTray(Component):
-    """Up to three skus. Selection is a list — RefState + dirty. Not MorphState(int)."""
+    """Up to three skus. Selection is a list of skus in MorphState, never a count."""
 
     id = "compare"
-    ids = RefState(("linen", "oak"))
+    ids = MorphState(("linen", "oak"))
     dirty = MorphState("idle")
     LIMIT = 3
 

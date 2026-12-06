@@ -5,7 +5,7 @@ Accepted: ``filters``, ``pieces`` (same type as the matching class const / attr)
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``which`` (named filter), ``dirty``. RefState: ``query``.
+MorphState: ``which`` (named filter), ``query`` (per visitor), ``dirty``.
 Caps: none. A11y: region ``role=search``; label ``for`` ↔ query id
 ``{id}-q``; chips ``role=radiogroup`` / ``radio`` ``aria-checked``;
 selected ``tabindex=0`` others ``-1``. Hits are a list. Not SearchBar
@@ -18,7 +18,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -83,7 +82,7 @@ class FilterBar(Component):
     )
 
     which = MorphState("all")
-    query = RefState("")
+    query = MorphState("")
     dirty = MorphState("idle")
 
     def _filters(self):

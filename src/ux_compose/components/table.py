@@ -1,4 +1,4 @@
-"""Drop-in data table — sort key MorphState, selection RefState.
+"""Drop-in data table — sort key and selection MorphState.
 
 Host seam: render slots OR subclass.
 Accepted: ``columns``, ``rows`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
@@ -6,7 +6,7 @@ Instance attrs win over class consts.
 Archiving spends a Cap. Selecting is public.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``sort``, ``cleared``, ``dirty``. RefState: ``items``, ``selected``.
+MorphState: ``sort``, ``cleared``, ``items``, ``selected`` (per visitor), ``dirty``.
 Caps: ``items.archive`` on ``archive``. ``toggle_row`` / ``toggle_all`` / ``sort_by`` are public.
 A11y (APG Table): native ``<table>``, ``scope=col`` on ``th``. Row activation
 calls ``toggle_row`` (one sku). Header checkbox is ``toggle_all`` — it is not
@@ -21,7 +21,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -106,10 +105,10 @@ class Table(Component):
         ("clay-04", {"name": "Pourer", "stage": "cut", "price": "38"}),
     )
 
-    items = RefState(())
+    items = MorphState(())
     cleared = MorphState(False)
     sort = MorphState("name")
-    selected = RefState(())
+    selected = MorphState(())
     dirty = MorphState("idle")
 
     def on_archive(self, skus: tuple[str, ...]) -> str:

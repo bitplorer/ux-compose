@@ -4,7 +4,7 @@
 
 How a live control posts a field, and whether that field arrives on the action.
 
-A rendered control posts every named field of its enclosing form (`args` from `data-channel-args`, `cap` from `data-channel-cap`, `form` from `collectForm`). Kit `set_field` matches main `c22e419`: the control's name is not a parameter, `**kwargs` does not receive it, and the value is not stored. There is one instance per component id. Once Channel is attached, session-plane `MorphState` and `RefState` are both per visitor (ux-behavior @ `c18971c`, keyed by the verified Cap subject), so one visitor's input is on no other visitor's page or repaint. A page GET paints the RefState seed; an action's repaint paints that visitor's value. World state (stock, feeds, comments, the chat room, kanban boards, presence) is `RefState(..., shared=True)`, one value for every visitor, so a write there changes every visitor's page. Chat and Comments store a neutral author (`Guest`), clip a post to 500 characters and keep the last 100 rows; Feed and ActivityFeed keep the last 100. Hiding a comment needs `Comments.can_moderate()`, False by default. It runs on the page GET (to paint Hide) and in `moderate`; a page GET has no verified Cap subject, so per-visitor state reads its seed there. Decide from `ux_compose.visitor.current_subject()` or the host's own session: compare the logged-in identity, never an `anon:` visitor id, and return False with no logged-in subject. Chat `peer_done` (the house reply into the shared room) needs the `chat.peer` Cap, which no visitor control paints. StockBadge `sell`/`restock` and KpiStrip `kpi.reset` (and `kpi.tick_up`) are open in the demo: any visitor with the page Cap changes the shared numbers, so a host must gate them. This does not start `@action(fields=...)` work.
+A rendered control posts every named field of its enclosing form (`args` from `data-channel-args`, `cap` from `data-channel-cap`, `form` from `collectForm`). Kit `set_field` matches main `c22e419`: the control's name is not a parameter, `**kwargs` does not receive it, and the value is not stored. There is one instance per component id. Once Channel is attached, session-plane `MorphState` and `RefState` are both per visitor (ux-behavior @ `c18971c`, keyed by the verified Cap subject), so one visitor's input is on no other visitor's page or repaint. A visitor's own input (drafts, picks, lists, queries, slider values, login email) is per-visitor `MorphState`, so that visitor's page GET paints it too. `RefState` keeps errors and scratch: a page GET paints its seed; an action's repaint paints that visitor's value. World state (stock, feeds, comments, the chat room, kanban boards, presence) is `RefState(..., shared=True)`, one value for every visitor, so a write there changes every visitor's page. Chat and Comments store a neutral author (`Guest`), clip a post to 500 characters and keep the last 100 rows; Feed and ActivityFeed keep the last 100. Hiding a comment needs `Comments.can_moderate()`, False by default. It runs on the page GET (to paint Hide) and in `moderate`; a page GET has no verified Cap subject, so per-visitor state reads its seed there. Decide from `ux_compose.visitor.current_subject()` or the host's own session: compare the logged-in identity, never an `anon:` visitor id, and return False with no logged-in subject. Chat `peer_done` (the house reply into the shared room) needs the `chat.peer` Cap, which no visitor control paints. StockBadge `sell`/`restock` and KpiStrip `kpi.reset` (and `kpi.tick_up`) are open in the demo: any visitor with the page Cap changes the shared numbers, so a host must gate them. This does not start `@action(fields=...)` work.
 
 `FilterBar.choose` names `q` and ignores it. The chips sit in the query form, so the click has to accept `q` or the action does not run. The query is not written. Secrets are never stored: Login's `submit` authenticates with the posted password, `Otp.verify` and `OtpGate.verify` check the posted code, and nothing keeps either after the action. A password and an OTP code are not painted back into the page. PasswordField does not keep the secret; its lede is eight bullets when that visitor has held one (`has_secret`, a per-visitor `MorphState` flag), and `empty` when not. Actions that already named their field on main (`submit`, `send`, `type_query`, `search`, `add`, `set_value`, `query_hits`) still store it, per visitor (Chat `send` adds to the shared room).
 
@@ -30,16 +30,16 @@ Measured with `App.dispatch` on compose main `c22e419` (ux-behavior `2ae5c3de6c6
 | Combobox | `type_query` `components/combobox.py:205` | `q` | Static, already a parameter | yes | yes |
 | Command | `set_field` `components/command.py:262` | `q` (also accepts `field="query"`) | Static | no | no |
 | Command | `type_query` `components/command.py:255` | `q` | Static, already a parameter | yes | yes |
-| Chat | `set_field` `components/chat.py:122` | `text` | Static | no | no |
-| Chat | `send` `components/chat.py:129` | `text` | Static, already a parameter | yes | yes |
-| TagsInput | `set_field` `components/tagsinput.py:103` | `tag` | Static | no | no |
-| TagsInput | `add` `components/tagsinput.py:110` | `tag` | Static, already a parameter | yes | yes |
-| SearchBar | `set_field` `components/searchbar.py:106` | `q` | Static | no | no |
-| SearchBar | `search` `components/searchbar.py:113` | `q` | Static, already a parameter | yes | yes |
-| FilterBar | `set_field` `components/filterbar.py:178` | `q` | Static | no | no |
-| FilterBar | `choose` `components/filterbar.py:185` | `q` (named so the chip click runs; not stored) | Static | no `q` parameter | no |
-| SpinButton | `set_value` `components/spinbutton.py:127` | `value` | Static, already a parameter | yes | yes |
-| ColorPicker | `set_field` `components/colorpicker.py:122` | `hex` | Static | no | no |
+| Chat | `set_field` `components/chat.py:133` | `text` | Static | no | no |
+| Chat | `send` `components/chat.py:140` | `text` | Static, already a parameter | yes | yes |
+| TagsInput | `set_field` `components/tagsinput.py:102` | `tag` | Static | no | no |
+| TagsInput | `add` `components/tagsinput.py:109` | `tag` | Static, already a parameter | yes | yes |
+| SearchBar | `set_field` `components/searchbar.py:105` | `q` | Static | no | no |
+| SearchBar | `search` `components/searchbar.py:112` | `q` | Static, already a parameter | yes | yes |
+| FilterBar | `set_field` `components/filterbar.py:177` | `q` | Static | no | no |
+| FilterBar | `choose` `components/filterbar.py:184` | `q` (named so the chip click runs; not stored) | Static | no `q` parameter | no |
+| SpinButton | `set_value` `components/spinbutton.py:131` | `value` | Static, already a parameter | yes | yes |
+| ColorPicker | `set_field` `components/colorpicker.py:121` | `hex` | Static | no | no |
 
 FormLayout is the dynamic case. Its field list is the `fields` seam (`_fields()` at `components/formlayout.py:77`). Those names are not parameters, so they are not stored.
 

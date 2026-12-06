@@ -190,7 +190,7 @@ class PulseProgress(Progress):
 
 class PulseSlider(Slider):
     id = "desk_horizon"
-    value = RefState(90)
+    value = MorphState(90)
     class_card = KIT_CARD
     class_kicker = KIT_KICKER
     class_title = KIT_TITLE
@@ -469,10 +469,10 @@ class PulsePresence(Component):
 
 
 class PulseWatchlist(Component):
-    """Wishlist encoding — ids in RefState + dirty; heart is public."""
+    """Wishlist encoding — ids per visitor in MorphState; heart is public."""
 
     id = "desk_watch"
-    ids = RefState(("harbor", "kepler"))
+    ids = MorphState(("harbor", "kepler"))
     dirty = MorphState("idle")
 
     def render(self):
@@ -496,7 +496,7 @@ class PulseWatchlist(Component):
         return div(
             span("Watchlist", className=KIT_KICKER),
             h2("Pinned paper", className=KIT_TITLE),
-            p("Membership is RefState. The heart is public.", className=KIT_LEDE),
+            p("Membership is yours. The heart is public.", className=KIT_LEDE),
             ul(*rows, className="m-0 flex list-none flex-col gap-3 p-0"),
             id=self.id,
             className=KIT_CARD,

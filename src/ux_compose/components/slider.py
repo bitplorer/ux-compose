@@ -1,13 +1,18 @@
-"""Drop-in slider — magnitude on RefState, dirty MorphState.
+"""Drop-in slider — value on MorphState (per visitor).
 
 Host seam: render slots OR subclass.
 Accepted: (none — ``shell`` only); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``dirty``. RefState: ``value``. Caps: none.
+MorphState: ``value``, ``dirty``. Caps: none.
 A11y (APG Slider): ``role=slider`` ``aria-valuemin/max/now`` labelledby.
-Label ``for`` ↔ range id. Quantity never lives on MorphState.
+Label ``for`` ↔ range id.
+
+The value is this visitor's own input, kept as MorphState(int) under the
+session key ``{id}.value``. Channel refuses a bare number in session when
+the key has a risky segment (cart, order, price, total, stock, limit,
+score, ...: ux-channel ``RISKY_SEGMENTS``), so a subclass ``id`` must avoid them.
 """
 
 from __future__ import annotations
@@ -16,7 +21,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -30,7 +34,7 @@ from ux_compose import (
 
 
 class Slider(Component):
-    """Named range. The number is RefState; dirty morphs the card."""
+    """Named range. The number is per-visitor MorphState."""
 
     id = "slider"
     _SEAMS = {}
@@ -45,7 +49,7 @@ class Slider(Component):
     class_label = "text-sm font-medium"
     class_input = "w-full accent-stone-800"
 
-    value = RefState(40)
+    value = MorphState(40)
     dirty = MorphState("idle")
 
     def _n(self) -> int:

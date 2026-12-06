@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -25,7 +24,7 @@ from ux_compose.author import act, field, mark_dirty
 class InlineEdit(Component):
     id = "inline"
     editing = MorphState(False)
-    text = RefState("Work shirt")
+    text = MorphState("Work shirt")
     dirty = MorphState("idle")
 
     def render(self):

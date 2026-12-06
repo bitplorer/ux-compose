@@ -1,4 +1,4 @@
-"""Wizard — Named steps, not integers. Payload rides in RefState until the last verb.
+"""Wizard — Named steps, not integers. Payload rides in MorphState until the last verb.
 
 Ported from the ``forms`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -23,12 +22,12 @@ from ux_compose import (
 from ux_compose.author import act, field, mark_dirty
 
 class Wizard(Component):
-    """Named steps, not integers. Payload rides in RefState until the last verb."""
+    """Named steps, not integers. Payload rides in MorphState until the last verb."""
 
     id = "wizard"
     step = MorphState("who")
-    name = RefState("")
-    piece = RefState("linen")
+    name = MorphState("")
+    piece = MorphState("linen")
     dirty = MorphState("idle")
 
     STEPS = ("who", "piece", "review")

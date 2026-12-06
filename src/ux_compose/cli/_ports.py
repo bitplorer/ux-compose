@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 PORTS: dict[str, dict] = {'activityfeed': {'css': False,
-                  'description': 'Infinite-ish feed. Cursor is an opaque string MorphState. Items '
-                                 'RefState.',
+                  'description': 'Infinite-ish feed. Items are one shared RefState log; the '
+                                 'opaque cursor and has_more derive from it.',
                   'exports': ['ActivityFeed'],
                   'module': 'ux_compose.components.activityfeed',
                   'name': 'ActivityFeed',
@@ -256,7 +256,7 @@ PORTS: dict[str, dict] = {'activityfeed': {'css': False,
                     'page': False,
                     'stem': 'optimisticlist'},
  'otpgate': {'css': False,
-             'description': 'Identity check. Digits are RefState. Verify is Cap-protected.',
+             'description': 'Identity check. Verify is Cap-protected and reads the posted code only.',
              'exports': ['OtpGate'],
              'module': 'ux_compose.components.otpgate',
              'name': 'OtpGate',
@@ -289,8 +289,8 @@ PORTS: dict[str, dict] = {'activityfeed': {'css': False,
              'page': False,
              'stem': 'palette'},
  'passwordfield': {'css': False,
-                   'description': 'Reveal is boolean MorphState. The secret stays on RefState '
-                                  'and is never painted.',
+                   'description': 'Reveal is boolean MorphState. The secret is never stored or '
+                                  'painted.',
                    'exports': ['PasswordField'],
                    'module': 'ux_compose.components.passwordfield',
                    'name': 'PasswordField',
@@ -403,8 +403,8 @@ PORTS: dict[str, dict] = {'activityfeed': {'css': False,
                  'page': False,
                  'stem': 'sliderfield'},
  'stockbadge': {'css': False,
-                'description': 'Qty is RefState. Band is a *derived name* (ok / low / out) stored '
-                               'as MorphState.',
+                'description': 'Qty is one shared RefState (the stock). Band is a *derived name* '
+                               '(ok / low / out).',
                 'exports': ['StockBadge'],
                 'module': 'ux_compose.components.stockbadge',
                 'name': 'StockBadge',

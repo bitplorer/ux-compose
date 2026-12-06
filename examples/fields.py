@@ -8,8 +8,8 @@ control a product actually ships:
     date                     named window MorphState; ISO in RefState
     file drop                filenames RefState + dirty
     slider                   magnitude RefState + dirty
-    OTP                      digits RefState; verify is a Cap
-    password reveal          bool MorphState; secret RefState
+    OTP                      posted digits, never stored; verify is a Cap
+    password reveal          bool MorphState; secret never stored
     autosave                 unsaved MorphState; draft RefState
     limited note             length derived from RefState
 
@@ -58,7 +58,6 @@ def demo() -> None:
     print("date", app.dispatch("datefield.set_window", key="week"))
     print("file", app.dispatch("filedrop.add", name="linen.jpg"))
     print("slider", app.dispatch("slider.set", n="75"))
-    print("otp", app.dispatch("otpgate.type", code="2468"))
     print("pass", app.dispatch("password.set", secret="held"))
     print("auto", app.dispatch("autosave.type", text="draft"))
     print("note", app.dispatch("limited.type", text="hello"))

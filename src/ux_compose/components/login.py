@@ -1,11 +1,11 @@
-"""Drop-in login card — MorphState presence, RefState secrets, Cap on submit.
+"""Drop-in login card — MorphState presence, RefState fields, Cap on submit.
 
 Show/Hide and tab switches attach live form values onto RefState *before*
-the morph, so email and name paint with ``value=``. The password stays on
-RefState and is never painted back. It does not live on MorphState.
+the morph, so email and name paint with ``value=``. The password is never
+stored: ``submit`` authenticates with the posted value and drops it.
 
 MorphState: ``mode``, ``show_password``, ``submitting``, ``authed``, ``error_dirty``.
-RefState: ``email``, ``password``, ``name``, field/form errors.
+RefState (per visitor): ``email``, ``name``, field/form errors.
 Caps: ``auth.login`` / ``auth.signup`` on ``submit``. Reveal and mode are public.
 A11y: label ``html_for`` ↔ control ``id``; ``aria-invalid`` + ``aria-describedby``
 on errors. Mode tabs ``role=tablist`` with ``{id}-tab-{mode}`` /
@@ -152,7 +152,6 @@ class Login(Component):
     error_dirty = MorphState("idle")
 
     email = RefState("")
-    password = RefState("")
     name = RefState("")
     err_email = RefState("")
     err_password = RefState("")
@@ -403,16 +402,12 @@ class Login(Component):
     def _clear_errors(self):
         self.err_email = self.err_password = self.err_name = self.err_form = ""
 
-    def _take_fields(self, email: str = "", password: str = "", name: str = "", **kwargs):
-        """Attach live form values onto RefState before a morph."""
+    def _take_fields(self, email: str = "", name: str = "", **kwargs):
+        """Attach live form values onto RefState before a morph. Never the password."""
         if email:
             self.email = str(email)
         elif kwargs.get("email") is not None:
             self.email = str(kwargs["email"])
-        posted_password = password if password else kwargs.get("password")
-        # An empty post replaces the stored password. Keeping it would
-        # sign the next visitor in with the previous one.
-        self.password = "" if posted_password is None else str(posted_password)
         if name:
             self.name = str(name)
         elif kwargs.get("name") is not None:
@@ -420,7 +415,7 @@ class Login(Component):
 
     @action(caps=())
     def set_mode(self, mode: str = "login", email: str = "", password: str = "", name: str = ""):
-        self._take_fields(email=email, password=password, name=name)
+        self._take_fields(email=email, name=name)
         self.mode = mode if mode in ("login", "signup") else "login"
         self._clear_errors()
         self.submitting = False
@@ -428,7 +423,7 @@ class Login(Component):
 
     @action(caps=())
     def toggle_password(self, email: str = "", password: str = "", name: str = ""):
-        self._take_fields(email=email, password=password, name=name)
+        self._take_fields(email=email, name=name)
         self.show_password = not bool(self.show_password)
         return update_with(self)
 
@@ -439,7 +434,7 @@ class Login(Component):
         if field == "email":
             self.email, self.err_email = raw, ""
         elif field == "password":
-            self.password, self.err_password = raw, ""
+            self.err_password = ""  # the password is never stored
         elif field == "name":
             self.name, self.err_name = raw, ""
         else:
@@ -455,12 +450,11 @@ class Login(Component):
         name: str = "",
         **kwargs,
     ):
-        entered_password = str(password or "")
-        self._take_fields(email=email, password=entered_password, name=name, **kwargs)
+        self._take_fields(email=email, name=name, **kwargs)
         self._clear_errors()
         is_signup = str(self.mode or "login") == "signup"
         email = str(self.email or "").strip()
-        password = entered_password
+        password = str(password or "")  # this request's value only; never stored
         name = str(self.name or "").strip()
 
         ok = True
@@ -471,8 +465,7 @@ class Login(Component):
             self.err_email = "Enter a valid email address."
             ok = False
         if not password:
-            # Only a missing password. Whitespace keeps its bytes. _take_fields already stored ""; this clear stays as defence in depth.
-            self.password = ""
+            # Only a missing password. Whitespace keeps its bytes.
             self.err_password = "Enter your password."
             ok = False
         elif not _password_ok(password, signup=is_signup):
@@ -498,7 +491,6 @@ class Login(Component):
             )
 
         self.authed = True
-        self.password = ""
         self.show_password = False
         msg = decision.message or ("Account created" if is_signup else "Signed in")
         return update_with(self, extra_ops=[notify(msg)])
@@ -506,7 +498,6 @@ class Login(Component):
     @action(caps=("auth.logout",))
     def logout(self):
         self.authed = False
-        self.password = ""
         self._clear_errors()
         self.mode = "login"
         self.show_password = False

@@ -533,8 +533,8 @@ PATTERNS: list[dict[str, Any]] = [
         "Thread · reply-to named",
         "History in RefState. Posting is public. Moderate is a Cap.",
         ("Cap Law", "Ops-as-data"),
-        "reply_to is a named MorphState. moderate requires comments.moderate. A "
-        "billed or identity-gated post would take a Cap on post instead.",
+        "reply_to is a named MorphState. The thread is shared, so moderate needs "
+        "comments.moderate and can_moderate() (False by default).",
         Comments,
         file="examples/feeds.py",
     ),
@@ -580,8 +580,8 @@ PATTERNS: list[dict[str, Any]] = [
         "Opaque cursor · items silent",
         "Infinite-ish feed. Cursor is a string, never MorphState(int).",
         ("Ops-as-data",),
-        "Same encoding as pagination. Host owns the rest of the log. has_more is "
-        "a boolean MorphState.",
+        "Host owns the rest of the log. The log is one shared RefState; "
+        "has_more and the cursor derive from it.",
         ActivityFeed,
         file="examples/feeds.py",
     ),

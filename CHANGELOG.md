@@ -135,6 +135,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `uxcompose serve dev` works on Windows. It crashed at once with `AssertionError: pass_fds not supported on Windows`. Same origin + ui + channel processes. On Windows each worker binds `--port` on 127.0.0.1 instead of an inherited `--fd`, `watchfiles` reloads the ui worker on `*.py` (uvicorn `--reload` there stops every process on the console), Ctrl-C ends each child tree with `taskkill /T /F`, and `serve restart-channel` pokes origin through its request token instead of SIGUSR1 (a read that overlaps the token write no longer stops it for the session). Origin routes only to a worker that proves this run's key, so a process that takes a worker port in the moment before uvicorn binds it gets no traffic; serve dev stops with one line instead. Channel never reloads on a ui edit. POSIX is unchanged. `watchfiles` is required for `serve dev` on Windows. CI runs a serve dev smoke test on Linux, macOS and Windows.
+
+- The serve dev origin keeps repeated headers apart. Two `Set-Cookie` headers became one broken header, and a repeated request header kept one value. WebSocket subprotocols now pass through to the worker. The serve banners print `http://127.0.0.1:PORT` instead of `0.0.0.0`, and keep the brackets of an IPv6 host.
+
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).
 
 - A fresh install 500'd on every request: opentelemetry-api 1.46.0 made
@@ -409,6 +413,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Pins ux-behavior @ `c18971c` (#24, #25; `REF_SHARED` is info): once Channel is attached, `RefState`
+  is per visitor (the verified Cap subject), in process, starting from a
+  deep copy of the seed. An action's repaint paints that visitor's value,
+  so one visitor's Login email, search query, tags or draft is on no other
+  visitor's page or repaint. A `RefState` write with no subject raises
+  `AuthorityError` (the client sees `unauthorized`).
+- Known gap: a page GET (a full reload) paints the RefState seed, not the
+  visitor's own value, until that visitor's next action repaints it. Seen
+  on NotifyCenter `unread`, TagsInput, Wishlist, CompareTray, Chips, Login's
+  email and errors, and the example carts. A public reading-subject hook in
+  ux-channel and ux-behavior will fix it; until then a per-visitor value
+  that must survive a reload belongs on session `MorphState`.
+- Kit and demo world state is `RefState(..., shared=True)`, one value for
+  every visitor: StockBadge `qty`, KpiStrip `bag`/`held`/`placed`, Presence
+  `peers`, ActivityFeed and Feed `items`, Comments `lines`/`_seq`, Chat
+  `lines`, Kanban columns, Shelf `items`, Stats `items`, and pulseboard's
+  progress `value`, feed `items`, deal columns and `peers`. A visitor's own
+  input and selection stay per visitor (Chat `draft`, NotifyCenter `items`
+  and `unread`, pulseboard slider and watchlist).
+- Shared rows are bounded and neutral. Chat and Comments store the author
+  `Guest` (not `You`) and clip a post to 500 characters (`MAX_TEXT`);
+  Chat, Comments, Feed and ActivityFeed keep the last 100 rows
+  (`MAX_ROWS`).
+- Comments: "Hide last" is painted, and `moderate` runs, only when the new
+  `can_moderate()` hook returns True (False by default); otherwise it is
+  refused and the shared thread is unchanged.
+- StockBadge `band` is derived from the shared `qty` in render (a
+  read-only property), so every visitor's band matches the number.
+  ActivityFeed `has_more` and `cursor` are read-only properties derived
+  from the shared log. KpiStrip's "In bag" reads "In carts" (a store
+  total). StockBadge `sell`/`restock` and KpiStrip `kpi.reset` /
+  `kpi.tick_up` stay open in the demo; a host gates them.
+- Login `submit` authenticates with the posted password and keeps nothing.
+  `Otp.verify` and `OtpGate.verify` check the posted code only; OtpGate's
+  form posts to `verify` and "Fill 2468" became "Verify 2468".
+  PasswordField's eight-bullet lede reads a per-visitor `has_secret`
+  MorphState flag.
 - `ux-bridge.js` is opt-in. It runs any method a `bridge.call` op names on a
   bridged widget, so pages without bridges no longer load it. ux-dom pin
   `2b7c851` → `23dcbe1` (ux-dom#141: `ux_dom.Channel` defaults to
@@ -456,6 +497,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Breaking:** kit secrets are no longer state. Removed public attributes:
+  `Login.password`, `Otp.code`, `OtpGate.digits`, `PasswordField.secret`.
+  Removed route: the `otpgate.type` action, with OtpGate's `.otp-face`
+  digit face. A host or subclass that read `inst.password`, `inst.code`,
+  `inst.digits` or `inst.secret` takes the value from the action argument
+  instead. StockBadge `band` and ActivityFeed `cursor`/`has_more` are no
+  longer `MorphState` fields (read-only, derived).
 - The `host="batteries"` / `"directory_router"` tombstone
   (`ProductBatteriesRejected`, `_BATTERIES_TEACH`) in `routing/host.py`
   and `surfaces_host.py`. Every host name other than `auto` | `fastapi` |

@@ -91,7 +91,7 @@ Do not collapse these. The stale design is an in-process hub + watcher.
 
 | Clock | Owner | Signal |
 |-------|-------|--------|
-| Process reload | ui worker, uvicorn `--reload` on `*.py` | new ui process, cold import |
+| Process reload | ui worker, uvicorn `--reload` on `*.py` (Windows: `watchfiles --filter python`, see hmr.md) | new ui process, cold import |
 | Browser live-reload | `hmr.py` WebSocket `/__uxcompose/hmr` | ui death → GET 200 → morph; `location.reload()` on fail |
 | CSS | `tailwind.py` sibling Tailwind `--watch` + client HEAD `/css/output.css` | stylesheet swap. No process dies |
 

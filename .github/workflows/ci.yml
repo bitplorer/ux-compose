@@ -6,6 +6,89 @@ on:
   pull_request:
 
 jobs:
+  # serve dev and the unit suite on every OS. full-stack below also runs
+  # the whole suite on Linux.
+  serve-dev-os:
+    name: serve dev (${{ matrix.os }}, py3.14)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install uv
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+          enable-cache: false
+      - name: Dependency cooldown cutoff
+        id: cooldown
+        # GNU date -d is not on macOS; Python is.
+        run: |
+          cutoff=$(python -c "import datetime as d; print((d.datetime.now(d.UTC) - d.timedelta(days=14)).strftime('%Y-%m-%dT%H:%M:%SZ'))")
+          echo "cutoff=$cutoff" >> "$GITHUB_OUTPUT"
+          echo "uv exclude-newer cutoff (14 days before this run): $cutoff"
+      - name: Install specialists + package
+        env:
+          UV_EXCLUDE_NEWER: ${{ steps.cooldown.outputs.cutoff }}
+        run: |
+          python_bin="$(python -c 'import sys; print(sys.executable)')"
+          uv venv "$RUNNER_TEMP/cooldown-venv" --python "$python_bin"
+          if [ "$RUNNER_OS" = "Windows" ]; then bin="$RUNNER_TEMP/cooldown-venv/Scripts"; else bin="$RUNNER_TEMP/cooldown-venv/bin"; fi
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" \
+            --reinstall pip setuptools wheel
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" \
+            -e ".[dev]"
+          echo "$bin" >> "$GITHUB_PATH"
+      # Known failures outside serve dev. All fail on main too and are fixed
+      # by the portability PR #159 (doctor.py, tailwind.py, package.py,
+      # build). Remove the lines when #159 lands.
+      - name: Unit tests
+        run: |
+          skip=()
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            skip=(
+              # package.py _smoke_import strips the temp bundle path with "/" only (#159)
+              tests/unit/test_build_check.py::test_import_failure_is_the_package_message
+              tests/unit/test_ci_chrome_floor.py::test_chrome_floor_accepts_155_and_156
+              tests/unit/test_cli_build.py::test_find_product_root_from_app_ref_dirname
+              tests/unit/test_cli_package.py::test_refuses_a_bundle_that_cannot_import_alone
+              tests/unit/test_cli_package.py::test_replaces_a_bundle_that_ran_but_not_one_holding_user_files
+              tests/unit/test_cli_package.py::test_rebuilt_from_scratch
+              tests/unit/test_cli_package.py::test_run_sh_refuses_missing_secret_in_one_line
+              "tests/unit/test_doctor_prod.py::test_port_in_use_warns_on_the_address_the_app_binds[127.0.0.1]"
+              "tests/unit/test_doctor_prod.py::test_port_in_use_warns_on_the_address_the_app_binds[127.0.0.2]"
+              tests/unit/test_doctor_prod.py::test_port_in_time_wait_is_free
+              tests/unit/test_doctor_prod.py::test_cli_port_warn_does_not_fail
+              tests/unit/test_scan_requirements.py::test_includes_are_followed_relative_to_the_including_file
+              "tests/unit/test_stdlib_shadow.py::test_sourceless_root_module_is_caught[secrets.abi3.so]"
+              tests/unit/test_tailwind_integrity.py::test_parallel_cold_cache_downloads_all_succeed
+              tests/unit/test_tailwind_integrity.py::test_download_error_keeps_cause_and_requested_version
+              tests/unit/test_tailwind_integrity.py::test_product_build_reports_a_binary_that_cannot_run
+              tests/unit/test_tailwind_resolver.py::test_product_build_runs_fake_compiler
+            )
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            skip=(
+              "tests/unit/test_doctor_prod.py::test_port_in_use_warns_on_the_address_the_app_binds[127.0.0.1]"
+              "tests/unit/test_doctor_prod.py::test_port_in_use_warns_on_the_address_the_app_binds[127.0.0.2]"
+              tests/unit/test_doctor_prod.py::test_port_probes_the_given_host
+              tests/unit/test_doctor_prod.py::test_cli_port_warn_does_not_fail
+              tests/unit/test_tailwind_integrity.py::test_is_musl_detects_the_loader
+            )
+          fi
+          args=()
+          for t in "${skip[@]}"; do args+=(--deselect "$t"); done
+          python -m pytest tests/unit -q -p no:randomly "${args[@]}"
+      - name: serve dev smoke (create-app, GET, click, ui reload, restart-channel, stop)
+        run: python -m pytest tests/integration/test_serve_dev_smoke.py -v -p no:randomly
+
   full-stack:
     name: full-stack (py3.14)
     runs-on: ubuntu-latest

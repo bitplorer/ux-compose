@@ -1,4 +1,4 @@
-"""Drop-in OTP — six digits attach before the morph.
+"""Drop-in OTP — verify checks the posted six digits and never stores them.
 
 Host seam: render slots OR subclass.
 Accepted: (none — ``shell`` only); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
@@ -30,7 +30,7 @@ from ux_compose import (
 
 
 class Otp(Component):
-    """One-time code. The typed digits attach onto RefState, then morph.
+    """One-time code. ``verify`` checks the posted digits; they are never stored.
 
     Demo: any six digits verify except ``000000``. Override ``on_verify``.
     """
@@ -76,7 +76,6 @@ class Otp(Component):
         "text-stone-900 hover:bg-stone-100"
     )
 
-    code = RefState("")
     err = RefState("")
     ok = MorphState(False)
     dirty = MorphState("idle")
@@ -90,10 +89,9 @@ class Otp(Component):
             return "This code is not valid."
         return None
 
-    def _take(self, code: str = "", **kwargs):
-        raw = code if code else kwargs.get("code", "")
-        digits = "".join(c for c in str(raw or "") if c.isdigit())[:6]
-        self.code = digits
+    @staticmethod
+    def _digits(raw) -> str:
+        return "".join(c for c in str(raw or "") if c.isdigit())[:6]
 
     def _mark_dirty(self):
         self.dirty = "b" if self.dirty == "a" else "a"
@@ -151,14 +149,13 @@ class Otp(Component):
             ),
             id=self.id,
             className=self.class_card,
-            heading=build_heading("Verify", "Enter the code", "Six digits. They attach before the morph.", owner=self),
+            heading=build_heading("Verify", "Enter the code", "Six digits. Checked once, never stored.", owner=self),
         )
 
     @action(caps=())
     def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("code", ""))
+        # Typing only clears the error. The code is never stored.
         if field in ("code", ""):
-            self._take(code=str(raw or ""))
             self.err = ""
             self._mark_dirty()
             return update_with(self)
@@ -166,21 +163,17 @@ class Otp(Component):
 
     @action(caps=("auth.otp",))
     def verify(self, code: str = "", **kwargs):
-        self._take(code=code, **kwargs)
-        digits = str(self.code or "")
+        digits = self._digits(code)  # this request's code only; never stored
         if len(digits) != 6:
             self.err = "Enter all six digits."
-            self.code = ""
             self._mark_dirty()
             return update_with(self, extra_ops=[notify("Check the code")])
         refused = self.on_verify(digits)
         if refused:
             self.err = refused
-            self.code = ""
             self._mark_dirty()
             return update_with(self, extra_ops=[notify(refused)])
         self.ok = True
-        self.code = ""
         self.err = ""
         self._mark_dirty()
         return update_with(self, extra_ops=[notify("Code accepted")])
@@ -188,7 +181,6 @@ class Otp(Component):
     @action(caps=())
     def reset(self):
         self.ok = False
-        self.code = ""
         self.err = ""
         self._mark_dirty()
         return update_with(self)

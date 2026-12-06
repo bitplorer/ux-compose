@@ -23,18 +23,20 @@ from ux_compose.author import act, mark_dirty
 class KpiStrip(Component):
     """Dashboard numbers. All magnitudes in RefState. Stamp dirties the strip.
 
-    A real dashboard would source these from Host DB, never from the session plane.
+    Store totals, one shared value for every visitor (``bag`` is items in all carts).
+    ``kpi.reset`` is open in the demo; a host gates it. A real dashboard would
+    source these from Host DB, never from the session plane.
     """
 
     id = "kpi"
-    bag = RefState(3)
-    held = RefState(48)
-    placed = RefState(2)
+    bag = RefState(3, shared=True)
+    held = RefState(48, shared=True)
+    placed = RefState(2, shared=True)
     dirty = MorphState("idle")
 
     def render(self):
         cells = (
-            ("In bag", int(self.bag or 0)),
+            ("In carts", int(self.bag or 0)),
             ("Held", int(self.held or 0)),
             ("Placed", int(self.placed or 0)),
         )

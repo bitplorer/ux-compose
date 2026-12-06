@@ -32,7 +32,7 @@ def test_login_posted_fields_arrive():
     app.dispatch("login.set_field", field="name", name="Ada Lovelace")
     inst = app.behavior.get("login")
     assert inst.email == ""
-    assert inst.password == ""
+    assert not hasattr(inst, "password")  # never stored
     assert inst.name == ""
 
 
@@ -45,7 +45,7 @@ def test_newsletter_posted_email_arrives():
 def test_otp_posted_code_arrives():
     app = _boot(Otp)
     app.dispatch("otp.set_field", field="code", code="123456")
-    assert app.behavior.get("otp").code == ""
+    assert "123456" not in repr(vars(app.behavior.get("otp")))  # never stored
 
 
 def test_combobox_posted_query_arrives():

@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 UX_DOM_SHA = "23dcbe1f6a40865b6e6b48e99decccdf1efe2ed4"
 UX_CHANNEL_SHA = "97e5e7b6127ce8b252ec2bfe5799dd5654edd55c"
-UX_BEHAVIOR_SHA = "f12321fa7a5399753a21fd6e5c4e88de43027222"
+UX_BEHAVIOR_SHA = "c18971cdc4374b14aa22bebf17bacacef8ada037"
 UX_MOTION_SHA = "bbe7d73466a6c1eccb47e711568c80ce3b4d5487"
 
 

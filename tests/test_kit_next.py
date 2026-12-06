@@ -168,7 +168,7 @@ def test_otp_attach_and_verify():
     app.dispatch("otp.verify", code="123456")
     inst = app.behavior.get("otp")
     assert bool(inst.ok)
-    assert str(inst.code or "") == ""
+    assert "123456" not in repr(vars(inst))  # never stored
     html = _html(app, "otp")
     assert "Code accepted" in html
     assert "The secret is cleared." in html

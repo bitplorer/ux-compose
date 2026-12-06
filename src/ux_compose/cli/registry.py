@@ -178,7 +178,7 @@ CATALOG: dict[str, KitEntry] = {
         "module": "ux_compose.components.otp",
         "stem": "otp",
         "exports": ["Otp"],
-        "description": "Six digits attach. Verify spends auth.otp.",
+        "description": "Six digits, checked once and never stored. Verify spends auth.otp.",
         "css": False,
         "page": True,
     },

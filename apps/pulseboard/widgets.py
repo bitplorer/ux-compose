@@ -171,7 +171,7 @@ class PulseRating(Rating):
 
 class PulseProgress(Progress):
     id = "desk_progress"
-    value = RefState(68)
+    value = RefState(68, shared=True)
     class_card = KIT_CARD
     class_kicker = KIT_KICKER
     class_title = KIT_TITLE
@@ -300,7 +300,7 @@ class PulseFeed(Feed):
     id = "desk_feed"
     SEED = data.FEED_SEED
     MORE = data.FEED_MORE
-    items = RefState(("Harbor · $48k cleared", "Lumen · legal ping", "Northwind · seat spike"))
+    items = RefState(("Harbor · $48k cleared", "Lumen · legal ping", "Northwind · seat spike"), shared=True)
     class_card = KIT_CARD
     class_kicker = KIT_KICKER
     class_title = KIT_TITLE
@@ -337,9 +337,9 @@ class PulseKanban(Component):
     """Three RefState columns, one dirty — same encoding as examples/table_board."""
 
     id = "desk_kanban"
-    qualify = RefState(data.DEALS_QUALIFY)
-    negotiate = RefState(data.DEALS_NEGOTIATE)
-    close = RefState(data.DEALS_CLOSE)
+    qualify = RefState(data.DEALS_QUALIFY, shared=True)
+    negotiate = RefState(data.DEALS_NEGOTIATE, shared=True)
+    close = RefState(data.DEALS_CLOSE, shared=True)
     dirty = MorphState("idle")
     COLS = ("qualify", "negotiate", "close")
     LABELS = {"qualify": "Qualify", "negotiate": "Negotiate", "close": "Close"}
@@ -409,7 +409,7 @@ class PulsePresence(Component):
 
     id = "desk_presence"
     self_state = MorphState("here")
-    peers = RefState(data.PEERS)
+    peers = RefState(data.PEERS, shared=True)
     dirty = MorphState("idle")
 
     def render(self):

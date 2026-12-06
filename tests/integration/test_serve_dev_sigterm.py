@@ -34,9 +34,10 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose.scaffold import create_app
 
-pytestmark = pytest.mark.skipif(
-    not Path("/proc/self/stat").is_file(), reason="reads /proc (Linux)"
-)
+# Module level, not a mark: the module names signal.SIGHUP / SIGUSR1 at
+# import, which Windows lacks, so a mark would break collection there.
+if not Path("/proc/self/stat").is_file():
+    pytest.skip("reads /proc (Linux)", allow_module_level=True)
 
 
 def _stat(pid: int) -> tuple[str, int, str] | None:

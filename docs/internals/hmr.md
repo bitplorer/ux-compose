@@ -59,7 +59,9 @@ Windows has no `pass_fds`, `killpg`, SIGHUP or SIGUSR1. There:
   (`ui_command`). uvicorn `--reload` restarts its worker with a
   console-wide CTRL_C_EVENT, which would stop origin too;
 - children start in a new process group, and teardown is
-  `taskkill /T /F` per child tree;
+  `taskkill /T /F` per child tree. Each child also starts suspended and
+  joins a kill-on-close Job Object that only origin holds, so a
+  TerminateProcess on origin ends every worker as well;
 - `serve restart-channel` writes its token and origin polls for it.
 
 Channel never reloads on any OS.

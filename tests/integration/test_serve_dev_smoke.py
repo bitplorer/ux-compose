@@ -64,10 +64,9 @@ def _wait(fn, timeout: float, what: str, log: Path, proc: subprocess.Popen):
     pytest.fail(f"{what} within {timeout}s\n{log.read_text(errors='replace')}")
 
 
-def test_serve_dev_click_reload_and_clean_stop(tmp_path):
+def _start(tmp_path: Path):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
     port = _free_port()
-    base = f"http://127.0.0.1:{port}"
     log = tmp_path / "serve.log"
     env = {**os.environ, "UX_CHANNEL_SECRET": "s" * 32, "PYTHONUNBUFFERED": "1"}
     env.pop("DEBUG", None)
@@ -82,13 +81,49 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             start_new_session=not WINDOWS,
             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
         )
+    return root, port, log, env, proc
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """Last resort: end serve dev and everything it started."""
+    if WINDOWS:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    proc.wait(timeout=30)
+
+
+def _stop(proc: subprocess.Popen) -> bool:
+    """Stop serve dev as a user does (Ctrl-Break / Ctrl-C). If it does not
+    stop, reap its whole tree anyway, so a failed run leaves no workers."""
+    if proc.poll() is not None:
+        return True
+    try:
+        os.kill(proc.pid, signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGINT)
+        proc.wait(timeout=30)
+        return True
+    except (OSError, subprocess.TimeoutExpired):
+        _kill_tree(proc)
+        return False
+
+
+def _ports(log: Path) -> tuple[list[int], int]:
+    text = log.read_text(errors="replace")
+    ports = [int(p) for p in re.findall(r"(?:ui|channel) http://127\.0\.0\.1:(\d+)", text)]
+    assert len(ports) == 2, text
+    return ports, int(re.search(r"\(stable, pid (\d+)\)", text).group(1))
+
+
+def test_serve_dev_click_reload_and_clean_stop(tmp_path):
+    root, port, log, env, proc = _start(tmp_path)
+    base = f"http://127.0.0.1:{port}"
     try:
         with httpx.Client(base_url=base, timeout=10) as client:
             _wait(lambda: client.get("/").status_code == 200, 90, "GET / 200", log, proc)
-            text = log.read_text(errors="replace")
-            ports = [int(p) for p in re.findall(r"(?:ui|channel) http://127\.0\.0\.1:(\d+)", text)]
-            assert len(ports) == 2, text
-            channel_pid = int(re.search(r"\(stable, pid (\d+)\)", text).group(1))
+            ports, channel_pid = _ports(log)
 
             def click() -> None:
                 page = client.get("/hello")
@@ -141,14 +176,33 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             assert not _pid_alive(channel_pid)
             click()
     finally:
-        if proc.poll() is None:
-            os.kill(proc.pid, signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGINT)
-        try:
-            proc.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            pytest.fail(f"serve dev did not stop\n{log.read_text(errors='replace')}")
+        stopped = _stop(proc)
+    assert stopped, f"serve dev did not stop\n{log.read_text(errors='replace')}"
     deadline = time.time() + 10
     while time.time() < deadline and not all(_binds(p) for p in [port, *ports]):
         time.sleep(0.2)
     assert all(_binds(p) for p in [port, *ports]), log.read_text(errors="replace")
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows Job Object; a SIGKILLed POSIX origin leaves its workers")
+def test_a_hard_killed_origin_takes_its_workers_with_it(tmp_path):
+    """TerminateProcess on origin (a test timeout, Task Manager, a killed
+    parent) runs no teardown. The workers must still go with it."""
+    root, port, log, env, proc = _start(tmp_path)
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10) as client:
+            _wait(lambda: client.get("/").status_code == 200, 90, "GET / 200", log, proc)
+        ports, channel_pid = _ports(log)
+        pidfile = root / ".uxcompose-serve-dev.pid"
+        _wait(pidfile.is_file, 10, "origin pidfile", log, proc)
+        origin = int(pidfile.read_text(encoding="utf-8"))  # origin itself, not a venv launcher
+        subprocess.run(["taskkill", "/F", "/PID", str(origin)], capture_output=True, check=True)
+        deadline = time.time() + 10
+        while time.time() < deadline and (
+            _pid_alive(channel_pid) or not all(_binds(p) for p in ports)
+        ):
+            time.sleep(0.2)
+        assert not _pid_alive(channel_pid), "channel worker outlived origin"
+        assert all(_binds(p) for p in ports), "a worker still holds its port"
+    finally:
+        _stop(proc)

@@ -92,7 +92,7 @@ class Command(Component):
     )
 
     open = MorphState(False)
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def on_run(self, key: str) -> str:

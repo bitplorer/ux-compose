@@ -59,7 +59,7 @@ class SearchBar(Component):
 
     OPTIONS = ("Linen work shirt", "Oak serving board", "Wool throw", "Clay pourer")
 
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def _hits(self):

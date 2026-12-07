@@ -29,7 +29,7 @@ class Shelf(Component):
     """Filter + sort. Query is MorphState. Rows are RefState. dirty MorphState dirties."""
 
     id = "shelf"
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     order = MorphState("alpha")
     items = RefState(tuple(s for s, _, _ in CATALOG), shared=True)
     dirty = MorphState("idle")

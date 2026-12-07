@@ -93,7 +93,7 @@ class Combobox(Component):
         "Wool cap",
     )
 
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     value = MorphState("")
     open = MorphState(False)
     dirty = MorphState("idle")

@@ -191,6 +191,31 @@ def test_alice_sees_her_value_on_page_load_and_bob_does_not(case):
         assert not _shown(check, bob_page), check
 
 
+_LONG = "z" * 10_000
+QUERY_CASES = [
+    (Combobox, [("combobox.type_query", {}, {"q": _LONG})]),
+    (Combobox, [("combobox.set_field", {"field": "q"}, {"value": _LONG})]),
+    (Command, [("command.open_pal", {}, {}), ("command.type_query", {}, {"q": _LONG})]),
+    (Typeahead, [("typeahead.query_hits", {}, {"q": _LONG})]),
+    (SearchBar, [("searchbar.set_field", {}, {"value": _LONG})]),
+    (FilterBar, [("filterbar.set_field", {}, {"value": _LONG})]),
+]
+
+
+@pytest.mark.parametrize("case", QUERY_CASES, ids=_ids)
+def test_a_10kb_query_is_stored_and_painted_capped(case, tmp_path):
+    """Per-visitor query MorphState is capped at 200 chars, not Channel's 256 KB request limit."""
+    component, clicks = case
+    _app, asgi, _inst = visitor_flow.boot(component, "QueryCap")
+    alice, _ = visitor_flow.visit(asgi)
+    for action, sealed, form in clicks:
+        alice = _click(asgi, alice, action, sealed, form)
+    page = visitor_flow.visit(asgi, alice)[1]
+    assert "z" * 200 in page and "z" * 201 not in page
+    store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
+    assert b"z" * 200 in store and b"z" * 201 not in store
+
+
 @pytest.mark.parametrize("component,add", [(ShopCart, "cart.add"), (Shop, "shop.add")], ids=["atelier", "pulse"])
 def test_a_cart_holds_skus_only_and_is_bounded(component, add):
     """One sku per piece (a count is derived, never stored), capped at ``MAX_ITEMS``."""

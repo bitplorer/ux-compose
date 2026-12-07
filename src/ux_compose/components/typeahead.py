@@ -163,11 +163,8 @@ class Typeahead(Component):
             ),
         )
 
-    def _take_q(self, q: str = "", **kwargs):
-        if "q" in kwargs and kwargs["q"] is not None:
-            self.query = str(kwargs["q"])
-        else:
-            self.query = str(q)
+    def _take_q(self, q: str = ""):
+        self.query = str(q)
 
     def _hits_slot(self):
         tree = self._listing()
@@ -183,14 +180,14 @@ class Typeahead(Component):
         return _Hits()
 
     @action(caps=())
-    def query_hits(self, q: str = "", **kwargs):
-        self._take_q(q=q, **kwargs)
+    def query_hits(self, q: str = ""):
+        self._take_q(q=q)
         self._mark_dirty()
         return update_with(self._hits_slot())
 
     @action(caps=())
-    def pick(self, key: str = "", q: str = "", **kwargs):
-        self._take_q(q=q, **kwargs)
+    def pick(self, key: str = "", q: str = ""):
+        self._take_q(q=q)
         opts = set(self.OPTIONS)
         if key not in opts:
             return update_with(self)

@@ -53,6 +53,33 @@ def post(asgi: Any, cookie: str, body: dict) -> Any:
     return asgi_post_json(asgi, "/ux-channel/action", {"v": "1", **body}, headers=headers)
 
 
+def browser_intent(html: str, action: str, sealed: dict | None = None, typed: dict | None = None) -> dict:
+    """The Intent ux-channel.js ``fireControl`` sends for *action*'s control on *html*.
+
+    ``args`` is the control's ``data-channel-args``. ``form`` is every named
+    field of its enclosing form (``collectForm``) plus the control's own
+    name and value, each under the input's own name. *typed* is what the
+    visitor typed into those inputs first. *sealed* picks the control.
+    """
+    from tests.security.test_kit_wire_fields import _controls
+
+    ctrl = next(
+        c for c in _controls(html)
+        if c["action"] == action and all(c["sealed"].get(k) == v for k, v in (sealed or {}).items())
+    )
+    form = dict(ctrl["form"])
+    for name, value in (typed or {}).items():
+        assert name in form, f"{action}: no input named {name!r} in its form {sorted(form)}"
+        form[name] = value
+    return {"action": action, "args": ctrl["sealed"], "cap": ctrl["cap"], "form": form}
+
+
+def browser_post(asgi: Any, cookie: str, action: str, sealed: dict | None = None, typed: dict | None = None) -> Any:
+    """GET this visitor's page, then fire *action*'s control exactly as the browser does."""
+    cookie, html = visit(asgi, cookie)
+    return post(asgi, cookie, browser_intent(html, action, sealed, typed))
+
+
 @contextmanager
 def reading(app: Any, cookie: str) -> Iterator[str]:
     """Read state as the visitor *cookie* names (outside a request).

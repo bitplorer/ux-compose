@@ -118,8 +118,8 @@ class ColorPicker(Component):
         return update_with(self)
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("hex", ""))
-        self.hex = "" if raw is None else str(raw)
+    def set_field(self, field: str = "", value: str = "", hex: str = ""):
+        # The browser posts the input under its own name (hex).
+        self.hex = str(value or hex or "")
         self.dirty = "b" if self.dirty == "a" else "a"
         return update_with(self)

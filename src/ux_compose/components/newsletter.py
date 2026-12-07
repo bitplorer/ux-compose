@@ -101,9 +101,9 @@ class Newsletter(Component):
         )
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("email", ""))
-        self.email = "" if raw is None else str(raw)
+    def set_field(self, field: str = "", value: str = "", email: str = ""):
+        # The browser posts the input under its own name (email).
+        self.email = str(value or email or "")
         self.error = ""
         self.dirty = "b" if self.dirty == "a" else "a"
         return update_with(self)

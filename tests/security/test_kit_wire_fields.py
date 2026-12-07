@@ -5,13 +5,11 @@
 name and value. Each field carries a marker. After ``POST /ux-channel/action``
 the marker has to be in the component's public state.
 
-Posted names follow main ``c22e419``. A ``set_field`` that takes the
-control name only through ``**kwargs`` does not store it. Login keeps the
-email and never stores the password. ``Otp.verify`` never stores the code.
-RefState is per visitor, so state is read as the posting visitor.
-``FilterBar.choose`` accepts ``q`` and does not store it. FormLayout does
-not store its dynamic names. Restoring those fields waits on per-visitor
-state.
+Each action names the inputs it accepts. A ``set_field`` stores the one
+field its control names, under the input's own name. Login and Otp accept
+the password and the code and never store them. ``FilterBar.choose``
+accepts ``q`` and does not store it. RefState is per visitor, so state is
+read as the posting visitor.
 """
 from __future__ import annotations
 
@@ -52,8 +50,8 @@ _KITS = (
     ("colorpicker", ColorPicker, None),
     ("typeahead", Typeahead, None),
 )
-# Form fields main's action writes into public state. Anything else is not stored.
-_MAIN_KEEPS = {
+# Form fields an action writes into public state. Anything else is not stored.
+_KEEPS = {
     ("login", "toggle_password"): frozenset({"email"}),  # the password is never stored
     ("login", "submit"): frozenset({"email"}),
     ("newsletter", "subscribe"): frozenset({"email"}),
@@ -64,7 +62,16 @@ _MAIN_KEEPS = {
     ("searchbar", "search"): frozenset({"q"}),
     ("spinbutton", "set_value"): frozenset({"value"}),
     ("typeahead", "query_hits"): frozenset({"q"}),
+    ("formlayout", "submit"): frozenset({"name", "email", "note"}),
 }
+_NEVER_KEPT = frozenset({"password", "code"})
+
+
+def _kept(row):
+    """What *row*'s action stores. ``set_field`` stores the field its control names."""
+    if row["method"] == "set_field":
+        return frozenset({row["sealed"].get("field", "")}) - _NEVER_KEPT
+    return _KEEPS.get((row["kit"], row["method"]), frozenset())
 
 
 class _Node:
@@ -278,16 +285,16 @@ def _line(row):
     return f"{row['action']} {row['sealed']} lost={lost}{chip} status={row['status']}"
 
 
-def test_posted_fields_match_main():
-    """A posted name is stored only when main's action already writes it."""
+def test_posted_fields_are_stored_only_where_expected():
+    """Every control binds (200, no error) and stores exactly its expected names."""
     bad = []
     for row in _all_rows():
-        kept = _MAIN_KEEPS.get((row["kit"], row["method"]), frozenset())
+        kept = _kept(row)
         fields = set(row["fields"])
         missing = set(row["missing"])
         extra = sorted(name for name in fields if name not in kept and name not in missing)
         absent = sorted(name for name in kept if name in fields and name in missing)
-        if row["status"] != 200 or extra or absent or row["chip"]:
+        if row["status"] != 200 or "unexpected keyword" in row["body"] or extra or absent or row["chip"]:
             bad.append(
                 f"{_line(row)} extra={extra} absent={absent}"
             )
@@ -322,12 +329,11 @@ def _kit_row(kit, method, **sealed):
     return rows[0]
 
 
-def test_login_set_field_does_not_store_posted_names():
-    for field in ("email", "password"):
+def test_login_set_field_keeps_the_email_never_the_password():
+    for field, lost in (("email", ["password"]), ("password", ["email", "password"])):
         row = _kit_row("login", "set_field", field=field)
         assert row["status"] == 200, row["body"]
-        assert "email" in row["missing"], row
-        assert "password" in row["missing"], row
+        assert sorted(row["missing"]) == lost, row
         assert row["authed"] is False
 
 
@@ -339,12 +345,12 @@ def test_login_submit_keeps_email_and_clears_password():
     assert row["authed"] is True
 
 
-def test_formlayout_posted_names_are_not_stored():
-    """Dynamic names stay unstored. Restoring them waits on per-visitor state."""
+def test_formlayout_stores_the_default_fields():
+    """set_field stores its own field; submit stores the whole form."""
     for field in ("name", "email", "note"):
         row = _kit_row("formlayout", "set_field", field=field)
         assert row["status"] == 200, row["body"]
-        assert row["missing"], row
+        assert field not in row["missing"], row
     submit = _kit_row("formlayout", "submit")
     assert submit["status"] == 200, submit["body"]
-    assert submit["missing"], submit
+    assert submit["missing"] == [], submit

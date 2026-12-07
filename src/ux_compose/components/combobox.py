@@ -111,11 +111,9 @@ class Combobox(Component):
     def _mark_dirty(self):
         self.dirty = "b" if self.dirty == "a" else "a"
 
-    def _take_q(self, q: str = "", **kwargs):
+    def _take_q(self, q: str = ""):
         if q:
             self.query = str(q)
-        elif kwargs.get("q") is not None:
-            self.query = str(kwargs["q"])
 
     def render(self, *, shell=None, **slots):
         arrange_slots(self, seams=getattr(self, '_SEAMS', {}), shell=shell, **slots)
@@ -208,10 +206,10 @@ class Combobox(Component):
         return update_with(self)
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("q", ""))
+    def set_field(self, field: str = "", value: str = "", q: str = ""):
+        # The browser posts the input under its own name (q).
         if field in ("q", "query"):
-            self.query = "" if raw is None else str(raw)
+            self.query = str(value or q or "")
             self.open = True
             self._mark_dirty()
             return update_with(self)

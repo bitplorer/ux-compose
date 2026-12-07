@@ -402,16 +402,12 @@ class Login(Component):
     def _clear_errors(self):
         self.err_email = self.err_password = self.err_name = self.err_form = ""
 
-    def _take_fields(self, email: str = "", name: str = "", **kwargs):
+    def _take_fields(self, email: str = "", name: str = ""):
         """Attach live form values onto MorphState before a morph. Never the password."""
         if email:
             self.email = str(email)
-        elif kwargs.get("email") is not None:
-            self.email = str(kwargs["email"])
         if name:
             self.name = str(name)
-        elif kwargs.get("name") is not None:
-            self.name = str(kwargs["name"])
 
     @action(caps=())
     def set_mode(self, mode: str = "login", email: str = "", password: str = "", name: str = ""):
@@ -428,9 +424,13 @@ class Login(Component):
         return update_with(self)
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, "")
-        raw = "" if raw is None else str(raw)
+    def set_field(
+        self, field: str = "", value: str = "", email: str = "", password: str = "", name: str = ""
+    ):
+        # The browser posts the whole form under the inputs' own names. The
+        # password is accepted and discarded here: it is never stored.
+        del password
+        raw = str(value or {"email": email, "name": name}.get(field, "") or "")
         if field == "email":
             self.email, self.err_email = raw, ""
         elif field == "password":
@@ -448,9 +448,8 @@ class Login(Component):
         email: str = "",
         password: str = "",
         name: str = "",
-        **kwargs,
     ):
-        self._take_fields(email=email, name=name, **kwargs)
+        self._take_fields(email=email, name=name)
         self._clear_errors()
         is_signup = str(self.mode or "login") == "signup"
         email = str(self.email or "").strip()

@@ -86,7 +86,9 @@ class FileUpload(Component):
         )
 
     @action(caps=())
-    def add(self, name: str = "sketch.png"):
+    def add(self, name: str = "sketch.png", file: str = ""):
+        # The browser posts the file input under its own name (file): its fake path, not the bytes. Not stored.
+        del file
         cur = tuple(self.files or ())
         if name and name not in cur:
             self.files = cur + (name,)

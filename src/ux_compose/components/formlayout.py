@@ -3,6 +3,11 @@
 Host seam: render slots OR subclass.
 Accepted: ``fields`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
+The browser posts the whole form under the inputs' own names, and
+``set_field`` / ``submit`` name the default ``FIELDS`` (name, email, note).
+A host that overrides ``fields`` must override ``set_field`` and ``submit``
+with its own names; otherwise every post is refused with a ValidationError
+(unknown argument), never silently dropped.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``values`` (per visitor), ``dirty``. RefState: ``errors``. Caps: ``form.submit``.
@@ -128,10 +133,10 @@ class FormLayout(Component):
         )
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, "")
+    def set_field(self, field: str = "", value: str = "", name: str = "", email: str = "", note: str = ""):
+        posted = {"name": name, "email": email, "note": note}
         vals = self._map(self.values)
-        vals[field] = "" if raw is None else str(raw)
+        vals[field] = str(value or posted.get(field, "") or "")
         errs = self._map(self.errors)
         errs.pop(field, None)
         self.values = tuple(vals.items())
@@ -140,11 +145,12 @@ class FormLayout(Component):
         return update_with(self)
 
     @action(caps=("form.submit",))
-    def submit(self, **kwargs):
+    def submit(self, name: str = "", email: str = "", note: str = ""):
+        posted = {"name": name, "email": email, "note": note}
         vals = self._map(self.values)
-        for name, caption, _k, _ph in self._fields():
-            if kwargs.get(name):
-                vals[name] = str(kwargs[name])
+        for key, _caption, _k, _ph in self._fields():
+            if posted.get(key):
+                vals[key] = str(posted[key])
         errs = {}
         if len(vals.get("name", "").strip()) < 2:
             errs["name"] = "Enter a name."

@@ -829,8 +829,8 @@ def run(
                     extra_env=session_env,
                     pass_fds=channel_fds,
                 )
-            deadline = time.time() + 8
-            while time.time() < deadline:
+            slow = time.monotonic() + 8  # a slow restart is not a failed one; see the first bind
+            while not stopping.is_set():
                 proc = channel_holder[0]
                 if proc.poll() is not None:
                     print(
@@ -845,8 +845,10 @@ def run(
                 if state == "foreign":
                     print(_PORT_TAKEN.format("channel", channel_port), file=sys.stderr)
                     return
+                if slow and time.monotonic() > slow:
+                    print("serve-dev: channel worker still starting after restart", file=sys.stderr)
+                    slow = 0
                 time.sleep(0.15)
-            print("serve-dev: channel worker did not bind after restart", file=sys.stderr)
 
         restart_channel_worker(
             stop=lambda: _stop(channel_holder[0]),
@@ -910,8 +912,10 @@ def run(
                 pass_fds=ui_fds,
             )
         ui_sock.close()
-        deadline = time.time() + 12
-        while time.time() < deadline:
+        # No wall-clock limit: a cold start on a loaded machine is slow, not
+        # failed. A worker exit or a foreign port ends the wait; Ctrl-C too.
+        slow = time.monotonic() + 12
+        while True:
             if channel_holder[0].poll() is not None:
                 print(
                     f"serve-dev: channel worker exited {channel_holder[0].returncode}",
@@ -931,10 +935,10 @@ def run(
                     return 1
             if all(state == "ours" for _, _, state in states):
                 break
+            if slow and time.monotonic() > slow:
+                print("serve-dev: workers still starting; waiting (Ctrl-C to stop)", file=sys.stderr)
+                slow = 0
             time.sleep(0.15)
-        else:
-            print("serve-dev: workers did not bind in time", file=sys.stderr)
-            return 1
         session = REDIS_URL_ENV if redis_url() else os.environ.get(STATE_STORE_ENV)
         print(
             f"serve-dev: origin http://{browse_host(host)}:{port}  "

@@ -106,12 +106,10 @@ def test_serve_prod_without_secret_exits_2_with_one_line(tmp_path):
     env["PYTHONPATH"] = str(ROOT / "src")
     cmd = [sys.executable, "-P", "-m", "ux_compose.cli", "serve", "prod",
            "--host", "127.0.0.1", "--port", str(_free_port())]
-    started = time.monotonic()
     proc = subprocess.run(cmd, cwd=app_dir, env=env, capture_output=True, text=True, timeout=30)
-    elapsed = time.monotonic() - started
     out = proc.stdout + proc.stderr
     assert proc.returncode == 2, out
-    assert elapsed < 5, elapsed
+    assert "Uvicorn running" not in out  # refused before serving, not after a startup failure
     assert _MISSING in proc.stderr
     assert "Traceback" not in out
 
@@ -141,7 +139,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
 
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)
     monkeypatch.setattr(serve_dev, "_stop", lambda *procs: None)
-    monkeypatch.setattr(serve_dev, "worker_state", lambda port, key: state)
+    monkeypatch.setattr(serve_dev, "worker_state", state if callable(state) else lambda port, key: state)
     monkeypatch.setattr(serve_dev, "_watch_workers", lambda *a: None)
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
@@ -188,6 +186,32 @@ def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkey
     assert len(secrets_seen) == 1 and None not in secrets_seen
     assert all(env.get("DEBUG") == "1" for _cmd, env in spawned)
     assert "UX_CHANNEL_SECRET" not in os.environ
+
+
+def test_slow_workers_are_waited_for_not_failed(tmp_path, monkeypatch, capsys):
+    """A cold start on a loaded machine outlasts any fixed budget. Here the
+    clock jumps 60s per read and the workers first answer on the ninth ask."""
+    from types import SimpleNamespace
+
+    from ux_compose.cli import serve_dev
+
+    clock = [0.0]
+
+    def tick() -> float:
+        clock[0] += 60
+        return clock[0]
+
+    monkeypatch.setattr(serve_dev, "time", SimpleNamespace(time=tick, monotonic=tick, sleep=time.sleep))
+    asks: list[int] = []
+
+    def state(port, key):
+        asks.append(port)
+        return "ours" if len(asks) > 8 else "closed"
+
+    rc, spawned = _run_serve_dev(tmp_path, monkeypatch, lambda spawned: None, state=state)
+    assert rc == 0, capsys.readouterr().err
+    assert len(spawned) == 2
+    assert "workers still starting" in capsys.readouterr().err
 
 
 def test_a_stale_request_token_does_not_restart_the_channel(tmp_path, monkeypatch):

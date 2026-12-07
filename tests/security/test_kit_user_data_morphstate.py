@@ -46,10 +46,14 @@ from ux_compose.components.multiselect import MultiSelect
 from ux_compose.components.newsletter import Newsletter
 from ux_compose.components.notifycenter import NotifyCenter
 from ux_compose.components.optimisticlist import OptimisticList
+from ux_compose.components.palette import Palette
 from ux_compose.components.questionnaire import Questionnaire
 from ux_compose.components.reorderlist import ReorderList
+from ux_compose.components.search import Search
 from ux_compose.components.searchbar import SearchBar
+from ux_compose.components.shelf import Shelf
 from ux_compose.components.shopview import ShopView
+from ux_compose.components.shortcuts import Shortcuts
 from ux_compose.components.slider import Slider
 from ux_compose.components.sliderfield import SliderField
 from ux_compose.components.spinbutton import SpinButton
@@ -187,28 +191,55 @@ def test_alice_sees_her_value_on_page_load_and_bob_does_not(case):
 
 
 _LONG = "z" * 10_000
+# component, opener, action, sealed (picks the control), typed into the form (as the browser posts it)
 QUERY_CASES = [
-    (Combobox, [("combobox.type_query", {}, {"q": _LONG})]),
-    (Combobox, [("combobox.set_field", {"field": "q"}, {"value": _LONG})]),
-    (Command, [("command.open_pal", {}, {}), ("command.type_query", {}, {"q": _LONG})]),
-    (Typeahead, [("typeahead.query_hits", {}, {"q": _LONG})]),
-    (SearchBar, [("searchbar.set_field", {}, {"value": _LONG})]),
-    (FilterBar, [("filterbar.set_field", {}, {"value": _LONG})]),
+    (Combobox, None, "combobox.type_query", {}, {"q": _LONG}),
+    (Combobox, None, "combobox.set_field", {}, {"q": _LONG}),
+    (Command, "command.open_pal", "command.type_query", {}, {"q": _LONG}),
+    (Command, "command.open_pal", "command.set_field", {}, {"q": _LONG}),
+    (Typeahead, None, "typeahead.query_hits", {}, {"q": _LONG}),
+    (SearchBar, None, "searchbar.set_field", {}, {"q": _LONG}),
+    (FilterBar, None, "filterbar.set_field", {}, {"q": _LONG}),
+    (Search, None, "search.type", {}, {"q": _LONG}),
 ]
 
 
-@pytest.mark.parametrize("case", QUERY_CASES, ids=_ids)
+@pytest.mark.parametrize("case", QUERY_CASES, ids=lambda c: f"{c[0].__name__}-{c[2]}")
 def test_a_10kb_query_is_stored_and_painted_capped(case, tmp_path):
     """Per-visitor query MorphState is capped at 200 chars, not Channel's 256 KB request limit."""
-    component, clicks = case
+    component, opener, action, sealed, typed = case
     _app, asgi, _inst = visitor_flow.boot(component, "QueryCap")
     alice, _ = visitor_flow.visit(asgi)
-    for action, sealed, form in clicks:
-        alice = _click(asgi, alice, action, sealed, form)
+    if opener:
+        assert visitor_flow.browser_post(asgi, alice, opener).status_code == 200
+    r = visitor_flow.browser_post(asgi, alice, action, sealed, typed)
+    assert r.status_code == 200 and r.json()["ok"] is True, r.text[:300]
     page = visitor_flow.visit(asgi, alice)[1]
     assert "z" * 200 in page and "z" * 201 not in page
     store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
     assert b"z" * 200 in store and b"z" * 201 not in store
+
+
+@pytest.mark.parametrize(
+    "component,action", [(Palette, "palette.type"), (Shelf, "shelf.set_query"), (Shortcuts, "shortcuts.type")]
+)
+def test_a_sealed_query_is_capped_when_dispatched(component, action):
+    """No input: ``q`` is sealed in the control's args, so only server code can pass a long one."""
+    app = App.boot("QueryCapDispatch")
+    app.add(component)
+    inst = app.behavior.get(component.id)
+    app.dispatch(action, q=_LONG)
+    assert inst.query == "z" * 200
+
+
+def test_a_rewritten_sealed_query_is_refused_on_the_wire():
+    """The browser cannot carry a long query to Shelf: rewritten sealed args are a 401."""
+    _app, asgi, _inst = visitor_flow.boot(Shelf, "QueryCapSealed")
+    alice, html = visitor_flow.visit(asgi)
+    intent = visitor_flow.browser_intent(html, "shelf.set_query", {"q": "oak"})
+    intent["args"] = {**intent["args"], "q": _LONG}
+    r = visitor_flow.post(asgi, alice, intent)
+    assert r.status_code == 401 and "sealed-args mismatch" in r.text
 
 
 @pytest.mark.parametrize("component,add", [(ShopCart, "cart.add"), (Shop, "shop.add")], ids=["atelier", "pulse"])

@@ -1,4 +1,4 @@
-"""ReorderList — Order is a tuple of ids in RefState. Move is public. Presence ids stay stable.
+"""ReorderList — Order is a list of ids in MorphState. Move is public. Presence ids stay stable.
 
 Ported from the ``feeds`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -23,10 +22,10 @@ from ux_compose import (
 from ux_compose.author import act, mark_dirty
 
 class ReorderList(Component):
-    """Order is a tuple of ids in RefState. Move is public. Presence ids stay stable."""
+    """Order is a list of ids in MorphState. Move is public. Presence ids stay stable."""
 
     id = "reorder"
-    order = RefState(("linen", "oak", "wool", "clay"))
+    order = MorphState(("linen", "oak", "wool", "clay"))
     dirty = MorphState("idle")
     NAMES = {"linen": "Work shirt", "oak": "Serving board", "wool": "Throw", "clay": "Pourer"}
 

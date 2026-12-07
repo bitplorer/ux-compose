@@ -5,7 +5,7 @@ Accepted: ``name`` (same type as the matching class const / attr); ``shell`` (bo
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: none. RefState: ``name``. A11y: ``role=img`` ``aria-label``.
+MorphState: ``name`` (per visitor). A11y: ``role=img`` ``aria-label``.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from __future__ import annotations
 from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
-    RefState,
+    MorphState,
     action,
     bind,
     update_with,
@@ -46,7 +46,7 @@ class Avatar(Component):
         "border border-stone-200 bg-white px-5 text-sm font-medium"
     )
 
-    name = RefState("Ada Lovelace")
+    name = MorphState("Ada Lovelace")
 
     def render(self, *, shell=None, **slots):
         arrange_slots(self, seams=getattr(self, '_SEAMS', {}), shell=shell, **slots)

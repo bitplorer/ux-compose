@@ -132,15 +132,18 @@ class Cart(Component):
     """Bag + checkout. checkout is Cap-protected (orders.place)."""
 
     id = "cart"
-    # MorphState default plane is session — Channel refuses quantity values there.
-    # dirty is a non-quantity MorphState so auto-morph still fires.
+    # Session holds references, never a quantity: one sku per piece, so a count
+    # is derived and prices come from CATALOG. "cart" is a risky Channel key.
     dirty = MorphState("idle")
     notice = RefState("")
-    lines = RefState(())  # tuple of (sku, qty)
+    lines = MorphState(())  # one sku per piece, per visitor
+    MAX_ITEMS = 99
 
     def _rows(self) -> list[tuple[str, int]]:
-        raw = self.lines or ()
-        return [(str(s), int(q)) for s, q in raw]
+        counts: dict[str, int] = {}
+        for sku in self.lines or ():
+            counts[str(sku)] = counts.get(str(sku), 0) + 1
+        return list(counts.items())
 
     def subtotal(self) -> int:
         return sum(_product(s)["price"] * q for s, q in self._rows())
@@ -215,18 +218,10 @@ class Cart(Component):
     @action(caps=())
     def add(self, sku: str = "linen-01"):
         prod = _product(sku)
-        rows = self._rows()
-        found = False
-        next_rows = []
-        for s, q in rows:
-            if s == sku:
-                next_rows.append((s, q + 1))
-                found = True
-            else:
-                next_rows.append((s, q))
-        if not found:
-            next_rows.append((sku, 1))
-        self.lines = tuple(next_rows)
+        if len(self.lines or ()) >= self.MAX_ITEMS:
+            self.notice = "The bag is full"
+            return update_with(self, extra_ops=[notify("The bag is full")])
+        self.lines = (*(self.lines or ()), sku)
         self.notice = f"Added {prod['name']}"
         self.dirty = "bag"
         plan = None
@@ -239,10 +234,9 @@ class Cart(Component):
 
     @action(caps=())
     def remove(self, sku: str = ""):
-        rows = [(s, q) for s, q in self._rows() if s != sku]
-        self.lines = tuple(rows)
+        self.lines = tuple(s for s in (self.lines or ()) if s != sku)
         self.notice = "Removed"
-        self.dirty = "bag" if rows else "idle"
+        self.dirty = "bag" if self.lines else "idle"
         return update_with(self, extra_ops=[notify("Removed")])
 
     @action(caps=())

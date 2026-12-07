@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -32,7 +31,7 @@ ROWS = (
 class DataTable(Component):
     id = "table"
     sort = MorphState("name")
-    selected = RefState(())
+    selected = MorphState(())
     dirty = MorphState("idle")
 
     def _rows(self):
@@ -61,7 +60,7 @@ class DataTable(Component):
             )
         kids = (
             header(
-                p("Sort key MorphState · selection RefState", className="kicker"),
+                p("Sort key and selection MorphState", className="kicker"),
                 h2("Data table", className="widget-title"),
             ),
             div(

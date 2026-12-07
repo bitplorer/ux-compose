@@ -424,6 +424,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking (kit state):** a visitor's own kit data is per-visitor
+  `MorphState` (the session plane) instead of `RefState`, so it shows on
+  that visitor's page load and survives a reload, `restart-channel` and
+  several workers: chat, autosave and tags-input drafts; action-sheet
+  pick; tags, chips, wishlist, compare-tray, choice-group extras,
+  multi-select, datatable and table selections (and the table's
+  archived skus, `gone`); colour hex, date ISO, inline-edit and limited-note
+  text; reorder-list order; form-layout values; questionnaire answers;
+  wizard name and piece; checkout-flow name; login email and name;
+  search-bar, filter-bar, combobox, command and typeahead query; avatar
+  name; shop-view selected piece; optimistic-list lines (sku labels,
+  capped at 99); attachment, file-drop and file-upload
+  names; undo-snack items and the removed sku; spinbutton, slider and
+  slider-field value (`{id}.value`: keep a subclass `id` free of
+  Channel's risky segments such as `cart`, `order`, `price`). App
+  examples: pulseboard watchlist ids and horizon slider. Errors, notices,
+  dialog copy and search hits stay `RefState`. Lists come back from the
+  JSON stores (sqlite, Redis) as lists, so kit code reads any sequence.
+- Table stores only the archived skus (`gone`, bounded by `ROWS`); rows
+  and prices are always painted from `ROWS`, so no price enters the
+  session store and a host's price change shows. `items` and `cleared`
+  are gone.
+- Coupon no longer stores the discount: it is derived from the code
+  (`off` is gone). A reloaded page showed "Held · 0 off." before.
+- NotifyCenter stores `seen` (bool) instead of the `unread` count; the
+  badge is derived from the items.
+- The atelier and pulse carts store one sku per piece (`lines` is
+  `MorphState`; counts are derived; prices stay in the catalog) and hold
+  at most `MAX_ITEMS` (99) pieces. No number is kept in session under the
+  risky `cart` key. The taught Cart (`examples/cart.py`,
+  `examples/cart_document.py`, the Cart in docs/guides/UI.md) follows the
+  same pattern: its `count = MorphState(0)` under id `cart` was refused
+  (500, `QuantityError`) once Channel was attached. `examples/cart.py`'s
+  button now names `cart.add` (it painted `add`, an unknown action live).
+- Docs: the encoding rule (docs/guides/UI.md, examples/README.md,
+  examples/fields.py) says what Channel refuses: a bare number or numeric
+  string under a risky key, and a `Quantity` under any key.
+
 - Pins ux-behavior @ `c18971c` (#24, #25; `REF_SHARED` is info): once Channel is attached, `RefState`
   is per visitor (the verified Cap subject), in process, starting from a
   deep copy of the seed. An action's repaint paints that visitor's value,

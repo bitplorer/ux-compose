@@ -1,11 +1,11 @@
-"""Drop-in tags input — named chips, RefState list, labeled field.
+"""Drop-in tags input — named chips, MorphState list, labeled field.
 
 Host seam: render slots OR subclass.
 Accepted: (none — ``shell`` only); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``dirty``. RefState: ``tags``, ``draft``. Caps: none.
+MorphState: ``tags``, ``draft`` (per visitor), ``dirty``. Caps: none.
 A11y: label ``for`` ↔ input id; chips are buttons with ``aria-label`` remove.
 """
 
@@ -16,7 +16,6 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose.arrange import build_heading
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -32,7 +31,7 @@ from ux_compose import (
 
 
 class TagsInput(Component):
-    """A set of names. Quantity of chips lives on RefState."""
+    """A set of names per visitor. The chip count is derived."""
 
     id = "tagsinput"
     _SEAMS = {}
@@ -58,8 +57,8 @@ class TagsInput(Component):
         "border-0 bg-stone-800 px-5 text-sm font-medium text-stone-50"
     )
 
-    tags = RefState(("linen", "oak"))
-    draft = RefState("")
+    tags = MorphState(("linen", "oak"))
+    draft = MorphState("")
     dirty = MorphState("idle")
 
     def _mark(self):

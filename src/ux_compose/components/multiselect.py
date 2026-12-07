@@ -1,11 +1,11 @@
-"""Drop-in multi-select — named set on RefState, listbox.
+"""Drop-in multi-select — named set on MorphState, listbox.
 
 Host seam: render slots OR subclass.
 Accepted: ``options`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``open``, ``dirty``. RefState: ``selected``. Caps: none.
+MorphState: ``open``, ``selected`` (per visitor), ``dirty``. Caps: none.
 A11y (APG Listbox multi): trigger ``aria-haspopup=listbox``; options
 ``aria-selected``. Escape on scrim. Header select-all is a distinct action.
 """
@@ -17,7 +17,6 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose.arrange import build_heading
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -29,7 +28,7 @@ from ux_compose import (
 
 
 class MultiSelect(Component):
-    """Several named values. The set is RefState; open is MorphState."""
+    """Several named values. The set and open are MorphState."""
 
     id = "multiselect"
     _SEAMS = {'options': 'OPTIONS'}
@@ -68,7 +67,7 @@ class MultiSelect(Component):
     OPTIONS = (("linen", "Linen"), ("oak", "Oak"), ("wool", "Wool"), ("clay", "Clay"))
 
     open = MorphState(False)
-    selected = RefState(("linen",))
+    selected = MorphState(("linen",))
     dirty = MorphState("idle")
 
     def _options(self):

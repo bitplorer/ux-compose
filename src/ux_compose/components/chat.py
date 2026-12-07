@@ -5,10 +5,10 @@ Accepted: (none — ``shell`` only); ``shell`` (bool; ``False`` renders only the
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``typing``, ``dirty``. RefState: ``lines``, ``draft``.
+MorphState: ``draft`` (per visitor), ``typing``, ``dirty``. RefState (shared): ``lines``.
 Caps: ``chat.send``; ``chat.peer`` for ``peer_done`` (the house's reply, no visitor control). A11y: transcript ``role=log``
 ``aria-live=polite``; label ``for`` ↔ composer id ``{id}-draft``.
-Typing is qualitative MorphState. Lines are a list on RefState.
+Typing is qualitative MorphState. Lines are one shared RefState room.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ class Chat(Component):
     )
 
     lines = RefState(("Atelier: the table is set.",), shared=True)
-    draft = RefState("")
+    draft = MorphState("")
     typing = MorphState(False)
     dirty = MorphState("idle")
 

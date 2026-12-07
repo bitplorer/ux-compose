@@ -1,15 +1,20 @@
-"""Drop-in spinbutton — quantity on RefState, APG spinbutton.
+"""Drop-in spinbutton — value on MorphState (per visitor), APG spinbutton.
 
 Host seam: render slots OR subclass.
 Accepted: ``min``, ``max`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``dirty``. RefState: ``value``. Caps: none.
+MorphState: ``value``, ``dirty``. Caps: none.
 A11y (APG Spinbutton): labelled field ``role=spinbutton``
 ``aria-valuemin/max/now`` ``aria-labelledby``. Label ``for`` ↔ input id.
-Plus/minus are supporting buttons, not the spinbutton. Quantity never
-lives on MorphState. Not Slider (range) and not Stepper (named wizard).
+Plus/minus are supporting buttons, not the spinbutton. Not Slider
+(range) and not Stepper (named wizard).
+
+The value is this visitor's own input, kept as MorphState(int) under the
+session key ``{id}.value``. Channel refuses a bare number in session when
+the key has a risky segment (cart, order, price, total, stock, limit,
+score, ...: ux-channel ``RISKY_SEGMENTS``), so a subclass ``id`` must avoid them.
 """
 
 from __future__ import annotations
@@ -18,7 +23,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -34,7 +38,7 @@ from ux_compose import (
 
 
 class SpinButton(Component):
-    """How many on the board. The number is RefState; dirty morphs the card."""
+    """How many on the board. The number is per-visitor MorphState."""
 
     id = "spinbutton"
     _SEAMS = {'min': 'MIN', 'max': 'MAX'}
@@ -60,7 +64,7 @@ class SpinButton(Component):
     MIN = 1
     MAX = 9
 
-    value = RefState(2)
+    value = MorphState(2)
     dirty = MorphState("idle")
 
     def _n(self) -> int:
@@ -81,7 +85,7 @@ class SpinButton(Component):
         lo, hi = int(self.MIN), int(self.MAX)
         return wrap_in_card(self,
             h2("On the board", id=lab_id, className=self.class_title),
-            p(f"{n} of {hi}. Magnitude is RefState.", className=self.class_lede),
+            p(f"{n} of {hi}. Yours only.", className=self.class_lede),
             label("Quantity", className=self.class_label, html_for=fid),
             div(
                 button(

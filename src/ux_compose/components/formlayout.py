@@ -5,7 +5,7 @@ Accepted: ``fields`` (same type as the matching class const / attr); ``shell`` (
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``dirty``. RefState: ``values``, ``errors``. Caps: ``form.submit``.
+MorphState: ``values`` (per visitor), ``dirty``. RefState: ``errors``. Caps: ``form.submit``.
 A11y: label ``html_for`` ↔ control ``id``; ``aria-invalid`` +
 ``aria-describedby`` on errors. Group is a ``form``.
 """
@@ -67,7 +67,7 @@ class FormLayout(Component):
         ("note", "Note", "text", "For the winter catalog"),
     )
 
-    values = RefState(())
+    values = MorphState(())
     errors = RefState(())
     dirty = MorphState("idle")
 

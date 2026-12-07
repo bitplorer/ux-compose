@@ -1,11 +1,11 @@
-"""Drop-in attachment — labeled file names on RefState.
+"""Drop-in attachment — labeled file names per visitor.
 
 Host seam: render slots OR subclass.
 Accepted: (none — ``shell`` only); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``dirty``. RefState: ``files``. Caps: none (local list, not
+MorphState: ``files`` (per visitor), ``dirty``. Caps: none (local list, not
 items.delete). A11y: label ``for`` ↔ file id; remove has ``aria-label``.
 Not FileUpload (one demo name); this is a stack of chips.
 """
@@ -17,7 +17,6 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose.arrange import build_heading
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -32,7 +31,7 @@ from ux_compose import (
 
 
 class Attachment(Component):
-    """Pieces on the table. Names live on RefState."""
+    """Pieces on the table. Names live on MorphState."""
 
     id = "attachment"
     _SEAMS = {}
@@ -53,7 +52,7 @@ class Attachment(Component):
     )
     class_sr = "sr-only"
 
-    files = RefState(("board.pdf",))
+    files = MorphState(("board.pdf",))
     dirty = MorphState("idle")
 
     def on_add(self, name: str) -> str:
@@ -81,7 +80,7 @@ class Attachment(Component):
             button("Attach sketch.png", type="button", className=self.class_btn, **bind(self.add, name="sketch.png")),
             id=self.id,
             className=self.class_card,
-            heading=build_heading("Files", "On the board", "Names on RefState. Adding is public.", owner=self),
+            heading=build_heading("Files", "On the board", "Names are yours. Adding is public.", owner=self),
         )
 
     @action(caps=())

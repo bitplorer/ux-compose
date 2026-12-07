@@ -6,7 +6,7 @@ Instance attrs win over class consts.
 Choosing is public. Submit spends ``form.submit``.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``done``, ``dirty``. RefState: ``answers`` (tuple of pairs).
+MorphState: ``answers`` (pairs, per visitor), ``done``, ``dirty``.
 Caps: ``form.submit``. A11y: each question is ``fieldset`` + ``legend``;
 options ``role=radiogroup`` / ``radio`` ``aria-checked``. Label↔id on
 the group via legend id. Not FormLayout (free text) and not Fieldset
@@ -20,7 +20,6 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose.arrange import build_heading
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -36,7 +35,7 @@ from ux_compose import (
 
 
 class Questionnaire(Component):
-    """A short ask. Answers are named keys on RefState.
+    """A short ask. Answers are named keys on MorphState.
 
     ``QUESTIONS`` is ``(key, prompt, ((opt_key, opt_label), …))``.
     """
@@ -79,7 +78,7 @@ class Questionnaire(Component):
         ),
     )
 
-    answers = RefState(())
+    answers = MorphState(())
     done = MorphState(False)
     dirty = MorphState("idle")
 

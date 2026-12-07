@@ -1,4 +1,4 @@
-"""Coupon — Code is a string MorphState (qualitative). Discount amount is RefState.
+"""Coupon — Code is a string MorphState (qualitative). Discount is derived from it.
 
 Ported from the ``commerce_more`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -30,7 +29,7 @@ CATALOG = {
 }
 
 class Coupon(Component):
-    """Code is a string MorphState (qualitative). Discount amount is RefState.
+    """Code is a string MorphState (qualitative). Discount is derived from it, never stored.
 
     Checking a code is public. Redeeming it (changing the payable) is a Cap.
     """
@@ -38,10 +37,12 @@ class Coupon(Component):
     id = "coupon"
     code = MorphState("")
     applied = MorphState(False)
-    off = RefState(0)
     error = MorphState("")
     dirty = MorphState("idle")
     VALID = {"HOUSE10": 10, "LINEN": 8}
+
+    def _off(self) -> int:
+        return self.VALID.get(str(self.code or ""), 0) if self.applied else 0
 
     def render(self):
         kids = (
@@ -67,7 +68,7 @@ class Coupon(Component):
                 className="row-actions",
             ),
             p(str(self.error), className="error", role="alert") if self.error else p(""),
-            status(f"Held · {self.off} off." if self.applied else "", kind="ok"),
+            status(f"Held · {self._off()} off." if self.applied else "", kind="ok"),
         )
         return div(*kids, id=self.id, className="widget")
 
@@ -76,7 +77,6 @@ class Coupon(Component):
         code = (code or str(self.code or "")).strip().upper()
         self.code = code
         self.applied = False
-        self.off = 0
         if code in self.VALID:
             self.error = ""
         else:
@@ -88,7 +88,6 @@ class Coupon(Component):
     def clear(self):
         self.code = ""
         self.applied = False
-        self.off = 0
         self.error = ""
         mark_dirty(self)
         return update_with(self)
@@ -101,10 +100,9 @@ class Coupon(Component):
             mark_dirty(self)
             return update_with(self, extra_ops=[notify("blocked")])
         self.applied = True
-        self.off = self.VALID[code]
         self.error = ""
         mark_dirty(self)
-        return update_with(self, extra_ops=[notify(f"off {self.off}")])
+        return update_with(self, extra_ops=[notify(f"off {self._off()}")])
 
 
 __all__ = ["Coupon"]

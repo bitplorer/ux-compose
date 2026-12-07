@@ -1,4 +1,4 @@
-"""FileDrop — Filenames in RefState. Count is derived. Upload-commit would take a Cap.
+"""FileDrop — Filenames in MorphState. Count is derived. Upload-commit would take a Cap.
 
 Ported from the ``fields`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -23,13 +22,13 @@ from ux_compose import (
 from ux_compose.author import act, mark_dirty
 
 class FileDrop(Component):
-    """Filenames in RefState. Count is derived. Upload-commit would take a Cap.
+    """Filenames in MorphState. Count is derived. Upload-commit would take a Cap.
 
     Real bytes never live on the Component. Host owns the store.
     """
 
     id = "filedrop"
-    files = RefState(())
+    files = MorphState(())
     dirty = MorphState("idle")
 
     def render(self):
@@ -45,7 +44,7 @@ class FileDrop(Component):
         ] or [li("Drop zone empty. Add a named stand-in.", className="muted")]
         kids = (
             header(
-                p("Names in RefState · bytes on Host", className="kicker"),
+                p("Names per visitor · bytes on Host", className="kicker"),
                 h2("File drop", className="widget-title"),
             ),
             p(f"{len(rows)} file(s). The Component never holds bytes.", className="lede"),

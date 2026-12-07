@@ -1,4 +1,9 @@
-"""SliderField — Magnitude in RefState. Named band is derived, never stored as an int MorphState.
+"""SliderField — Value in MorphState (per visitor). Named band is derived.
+
+The value is this visitor's own input, kept as MorphState(int) under the
+session key ``{id}.value``. Channel refuses a bare number in session when
+the key has a risky segment (cart, order, price, total, stock, limit,
+score, ...: ux-channel ``RISKY_SEGMENTS``), so a subclass ``id`` must avoid them.
 
 Ported from the ``fields`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +12,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     update_with,
     div,
@@ -20,10 +24,10 @@ from ux_compose import (
 from ux_compose.author import act, mark_dirty
 
 class SliderField(Component):
-    """Magnitude in RefState. Named band is derived, never stored as an int MorphState."""
+    """Value in MorphState (per visitor). Named band is derived."""
 
     id = "slider"
-    value = RefState(40)
+    value = MorphState(40)
     dirty = MorphState("idle")
     STEPS = (0, 25, 50, 75, 100)
 
@@ -41,7 +45,7 @@ class SliderField(Component):
         ]
         kids = (
             header(
-                p("RefState magnitude · named band derived", className="kicker"),
+                p("Your value · named band derived", className="kicker"),
                 h2("Slider", className="widget-title"),
             ),
             p(

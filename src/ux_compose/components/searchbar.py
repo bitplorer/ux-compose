@@ -5,7 +5,7 @@ Accepted: ``options`` (same type as the matching class const / attr); ``shell`` 
 Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``dirty``. RefState: ``query``. Caps: none. A11y: label ``for``
+MorphState: ``query`` (per visitor), ``dirty``. Caps: none. A11y: label ``for``
 ↔ input id; results ``role=listbox``.
 """
 
@@ -15,7 +15,6 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
     action,
     bind,
     notify,
@@ -60,7 +59,7 @@ class SearchBar(Component):
 
     OPTIONS = ("Linen work shirt", "Oak serving board", "Wool throw", "Clay pourer")
 
-    query = RefState("")
+    query = MorphState("")
     dirty = MorphState("idle")
 
     def _hits(self):

@@ -1,0 +1,241 @@
+"""A visitor's own kit data is per-visitor MorphState (the session plane).
+
+Each case: Alice clicks through her own page, then a fresh page GET with
+her cookie shows her value, and Bob's page GET does not. Channel runs on
+its JSON store (``FileStateStore``, as under ``uxcompose serve dev``), so
+tuples come back as lists. List cases click twice, so the second action
+reads the stored list back. On RefState these fail: a page GET paints the
+seed (ux-behavior docs/reference/STATE.md, "What a page load shows").
+"""
+from __future__ import annotations
+
+import importlib
+import re
+from pathlib import Path
+
+import pytest
+
+from apps.atelier_shop.shop import Cart as ShopCart
+from apps.pulse.routes.shop import Shop
+from apps.pulseboard.widgets import PulseSlider, PulseWatchlist
+from tests import visitor_flow
+from tests.security.test_kit_wire_fields import _controls
+from ux_compose import App, button, control, div
+from ux_compose.components.actionsheet import ActionSheet
+from ux_compose.components.attachment import Attachment
+from ux_compose.components.autosave import Autosave
+from ux_compose.components.avatar import Avatar
+from ux_compose.components.chat import Chat
+from ux_compose.components.checkoutflow import CheckoutFlow
+from ux_compose.components.chips import Chips
+from ux_compose.components.choicegroup import ChoiceGroup
+from ux_compose.components.colorpicker import ColorPicker
+from ux_compose.components.combobox import Combobox
+from ux_compose.components.command import Command
+from ux_compose.components.comparetray import CompareTray
+from ux_compose.components.coupon import Coupon
+from ux_compose.components.datatable import DataTable
+from ux_compose.components.datefield import DateField
+from ux_compose.components.filedrop import FileDrop
+from ux_compose.components.filterbar import FilterBar
+from ux_compose.components.fileupload import FileUpload
+from ux_compose.components.formlayout import FormLayout
+from ux_compose.components.inlineedit import InlineEdit
+from ux_compose.components.limitednote import LimitedNote
+from ux_compose.components.login import Login
+from ux_compose.components.multiselect import MultiSelect
+from ux_compose.components.notifycenter import NotifyCenter
+from ux_compose.components.optimisticlist import OptimisticList
+from ux_compose.components.questionnaire import Questionnaire
+from ux_compose.components.reorderlist import ReorderList
+from ux_compose.components.searchbar import SearchBar
+from ux_compose.components.shopview import ShopView
+from ux_compose.components.slider import Slider
+from ux_compose.components.sliderfield import SliderField
+from ux_compose.components.spinbutton import SpinButton
+from ux_compose.components.table import Table
+from ux_compose.components.tagsinput import TagsInput
+from ux_compose.components.typeahead import Typeahead
+from ux_compose.components.undosnack import UndoSnack
+from ux_compose.components.wishlist import Wishlist
+from ux_compose.components.wizard import Wizard
+
+
+class Cart(ShopCart):
+    """The atelier Cart plus an add control (the shop grid paints it elsewhere). Same name, same actions."""
+
+    def render(self):
+        return div(super().render(), button("Add", **control("cart.add", sku="linen-01")))
+
+
+@pytest.fixture(autouse=True)
+def _json_store(tmp_path, monkeypatch):
+    """Channel.boot opens FileStateStore on this path (JSON values, as in serve dev)."""
+    monkeypatch.setenv("UXCOMPOSE_STATE_STORE", str(tmp_path / "state.sqlite"))
+    monkeypatch.delenv("REDIS_URL", raising=False)
+
+
+def _click(asgi, cookie, action, sealed=None, form=None):
+    """Click *action* from this visitor's own page (its Caps carry ``sub=``)."""
+    cookie, html = visitor_flow.visit(asgi, cookie)
+    ctrl = next(
+        c for c in _controls(html)
+        if c["action"] == action and all(c["sealed"].get(k) == v for k, v in (sealed or {}).items())
+    )
+    r = visitor_flow.post(
+        asgi, cookie, {"action": action, "args": ctrl["sealed"], "cap": ctrl["cap"], "form": form or {}}
+    )
+    assert r.status_code == 200 and r.json()["ok"] is True, (action, r.text[:300])
+    return cookie
+
+
+def _seq(*ids):
+    """True when the ids appear in this order on the page."""
+    pattern = re.compile(".*".join(re.escape(f'id="{i}"') for i in ids), re.S)
+    return lambda html: bool(pattern.search(html))
+
+
+def _on(button_class, key, value):
+    """True when the control sealed with ``key=value`` carries *button_class*."""
+    pattern = re.compile(rf'{re.escape(button_class)}[^>]*&quot;{key}&quot;:&quot;{re.escape(value)}&quot;')
+    return lambda html: bool(pattern.search(html))
+
+
+def _gone(needle):
+    """True when *needle* is no longer on the page."""
+    return lambda html: needle not in html
+
+
+# component, clicks (action, sealed, form), what Alice's page shows afterwards and Bob's does not
+CASES = [
+    (Chat, [("chat.set_field", {}, {"value": "zzdraft"})], 'value="zzdraft"'),
+    (Autosave, [("autosave.type", {}, {"text": "zzautosave"})], "zzautosave"),
+    (ActionSheet, [("actionsheet.open_sheet", {}, {}), ("actionsheet.pick", {"key": "pin"}, {})], "Last pick · pin"),
+    (TagsInput, [("tagsinput.add", {}, {"tag": "zza"}), ("tagsinput.add", {}, {"tag": "zzb"})], ("Remove zza", "Remove zzb")),
+    (TagsInput, [("tagsinput.set_field", {}, {"value": "zzdraft"})], 'value="zzdraft"'),
+    (Wishlist, [("wishlist.toggle", {"sku": "oak"}, {}), ("wishlist.toggle", {"sku": "wool"}, {})], "3 saved."),
+    (CompareTray, [("compare.toggle", {"sku": "wool"}, {}), ("compare.toggle", {"sku": "linen"}, {})], 'is-on" id="cmp-wool"'),
+    (Chips, [("chips.add", {"tag": "oak"}, {}), ("chips.add", {"tag": "wool"}, {})], ('id="chip-oak"', 'id="chip-wool"')),
+    (ChoiceGroup, [("choices.toggle_extra", {"key": "box"}, {}), ("choices.toggle_extra", {"key": "note"}, {})],
+     _on("btn-secondary", "key", "note")),
+    (MultiSelect, [("multiselect.toggle_open", {}, {}), ("multiselect.toggle", {"key": "oak"}, {}),
+                   ("multiselect.toggle", {"key": "wool"}, {})], _on('aria-selected="true"', "key", "wool")),
+    (DataTable, [("table.toggle_row", {"sku": "oak-02"}, {}), ("table.toggle_row", {"sku": "wool-03"}, {})], "2 selected"),
+    (Table, [("table.toggle_row", {"sku": "oak-02"}, {}), ("table.archive", {}, {})],
+     lambda html: 'id="row-oak-02"' not in html and 'id="row-wool-03"' in html),  # the rows left after archive
+    (ColorPicker, [("colorpicker.set_field", {}, {"value": "#123abc"})], "#123abc"),
+    (DateField, [("datefield.set_window", {"key": "week"}, {})], "2026-08-27"),
+    (InlineEdit, [("inline.edit", {}, {}), ("inline.save", {}, {"text": "Zzshirt"})], "Zzshirt"),
+    (LimitedNote, [("limited.type", {}, {"text": "zznote"})], "zznote"),
+    (ReorderList, [("reorder.down", {"sku": "linen"}, {}), ("reorder.down", {"sku": "linen"}, {})],
+     _seq("ord-oak", "ord-wool", "ord-linen", "ord-clay")),
+    (FormLayout, [("formlayout.set_field", {"field": "name"}, {"value": "Zzname"})], 'value="Zzname"'),
+    (Questionnaire, [("questionnaire.choose", {"question": "fit", "key": "close"}, {}),
+                     ("questionnaire.choose", {"question": "when", "key": "later"}, {})],
+     _on('aria-checked="true"', "key", "later")),
+    (Wizard, [("wizard.next", {}, {"name": "Zzada"})], "Hello Zzada"),
+    (Wizard, [("wizard.next", {}, {"name": "Zzada"}), ("wizard.choose", {"piece": "wool"}, {"piece": "wool"})], "Zzada · wool"),
+    (CheckoutFlow, [("checkout.next", {}, {"name": "Zzada"})], "Hello Zzada"),
+    (Login, [("login.set_field", {"field": "email"}, {"value": "zz@x.test"})], 'value="zz@x.test"'),
+    (Login, [("login.set_mode", {"mode": "signup"}, {}),
+             ("login.set_field", {"field": "name"}, {"value": "Zzname"})], 'value="Zzname"'),
+    (SearchBar, [("searchbar.set_field", {}, {"value": "zzq"})], 'value="zzq"'),
+    (FilterBar, [("filterbar.set_field", {}, {"value": "zzq"})], 'value="zzq"'),
+    (Attachment, [("attachment.remove", {"name": "board.pdf"}, {}), ("attachment.add", {"name": "sketch.png"}, {})],
+     ("Remove sketch.png", _gone("Remove board.pdf"))),
+    (FileDrop, [("filedrop.add", {"name": "linen.jpg"}, {}), ("filedrop.add", {"name": "oak.pdf"}, {})], 'id="file-1"'),
+    (FileUpload, [("fileupload.add", {"name": "sketch.png"}, {}), ("fileupload.remove", {"name": "moodboard.pdf"}, {})],
+     ("<span>sketch.png", _gone("<span>moodboard.pdf"))),
+    (UndoSnack, [("undo.remove", {"sku": "oak"}, {})], "Removed oak."),
+    (UndoSnack, [("undo.remove", {"sku": "oak"}, {}), ("undo.restore", {}, {})], _seq("undo-linen", "undo-wool", "undo-oak")),
+    (NotifyCenter, [("inbox.mark_read", {}, {})], 'data-unread="0"'),
+    (SpinButton, [("spinbutton.inc", {}, {}), ("spinbutton.inc", {}, {})], 'aria-valuenow="4"'),
+    (Slider, [("slider.set_value", {}, {"value": "73"})], 'aria-valuenow="73"'),
+    (SliderField, [("slider.set", {"n": "75"}, {})], ">75%<"),
+    (PulseSlider, [("desk_horizon.set_value", {}, {"value": "55"})], 'aria-valuenow="55"'),
+    (PulseWatchlist, [("desk_watch.toggle", {"sku": "oslo"}, {}), ("desk_watch.toggle", {"sku": "harbor"}, {})],
+     _on("bg-teal-700", "sku", "oslo")),
+    (Coupon, [("coupon.check", {"code": "HOUSE10"}, {"code": "HOUSE10"}), ("coupon.redeem", {}, {})], "Held · 10 off."),
+    (Combobox, [("combobox.type_query", {}, {"q": "zzq"})], 'value="zzq"'),
+    (Command, [("command.open_pal", {}, {}), ("command.type_query", {}, {"q": "zzq"})], 'value="zzq"'),
+    (Typeahead, [("typeahead.query_hits", {}, {"q": "zzq"})], 'value="zzq"'),
+    (Avatar, [("avatar.rename", {}, {})], "Oak Atelier"),
+    (ShopView, [("shopview.show_detail", {"sku": "oak"}, {})], "Quarter-sawn oak"),
+    (OptimisticList, [("optcart.add_optimistic", {}, {}), ("optcart.add_optimistic", {}, {})],
+     lambda html: html.count("tee…") == 2),
+    (Cart, [("cart.add", {}, {}), ("cart.add", {}, {})], 'data-count="2"'),
+    (Shop, [("shop.add", {"sku": "oak-tray"}, {}), ("shop.add", {"sku": "oak-tray"}, {})], "2 items"),
+]
+
+
+def _ids(case):
+    return f"{case[0].__name__}-{case[1][-1][0]}"
+
+
+def _shown(check, html):
+    return check(html) if callable(check) else check in html
+
+
+@pytest.mark.parametrize("case", CASES, ids=_ids)
+def test_alice_sees_her_value_on_page_load_and_bob_does_not(case):
+    component, clicks, shows = case
+    app, asgi, _inst = visitor_flow.boot(component, "UserData")
+    assert type(app._channel.state).__name__ == "FileStateStore"
+    alice, _seed = visitor_flow.visit(asgi)
+    for action, sealed, form in clicks:
+        alice = _click(asgi, alice, action, sealed, form)
+    _, alice_page = visitor_flow.visit(asgi, alice)
+    _, bob_page = visitor_flow.visit(asgi)
+    for check in shows if isinstance(shows, tuple) else (shows,):
+        assert _shown(check, alice_page), check
+        assert not _shown(check, bob_page), check
+
+
+@pytest.mark.parametrize("component,add", [(ShopCart, "cart.add"), (Shop, "shop.add")], ids=["atelier", "pulse"])
+def test_a_cart_holds_skus_only_and_is_bounded(component, add):
+    """One sku per piece (a count is derived, never stored), capped at ``MAX_ITEMS``."""
+    app = App.boot("CartBound")
+    app.add(component)
+    inst = app.behavior.get(component.id)
+    app.dispatch(add, sku="oak-tray")
+    app.dispatch(add, sku="oak-tray")
+    assert list(inst.lines) == ["oak-tray", "oak-tray"]
+    inst.lines = ("oak-tray",) * component.MAX_ITEMS
+    app.dispatch(add, sku="oak-tray")
+    assert len(inst.lines) == component.MAX_ITEMS == 99
+
+def _ui_md_cart():
+    """The Cart taught in docs/guides/UI.md, exactly as written there."""
+    text = (Path(__file__).resolve().parents[2] / "docs" / "guides" / "UI.md").read_text(encoding="utf-8")
+    block = text.split("\n## Cart\n", 1)[1].split("```python\n", 1)[1].split("```", 1)[0]
+    ns: dict = {"__name__": "ui_md_cart"}
+    exec(compile(block, "docs/guides/UI.md", "exec"), ns)
+    return ns["Cart"]
+
+
+@pytest.mark.parametrize(
+    "load", [lambda: importlib.import_module("examples.cart").Cart, _ui_md_cart], ids=["examples-cart", "ui-md-cart"]
+)
+def test_the_taught_cart_runs_live_on_channel(load):
+    """The cart examples attach to Channel unchanged: no number under the risky ``cart`` key."""
+    cart = load()
+    app, asgi, _inst = visitor_flow.boot(cart, "LiveCart")
+    alice, _ = visitor_flow.visit(asgi)
+    for _ in range(2):
+        alice = _click(asgi, alice, "cart.add", {"sku": "tee"})
+    assert "Items: 2" in visitor_flow.visit(asgi, alice)[1]
+    assert "Items: 0" in visitor_flow.visit(asgi)[1]
+
+def test_table_archive_stores_skus_not_rows(tmp_path):
+    """Archive keeps the archived skus only: no row copy and no price in the session store."""
+    app, asgi, _inst = visitor_flow.boot(Table, "TableStore")
+    alice, _ = visitor_flow.visit(asgi)
+    alice = _click(asgi, alice, "table.toggle_row", {"sku": "oak-02"})
+    alice = _click(asgi, alice, "table.archive")
+    page = visitor_flow.visit(asgi, alice)[1]
+    assert 'id="row-oak-02"' not in page and "$96" in page  # rows still painted from ROWS
+    store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
+    assert b"oak-02" in store  # the archive is in the store ...
+    assert b"price" not in store  # ... but no row copy
+    for _sku, cols in Table.ROWS:
+        assert f'"{cols["price"]}"'.encode() not in store, cols["price"]

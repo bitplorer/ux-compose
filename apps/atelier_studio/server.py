@@ -297,8 +297,8 @@ def _shop(*, flash: str = "") -> str:
             p("Product app", className="kicker"),
             h1("Quiet pieces for a working house."),
             p(
-                "The same Cart class as examples/cart.py, live-safe: lines in RefState, "
-                "dirty as MorphState, checkout under a Cap.",
+                "The same Cart class as examples/cart.py, live-safe: lines are skus in MorphState, "
+                "counts derived, dirty as MorphState, checkout under a Cap.",
                 className="lede",
             ),
             className="hero",

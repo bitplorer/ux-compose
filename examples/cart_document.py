@@ -32,12 +32,15 @@ from ux_dom.dom import div, h1, p
 
 class Cart(Component):
     id = "cart"
-    count = MorphState(0)
+    # One sku per piece, per visitor. Session holds references, never a
+    # number: Channel refuses `cart.count = 3` ("cart" is a risky key).
+    lines = MorphState(())
     last_sku = RefState("")
+    MAX_ITEMS = 99
 
     def render(self):
         return div(
-            h1(f"Cart ({self.count})"),
+            h1(f"Cart ({len(self.lines)})"),
             p(f"Last: {self.last_sku or '—'}"),
             id=self.id,
             className="cart",
@@ -45,7 +48,8 @@ class Cart(Component):
 
     @action(caps=())
     def add(self, sku: str = "item"):
-        self.count = int(self.count) + 1
+        if len(self.lines) < self.MAX_ITEMS:
+            self.lines = (*self.lines, sku)
         self.last_sku = sku
         plan = scene("cart-pop").enter(f"#{self.id}", rise.enter(ms=140))
         return update_with(self, plan, extra_ops=[notify(f"Added {sku}")])
@@ -87,7 +91,7 @@ if __name__ == "__main__":
         print("Cap Law:", type(e).__name__, "— checkout refused offline under strict_caps")
 
     inst = Cart()
-    inst.count = 1
+    inst.lines = ("tee",)
     inst.last_sku = "tee"
     body = inst.render()
     page = document(body)

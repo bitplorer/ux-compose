@@ -1,4 +1,4 @@
-"""Autosave — Unsaved MorphState. Draft body RefState. Saved is a name.
+"""Autosave — Unsaved MorphState. Draft body MorphState (per visitor). Saved is a name.
 
 Ported from the ``fields`` example module (spec §4); this module is canonical and the example imports it.
 """
@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -23,14 +22,14 @@ from ux_compose import (
 from ux_compose.author import act, field, mark_dirty
 
 class Autosave(Component):
-    """Unsaved MorphState. Draft body RefState. Saved is a name.
+    """Unsaved MorphState. Draft body MorphState (per visitor). Saved is a name.
 
     Debounce lives on the Host. Behavior only holds the window.
     """
 
     id = "autosave"
     unsaved = MorphState(False)
-    draft = RefState("Quiet pieces for a working house.")
+    draft = MorphState("Quiet pieces for a working house.")
     saved = MorphState("clean")
     dirty = MorphState("idle")
 

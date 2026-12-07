@@ -19,25 +19,17 @@ class Shop(Component):
     id = "shop"
     dirty = MorphState("idle")
     notice = RefState("")
-    lines = RefState(())
+    # One sku per piece, per visitor: session holds references; counts are derived.
+    lines = MorphState(())
     confirm_open = MorphState(False)
+    MAX_ITEMS = 99
 
     def _qty(self, sku: str) -> int:
-        for s, q in self.lines or ():
-            if s == sku:
-                return int(q)
-        return 0
+        return sum(1 for s in (self.lines or ()) if s == sku)
 
     def _total(self) -> int:
         price = {p["sku"]: p["price"] for p in CATALOG}
-        return sum(price.get(s, 0) * int(q) for s, q in (self.lines or ()))
-
-    def _set_line(self, sku: str, qty: int):
-        lines = [(s, q) for s, q in (self.lines or ()) if s != sku]
-        if qty > 0:
-            lines.append((sku, qty))
-        self.lines = tuple(lines)
-        self.dirty = "a" if self.dirty == "b" else "b"
+        return sum(price.get(s, 0) for s in (self.lines or ()))
 
     def render(self):
 
@@ -62,7 +54,7 @@ class Shop(Component):
                 )
             )
         total = _money(self._total())
-        n = sum(int(q) for _, q in (self.lines or ()))
+        n = len(self.lines or ())
         modal = None
         if self.confirm_open:
             modal = div(
@@ -112,7 +104,11 @@ class Shop(Component):
     def add(self, sku: str = ""):
         if not sku:
             return
-        self._set_line(sku, self._qty(sku) + 1)
+        if len(self.lines or ()) >= self.MAX_ITEMS:
+            self.notice = "Cart is full"
+            return update_with(self, extra_ops=[notify("Cart is full")])
+        self.lines = (*(self.lines or ()), sku)
+        self.dirty = "a" if self.dirty == "b" else "b"
         self.notice = f"Added {sku}"
         return update_with(self, extra_ops=[notify(f"+ {sku}")])
 

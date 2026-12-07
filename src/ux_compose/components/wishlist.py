@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -33,7 +32,7 @@ class Wishlist(Component):
     """Heart / unheart is public. The bag (checkout) is a different unit with a Cap."""
 
     id = "wishlist"
-    ids = RefState(("linen",))
+    ids = MorphState(("linen",))
     dirty = MorphState("idle")
 
     def render(self):

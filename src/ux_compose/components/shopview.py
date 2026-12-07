@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
@@ -32,7 +31,7 @@ PIECES = {
 class ShopView(Component):
     id = "shopview"
     mode = MorphState("list")
-    selected = RefState("")
+    selected = MorphState("")  # per visitor, beside ``mode``: a reload keeps the detail
 
     def render(self):
         if self.mode == "detail":

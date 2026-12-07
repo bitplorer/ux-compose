@@ -1,11 +1,11 @@
-"""Drop-in login card — MorphState presence, RefState fields, Cap on submit.
+"""Drop-in login card — MorphState presence and values, RefState errors, Cap on submit.
 
-Show/Hide and tab switches attach live form values onto RefState *before*
+Show/Hide and tab switches attach live form values onto MorphState *before*
 the morph, so email and name paint with ``value=``. The password is never
 stored: ``submit`` authenticates with the posted value and drops it.
 
 MorphState: ``mode``, ``show_password``, ``submitting``, ``authed``, ``error_dirty``.
-RefState (per visitor): ``email``, ``name``, field/form errors.
+MorphState (per visitor): ``email``, ``name``. RefState: field/form errors.
 Caps: ``auth.login`` / ``auth.signup`` on ``submit``. Reveal and mode are public.
 A11y: label ``html_for`` ↔ control ``id``; ``aria-invalid`` + ``aria-describedby``
 on errors. Mode tabs ``role=tablist`` with ``{id}-tab-{mode}`` /
@@ -68,7 +68,7 @@ def _password_ok(value: str, *, signup: bool) -> bool:
 class Login(Component):
     """Sign-in / sign-up card. Copy, ``app.add(Login)``, or subclass.
 
-    Chrome is MorphState. Values and field errors are RefState. Submit
+    Chrome and values are MorphState. Field errors are RefState. Submit
     spends ``auth.login`` / ``auth.signup``. Reveal and mode switches are
     public — they attach typed values, then morph.
 
@@ -151,8 +151,8 @@ class Login(Component):
     authed = MorphState(False)
     error_dirty = MorphState("idle")
 
-    email = RefState("")
-    name = RefState("")
+    email = MorphState("")
+    name = MorphState("")
     err_email = RefState("")
     err_password = RefState("")
     err_name = RefState("")
@@ -403,7 +403,7 @@ class Login(Component):
         self.err_email = self.err_password = self.err_name = self.err_form = ""
 
     def _take_fields(self, email: str = "", name: str = "", **kwargs):
-        """Attach live form values onto RefState before a morph. Never the password."""
+        """Attach live form values onto MorphState before a morph. Never the password."""
         if email:
             self.email = str(email)
         elif kwargs.get("email") is not None:

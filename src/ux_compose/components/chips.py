@@ -7,7 +7,6 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     update_with,
     div,
@@ -23,7 +22,7 @@ from ux_compose.author import act, mark_dirty
 
 class Chips(Component):
     id = "chips"
-    tags = RefState(("linen", "quiet"))
+    tags = MorphState(("linen", "quiet"))
     dirty = MorphState("idle")
 
     def render(self):
@@ -38,7 +37,7 @@ class Chips(Component):
         ]
         kids = (
             header(
-                p("Tag set as RefState", className="kicker"),
+                p("Tag set per visitor", className="kicker"),
                 h2("Chips", className="widget-title"),
             ),
             ul(*chips, className="chip-row"),

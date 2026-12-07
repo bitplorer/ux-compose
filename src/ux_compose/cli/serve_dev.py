@@ -36,7 +36,9 @@ SIGTERM / SIGHUP end origin by that signal.
 Windows has no ``pass_fds`` or ``killpg``. There each worker gets
 ``--port`` instead of ``--fd`` (``worker_bind``), each child starts in a
 new process group, ``watchfiles`` reloads the ui (``ui_command``), and
-``_stop`` is ``taskkill /T /F``. Ctrl-C and Ctrl-Break stop it. The
+``_stop`` is ``taskkill /T /F``. Ctrl-C and Ctrl-Break stop it. Every
+child is in a kill-on-close Job Object (``_children_job``), so a hard
+kill of origin ends the workers too. The
 port is free for a moment before a worker binds, so origin routes only
 to a worker that proves this run's key (``worker_state``). With
 no SIGUSR1, origin polls the restart-request file for a new token.
@@ -393,7 +395,8 @@ def _spawn(
     if extra_env:
         env.update(extra_env)
     print("serve-dev:", " ".join(cmd), flush=True)
-    return subprocess.Popen(
+    job = _children_job()
+    proc = subprocess.Popen(
         cmd,
         cwd=cwd,
         env=env,
@@ -401,8 +404,98 @@ def _spawn(
         close_fds=True,
         start_new_session=True,
         # Windows: terminal Ctrl-C reaches origin alone; origin stops the rest.
-        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+        # Suspended until it is in the job, so nothing it starts escapes.
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        | (_CREATE_SUSPENDED if job else 0),
     )
+    if job:
+        _join_job(proc, resume=True)
+    return proc
+
+
+_CREATE_SUSPENDED = 0x4
+_job: list = []  # Windows: [handle], created once, never closed by us
+
+
+def _children_job():
+    """Windows: a Job Object that kills its members when its last handle
+    closes. Only origin holds that handle, so any end of origin, a
+    TerminateProcess too, ends every worker and watcher. None on POSIX.
+
+    POSIX children outlive a SIGKILLed origin, as before. Linux
+    PR_SET_PDEATHSIG is not used: it fires when the spawning *thread*
+    exits, and a restart thread spawns the channel.
+    """
+    if sys.platform != "win32":
+        return None
+    if not _job:
+        import ctypes
+        from ctypes import wintypes
+
+        class Basic(ctypes.Structure):
+            _fields_ = [
+                ("PerProcessUserTimeLimit", ctypes.c_int64),
+                ("PerJobUserTimeLimit", ctypes.c_int64),
+                ("LimitFlags", wintypes.DWORD),
+                ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t),
+                ("ActiveProcessLimit", wintypes.DWORD),
+                ("Affinity", ctypes.c_size_t),
+                ("PriorityClass", wintypes.DWORD),
+                ("SchedulingClass", wintypes.DWORD),
+            ]
+
+        class Extended(ctypes.Structure):
+            _fields_ = [
+                ("BasicLimitInformation", Basic),
+                ("IoInfo", ctypes.c_uint64 * 6),
+                ("ProcessMemoryLimit", ctypes.c_size_t),
+                ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                ("PeakJobMemoryUsed", ctypes.c_size_t),
+            ]
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateJobObjectW.restype = wintypes.HANDLE
+        k32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+        k32.SetInformationJobObject.argtypes = (
+            wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+        )
+        handle = k32.CreateJobObjectW(None, None)
+        info = Extended()
+        info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        # 9: JobObjectExtendedLimitInformation
+        if not handle or not k32.SetInformationJobObject(
+            handle, 9, ctypes.byref(info), ctypes.sizeof(info)
+        ):
+            raise OSError(ctypes.get_last_error(), "serve-dev: could not create the worker job")
+        _job.append(handle)
+    return _job[0]
+
+
+def _join_job(proc: subprocess.Popen | None, *, resume: bool = False) -> None:
+    """Put ``proc`` in the job (Windows); ``resume`` starts a suspended one."""
+    job = None if proc is None else _children_job()
+    if job is None:
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    handle = wintypes.HANDLE(int(proc._handle))
+    joined = k32.AssignProcessToJobObject(job, handle)
+    err = ctypes.get_last_error()
+    if resume:
+        ntdll = ctypes.WinDLL("ntdll")
+        ntdll.NtResumeProcess.argtypes = (wintypes.HANDLE,)
+        ntdll.NtResumeProcess(handle)
+    if not joined:
+        print(
+            f"serve-dev: pid {proc.pid} is not tied to origin (error {err}); "
+            "it may outlive a killed origin",
+            file=sys.stderr,
+        )
 
 
 def ui_command(py: str, bind: list[str], reload_dirs: list[str]) -> list[str]:
@@ -687,6 +780,7 @@ def run(
             handle = start_tunnel(provider, port, token=tunnel_token, host=host)
             tunnel_holder[0] = handle
             if handle:
+                _join_job(handle.process)  # same shortcut as the Tailwind watch below
                 print(f"tunnel[{handle.provider}]: {handle.public_url}")
         except Exception as exc:
             print(f"tunnel failed: {exc}", file=sys.stderr)
@@ -797,6 +891,10 @@ def run(
         if css_watch:
             with stop.held():
                 css_watcher = start_tailwind_watch(cwd=root)
+                # shortcut: joined after it starts, so a child it made in that
+                # moment is outside the job. Tailwind's CLI is one process; move
+                # the Popen here (suspended, like _spawn) if that changes.
+                _join_job(css_watcher)
         with stop.held():
             channel_holder[0] = _spawn(
                 channel_cmd,

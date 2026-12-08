@@ -276,8 +276,10 @@ def test_tags_are_bounded_in_count():
 @pytest.mark.parametrize(
     "email,ok",
     [("ada@atelier.test", True), ("ada@atelier.test" + "m" * 1000, False),
-     (" ada@atelier.test" + "m" * 1000, False)],  # a stripped space must not make room for the 255th char
-    ids=["valid", "1016-chars", "leading-space"],
+     (" ada@atelier.test" + "m" * 1000, False),  # a stripped space must not make room for the 255th char
+     ("ada@atelier.test" + "m" * 238 + " " + "m" * 1000, False),  # space is the 255th char: cut, then stripped
+     ("ada@atelier.test" + "m" * 238 + " " + "m" * 1000, False)],
+    ids=["valid", "1016-chars", "leading-space", "space-at-255", "nbsp-at-255"],
 )
 @pytest.mark.parametrize("posted", [True, False], ids=["posted", "stored"])
 def test_an_over_long_email_is_refused_not_cut_down(component, stage, action, extra, accepted, email, ok, posted):

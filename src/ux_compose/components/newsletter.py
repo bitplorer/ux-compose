@@ -55,7 +55,7 @@ class Newsletter(Component):
         "text-sm font-semibold text-stone-50 hover:bg-stone-700"
     )
 
-    email = MorphState("", validate=lambda e: str(e).strip()[:255])  # cap per-visitor store; 255 = RFC 5321's 254 + 1, so submit refuses a cut address
+    email = MorphState("", validate=lambda e: str(e)[:255])  # raw, unstripped: length 255 iff cut (RFC 5321 max is 254); submit refuses it
     error = MorphState("")
     done = MorphState(False)
     dirty = MorphState("idle")
@@ -113,7 +113,7 @@ class Newsletter(Component):
         if email:
             self.email = email
         addr = str(self.email or "").strip()
-        if len(addr) > 254 or "@" not in addr or "." not in addr.split("@")[-1]:
+        if len(str(self.email or "")) > 254 or "@" not in addr or "." not in addr.split("@")[-1]:
             self.error = "Enter a valid email address."
             self.dirty = "b" if self.dirty == "a" else "a"
             return update_with(self, extra_ops=[notify("Check the email")])

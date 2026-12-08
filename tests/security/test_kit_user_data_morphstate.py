@@ -225,6 +225,9 @@ def test_a_10kb_query_is_stored_and_painted_capped(case, tmp_path):
 TYPED_CASES = [
     (Chat, (), "chat.set_field", {}, "text", 500),
     (TagsInput, (), "tagsinput.set_field", {}, "tag", 64),
+    (TagsInput, (), "tagsinput.add", {}, "tag", 64),
+    (FormLayout, (), "formlayout.set_field", {"field": "note"}, "note", 500),
+    (FormLayout, (), "formlayout.submit", {}, "note", 500),
     (Newsletter, (), "newsletter.set_field", {}, "email", 254),
     (SignupForm, (), "signup.submit", {}, "email", 254),
     (Coupon, (), "coupon.check", {}, "code", 64),
@@ -239,7 +242,7 @@ TYPED_CASES = [
 ]
 
 
-@pytest.mark.parametrize("case", TYPED_CASES, ids=lambda c: f"{c[0].__name__}-{c[4]}")
+@pytest.mark.parametrize("case", TYPED_CASES, ids=lambda c: f"{c[0].__name__}-{c[2]}-{c[4]}")
 def test_a_10kb_typed_field_is_stored_capped(case, tmp_path):
     """Every typed per-visitor MorphState string is capped, not held at Channel's 256 KB request limit."""
     component, openers, action, sealed, field, cap = case

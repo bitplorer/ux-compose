@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Typed per-visitor kit strings are capped like the search queries, so a
   visitor cannot park a request-sized string in the session store: chat
-  and limited-note text 500, tags-input draft 64, coupon code 64,
+  and limited-note text 500, form-layout values 500, tags-input draft and
+  each tag 64, coupon code 64,
   newsletter / signup / login email 254, wizard / checkout / login name
   200, autosave draft 2000, inline-edit text 200, color-picker hex 32.
 - **Breaking:** `Chat.peer_done` (the house's reply into the shared room)

@@ -107,7 +107,7 @@ class TagsInput(Component):
 
     @action(caps=())
     def add(self, tag: str = ""):
-        name = (tag or str(self.draft or "")).strip().lower()
+        name = (tag or str(self.draft or "")).strip().lower()[:64]  # cap per-visitor store
         cur = tuple(self.tags or ())
         if name and name not in cur:
             self.tags = cur + (name,)

@@ -142,6 +142,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Login's password input carries `data-ux-keep-value`. The server still paints `value=""`. ux-channel @ `0ffe8e9907cd1a0701ffc8cb2e5414d6b39d2996` (#64 merge) copies the live value in that browser after Show and Hide. Password and text are one class, so Show keeps the typed password. PasswordField's secret input does not carry the mark: Hold and Hide clear the plain-text field, because Reveal is what puts the secret on screen and this field is always `type="text"`.
 - `App.control` and `App.mint_cap` take the action name positionally. A payload key named `action` passes through, as it does for `App.dispatch`.
 
+### Changed
+
+- Sibling pins: ux-behavior @ `efe73d4` (#26: a page GET reads a fresh copy of a RefState seed; #27: `control(sub=)`, `DISPATCH_OPS_DROPPED` warning), ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `bf1ca5e` (#22: the player strips unsafe HTML from `html=` payloads), ux-channel @ `584ad44` (#87 one Redis URL, #88 client ops scoped per dispatch, #89 once-Cap use recorded in the shared state store).
+
 ### Fixed
 
 - `uxcompose serve dev` on Windows no longer leaves its workers running when origin is killed hard (Task Manager, a test timeout, a killed parent). Each run left four processes behind: the channel uvicorn, the ui watchfiles, and their children. Every worker, the Tailwind watch and the tunnel now sit in a Job Object that kills them when origin's handle closes, however origin ends. POSIX is unchanged: a SIGKILLed origin still leaves its workers.

@@ -82,7 +82,7 @@ class FilterBar(Component):
     )
 
     which = MorphState("all")
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def _filters(self):
@@ -174,9 +174,9 @@ class FilterBar(Component):
         )
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("q", ""))
-        self.query = "" if raw is None else str(raw)
+    def set_field(self, field: str = "", value: str = "", q: str = ""):
+        # The browser posts the input under its own name (q).
+        self.query = str(value or q or "")
         self._mark()
         return update_with(self)
 

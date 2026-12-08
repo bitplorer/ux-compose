@@ -1,8 +1,8 @@
-"""Posted control names stay out of kit state, matching main.
+"""Kit ``set_field`` stores the value posted under the input's own name.
 
-``set_field`` still takes ``**kwargs``. ux-behavior does not pass those
-keys, so the posted name is not stored. Restoring it waits on per-visitor
-state. ``FilterBar.choose`` accepts ``q`` and does not store it.
+The browser posts ``email``, ``q``, ``text`` and so on, never ``value``.
+Login's password and Otp's code are accepted and never stored.
+``FilterBar.choose`` accepts ``q`` and does not store it.
 """
 from __future__ import annotations
 
@@ -31,15 +31,16 @@ def test_login_posted_fields_arrive():
     app.dispatch("login.set_field", field="password", password="secret123")
     app.dispatch("login.set_field", field="name", name="Ada Lovelace")
     inst = app.behavior.get("login")
-    assert inst.email == ""
+    assert inst.email == "ada@atelier.test"
     assert not hasattr(inst, "password")  # never stored
-    assert inst.name == ""
+    assert "secret123" not in repr(vars(inst))
+    assert inst.name == "Ada Lovelace"
 
 
 def test_newsletter_posted_email_arrives():
     app = _boot(Newsletter)
     app.dispatch("newsletter.set_field", field="email", email="ada@atelier.test")
-    assert app.behavior.get("newsletter").email == ""
+    assert app.behavior.get("newsletter").email == "ada@atelier.test"
 
 
 def test_otp_posted_code_arrives():
@@ -51,41 +52,41 @@ def test_otp_posted_code_arrives():
 def test_combobox_posted_query_arrives():
     app = _boot(Combobox)
     app.dispatch("combobox.set_field", field="q", q="wool")
-    assert app.behavior.get("combobox").query == ""
-    app.dispatch("combobox.set_field", field="query", query="silk")
-    assert app.behavior.get("combobox").query == ""
+    assert app.behavior.get("combobox").query == "wool"
+    app.dispatch("combobox.set_field", field="query", value="silk")
+    assert app.behavior.get("combobox").query == "silk"
 
 
 def test_command_posted_query_arrives():
     app = _boot(Command)
     app.dispatch("command.set_field", field="q", q="wool")
-    assert app.behavior.get("command").query == ""
-    app.dispatch("command.set_field", field="query", query="silk")
-    assert app.behavior.get("command").query == ""
+    assert app.behavior.get("command").query == "wool"
+    app.dispatch("command.set_field", field="query", value="silk")
+    assert app.behavior.get("command").query == "silk"
 
 
 def test_chat_posted_text_arrives():
     app = _boot(Chat)
     app.dispatch("chat.set_field", field="text", text="held until dusk")
-    assert app.behavior.get("chat").draft == ""
+    assert app.behavior.get("chat").draft == "held until dusk"
 
 
 def test_tagsinput_posted_tag_arrives():
     app = _boot(TagsInput)
     app.dispatch("tagsinput.set_field", field="tag", tag="wool")
-    assert app.behavior.get("tagsinput").draft == ""
+    assert app.behavior.get("tagsinput").draft == "wool"
 
 
 def test_searchbar_posted_query_arrives():
     app = _boot(SearchBar)
     app.dispatch("searchbar.set_field", field="q", q="wool")
-    assert app.behavior.get("searchbar").query == ""
+    assert app.behavior.get("searchbar").query == "wool"
 
 
-def test_filterbar_posted_query_is_not_stored():
+def test_filterbar_posted_query_arrives():
     app = _boot(FilterBar)
     app.dispatch("filterbar.set_field", field="q", q="wool")
-    assert app.behavior.get("filterbar").query == ""
+    assert app.behavior.get("filterbar").query == "wool"
 
 
 def test_choose_keeps_an_existing_query_when_q_is_empty():
@@ -111,4 +112,4 @@ def test_choose_ignores_a_posted_query():
 def test_colorpicker_posted_hex_arrives():
     app = _boot(ColorPicker)
     app.dispatch("colorpicker.set_field", field="hex", hex="#112233")
-    assert app.behavior.get("colorpicker").hex == ""
+    assert app.behavior.get("colorpicker").hex == "#112233"

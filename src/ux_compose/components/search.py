@@ -31,7 +31,7 @@ class Search(Component):
     """
 
     id = "search"
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     hits = RefState(())
     req = RefState(0)
     dirty = MorphState("idle")

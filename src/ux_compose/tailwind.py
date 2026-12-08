@@ -467,11 +467,12 @@ def discover_css_io(root: Path) -> Optional[tuple[Path, Path]]:
     return input_css, wa.output_css
 
 
-def start_tailwind_watch(*, cwd: str | None = None):
+def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
     """Sibling Tailwind --watch. Lives here, not in cli.py or hmr.py.
 
     Returns a Popen or None. None is quiet when the tree has no input.css.
     The Popen leads its own process group; serve dev stops that group.
+    ``creationflags`` (Windows) lets serve dev start it suspended.
     Missing CLI is a warning, not a failed serve.
     """
     import subprocess
@@ -511,6 +512,7 @@ def start_tailwind_watch(*, cwd: str | None = None):
             env=env,
             stdin=subprocess.DEVNULL,
             start_new_session=True,
+            creationflags=creationflags,
         )
     except OSError as exc:
         print(f"CSS: sibling --watch spawn failed: {exc}", file=sys.stderr)

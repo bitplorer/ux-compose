@@ -19,7 +19,6 @@ from apps.atelier_shop.shop import Cart as ShopCart
 from apps.pulse.routes.shop import Shop
 from apps.pulseboard.widgets import PulseSlider, PulseWatchlist
 from tests import visitor_flow
-from tests.security.test_kit_wire_fields import _controls
 from ux_compose import App, button, control, div
 from ux_compose.components.actionsheet import ActionSheet
 from ux_compose.components.attachment import Attachment
@@ -44,12 +43,17 @@ from ux_compose.components.inlineedit import InlineEdit
 from ux_compose.components.limitednote import LimitedNote
 from ux_compose.components.login import Login
 from ux_compose.components.multiselect import MultiSelect
+from ux_compose.components.newsletter import Newsletter
 from ux_compose.components.notifycenter import NotifyCenter
 from ux_compose.components.optimisticlist import OptimisticList
+from ux_compose.components.palette import Palette
 from ux_compose.components.questionnaire import Questionnaire
 from ux_compose.components.reorderlist import ReorderList
+from ux_compose.components.search import Search
 from ux_compose.components.searchbar import SearchBar
+from ux_compose.components.shelf import Shelf
 from ux_compose.components.shopview import ShopView
+from ux_compose.components.shortcuts import Shortcuts
 from ux_compose.components.slider import Slider
 from ux_compose.components.sliderfield import SliderField
 from ux_compose.components.spinbutton import SpinButton
@@ -76,15 +80,9 @@ def _json_store(tmp_path, monkeypatch):
 
 
 def _click(asgi, cookie, action, sealed=None, form=None):
-    """Click *action* from this visitor's own page (its Caps carry ``sub=``)."""
+    """Type *form* into this visitor's own page, then fire *action* as the browser does."""
     cookie, html = visitor_flow.visit(asgi, cookie)
-    ctrl = next(
-        c for c in _controls(html)
-        if c["action"] == action and all(c["sealed"].get(k) == v for k, v in (sealed or {}).items())
-    )
-    r = visitor_flow.post(
-        asgi, cookie, {"action": action, "args": ctrl["sealed"], "cap": ctrl["cap"], "form": form or {}}
-    )
+    r = visitor_flow.post(asgi, cookie, visitor_flow.browser_intent(html, action, sealed, form))
     assert r.status_code == 200 and r.json()["ok"] is True, (action, r.text[:300])
     return cookie
 
@@ -108,11 +106,11 @@ def _gone(needle):
 
 # component, clicks (action, sealed, form), what Alice's page shows afterwards and Bob's does not
 CASES = [
-    (Chat, [("chat.set_field", {}, {"value": "zzdraft"})], 'value="zzdraft"'),
+    (Chat, [("chat.set_field", {}, {"text": "zzdraft"})], 'value="zzdraft"'),
     (Autosave, [("autosave.type", {}, {"text": "zzautosave"})], "zzautosave"),
     (ActionSheet, [("actionsheet.open_sheet", {}, {}), ("actionsheet.pick", {"key": "pin"}, {})], "Last pick · pin"),
     (TagsInput, [("tagsinput.add", {}, {"tag": "zza"}), ("tagsinput.add", {}, {"tag": "zzb"})], ("Remove zza", "Remove zzb")),
-    (TagsInput, [("tagsinput.set_field", {}, {"value": "zzdraft"})], 'value="zzdraft"'),
+    (TagsInput, [("tagsinput.set_field", {}, {"tag": "zzdraft"})], 'value="zzdraft"'),
     (Wishlist, [("wishlist.toggle", {"sku": "oak"}, {}), ("wishlist.toggle", {"sku": "wool"}, {})], "3 saved."),
     (CompareTray, [("compare.toggle", {"sku": "wool"}, {}), ("compare.toggle", {"sku": "linen"}, {})], 'is-on" id="cmp-wool"'),
     (Chips, [("chips.add", {"tag": "oak"}, {}), ("chips.add", {"tag": "wool"}, {})], ('id="chip-oak"', 'id="chip-wool"')),
@@ -123,24 +121,25 @@ CASES = [
     (DataTable, [("table.toggle_row", {"sku": "oak-02"}, {}), ("table.toggle_row", {"sku": "wool-03"}, {})], "2 selected"),
     (Table, [("table.toggle_row", {"sku": "oak-02"}, {}), ("table.archive", {}, {})],
      lambda html: 'id="row-oak-02"' not in html and 'id="row-wool-03"' in html),  # the rows left after archive
-    (ColorPicker, [("colorpicker.set_field", {}, {"value": "#123abc"})], "#123abc"),
+    (ColorPicker, [("colorpicker.set_field", {}, {"hex": "#123abc"})], "#123abc"),
     (DateField, [("datefield.set_window", {"key": "week"}, {})], "2026-08-27"),
     (InlineEdit, [("inline.edit", {}, {}), ("inline.save", {}, {"text": "Zzshirt"})], "Zzshirt"),
     (LimitedNote, [("limited.type", {}, {"text": "zznote"})], "zznote"),
     (ReorderList, [("reorder.down", {"sku": "linen"}, {}), ("reorder.down", {"sku": "linen"}, {})],
      _seq("ord-oak", "ord-wool", "ord-linen", "ord-clay")),
-    (FormLayout, [("formlayout.set_field", {"field": "name"}, {"value": "Zzname"})], 'value="Zzname"'),
+    (FormLayout, [("formlayout.set_field", {"field": "name"}, {"name": "Zzname"})], 'value="Zzname"'),
     (Questionnaire, [("questionnaire.choose", {"question": "fit", "key": "close"}, {}),
                      ("questionnaire.choose", {"question": "when", "key": "later"}, {})],
      _on('aria-checked="true"', "key", "later")),
     (Wizard, [("wizard.next", {}, {"name": "Zzada"})], "Hello Zzada"),
     (Wizard, [("wizard.next", {}, {"name": "Zzada"}), ("wizard.choose", {"piece": "wool"}, {"piece": "wool"})], "Zzada · wool"),
     (CheckoutFlow, [("checkout.next", {}, {"name": "Zzada"})], "Hello Zzada"),
-    (Login, [("login.set_field", {"field": "email"}, {"value": "zz@x.test"})], 'value="zz@x.test"'),
+    (Login, [("login.set_field", {"field": "email"}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
     (Login, [("login.set_mode", {"mode": "signup"}, {}),
-             ("login.set_field", {"field": "name"}, {"value": "Zzname"})], 'value="Zzname"'),
-    (SearchBar, [("searchbar.set_field", {}, {"value": "zzq"})], 'value="zzq"'),
-    (FilterBar, [("filterbar.set_field", {}, {"value": "zzq"})], 'value="zzq"'),
+             ("login.set_field", {"field": "name"}, {"name": "Zzname"})], 'value="Zzname"'),
+    (SearchBar, [("searchbar.set_field", {}, {"q": "zzq"})], 'value="zzq"'),
+    (FilterBar, [("filterbar.set_field", {}, {"q": "zzq"})], 'value="zzq"'),
+    (Newsletter, [("newsletter.set_field", {}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
     (Attachment, [("attachment.remove", {"name": "board.pdf"}, {}), ("attachment.add", {"name": "sketch.png"}, {})],
      ("Remove sketch.png", _gone("Remove board.pdf"))),
     (FileDrop, [("filedrop.add", {"name": "linen.jpg"}, {}), ("filedrop.add", {"name": "oak.pdf"}, {})], 'id="file-1"'),
@@ -189,6 +188,58 @@ def test_alice_sees_her_value_on_page_load_and_bob_does_not(case):
     for check in shows if isinstance(shows, tuple) else (shows,):
         assert _shown(check, alice_page), check
         assert not _shown(check, bob_page), check
+
+
+_LONG = "z" * 10_000
+# component, opener, action, sealed (picks the control), typed into the form (as the browser posts it)
+QUERY_CASES = [
+    (Combobox, None, "combobox.type_query", {}, {"q": _LONG}),
+    (Combobox, None, "combobox.set_field", {}, {"q": _LONG}),
+    (Command, "command.open_pal", "command.type_query", {}, {"q": _LONG}),
+    (Command, "command.open_pal", "command.set_field", {}, {"q": _LONG}),
+    (Typeahead, None, "typeahead.query_hits", {}, {"q": _LONG}),
+    (SearchBar, None, "searchbar.set_field", {}, {"q": _LONG}),
+    (FilterBar, None, "filterbar.set_field", {}, {"q": _LONG}),
+    (Search, None, "search.type", {}, {"q": _LONG}),
+]
+
+
+@pytest.mark.parametrize("case", QUERY_CASES, ids=lambda c: f"{c[0].__name__}-{c[2]}")
+def test_a_10kb_query_is_stored_and_painted_capped(case, tmp_path):
+    """Per-visitor query MorphState is capped at 200 chars, not Channel's 256 KB request limit."""
+    component, opener, action, sealed, typed = case
+    _app, asgi, _inst = visitor_flow.boot(component, "QueryCap")
+    alice, _ = visitor_flow.visit(asgi)
+    if opener:
+        assert visitor_flow.browser_post(asgi, alice, opener).status_code == 200
+    r = visitor_flow.browser_post(asgi, alice, action, sealed, typed)
+    assert r.status_code == 200 and r.json()["ok"] is True, r.text[:300]
+    page = visitor_flow.visit(asgi, alice)[1]
+    assert "z" * 200 in page and "z" * 201 not in page
+    store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
+    assert b"z" * 200 in store and b"z" * 201 not in store
+
+
+@pytest.mark.parametrize(
+    "component,action", [(Palette, "palette.type"), (Shelf, "shelf.set_query"), (Shortcuts, "shortcuts.type")]
+)
+def test_a_sealed_query_is_capped_when_dispatched(component, action):
+    """No input: ``q`` is sealed in the control's args, so only server code can pass a long one."""
+    app = App.boot("QueryCapDispatch")
+    app.add(component)
+    inst = app.behavior.get(component.id)
+    app.dispatch(action, q=_LONG)
+    assert inst.query == "z" * 200
+
+
+def test_a_rewritten_sealed_query_is_refused_on_the_wire():
+    """The browser cannot carry a long query to Shelf: rewritten sealed args are a 401."""
+    _app, asgi, _inst = visitor_flow.boot(Shelf, "QueryCapSealed")
+    alice, html = visitor_flow.visit(asgi)
+    intent = visitor_flow.browser_intent(html, "shelf.set_query", {"q": "oak"})
+    intent["args"] = {**intent["args"], "q": _LONG}
+    r = visitor_flow.post(asgi, alice, intent)
+    assert r.status_code == 401 and "sealed-args mismatch" in r.text
 
 
 @pytest.mark.parametrize("component,add", [(ShopCart, "cart.add"), (Shop, "shop.add")], ids=["atelier", "pulse"])

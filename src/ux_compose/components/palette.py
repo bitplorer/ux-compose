@@ -24,7 +24,7 @@ class Palette(Component):
 
     id = "palette"
     open = MorphState(False)
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     COMMANDS = (
         ("counter.inc", "Increase the counter"),
         ("tabs.select", "Open the Make tab"),

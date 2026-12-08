@@ -473,6 +473,17 @@ def _children_job():
     return _job[0]
 
 
+def _nt_resume(handle) -> int:
+    """NtResumeProcess on ``handle``; its NTSTATUS, negative on failure."""
+    import ctypes
+    from ctypes import wintypes
+
+    ntdll = ctypes.WinDLL("ntdll")
+    ntdll.NtResumeProcess.argtypes = (wintypes.HANDLE,)
+    ntdll.NtResumeProcess.restype = ctypes.c_long
+    return ntdll.NtResumeProcess(handle)
+
+
 def _join_job(proc: subprocess.Popen | None, *, resume: bool = False) -> None:
     """Put ``proc`` in the job (Windows); ``resume`` starts a suspended one."""
     job = None if proc is None else _children_job()
@@ -487,9 +498,14 @@ def _join_job(proc: subprocess.Popen | None, *, resume: bool = False) -> None:
     joined = k32.AssignProcessToJobObject(job, handle)
     err = ctypes.get_last_error()
     if resume:
-        ntdll = ctypes.WinDLL("ntdll")
-        ntdll.NtResumeProcess.argtypes = (wintypes.HANDLE,)
-        ntdll.NtResumeProcess(handle)
+        status = _nt_resume(handle)
+        if status < 0:  # NTSTATUS error: it would stay suspended yet look alive
+            proc.kill()
+            proc.wait()
+            raise OSError(
+                f"serve-dev: could not resume pid {proc.pid} "
+                f"(NTSTATUS {status & 0xFFFFFFFF:#010x}); killed it"
+            )
     if not joined:
         print(
             f"serve-dev: pid {proc.pid} is not tied to origin (error {err}); "
@@ -787,7 +803,9 @@ def run(
             handle = start_tunnel(provider, port, token=tunnel_token, host=host)
             tunnel_holder[0] = handle
             if handle:
-                _join_job(handle.process)  # same shortcut as the Tailwind watch below
+                # shortcut: joined after start; ngrok and cloudflared are one
+                # native process each. Spawn suspended (like _spawn) if one forks.
+                _join_job(handle.process)
                 print(f"tunnel[{handle.provider}]: {handle.public_url}")
         except Exception as exc:
             print(f"tunnel failed: {exc}", file=sys.stderr)
@@ -899,11 +917,12 @@ def run(
     try:
         if css_watch:
             with stop.held():
-                css_watcher = start_tailwind_watch(cwd=root)
-                # shortcut: joined after it starts, so a child it made in that
-                # moment is outside the job. Tailwind's CLI is one process; move
-                # the Popen here (suspended, like _spawn) if that changes.
-                _join_job(css_watcher)
+                # Suspended until in the job, like _spawn: a node_modules/.bin
+                # tailwind.cmd starts node.exe, which must not escape.
+                css_watcher = start_tailwind_watch(
+                    cwd=root, creationflags=_CREATE_SUSPENDED if _children_job() else 0
+                )
+                _join_job(css_watcher, resume=True)
         with stop.held():
             channel_holder[0] = _spawn(
                 channel_cmd,

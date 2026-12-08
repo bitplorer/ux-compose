@@ -92,7 +92,7 @@ class Command(Component):
     )
 
     open = MorphState(False)
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def on_run(self, key: str) -> str:
@@ -230,11 +230,9 @@ class Command(Component):
             data_open="1" if is_open else "0",
         )
 
-    def _take_q(self, q: str = "", **kwargs):
+    def _take_q(self, q: str = ""):
         if q:
             self.query = str(q)
-        elif kwargs.get("q") is not None:
-            self.query = str(kwargs["q"])
 
     @action(caps=())
     def open_pal(self):
@@ -258,10 +256,10 @@ class Command(Component):
         return update_with(self)
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("q", ""))
+    def set_field(self, field: str = "", value: str = "", q: str = ""):
+        # The browser posts the input under its own name (q).
         if field in ("q", "query"):
-            self.query = "" if raw is None else str(raw)
+            self.query = str(value or q or "")
             self._mark_dirty()
             return update_with(self)
         return None

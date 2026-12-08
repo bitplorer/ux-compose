@@ -128,8 +128,9 @@ class SpinButton(Component):
         )
 
     @action(caps=())
-    def set_value(self, value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get("value", "")
+    def set_value(self, value: str = ""):
+        # The browser posts the input under its own name (value). Unknown keys are refused.
+        raw = value
         lo, hi = int(self.MIN), int(self.MAX)
         try:
             self.value = max(lo, min(hi, int(raw)))

@@ -91,8 +91,9 @@ class Slider(Component):
         )
 
     @action(caps=())
-    def set_value(self, value: str = "40", **kwargs):
-        raw = value if value != "" else kwargs.get("value", "40")
+    def set_value(self, value: str = "40"):
+        # The browser posts the range input under its own name (value). Unknown keys are refused.
+        raw = value if value != "" else "40"
         try:
             self.value = max(0, min(100, int(raw)))
         except (TypeError, ValueError):

@@ -358,7 +358,7 @@ def test_the_worker_key_reaches_only_the_workers(tmp_path, monkeypatch):
     monkeypatch.delenv(WORKER_KEY_ENV, raising=False)
     seen: dict[str, str | None] = {}
 
-    def fake_tailwind_watch(cwd):
+    def fake_tailwind_watch(cwd, **kw):
         seen["tailwind"] = os.environ.get(WORKER_KEY_ENV)
 
     def fake_origin(spawned):

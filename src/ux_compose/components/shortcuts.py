@@ -25,7 +25,7 @@ class Shortcuts(Component):
 
     id = "shortcuts"
     open = MorphState(False)
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     KEYS = (
         ("g t", "Go to table"),
         ("g b", "Go to bag"),

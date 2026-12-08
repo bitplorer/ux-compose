@@ -59,7 +59,7 @@ class SearchBar(Component):
 
     OPTIONS = ("Linen work shirt", "Oak serving board", "Wool throw", "Clay pourer")
 
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def _hits(self):
@@ -102,9 +102,9 @@ class SearchBar(Component):
         )
 
     @action(caps=())
-    def set_field(self, field: str = "", value: str = "", **kwargs):
-        raw = value if value != "" else kwargs.get(field, kwargs.get("q", ""))
-        self.query = "" if raw is None else str(raw)
+    def set_field(self, field: str = "", value: str = "", q: str = ""):
+        # The browser posts the input under its own name (q).
+        self.query = str(value or q or "")
         self.dirty = "b" if self.dirty == "a" else "a"
         return update_with(self)
 

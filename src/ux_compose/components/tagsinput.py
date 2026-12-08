@@ -58,7 +58,7 @@ class TagsInput(Component):
     )
 
     tags = MorphState(("linen", "oak"))
-    draft = MorphState("")
+    draft = MorphState("", validate=lambda d: str(d)[:64])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def _mark(self):

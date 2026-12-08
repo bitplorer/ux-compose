@@ -55,7 +55,7 @@ class Newsletter(Component):
         "text-sm font-semibold text-stone-50 hover:bg-stone-700"
     )
 
-    email = MorphState("")
+    email = MorphState("", validate=lambda e: str(e)[:254])  # cap per-visitor store (RFC 5321)
     error = MorphState("")
     done = MorphState(False)
     dirty = MorphState("idle")

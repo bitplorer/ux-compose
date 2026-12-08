@@ -58,7 +58,7 @@ class ColorPicker(Component):
     )
 
     value = MorphState("linen")
-    hex = MorphState("#e7e5e4")
+    hex = MorphState("#e7e5e4", validate=lambda h: str(h)[:32])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def _swatches(self):

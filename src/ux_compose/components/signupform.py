@@ -24,7 +24,7 @@ from ux_compose.author import act, field
 
 class SignupForm(Component):
     id = "signup"
-    email = MorphState("")
+    email = MorphState("", validate=lambda e: str(e)[:254])  # cap per-visitor store (RFC 5321)
     error = MorphState("")
     ok = MorphState(False)
     attempts = RefState(0)

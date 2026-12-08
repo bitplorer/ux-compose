@@ -55,6 +55,7 @@ from ux_compose.components.shelf import Shelf
 from ux_compose.components.shopview import ShopView
 from ux_compose.components.shortcuts import Shortcuts
 from ux_compose.components.slider import Slider
+from ux_compose.components.signupform import SignupForm
 from ux_compose.components.sliderfield import SliderField
 from ux_compose.components.spinbutton import SpinButton
 from ux_compose.components.table import Table
@@ -218,6 +219,38 @@ def test_a_10kb_query_is_stored_and_painted_capped(case, tmp_path):
     assert "z" * 200 in page and "z" * 201 not in page
     store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
     assert b"z" * 200 in store and b"z" * 201 not in store
+
+
+# component, openers (action, sealed), action, sealed, typed field, cap
+TYPED_CASES = [
+    (Chat, (), "chat.set_field", {}, "text", 500),
+    (TagsInput, (), "tagsinput.set_field", {}, "tag", 64),
+    (Newsletter, (), "newsletter.set_field", {}, "email", 254),
+    (SignupForm, (), "signup.submit", {}, "email", 254),
+    (Coupon, (), "coupon.check", {}, "code", 64),
+    (Wizard, (), "wizard.next", {}, "name", 200),
+    (CheckoutFlow, (), "checkout.next", {}, "name", 200),
+    (Login, (), "login.set_field", {"field": "email"}, "email", 254),
+    (Login, (("login.set_mode", {"mode": "signup"}),), "login.set_field", {"field": "name"}, "name", 200),
+    (LimitedNote, (), "limited.type", {}, "text", 500),
+    (Autosave, (), "autosave.type", {}, "text", 2000),
+    (InlineEdit, (("inline.edit", {}),), "inline.save", {}, "text", 200),
+    (ColorPicker, (), "colorpicker.set_field", {}, "hex", 32),
+]
+
+
+@pytest.mark.parametrize("case", TYPED_CASES, ids=lambda c: f"{c[0].__name__}-{c[4]}")
+def test_a_10kb_typed_field_is_stored_capped(case, tmp_path):
+    """Every typed per-visitor MorphState string is capped, not held at Channel's 256 KB request limit."""
+    component, openers, action, sealed, field, cap = case
+    _app, asgi, _inst = visitor_flow.boot(component, "TypedCap")
+    alice, _ = visitor_flow.visit(asgi)
+    for opener, opener_sealed in openers:
+        assert visitor_flow.browser_post(asgi, alice, opener, opener_sealed).status_code == 200
+    r = visitor_flow.browser_post(asgi, alice, action, sealed, {field: _LONG})
+    assert r.status_code == 200 and r.json()["ok"] is True, r.text[:300]
+    store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*")).lower()  # coupon codes are upper-cased
+    assert b"z" * cap in store and b"z" * (cap + 1) not in store
 
 
 @pytest.mark.parametrize(

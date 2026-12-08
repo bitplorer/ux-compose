@@ -241,7 +241,8 @@ def _click(browser: _Chrome, origin: str, name: str) -> tuple[int, str]:
     return browser.hits - before, html
 
 
-@pytest.mark.parametrize("name", UNTRUSTED)
+# "markup": ux-channel strips on* from a Markup morph too (see below).
+@pytest.mark.parametrize("name", (*UNTRUSTED, "markup"))
 def test_chromium_untrusted_morph_string_runs_no_script(live, name):
     browser, origin = live
     hits, html = _click(browser, origin, name)
@@ -262,7 +263,6 @@ def test_chromium_motion_markup_runs_no_script_and_the_oracle_is_live(live):
     before = browser.hits
     _eval(browser, f"document.getElementById('stage').innerHTML = {json.dumps(STAGE)}")
     _eval(browser, _FIRE_ZONE)
-    time.sleep(0.2)
     assert browser.hits > before
 
 

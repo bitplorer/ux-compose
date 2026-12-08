@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [host reference](docs/reference/host.md#visitor-identity).
 - A logged-in identity that starts with `anon:` is not accepted as the
   subject, so a login cannot take an anonymous visitor's state.
+- `uxcompose serve restart-channel` keeps once-Cap use records
+  (`cek/once/`) when it empties the shared sqlite bag, so a spent
+  once-Cap is still refused after the restart.
 
 ### Added
 

@@ -110,10 +110,11 @@ class Newsletter(Component):
 
     @action(caps=("list.subscribe",))
     def subscribe(self, email: str = ""):
+        too_long = len(str(email)) > 254  # the store keeps 254; never subscribe a cut-down address
         if email:
             self.email = email
         addr = str(self.email or "").strip()
-        if "@" not in addr or "." not in addr.split("@")[-1]:
+        if too_long or "@" not in addr or "." not in addr.split("@")[-1]:
             self.error = "Enter a valid email address."
             self.dirty = "b" if self.dirty == "a" else "a"
             return update_with(self, extra_ops=[notify("Check the email")])

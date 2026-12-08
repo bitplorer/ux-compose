@@ -256,6 +256,33 @@ def test_a_10kb_typed_field_is_stored_capped(case, tmp_path):
     assert b"z" * cap in store and b"z" * (cap + 1) not in store
 
 
+def test_tags_are_bounded_in_count():
+    """Each typed tag is a new chip: the set stops at ``MAX_TAGS``."""
+    app = App.boot("TagCount")
+    app.add(TagsInput)
+    inst = app.behavior.get(TagsInput.id)
+    for i in range(TagsInput.MAX_TAGS + 1):
+        app.dispatch("tagsinput.add", tag=f"t{i}")
+    assert len(inst.tags) == TagsInput.MAX_TAGS == 20
+
+
+@pytest.mark.parametrize(
+    "component,action,extra,accepted",
+    [(Newsletter, "newsletter.subscribe", {}, "done"), (SignupForm, "signup.submit", {}, "ok"),
+     (Login, "login.submit", {"password": "password12"}, "authed")],
+    ids=["newsletter", "signup", "login"],
+)
+@pytest.mark.parametrize("email,ok", [("ada@atelier.test", True), ("ada@atelier.test" + "m" * 1000, False)],
+                         ids=["valid", "1016-chars"])
+def test_an_over_long_email_is_refused_not_cut_down(component, action, extra, accepted, email, ok):
+    """The store keeps 254 chars; a longer address is refused, never accepted as its first 254."""
+    app = App.boot("EmailCap", strict_caps=False)
+    app.add(component)
+    inst = app.behavior.get(component.id)
+    app.dispatch(action, email=email, **extra)
+    assert bool(getattr(inst, accepted)) is ok
+
+
 @pytest.mark.parametrize(
     "component,action", [(Palette, "palette.type"), (Shelf, "shelf.set_query"), (Shortcuts, "shortcuts.type")]
 )

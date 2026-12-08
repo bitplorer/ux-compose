@@ -276,6 +276,11 @@ def test_the_tailwind_watch_starts_suspended_until_it_is_in_the_job(tmp_path, mo
     from ux_compose import tailwind
     from ux_compose.cli import serve_dev
 
+    if sys.platform == "win32":
+        try:
+            serve_dev._children_job()
+        except OSError as exc:
+            pytest.skip(f"no Job Object on this runner: {exc}")
     seen = {}
     watcher = object()
     css = (tmp_path / "input.css", tmp_path / "out" / "output.css")
@@ -283,8 +288,13 @@ def test_the_tailwind_watch_starts_suspended_until_it_is_in_the_job(tmp_path, mo
     monkeypatch.setattr(
         tailwind, "resolve_tailwind", lambda **kw: SimpleNamespace(argv=["tailwindcss"], source="test")
     )
+
+    def fake_popen(cmd, **kw):
+        seen["popen"] = (cmd, kw)
+        return watcher
+
     # The real start_tailwind_watch runs; only the OS spawn is replaced.
-    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.setdefault("popen", (cmd, kw)) and watcher)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
     monkeypatch.setattr(
         serve_dev, "_join_job", lambda proc, resume=False: seen.setdefault("joined", (proc, resume))
     )

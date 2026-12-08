@@ -57,7 +57,8 @@ class TagsInput(Component):
         "border-0 bg-stone-800 px-5 text-sm font-medium text-stone-50"
     )
 
-    tags = MorphState(("linen", "oak"))
+    MAX_TAGS = 20
+    tags = MorphState(("linen", "oak"))  # per visitor; capped at MAX_TAGS
     draft = MorphState("", validate=lambda d: str(d)[:64])  # cap per-visitor store
     dirty = MorphState("idle")
 
@@ -109,7 +110,7 @@ class TagsInput(Component):
     def add(self, tag: str = ""):
         name = (tag or str(self.draft or "")).strip().lower()[:64]  # cap per-visitor store
         cur = tuple(self.tags or ())
-        if name and name not in cur:
+        if name and name not in cur and len(cur) < self.MAX_TAGS:
             self.tags = cur + (name,)
         self.draft = ""
         self._mark()

@@ -63,9 +63,10 @@ class SignupForm(Component):
     @action(caps=("account.create",))
     def submit(self, email: str = ""):
         self.attempts = int(self.attempts or 0) + 1
+        too_long = len(str(email)) > 254  # the store keeps 254; never accept a cut-down address
         self.email = (email or self.email or "").strip()
         self.ok = False
-        if "@" not in str(self.email) or "." not in str(self.email).split("@")[-1]:
+        if too_long or "@" not in str(self.email) or "." not in str(self.email).split("@")[-1]:
             self.error = "Enter a valid email"
             return update_with(self, extra_ops=[notify("invalid")])
         self.error = ""

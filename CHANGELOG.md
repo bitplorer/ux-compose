@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each tag 64, coupon code 64,
   newsletter / signup / login email 254, wizard / checkout / login name
   200, autosave draft 2000, inline-edit text 200, color-picker hex 32.
+  Tags input holds at most `MAX_TAGS` (20) tags. Newsletter, signup and
+  login refuse an email over 254 characters instead of accepting its
+  first 254.
 - **Breaking:** `Chat.peer_done` (the house's reply into the shared room)
   needs the `chat.peer` Cap. It was public (`caps=()`), so any visitor
   could POST it through a host `/act` door and push the room's 100-row

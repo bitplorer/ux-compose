@@ -449,6 +449,7 @@ class Login(Component):
         password: str = "",
         name: str = "",
     ):
+        too_long = len(str(email)) > 254  # the store keeps 254; never sign in a cut-down address
         self._take_fields(email=email, name=name)
         self._clear_errors()
         is_signup = str(self.mode or "login") == "signup"
@@ -460,7 +461,7 @@ class Login(Component):
         if is_signup and len(name) < 2:
             self.err_name = "Enter your full name."
             ok = False
-        if not _email_ok(email):
+        if too_long or not _email_ok(email):
             self.err_email = "Enter a valid email address."
             ok = False
         if not password:

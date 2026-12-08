@@ -147,7 +147,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Sibling pins: ux-behavior @ `efe73d4` (#26: a page GET reads a fresh copy of a RefState seed; #27: `control(sub=)`, `DISPATCH_OPS_DROPPED` warning), ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `bf1ca5e` (#22: the player strips unsafe HTML from `html=` payloads), ux-channel @ `28b13f7` (#87 one Redis URL, #88 client ops scoped per dispatch, #89 once-Cap use recorded in the shared state store, #90 nested session quantity check and production boot refuses a Redis URL without the redis extra).
+- Sibling pins: ux-behavior @ `efe73d4` (#26: a page GET reads a fresh copy of a RefState seed; #27: `control(sub=)`, `DISPATCH_OPS_DROPPED` warning), ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `bf1ca5e` (#22: the player strips unsafe HTML from `html=` payloads), ux-channel @ `bf51d80` (#87 one Redis URL, #88 client ops scoped per dispatch, #89 once-Cap use recorded in the shared state store, #90 nested session quantity check and production boot refuses a Redis URL without the redis extra, #93 `dispatch_peer` binds its Cap to `principal=` or mints it `once=True`).
 
 ### Fixed
 

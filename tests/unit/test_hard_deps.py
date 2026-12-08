@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 UX_DOM_SHA = "d6004277d7a0f0c4a912dc01a585a193d512f59c"
-UX_CHANNEL_SHA = "28b13f76f3093452fe311adaa878c6cab230831b"
+UX_CHANNEL_SHA = "bf51d80bcd60e8a0f1d2950fa473d055dcba5abb"
 UX_BEHAVIOR_SHA = "efe73d4500ff174f3d342d3ad986711f27e46e67"
 UX_MOTION_SHA = "bf1ca5e87a56c4c833367e6d7dfbb21935d5118b"
 

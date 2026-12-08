@@ -254,6 +254,39 @@ def test_stop_ends_a_child_and_its_grandchild(tmp_path):
     assert not _pid_alive(grandchild)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Job Object + NtResumeProcess are Windows only")
+def test_a_failed_resume_kills_the_suspended_worker_and_says_so(tmp_path, monkeypatch):
+    """A worker left suspended would look alive to the watcher forever."""
+    from ux_compose.cli import serve_dev
+
+    started = []
+    real_popen = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(real_popen(*a, **k)) or started[-1])
+    monkeypatch.setattr(serve_dev, "_nt_resume", lambda handle: -0x3FFFFFFF, raising=False)  # 0xC0000001
+    with pytest.raises(OSError, match="could not resume"):
+        serve_dev._spawn([sys.executable, "-c", "import time; time.sleep(60)"], cwd=str(tmp_path))
+    assert started and started[0].poll() is not None
+
+
+def test_the_tailwind_watch_starts_suspended_until_it_is_in_the_job(tmp_path, monkeypatch):
+    """A node_modules/.bin tailwind.cmd starts node.exe; it must not run before the job join."""
+    from tests.unit.test_secret_readiness import _run_serve_dev
+    from ux_compose import tailwind
+    from ux_compose.cli import serve_dev
+
+    seen = {}
+    watcher = object()
+    monkeypatch.setattr(tailwind, "start_tailwind_watch", lambda cwd, **kw: seen.update(kw) or watcher)
+    monkeypatch.setattr(
+        serve_dev, "_join_job", lambda proc, resume=False: seen.setdefault("joined", (proc, resume))
+    )
+    rc, _spawned = _run_serve_dev(tmp_path, monkeypatch, lambda spawned: None, css_watch=True)
+    assert rc == 0
+    suspended = serve_dev._CREATE_SUSPENDED if serve_dev._children_job() else 0
+    assert seen["creationflags"] == suspended
+    assert seen["joined"] == (watcher, True)
+
+
 @pytest.mark.parametrize(
     "args, url",
     [([], "http://127.0.0.1:8080"), (["--host", "::1"], "http://[::1]:8080"),

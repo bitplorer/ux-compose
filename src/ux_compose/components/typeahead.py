@@ -79,7 +79,7 @@ class Typeahead(Component):
         "Clay cup",
     )
 
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     value = MorphState("")
     dirty = MorphState("idle")
 

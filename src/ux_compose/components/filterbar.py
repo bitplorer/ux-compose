@@ -82,7 +82,7 @@ class FilterBar(Component):
     )
 
     which = MorphState("all")
-    query = MorphState("")
+    query = MorphState("", validate=lambda q: str(q)[:200])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def _filters(self):

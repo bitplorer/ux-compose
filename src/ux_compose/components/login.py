@@ -151,7 +151,7 @@ class Login(Component):
     authed = MorphState(False)
     error_dirty = MorphState("idle")
 
-    email = MorphState("", validate=lambda e: str(e)[:254])  # cap per-visitor store (RFC 5321)
+    email = MorphState("", validate=lambda e: str(e)[:255])  # cap per-visitor store; 255 = RFC 5321's 254 + 1, so submit refuses a cut address
     name = MorphState("", validate=lambda n: str(n)[:200])  # cap per-visitor store
     err_email = RefState("")
     err_password = RefState("")
@@ -449,7 +449,6 @@ class Login(Component):
         password: str = "",
         name: str = "",
     ):
-        too_long = len(str(email)) > 254  # the store keeps 254; never sign in a cut-down address
         self._take_fields(email=email, name=name)
         self._clear_errors()
         is_signup = str(self.mode or "login") == "signup"
@@ -461,7 +460,7 @@ class Login(Component):
         if is_signup and len(name) < 2:
             self.err_name = "Enter your full name."
             ok = False
-        if too_long or not _email_ok(email):
+        if len(email) > 254 or not _email_ok(email):
             self.err_email = "Enter a valid email address."
             ok = False
         if not password:

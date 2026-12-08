@@ -24,7 +24,7 @@ from ux_compose.author import act, field
 
 class SignupForm(Component):
     id = "signup"
-    email = MorphState("", validate=lambda e: str(e)[:254])  # cap per-visitor store (RFC 5321)
+    email = MorphState("", validate=lambda e: str(e)[:255])  # cap per-visitor store; 255 = RFC 5321's 254 + 1, so submit refuses a cut address
     error = MorphState("")
     ok = MorphState(False)
     attempts = RefState(0)
@@ -63,10 +63,9 @@ class SignupForm(Component):
     @action(caps=("account.create",))
     def submit(self, email: str = ""):
         self.attempts = int(self.attempts or 0) + 1
-        too_long = len(str(email)) > 254  # the store keeps 254; never accept a cut-down address
         self.email = (email or self.email or "").strip()
         self.ok = False
-        if too_long or "@" not in str(self.email) or "." not in str(self.email).split("@")[-1]:
+        if len(str(self.email)) > 254 or "@" not in str(self.email) or "." not in str(self.email).split("@")[-1]:
             self.error = "Enter a valid email"
             return update_with(self, extra_ops=[notify("invalid")])
         self.error = ""

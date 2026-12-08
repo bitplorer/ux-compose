@@ -228,12 +228,12 @@ TYPED_CASES = [
     (TagsInput, (), "tagsinput.add", {}, "tag", 64),
     (FormLayout, (), "formlayout.set_field", {"field": "note"}, "note", 500),
     (FormLayout, (), "formlayout.submit", {}, "note", 500),
-    (Newsletter, (), "newsletter.set_field", {}, "email", 254),
-    (SignupForm, (), "signup.submit", {}, "email", 254),
+    (Newsletter, (), "newsletter.set_field", {}, "email", 255),
+    (SignupForm, (), "signup.submit", {}, "email", 255),
     (Coupon, (), "coupon.check", {}, "code", 64),
     (Wizard, (), "wizard.next", {}, "name", 200),
     (CheckoutFlow, (), "checkout.next", {}, "name", 200),
-    (Login, (), "login.set_field", {"field": "email"}, "email", 254),
+    (Login, (), "login.set_field", {"field": "email"}, "email", 255),
     (Login, (("login.set_mode", {"mode": "signup"}),), "login.set_field", {"field": "name"}, "name", 200),
     (LimitedNote, (), "limited.type", {}, "text", 500),
     (Autosave, (), "autosave.type", {}, "text", 2000),
@@ -267,19 +267,26 @@ def test_tags_are_bounded_in_count():
 
 
 @pytest.mark.parametrize(
-    "component,action,extra,accepted",
-    [(Newsletter, "newsletter.subscribe", {}, "done"), (SignupForm, "signup.submit", {}, "ok"),
-     (Login, "login.submit", {"password": "password12"}, "authed")],
+    "component,stage,action,extra,accepted",
+    [(Newsletter, ("newsletter.set_field", {}), "newsletter.subscribe", {}, "done"),
+     (SignupForm, ("signup.submit", {}), "signup.submit", {}, "ok"),
+     (Login, ("login.set_field", {"field": "email"}), "login.submit", {"password": "password12"}, "authed")],
     ids=["newsletter", "signup", "login"],
 )
 @pytest.mark.parametrize("email,ok", [("ada@atelier.test", True), ("ada@atelier.test" + "m" * 1000, False)],
                          ids=["valid", "1016-chars"])
-def test_an_over_long_email_is_refused_not_cut_down(component, action, extra, accepted, email, ok):
-    """The store keeps 254 chars; a longer address is refused, never accepted as its first 254."""
+@pytest.mark.parametrize("posted", [True, False], ids=["posted", "stored"])
+def test_an_over_long_email_is_refused_not_cut_down(component, stage, action, extra, accepted, email, ok, posted):
+    """A longer address than 254 is refused, never accepted as its first 254.
+
+    ``stored``: the address is typed first, then submit posts no email and reads the store.
+    """
     app = App.boot("EmailCap", strict_caps=False)
     app.add(component)
     inst = app.behavior.get(component.id)
-    app.dispatch(action, email=email, **extra)
+    if not posted:
+        app.dispatch(stage[0], email=email, **stage[1])
+    app.dispatch(action, **({"email": email} if posted else {}), **extra)
     assert bool(getattr(inst, accepted)) is ok
 
 

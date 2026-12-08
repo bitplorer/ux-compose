@@ -273,8 +273,12 @@ def test_tags_are_bounded_in_count():
      (Login, ("login.set_field", {"field": "email"}), "login.submit", {"password": "password12"}, "authed")],
     ids=["newsletter", "signup", "login"],
 )
-@pytest.mark.parametrize("email,ok", [("ada@atelier.test", True), ("ada@atelier.test" + "m" * 1000, False)],
-                         ids=["valid", "1016-chars"])
+@pytest.mark.parametrize(
+    "email,ok",
+    [("ada@atelier.test", True), ("ada@atelier.test" + "m" * 1000, False),
+     (" ada@atelier.test" + "m" * 1000, False)],  # a stripped space must not make room for the 255th char
+    ids=["valid", "1016-chars", "leading-space"],
+)
 @pytest.mark.parametrize("posted", [True, False], ids=["posted", "stored"])
 def test_an_over_long_email_is_refused_not_cut_down(component, stage, action, extra, accepted, email, ok, posted):
     """A longer address than 254 is refused, never accepted as its first 254.

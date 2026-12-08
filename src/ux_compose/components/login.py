@@ -151,7 +151,7 @@ class Login(Component):
     authed = MorphState(False)
     error_dirty = MorphState("idle")
 
-    email = MorphState("", validate=lambda e: str(e)[:255])  # cap per-visitor store; 255 = RFC 5321's 254 + 1, so submit refuses a cut address
+    email = MorphState("", validate=lambda e: str(e).strip()[:255])  # cap per-visitor store; 255 = RFC 5321's 254 + 1, so submit refuses a cut address
     name = MorphState("", validate=lambda n: str(n)[:200])  # cap per-visitor store
     err_email = RefState("")
     err_password = RefState("")

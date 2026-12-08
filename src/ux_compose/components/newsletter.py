@@ -55,7 +55,7 @@ class Newsletter(Component):
         "text-sm font-semibold text-stone-50 hover:bg-stone-700"
     )
 
-    email = MorphState("", validate=lambda e: str(e)[:255])  # cap per-visitor store; 255 = RFC 5321's 254 + 1, so submit refuses a cut address
+    email = MorphState("", validate=lambda e: str(e).strip()[:255])  # cap per-visitor store; 255 = RFC 5321's 254 + 1, so submit refuses a cut address
     error = MorphState("")
     done = MorphState(False)
     dirty = MorphState("idle")

@@ -309,7 +309,24 @@ def _watch(monkeypatch, ui_poll, restarting: bool) -> list:
         raise AssertionError("the channel is checked while it is being replaced")
 
     ui = SimpleNamespace(poll=lambda: ui_poll(stopping))
-    serve_dev._watch_workers(ui, [SimpleNamespace(poll=channel_poll)], flag, stopping)
+    errors: list[BaseException] = []
+
+    def watch() -> None:
+        try:
+            serve_dev._watch_workers(ui, [SimpleNamespace(poll=channel_poll)], flag, stopping)
+        except BaseException as exc:
+            errors.append(exc)
+
+    # A watcher that never returns fails here instead of wedging the run.
+    thread = threading.Thread(target=watch, daemon=True)
+    thread.start()
+    thread.join(timeout=10)
+    hung = thread.is_alive()
+    stopping.set()  # let a hung watcher exit before the signal fakes are undone
+    thread.join(timeout=10)
+    assert not hung, "_watch_workers did not return"
+    if errors:
+        raise errors[0]
     return sent
 
 

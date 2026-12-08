@@ -106,18 +106,21 @@ def test_serve_prod_without_secret_exits_2_with_one_line(tmp_path):
     env["PYTHONPATH"] = str(ROOT / "src")
     cmd = [sys.executable, "-P", "-m", "ux_compose.cli", "serve", "prod",
            "--host", "127.0.0.1", "--port", str(_free_port())]
-    started = time.monotonic()
     proc = subprocess.run(cmd, cwd=app_dir, env=env, capture_output=True, text=True, timeout=30)
-    elapsed = time.monotonic() - started
     out = proc.stdout + proc.stderr
     assert proc.returncode == 2, out
-    assert elapsed < 5, elapsed
+    # Refused before uvicorn starts, not after a startup failure.
+    assert "Started server process" not in out
+    assert "Uvicorn running" not in out
     assert _MISSING in proc.stderr
     assert "Traceback" not in out
 
 
-def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False):
-    """serve_dev.run with fake workers; ``fake_origin(spawned)`` stands in for the origin."""
+def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False, exit_code=lambda n: None):
+    """serve_dev.run with fake workers; ``fake_origin(spawned)`` stands in for the origin.
+
+    ``exit_code(n)`` is what the n-th spawned worker's ``poll()`` returns (None: alive).
+    """
     import signal
 
     import uvicorn
@@ -129,19 +132,21 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     spawned: list[tuple[list[str], dict]] = []
 
     class _Proc:
-        returncode = None
         pid = 0
 
+        def __init__(self, n: int):
+            self.returncode = exit_code(n)
+
         def poll(self):
-            return None
+            return self.returncode
 
     def fake_spawn(cmd, *, cwd, extra_env=None, pass_fds=()):
         spawned.append((cmd, dict(extra_env or {})))
-        return _Proc()
+        return _Proc(len(spawned))
 
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)
     monkeypatch.setattr(serve_dev, "_stop", lambda *procs: None)
-    monkeypatch.setattr(serve_dev, "worker_state", lambda port, key: state)
+    monkeypatch.setattr(serve_dev, "worker_state", state if callable(state) else lambda port, key: state)
     monkeypatch.setattr(serve_dev, "_watch_workers", lambda *a: None)
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
@@ -166,19 +171,23 @@ def _wait_spawns(spawned, n: int) -> None:
         time.sleep(0.05)
 
 
-def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkeypatch):
-    """serve_dev.run hands the same dev_session_env to ui, channel and a channel respawn."""
+def _ask_restart(tmp_path) -> None:
+    """Ask for one channel restart, as `serve restart-channel` does:
+    SIGUSR1 on POSIX, a new request token on Windows."""
     import signal
 
     usr1 = getattr(signal, "SIGUSR1", None)
+    if usr1 is not None:
+        signal.getsignal(usr1)(usr1, None)
+    else:
+        write_restart_request(str(tmp_path), "ab" * 16)
+
+
+def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkeypatch):
+    """serve_dev.run hands the same dev_session_env to ui, channel and a channel respawn."""
 
     def fake_origin(spawned):
-        # Ask for one channel restart, as `serve restart-channel` does:
-        # SIGUSR1 on POSIX, a new request token on Windows.
-        if usr1 is not None:
-            signal.getsignal(usr1)(usr1, None)
-        else:
-            write_restart_request(str(tmp_path), "ab" * 16)
+        _ask_restart(tmp_path)
         _wait_spawns(spawned, 3)
 
     rc, spawned = _run_serve_dev(tmp_path, monkeypatch, fake_origin)
@@ -188,6 +197,138 @@ def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkey
     assert len(secrets_seen) == 1 and None not in secrets_seen
     assert all(env.get("DEBUG") == "1" for _cmd, env in spawned)
     assert "UX_CHANNEL_SECRET" not in os.environ
+
+
+def _jumping_clock(monkeypatch) -> None:
+    """serve_dev's clock moves 60s per read: any wall-clock budget runs out at once."""
+    from types import SimpleNamespace
+
+    from ux_compose.cli import serve_dev
+
+    clock = [0.0]
+
+    def tick() -> float:
+        clock[0] += 60
+        return clock[0]
+
+    monkeypatch.setattr(serve_dev, "time", SimpleNamespace(time=tick, monotonic=tick, sleep=time.sleep))
+
+
+def _restart_done(monkeypatch):
+    """An Event set when serve_dev releases a channel restart (after its last print)."""
+    import threading
+
+    from ux_compose.cli import serve_dev
+
+    done = threading.Event()
+    release = serve_dev.release_channel_restart
+
+    def released(*args):
+        release(*args)
+        done.set()
+
+    monkeypatch.setattr(serve_dev, "release_channel_restart", released)
+    return done
+
+
+def test_slow_workers_are_waited_for_not_failed(tmp_path, monkeypatch, capsys):
+    """A cold start on a loaded machine outlasts any fixed budget. The workers
+    first answer on the ninth ask; the notice repeats while they start."""
+    _jumping_clock(monkeypatch)
+    asks: list[int] = []
+
+    def state(port, key):
+        asks.append(port)
+        return "ours" if len(asks) > 8 else "closed"
+
+    rc, spawned = _run_serve_dev(tmp_path, monkeypatch, lambda spawned: None, state=state)
+    err = capsys.readouterr().err
+    assert rc == 0, err
+    assert len(spawned) == 2
+    assert err.count("serve-dev: ui and channel worker still starting after ") >= 2, err
+
+
+def test_a_slow_channel_restart_is_waited_for(tmp_path, monkeypatch, capsys):
+    """The respawned channel first answers on its eighth ask; no budget fails it."""
+    _jumping_clock(monkeypatch)
+    done = _restart_done(monkeypatch)
+    asks: list[int] = []
+
+    def state(port, key):
+        asks.append(port)  # asks 1-2: the first bind of ui and channel
+        return "ours" if len(asks) <= 2 or len(asks) > 9 else "closed"
+
+    def fake_origin(spawned):
+        _ask_restart(tmp_path)
+        assert done.wait(10), "restart never finished"
+
+    rc, spawned = _run_serve_dev(tmp_path, monkeypatch, fake_origin, state=state)
+    out, err = capsys.readouterr()
+    assert rc == 0, err
+    assert len(spawned) == 3
+    assert "serve-dev: channel worker restarted" in out
+    assert "serve-dev: channel worker (restart) still starting after " in err
+
+
+def test_a_channel_that_dies_during_its_restart_ends_the_wait(tmp_path, monkeypatch, capsys):
+    """The respawned channel exits before it ever answers: the restart stops waiting."""
+    done = _restart_done(monkeypatch)
+    asks: list[int] = []
+
+    def state(port, key):
+        asks.append(port)
+        return "ours" if len(asks) <= 2 else "closed"
+
+    def fake_origin(spawned):
+        _ask_restart(tmp_path)
+        assert done.wait(10), "restart kept waiting on a dead worker"
+
+    rc, spawned = _run_serve_dev(
+        tmp_path, monkeypatch, fake_origin, state=state, exit_code=lambda n: 3 if n == 3 else None
+    )
+    err = capsys.readouterr().err
+    assert rc == 0, err
+    assert "serve-dev: channel worker exited 3 on restart" in err
+
+
+def _watch(monkeypatch, ui_poll, restarting: bool) -> list:
+    """Run _watch_workers once against fakes; return the stop signals it sent."""
+    import threading
+    from types import SimpleNamespace
+
+    from ux_compose.cli import serve_dev
+
+    sent: list = []
+    monkeypatch.setattr(serve_dev.signal, "raise_signal", lambda sig: sent.append(sig))
+    monkeypatch.setattr(serve_dev.os, "kill", lambda pid, sig: sent.append(sig))
+    stopping, flag = threading.Event(), threading.Event()
+    if restarting:
+        flag.set()
+
+    def channel_poll():
+        raise AssertionError("the channel is checked while it is being replaced")
+
+    ui = SimpleNamespace(poll=lambda: ui_poll(stopping))
+    serve_dev._watch_workers(ui, [SimpleNamespace(poll=channel_poll)], flag, stopping)
+    return sent
+
+
+def test_a_ui_death_during_a_channel_restart_stops_the_origin(monkeypatch):
+    sent = _watch(monkeypatch, lambda stopping: 1, restarting=True)
+    assert len(sent) == 1
+
+
+def test_a_channel_restart_alone_does_not_stop_the_origin(monkeypatch):
+    polls: list[int] = []
+
+    def ui_alive(stopping):
+        polls.append(1)
+        if len(polls) == 3:
+            stopping.set()
+        return None
+
+    assert _watch(monkeypatch, ui_alive, restarting=True) == []
+    assert len(polls) == 3
 
 
 def test_a_stale_request_token_does_not_restart_the_channel(tmp_path, monkeypatch):

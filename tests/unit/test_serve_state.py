@@ -6,10 +6,13 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose.cli.serve_state import (
+    ONCE_PREFIX,
     REDIS_URL_ENV,
     STATE_STORE_ENV,
     STATE_STORE_NAME,
@@ -44,6 +47,30 @@ def test_lifecycle_exports_env_and_clears_kv(tmp_path, monkeypatch):
     drop_shared_state(tmp_path)
     assert not path.exists()
     assert _state_store_will_be_undone(monkeypatch)
+
+
+def test_restart_clear_keeps_once_cap_use_so_a_replay_is_refused(tmp_path, monkeypatch):
+    from cek_host import OnceUsed
+    from ux_channel.cek.runtime_host import StateStoreOnceBackend
+    from ux_channel.host.stores import FileStateStore
+
+    assert ONCE_PREFIX == StateStoreOnceBackend.PREFIX
+    path = tmp_path / STATE_STORE_NAME
+    monkeypatch.setenv(STATE_STORE_ENV, str(path))
+    store = FileStateStore(str(path))
+    store.set("n", 1)
+    StateStoreOnceBackend(store, ttl_s=600).commit("jti-1")
+    store.close()
+
+    assert clear_shared_state()
+
+    store = FileStateStore(str(path))
+    try:
+        assert store.get("n") is None
+        with pytest.raises(OnceUsed):
+            StateStoreOnceBackend(store, ttl_s=600).ensure_available("jti-1")
+    finally:
+        store.close()
 
 
 def test_prepare_does_not_export_file_store_when_redis_url_set(tmp_path, monkeypatch):

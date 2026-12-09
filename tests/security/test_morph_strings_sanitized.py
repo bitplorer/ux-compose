@@ -241,7 +241,8 @@ def _click(browser: _Chrome, origin: str, name: str) -> tuple[int, str]:
     return browser.hits - before, html
 
 
-@pytest.mark.parametrize("name", UNTRUSTED)
+# "markup": ux-channel strips on* from a Markup morph too (see below).
+@pytest.mark.parametrize("name", (*UNTRUSTED, "markup"))
 def test_chromium_untrusted_morph_string_runs_no_script(live, name):
     browser, origin = live
     hits, html = _click(browser, origin, name)
@@ -250,14 +251,19 @@ def test_chromium_untrusted_morph_string_runs_no_script(live, name):
     assert "onmouseover" not in html and "onerror" not in html
 
 
-# ux-channel (d34448c, #63) removes on* from every morph, Markup or not, so
-# only the motion player's enter html can still run a handler: it is the
-# oracle that proves the Chromium harness sees script.
-@pytest.mark.parametrize("name", ("motion_markup",))
-def test_chromium_markup_morph_runs_script_so_the_oracle_is_live(live, name):
+# ux-channel (d34448c, #63) removes on* from every morph and the ux-motion
+# player (bf1ca5e, #22) from every enter html, Markup or not. No client path
+# runs a handler now, so the oracle writes STAGE into #stage itself to prove
+# the Chromium harness sees script.
+def test_chromium_motion_markup_runs_no_script_and_the_oracle_is_live(live):
     browser, origin = live
-    hits, html = _click(browser, origin, name)
-    assert hits > 0, html
+    hits, html = _click(browser, origin, "motion_markup")
+    assert hits == 0, html
+    assert "onmouseover" not in html and "onerror" not in html
+    before = browser.hits
+    _eval(browser, f"document.getElementById('stage').innerHTML = {json.dumps(STAGE)}")
+    _eval(browser, _FIRE_ZONE)
+    assert browser.hits > before
 
 
 def test_chromium_tree_morph_keeps_hx_and_alpine_attributes(live):

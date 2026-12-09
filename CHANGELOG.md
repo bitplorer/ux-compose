@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [host reference](docs/reference/host.md#visitor-identity).
 - A logged-in identity that starts with `anon:` is not accepted as the
   subject, so a login cannot take an anonymous visitor's state.
+- `uxcompose serve restart-channel` keeps once-Cap use records
+  (`cek/once/`) when it empties the shared sqlite bag, so a spent
+  once-Cap is still refused after the restart.
 
 ### Added
 
@@ -150,6 +153,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scripts/chrome_floor.py` is the Chrome 155 check. CI and the Login and PasswordField browser tests call that script. A major below 155, a version with no digits, a broken binary, and a missing binary exit non-zero.
 - Login's password input carries `data-ux-keep-value`. The server still paints `value=""`. ux-channel @ `0ffe8e9907cd1a0701ffc8cb2e5414d6b39d2996` (#64 merge) copies the live value in that browser after Show and Hide. Password and text are one class, so Show keeps the typed password. PasswordField's secret input does not carry the mark: Hold and Hide clear the plain-text field, because Reveal is what puts the secret on screen and this field is always `type="text"`.
 - `App.control` and `App.mint_cap` take the action name positionally. A payload key named `action` passes through, as it does for `App.dispatch`.
+
+### Changed
+
+- Sibling pins: ux-behavior @ `efe73d4` (#26: a page GET reads a fresh copy of a RefState seed; #27: `control(sub=)`, `DISPATCH_OPS_DROPPED` warning), ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `bf1ca5e` (#22: the player strips unsafe HTML from `html=` payloads), ux-channel @ `bf51d80` (#87 one Redis URL, #88 client ops scoped per dispatch, #89 once-Cap use recorded in the shared state store, #90 nested session quantity check and production boot refuses a Redis URL without the redis extra, #93 `dispatch_peer` binds its Cap to `principal=` or mints it `once=True`).
 
 ### Fixed
 

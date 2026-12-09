@@ -151,8 +151,8 @@ class Login(Component):
     authed = MorphState(False)
     error_dirty = MorphState("idle")
 
-    email = MorphState("")
-    name = MorphState("")
+    email = MorphState("", validate=lambda e: str(e)[:255])  # raw, unstripped: length 255 iff cut (RFC 5321 max is 254); submit refuses it
+    name = MorphState("", validate=lambda n: str(n)[:200])  # cap per-visitor store
     err_email = RefState("")
     err_password = RefState("")
     err_name = RefState("")
@@ -460,7 +460,7 @@ class Login(Component):
         if is_signup and len(name) < 2:
             self.err_name = "Enter your full name."
             ok = False
-        if not _email_ok(email):
+        if len(str(self.email or "")) > 254 or not _email_ok(email):
             self.err_email = "Enter a valid email address."
             ok = False
         if not password:

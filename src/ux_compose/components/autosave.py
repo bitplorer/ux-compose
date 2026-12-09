@@ -29,7 +29,7 @@ class Autosave(Component):
 
     id = "autosave"
     unsaved = MorphState(False)
-    draft = MorphState("Quiet pieces for a working house.")
+    draft = MorphState("Quiet pieces for a working house.", validate=lambda d: str(d)[:2000])  # cap per-visitor store
     saved = MorphState("clean")
     dirty = MorphState("idle")
 

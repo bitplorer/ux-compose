@@ -55,6 +55,7 @@ from ux_compose.components.shelf import Shelf
 from ux_compose.components.shopview import ShopView
 from ux_compose.components.shortcuts import Shortcuts
 from ux_compose.components.slider import Slider
+from ux_compose.components.signupform import SignupForm
 from ux_compose.components.sliderfield import SliderField
 from ux_compose.components.spinbutton import SpinButton
 from ux_compose.components.table import Table
@@ -218,6 +219,81 @@ def test_a_10kb_query_is_stored_and_painted_capped(case, tmp_path):
     assert "z" * 200 in page and "z" * 201 not in page
     store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
     assert b"z" * 200 in store and b"z" * 201 not in store
+
+
+# component, openers (action, sealed), action, sealed, typed field, cap
+TYPED_CASES = [
+    (Chat, (), "chat.set_field", {}, "text", 500),
+    (TagsInput, (), "tagsinput.set_field", {}, "tag", 64),
+    (TagsInput, (), "tagsinput.add", {}, "tag", 64),
+    (FormLayout, (), "formlayout.set_field", {"field": "note"}, "note", 500),
+    (FormLayout, (), "formlayout.submit", {}, "note", 500),
+    (Newsletter, (), "newsletter.set_field", {}, "email", 255),
+    (SignupForm, (), "signup.submit", {}, "email", 255),
+    (Coupon, (), "coupon.check", {}, "code", 64),
+    (Wizard, (), "wizard.next", {}, "name", 200),
+    (CheckoutFlow, (), "checkout.next", {}, "name", 200),
+    (Login, (), "login.set_field", {"field": "email"}, "email", 255),
+    (Login, (("login.set_mode", {"mode": "signup"}),), "login.set_field", {"field": "name"}, "name", 200),
+    (LimitedNote, (), "limited.type", {}, "text", 500),
+    (Autosave, (), "autosave.type", {}, "text", 2000),
+    (InlineEdit, (("inline.edit", {}),), "inline.save", {}, "text", 200),
+    (ColorPicker, (), "colorpicker.set_field", {}, "hex", 32),
+]
+
+
+@pytest.mark.parametrize("case", TYPED_CASES, ids=lambda c: f"{c[0].__name__}-{c[2]}-{c[4]}")
+def test_a_10kb_typed_field_is_stored_capped(case, tmp_path):
+    """Every typed per-visitor MorphState string is capped, not held at Channel's 256 KB request limit."""
+    component, openers, action, sealed, field, cap = case
+    _app, asgi, _inst = visitor_flow.boot(component, "TypedCap")
+    alice, _ = visitor_flow.visit(asgi)
+    for opener, opener_sealed in openers:
+        assert visitor_flow.browser_post(asgi, alice, opener, opener_sealed).status_code == 200
+    r = visitor_flow.browser_post(asgi, alice, action, sealed, {field: _LONG})
+    assert r.status_code == 200 and r.json()["ok"] is True, r.text[:300]
+    store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*")).lower()  # coupon codes are upper-cased
+    assert b"z" * cap in store and b"z" * (cap + 1) not in store
+
+
+def test_tags_are_bounded_in_count():
+    """Each typed tag is a new chip: the set stops at ``MAX_TAGS``."""
+    app = App.boot("TagCount")
+    app.add(TagsInput)
+    inst = app.behavior.get(TagsInput.id)
+    for i in range(TagsInput.MAX_TAGS + 1):
+        app.dispatch("tagsinput.add", tag=f"t{i}")
+    assert len(inst.tags) == TagsInput.MAX_TAGS == 20
+
+
+@pytest.mark.parametrize(
+    "component,stage,action,extra,accepted",
+    [(Newsletter, ("newsletter.set_field", {}), "newsletter.subscribe", {}, "done"),
+     (SignupForm, ("signup.submit", {}), "signup.submit", {}, "ok"),
+     (Login, ("login.set_field", {"field": "email"}), "login.submit", {"password": "password12"}, "authed")],
+    ids=["newsletter", "signup", "login"],
+)
+@pytest.mark.parametrize(
+    "email,ok",
+    [("ada@atelier.test", True), ("ada@atelier.test" + "m" * 1000, False),
+     (" ada@atelier.test" + "m" * 1000, False),  # a stripped space must not make room for the 255th char
+     ("ada@atelier.test" + "m" * 238 + " " + "m" * 1000, False),  # space is the 255th char: cut, then stripped
+     ("ada@atelier.test" + "m" * 238 + " " + "m" * 1000, False)],
+    ids=["valid", "1016-chars", "leading-space", "space-at-255", "nbsp-at-255"],
+)
+@pytest.mark.parametrize("posted", [True, False], ids=["posted", "stored"])
+def test_an_over_long_email_is_refused_not_cut_down(component, stage, action, extra, accepted, email, ok, posted):
+    """A longer address than 254 is refused, never accepted as its first 254.
+
+    ``stored``: the address is typed first, then submit posts no email and reads the store.
+    """
+    app = App.boot("EmailCap", strict_caps=False)
+    app.add(component)
+    inst = app.behavior.get(component.id)
+    if not posted:
+        app.dispatch(stage[0], email=email, **stage[1])
+    app.dispatch(action, **({"email": email} if posted else {}), **extra)
+    assert bool(getattr(inst, accepted)) is ok
 
 
 @pytest.mark.parametrize(

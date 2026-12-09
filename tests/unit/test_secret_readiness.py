@@ -5,6 +5,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -162,6 +163,10 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     finally:
         if usr1 is not None:
             signal.signal(usr1, old_usr1)
+        # A restart thread outliving its test would call the next test's patched hooks.
+        for t in threading.enumerate():
+            if t.name in ("serve-dev-restart-channel", "serve-dev-restart-poll"):
+                t.join(timeout=10)
     return rc, spawned
 
 
@@ -309,7 +314,25 @@ def _watch(monkeypatch, ui_poll, restarting: bool) -> list:
         raise AssertionError("the channel is checked while it is being replaced")
 
     ui = SimpleNamespace(poll=lambda: ui_poll(stopping))
-    serve_dev._watch_workers(ui, [SimpleNamespace(poll=channel_poll)], flag, stopping)
+    errors: list[BaseException] = []
+
+    def watch() -> None:
+        try:
+            serve_dev._watch_workers(ui, [SimpleNamespace(poll=channel_poll)], flag, stopping)
+        except BaseException as exc:
+            errors.append(exc)
+
+    # A watcher that never returns fails here instead of wedging the run.
+    thread = threading.Thread(target=watch, daemon=True)
+    thread.start()
+    thread.join(timeout=10)
+    hung = thread.is_alive()
+    stopping.set()  # let a hung watcher exit before the signal fakes are undone
+    thread.join(timeout=10)
+    assert not hung, "_watch_workers did not return"
+    assert not thread.is_alive(), "_watch_workers ignored stopping"
+    if errors:
+        raise errors[0]
     return sent
 
 

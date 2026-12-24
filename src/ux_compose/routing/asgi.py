@@ -11,7 +11,6 @@ import inspect
 import logging
 import re
 from typing import Any, Callable, Optional
-from urllib.parse import unquote
 
 from ux_compose.routing.core import (
     DirectoryRoutes,
@@ -57,8 +56,9 @@ def match_record(
     method: str,
     path: str,
 ) -> Optional[tuple[RouteRecord, dict[str, str]]]:
+    """``path`` is ``scope["path"]``: the server has decoded it, so decode nothing here."""
     method_u = method.upper()
-    path = unquote(path or "/")
+    path = path or "/"
     if not path.startswith("/"):
         path = "/" + path
     for rec in records:
@@ -75,7 +75,7 @@ def match_record(
                 continue
             m = rx.match(path)
             if m:
-                return rec, {k: unquote(v) for k, v in m.groupdict().items()}
+                return rec, m.groupdict()
     return None
 
 
@@ -207,6 +207,10 @@ class DirectoryASGI:
 
     async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
         if scope["type"] != "http":
+            if scope["type"] == "websocket":
+                # Closed before accept: the server answers 403.
+                await send({"type": "websocket.close", "code": 1000, "reason": ""})
+                return
             await send({"type": "http.response.start", "status": 404, "headers": []})
             await send({"type": "http.response.body", "body": b"", "more_body": False})
             return

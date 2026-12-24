@@ -47,6 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `uxcompose serve restart-channel` keeps once-Cap use records
   (`cek/once/`) when it empties the shared sqlite bag, so a spent
   once-Cap is still refused after the restart.
+- `host="asgi"` no longer decodes a page path a second time. `/%2561dmin`
+  served `/admin` there and got past a middleware that compares
+  `scope["path"]`; a path parameter `100%25` arrived as `100%`. FastAPI was
+  not affected (#171).
+- An unknown websocket on `host="asgi"` is refused with a 403, as on FastAPI.
+  It was a 500 with a traceback (#171).
+- The `uxcompose serve dev` origin forwards the path as the browser sent it.
+  `/a%2Fb`, `/100%25` and `/%2561` reached the worker decoded once too often.
 
 ### Added
 

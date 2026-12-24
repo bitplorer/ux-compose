@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 uvicorn = pytest.importorskip("uvicorn")
 from starlette.testclient import TestClient
 
+from tests.asgi_http import asgi_http
 from ux_compose.cli.serve_dev import make_origin_asgi
 
 COOKIES = [
@@ -30,6 +31,10 @@ COOKIES = [
 
 
 async def worker(scope, receive, send):
+    if scope["path"].startswith("/raw/"):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": scope["raw_path"]})
+        return
     if scope["path"] == "/hop":
         # Report the hop-by-hop headers that reached us; reply chunked, with keep-alive.
         names = [k for k, _ in scope["headers"]]
@@ -89,3 +94,20 @@ def test_hop_by_hop_headers_stop_at_the_origin(worker_url):
     assert "transfer-encoding" not in r.headers
     assert "keep-alive" not in r.headers
     assert r.headers.get_list("content-length") == [str(len(r.content))]
+
+
+@pytest.mark.parametrize("path", ["/raw/%2561dmin", "/raw/a%2Fb", "/raw/a%3Fb", "/raw/100%25", "/raw/a+b", "/raw/%FF"])
+def test_the_worker_gets_the_path_as_the_browser_sent_it(worker_url, path):
+    origin = make_origin_asgi(ui_url=worker_url, channel_url=worker_url)
+    with TestClient(origin) as client:
+        assert client.get(path).text == path
+
+
+def test_an_encoded_leading_slash_cannot_name_another_host(worker_url):
+    """``GET %2F@host/x`` must not turn ``http://worker`` into ``http://worker%2F@host/x``."""
+    origin = make_origin_asgi(ui_url=worker_url, channel_url=worker_url)
+
+    async def server(scope, receive, send):
+        await origin({**scope, "raw_path": b"%2F@127.0.0.1:1/x"}, receive, send)
+
+    assert asgi_http(server, "/@127.0.0.1:1/x")[0] == 200

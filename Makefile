@@ -90,7 +90,9 @@ studio:
 pulse:
 	PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulse.server:app --host 0.0.0.0 --port 8080
 
+# output.css is not in the tree. --skip-import: apps.nook only imports from the repo root.
 nook:
+	PYTHONPATH=src:. $(PY314) -m ux_compose.cli build --skip-import --app apps/nook/app:asgi
 	PYTHONPATH=src:. $(PY314) -m uvicorn apps.nook.server:app --host 0.0.0.0 --port 8080
 
 pulseboard:

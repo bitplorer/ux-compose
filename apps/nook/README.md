@@ -24,16 +24,17 @@ Python **≥ 3.14** with the pinned specialist stack (ux-dom, ux-channel, ux-beh
 
 ## Run
 
-From the ux-compose repo (Python ≥ 3.14):
-
-```bash
-PYTHONPATH=src:. python -m uvicorn apps.nook.server:app --host 0.0.0.0 --port 8080
-```
-
-Or the Makefile target:
+From the ux-compose repo (Python ≥ 3.14). `make nook` builds the CSS, then serves:
 
 ```bash
 make nook
+```
+
+The built `/css/output.css` is not in the repo. Any other way to run needs it built first:
+
+```bash
+uxcompose build --skip-import --app apps/nook/app:asgi
+PYTHONPATH=src:. python -m uvicorn apps.nook.server:app --host 0.0.0.0 --port 8080
 ```
 
 Create-app path (page units under `routes/`, composition root `app.py`):

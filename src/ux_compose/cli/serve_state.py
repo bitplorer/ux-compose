@@ -21,6 +21,8 @@ logger = logging.getLogger("ux_compose.cli.serve_state")
 STATE_STORE_ENV = "UXCOMPOSE_STATE_STORE"
 STATE_STORE_NAME = ".uxcompose-serve-dev.state"
 REDIS_URL_ENV = "REDIS_URL"
+# ux-channel StateStoreOnceBackend.PREFIX (not importable here: no ux_channel).
+ONCE_PREFIX = "cek/once/"
 
 
 def redis_url() -> str | None:
@@ -53,6 +55,8 @@ def prepare_shared_state(cwd: str | Path) -> Path | None:
 def clear_shared_state() -> bool:
     """Empty the sqlite bag and keep the file. False when DELETE failed.
 
+    Once-Cap use records (``ONCE_PREFIX``) stay: the restarted channel keeps
+    the same secret, so a spent once-Cap would verify again.
     A missing env var or a missing file is success: there is no bag.
     ``no such table`` and other sqlite errors are logged and return False.
     """
@@ -62,7 +66,7 @@ def clear_shared_state() -> bool:
     try:
         conn = sqlite3.connect(str(path), timeout=8.0)
         try:
-            conn.execute("DELETE FROM kv")
+            conn.execute("DELETE FROM kv WHERE k NOT LIKE ?", (ONCE_PREFIX + "%",))
             conn.commit()
         except sqlite3.OperationalError as exc:
             logger.error("clear_shared_state: %s (%s)", path, exc)

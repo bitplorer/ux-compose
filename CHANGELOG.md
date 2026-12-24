@@ -12,10 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
   nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
   nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).
-  `DirectoryASGI.add_middleware` is the one verb ux-dom `Csp` needs; the
-  FastAPI host is unchanged. `/css/*` responses carry the header too. The
-  `attach_live_client` script tags carry the
-  nonce on both hosts; the policy blocked them before.
+  The FastAPI host is unchanged. The `attach_live_client` script tags carry
+  the nonce on both hosts; the policy blocked them before.
+- `host="asgi"` serves `/ux-dom/static/*` (`x_element.js` was a 404) through
+  the same `document.mount` call as FastAPI, and `/css/*` carries the policy.
+  `DirectoryASGI` has Starlette's `add_middleware`, `add_route` and `mount`,
+  so types, caching, HEAD and 405 match FastAPI. `WebAssets.mount_css` returns
+  that host itself, not a wrapper (#146).
 - Typed per-visitor kit strings are capped like the search queries, so a
   visitor cannot park a request-sized string in the session store: chat
   and limited-note text 500, form-layout values 500, tags-input draft and
@@ -167,10 +170,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `host="asgi"` serves `/ux-dom/static/*` (`x_element.js` was a 404) through the
-  same `document.mount` call as FastAPI. `WebAssets.mount_css` mounts on the
-  host itself there and returns it, not a wrapper. Both go through Starlette's
-  router, so types, caching, HEAD and 405 are the same on both hosts (#146).
 - `uxcompose serve dev` on Windows no longer leaves its workers running when origin is killed hard (Task Manager, a test timeout, a killed parent). Each run left four processes behind: the channel uvicorn, the ui watchfiles, and their children. Every worker, the Tailwind watch and the tunnel now sit in a Job Object that kills them when origin's handle closes, however origin ends. POSIX is unchanged: a SIGKILLed origin still leaves its workers.
 
 - `uxcompose serve dev` works on Windows. It crashed at once with `AssertionError: pass_fds not supported on Windows`. Same origin + ui + channel processes. On Windows each worker binds `--port` on 127.0.0.1 instead of an inherited `--fd`, `watchfiles` reloads the ui worker on `*.py` (uvicorn `--reload` there stops every process on the console), Ctrl-C ends each child tree with `taskkill /T /F`, and `serve restart-channel` pokes origin through its request token instead of SIGUSR1 (a read that overlaps the token write no longer stops it for the session). Origin routes only to a worker that proves this run's key, so a process that takes a worker port in the moment before uvicorn binds it gets no traffic; serve dev stops with one line instead. Channel never reloads on a ui edit. POSIX is unchanged. `watchfiles` is required for `serve dev` on Windows. CI runs a serve dev smoke test on Linux, macOS and Windows.

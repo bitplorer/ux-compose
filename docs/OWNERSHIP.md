@@ -126,7 +126,7 @@ never a stream.
 
 Locked (full table in the spec):
 
-- FastAPI is the product process. DirectoryASGI is the no-Starlette degrade.
+- FastAPI is the product process. DirectoryASGI is the no-FastAPI degrade.
 - Page units have no HTTP verbs. One path law (`http_path`).
 - `App.boot("auto")` is Level 1. Channel binds after the process exists.
 - `host=` is `auto` | `fastapi` | `asgi`. No `StreamingRoute`. No HTML

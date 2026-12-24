@@ -203,7 +203,7 @@ Gone: `Hello.get()`, `document.mount(asgi)` in `main()`, class HTTP verbs.
 | What happens on GET /hello? | `src/ux_compose/routing/fastapi.py` |
 | Process order? | `src/ux_compose/routing/host.py` |
 | Path / stem / JSON / stream / wrap? | `src/ux_compose/routing/core.py` |
-| No-Starlette degrade? | `src/ux_compose/routing/asgi.py` |
+| No-FastAPI degrade? | `src/ux_compose/routing/asgi.py` |
 | Orchestra (`wrap=` vs `document=`)? | `src/ux_compose/build.py`, `surfaces_host.py` |
 | Channel attach? | `src/ux_compose/wire/boot.py` only |
 | Scaffold? | `src/ux_compose/scaffold.py` |
@@ -224,9 +224,9 @@ the product path.
 
 | `host=` | Process | Fail |
 |---------|---------|------|
-| `auto` | FastAPI if importable, else DirectoryASGI | never |
+| `auto` | FastAPI if importable, else DirectoryASGI | as `asgi` when FastAPI is missing |
 | `fastapi` | FastAPI | closed if FastAPI missing |
-| `asgi` | DirectoryASGI (no Starlette) | never |
+| `asgi` | DirectoryASGI (no FastAPI; Starlette serves the files) | closed if Starlette missing |
 | other names | — | closed (`ValueError`) |
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
@@ -258,7 +258,7 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   using the (possibly synthesized) Document. Page GET wraps **only** the
   author `document=` (`wrap=`). Both hosts take the same call. DirectoryASGI
   imports Starlette only to serve files (`/ux-dom/static/*`, `/css/*`); without
-  it, a Document that has package files raises in `build()`.
+  it, `build()` raises. The Document made when you pass none has package files too.
 - HTMX is opt-in (`build(use_htmx=True)` / `Document.use(Htmx())`, from
   `ux_compose.htmx`). With `use_htmx=True` a page GET with `HX-Request: true`
   that is not a history restore gets the fragment, not the Document shell.

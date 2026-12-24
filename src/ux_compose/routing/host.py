@@ -35,7 +35,7 @@ def open(
     host:
       auto     — FastAPI if importable, else DirectoryASGI
       fastapi  — fail closed if FastAPI missing
-      asgi     — DirectoryASGI (no Starlette)
+      asgi     — DirectoryASGI (no FastAPI; Starlette serves the files)
       other    — ValueError
 
     openapi:

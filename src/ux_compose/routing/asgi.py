@@ -1,10 +1,10 @@
-"""Pure ASGI adapter — DirectoryRoutes without FastAPI/Starlette.
+"""Pure ASGI adapter — DirectoryRoutes without FastAPI.
 
 Degrade path (host="asgi"), not a peer product. Clock A still holds:
 resolve → render → payload dispatch. HTML goes through apply_html_document.
 The Document's runtimes (``Csp``) add their middleware through
 ``add_middleware``, as on FastAPI. Files (package static, ``/css``) go through
-Starlette's own router, imported only when one is added.
+Starlette's own router, so ``build()`` needs Starlette.
 """
 from __future__ import annotations
 
@@ -181,7 +181,7 @@ async def _send_stream(send: Callable, iterable: Any, *, content_type: bytes) ->
 class DirectoryASGI:
     """Pure ASGI application over :class:`DirectoryRoutes`.
 
-    Pages need no FastAPI / Starlette. Uses ux-dom ``to_html_bytes`` when
+    No FastAPI import. Uses ux-dom ``to_html_bytes`` when
     present; otherwise stringifies the render result.
     """
 

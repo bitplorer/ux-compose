@@ -16,6 +16,7 @@ not a second SSoT.
 """
 from __future__ import annotations
 
+import errno
 from dataclasses import dataclass
 from email.utils import formatdate
 from pathlib import Path
@@ -182,9 +183,20 @@ class WebAssets:
                     "WebAssets.mount_css needs starlette/fastapi StaticFiles "
                     "to mount on this host."
                 ) from e
+
+            class CssFiles(StaticFiles):
+                def lookup_path(self, path: str) -> Any:
+                    try:
+                        return super().lookup_path(path)
+                    except OSError as e:
+                        # Windows: a name like "?" cannot exist. Starlette would answer 500.
+                        if e.errno != errno.EINVAL:
+                            raise
+                        return "", None
+
             asgi.mount(
                 url,
-                StaticFiles(directory=str(self.static.css), check_dir=False),
+                CssFiles(directory=str(self.static.css), check_dir=False),
                 name="css",
             )
             return asgi

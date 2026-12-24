@@ -51,10 +51,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   served `/admin` there and got past a middleware that compares
   `scope["path"]`; a path parameter `100%25` arrived as `100%`. FastAPI was
   not affected (#171).
+- `host="asgi"` serves a page only for its exact path. `GET admin` (no slash),
+  `/admin/`, `/admin//` and `/team/1/edit%0A` served the page past the same
+  guard. A trailing slash is now a 307 to the exact path, as on FastAPI; the
+  others are a 404. `/item/%7Bid%7D` is no longer a 500 (#171).
 - An unknown websocket on `host="asgi"` is refused with a 403, as on FastAPI.
   It was a 500 with a traceback (#171).
 - The `uxcompose serve dev` origin forwards the path as the browser sent it.
   `/a%2Fb`, `/100%25` and `/%2561` reached the worker decoded once too often.
+  A redirect from a FastAPI page no longer sends the browser to the worker's port.
 
 ### Added
 

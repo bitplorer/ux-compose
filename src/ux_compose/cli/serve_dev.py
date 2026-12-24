@@ -228,6 +228,10 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         resp.raw_headers.extend(
             (k.lower(), v) for k, v in r.headers.raw if k.lower().decode("latin-1") not in hop
         )
+        # FastAPI redirects to an absolute URL, built from the worker's own host.
+        scheme, own, rest = r.headers.get("location", "").partition(f"://{r.url.netloc.decode()}/")
+        if own and scheme in ("http", "https"):
+            resp.headers["location"] = f"{request.url.scheme}://{request.url.netloc}/{rest}"
         return resp
 
     async def forward_ws(ws: WebSocket):

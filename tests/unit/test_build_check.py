@@ -201,11 +201,15 @@ def test_check_refuses_flags_that_write_or_skip_its_checks(app, capsys, flag):
 
 
 def test_check_fails_when_the_app_does_not_serve_the_library_js(built, capsys):
-    # host="asgi" has no package static mount: import OK, JS 404.
     app_py = built / "app.py"
-    source = app_py.read_text(encoding="utf-8")
-    assert 'host="auto"' in source
-    app_py.write_text(source.replace('host="auto"', 'host="asgi"'), encoding="utf-8")
+    app_py.write_text(
+        app_py.read_text(encoding="utf-8")
+        + "\n_served = asgi\n\n\nasync def asgi(scope, receive, send):\n"
+        + "    if scope.get('path', '').startswith('/ux-dom/static/'):\n"
+        + "        scope = {**scope, 'path': '/missing'}\n"
+        + "    await _served(scope, receive, send)\n",
+        encoding="utf-8",
+    )
     assert main(["build", "--check"]) == 1
     check = _rows(capsys.readouterr().out)["package"]
     assert check.startswith(

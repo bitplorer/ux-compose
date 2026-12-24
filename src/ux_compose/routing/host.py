@@ -83,8 +83,7 @@ def bind(
 ) -> Any:
     """Attach Document runtimes + page routes. Returns the ASGI app.
 
-    ``document`` is mounted: CSP middleware on both hosts, SafeStatic on
-    FastAPI only (DirectoryASGI has no routes to add files to).
+    ``document`` is mounted on both hosts: CSP middleware and SafeStatic.
     ``wrap`` is the HTML shell for page GET.
 
     ``build()`` passes the author Document as ``wrap`` and the (possibly
@@ -104,27 +103,24 @@ def bind(
     if not core.records:
         core.discover()
 
+    if kind != KIND_FASTAPI:
+        from ux_compose.routing.asgi import DirectoryASGI
+
+        if isinstance(asgi, DirectoryASGI):
+            if wrap is not None and getattr(asgi, "document", None) is None:
+                asgi.document = wrap
+            if partial is not None:
+                asgi.partial = partial
+        else:
+            asgi = DirectoryASGI(core, document=wrap, partial=partial)
+
+    if document is not None and hasattr(document, "mount") and hasattr(asgi, "add_middleware"):
+        document.mount(asgi)
+        if mounted is not None:
+            mounted.append("document")
+
     if kind == KIND_FASTAPI:
-        if document is not None and hasattr(document, "mount") and hasattr(asgi, "add_middleware"):
-            document.mount(asgi)
-            if mounted is not None:
-                mounted.append("document")
         from ux_compose.routing import fastapi as http
 
         http.bind(asgi, core, document=wrap, resolve_unit=resolve_unit, partial=partial)
-        return asgi
-
-    from ux_compose.routing.asgi import DirectoryASGI
-
-    if isinstance(asgi, DirectoryASGI):
-        if wrap is not None and getattr(asgi, "document", None) is None:
-            asgi.document = wrap
-        if partial is not None:
-            asgi.partial = partial
-    else:
-        asgi = DirectoryASGI(core, document=wrap, partial=partial)
-    # Not document.mount: it raises when it cannot add the SafeStatic routes.
-    for runtime in document.runtimes() if hasattr(document, "runtimes") else ():
-        if hasattr(runtime, "mount"):
-            runtime.mount(asgi)
     return asgi

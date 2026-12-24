@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 from pathlib import Path
 
@@ -132,9 +133,43 @@ def test_head_and_stylesheet(tmp_path, host):
     _assert_csp(head, csp)
     # FastAPI page routes are GET only, so HEAD is a 405 there.
     assert head.status_code == {"fastapi": 405, "asgi": 200}[host]
-    css, page = _fetch(asgi, "/css/output.css", "/")
+    css, missing, page = _fetch(asgi, "/css/output.css", "/css/nope.css", "/")
     assert (css.status_code, css.text) == (200, "p{}")
-    _assert_csp(page, csp)
+    assert missing.status_code == 404
+    assert len({_assert_csp(r, csp) for r in (css, missing, page)}) == 3
+
+
+FILES = ["/css/output.css", "/css/%2e%2e/secret.txt", "/css/..%5csecret.txt", "/css/nope.css"] + [
+    f"/ux-dom/static/{name}"
+    for name in ("x_element.js", "nope.js", "", "%2e%2e/x_element.py", "..%5cx_element.py")
+]
+HEADERS = (
+    "content-type content-length cache-control etag last-modified allow "
+    "x-content-type-options x-ux-dom-static"
+).split()
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "POST"])
+def test_asgi_serves_files_exactly_as_fastapi_does(tmp_path, method):
+    assets = WebAssets(tmp_path / "assets")
+    seen = {}
+    for host in ("fastapi", "asgi"):
+        asgi = assets.mount_css(_build(tmp_path / host, host, Csp.prod()))
+        assets.output_css.write_text("p{}", encoding="utf-8")
+        (assets.static.css.parent / "secret.txt").write_text("secret", encoding="utf-8")
+        os.utime(assets.output_css, (0, 0))
+        seen[host] = {}
+        for path, r in zip(FILES, _fetch(asgi, *FILES, method=method)):
+            assert "'nonce-" in r.headers["content-security-policy"]
+            # Error bodies are JSON on FastAPI and plain text here.
+            file = (r.content, {h: r.headers.get(h) for h in HEADERS}) if r.is_success else None
+            seen[host][path] = (r.status_code, r.headers.get("allow"), file)
+    assert seen["asgi"] == seen["fastapi"]
+    want = 405 if method == "POST" else 200
+    ok = {path for path, (status, *_) in seen["asgi"].items() if status == want}
+    assert {"/css/output.css", "/ux-dom/static/x_element.js"} <= ok
+    if method != "POST":
+        assert ok == {"/css/output.css", "/ux-dom/static/x_element.js"}
 
 
 def test_live_client_tags_carry_the_nonce(tmp_path, host):

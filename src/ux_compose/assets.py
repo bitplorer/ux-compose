@@ -43,7 +43,7 @@ class _Static:
 class _StaticDirASGI:
     """Serve files under ``prefix`` from a directory. No FastAPI required.
 
-    Used when the host is ``DirectoryASGI`` (no ``.mount``). Path traversal
+    Used for a bare ASGI callable (no ``.mount``). Path traversal
     is rejected. Unknown paths fall through to ``inner``.
     """
 
@@ -163,8 +163,8 @@ class WebAssets:
     def mount_css(self, asgi: Any, *, url: str = CSS_URL_PREFIX) -> Any:
         """Attach compiler output at ``/css``.
 
-        FastAPI/Starlette (``asgi.mount``): mutates in place, returns ``asgi``.
-        Pure ASGI (``DirectoryASGI``): returns a wrapper that serves the
+        Both hosts (``asgi.mount``): mutates in place, returns ``asgi``.
+        Any other ASGI callable: returns a wrapper that serves the
         directory then falls through. ``asgi is None`` raises — silent skip
         was the leftover that 404'd stylesheets.
         """

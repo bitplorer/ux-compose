@@ -256,8 +256,9 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   it. Dual-Document is a doctor fail.
 - `document.mount(asgi)` (CSP middleware, package static) runs in `host.bind`
   using the (possibly synthesized) Document. Page GET wraps **only** the
-  author `document=` (`wrap=`). DirectoryASGI gets the middleware but not the
-  package static: `/ux-dom/static/*` is a 404 there.
+  author `document=` (`wrap=`). Both hosts take the same call. DirectoryASGI
+  imports Starlette only to serve files (`/ux-dom/static/*`, `/css/*`); without
+  it, a Document that has package files raises in `build()`.
 - HTMX is opt-in (`build(use_htmx=True)` / `Document.use(Htmx())`, from
   `ux_compose.htmx`). With `use_htmx=True` a page GET with `HX-Request: true`
   that is not a history restore gets the fragment, not the Document shell.
@@ -349,8 +350,8 @@ folder is not served.
 
 Neither host has a CSP of its own. `host.bind` mounts the Document's ux-dom
 `Csp`, which calls the host's `add_middleware`. FastAPI and DirectoryASGI both
-have one, so policy and mechanism are the same. On `host="asgi"`,
-`WebAssets.mount_css` wraps the host, so `/css/*` files carry no CSP header.
+have one, so policy and mechanism are the same. Files sit behind it too:
+`/ux-dom/static/*` and `/css/*` carry the header on both hosts.
 
 | Layer | What | When | Owner |
 |-------|------|------|-------|

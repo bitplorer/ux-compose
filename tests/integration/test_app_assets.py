@@ -1,4 +1,5 @@
-"""Every same-origin asset an example app's pages reference answers 200 (#139)."""
+"""Every same-origin asset an example app's pages reference answers 200 (#139),
+and its production CSP allows the cross-origin ones."""
 from __future__ import annotations
 
 import os
@@ -65,3 +66,38 @@ def test_every_asset_the_pages_reference_is_served(app, tmp_path):
     for args in re.findall(r"\$\(PY314\) (-m ux_compose\.cli .*)", recipe):
         run(*args.split())
     assert "BROKEN []" in run("-c", CRAWL, f"apps.{app}.server")
+
+
+CSP_CRAWL = """\
+import importlib, re, sys
+from urllib.parse import urlsplit
+from tests.asgi_http import asgi_get
+server = importlib.import_module(sys.argv[1])
+seen, blocked = set(), set()
+for page in [r["path"] for r in server.BUNDLE.route_table]:
+    response = asgi_get(server.app, page)
+    policy = dict(d.strip().split(" ", 1) for d in response.headers["content-security-policy"].split(";") if " " in d.strip())
+    for tag in re.findall(r"<link\\b[^>]*>", response.text):
+        attrs = dict(re.findall(r'\\b(rel|href|crossorigin)="([^"]*)"', tag))
+        url = urlsplit(attrs["href"])
+        # Browsers fetch fonts with CORS, so a crossorigin preconnect names the font host.
+        directive = {"stylesheet": "style-src", "preconnect": "crossorigin" in attrs and "font-src"}.get(attrs["rel"])
+        if url.netloc and directive:
+            use = (directive, f"{url.scheme}://{url.netloc}")
+            seen.add(use)
+            if use[1] not in policy[directive].split():
+                blocked.add(use)
+assert {d for d, _ in seen} == {"style-src", "font-src"}, seen
+print("BLOCKED", sorted(blocked))
+"""
+
+
+@pytest.mark.parametrize("app", ["nook", "pulseboard"])
+def test_production_csp_allows_every_cross_origin_style_and_font(app):
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT), str(ROOT / "src")]), "DEBUG": "0"}
+    proc = subprocess.run(
+        [sys.executable, "-c", CSP_CRAWL, f"apps.{app}.server"],
+        cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8",
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "BLOCKED []" in proc.stdout

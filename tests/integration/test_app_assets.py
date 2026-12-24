@@ -3,7 +3,6 @@ and its production CSP allows the cross-origin ones."""
 from __future__ import annotations
 
 import os
-import re
 import shutil
 import subprocess
 import sys

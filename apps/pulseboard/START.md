@@ -2,7 +2,7 @@
 
 ```bash
 pip install -e ".[dev]"          # from the ux-compose repo, Python ≥ 3.14
-make pulseboard                  # http://127.0.0.1:8080
+make pulseboard PY314=python     # http://127.0.0.1:8080
 ```
 
 Press **A sale lands** on the KPI strip. Drag a deal **To Negotiate**.

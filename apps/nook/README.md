@@ -2,7 +2,7 @@
 
 A quiet house desk. Authored in ux-compose. Every kit component sits in a real room — not a kitchen-sink gallery.
 
-Python **≥ 3.14** with the pinned specialist stack (ux-dom, ux-channel, ux-behavior, ux-motion). Missing specialists fail loud — there is no Document-absent floor. Install from the ux-compose repo: `pip install -e ".[dev]"`, then `make nook`.
+Python **≥ 3.14** with the pinned specialist stack (ux-dom, ux-channel, ux-behavior, ux-motion). Missing specialists fail loud — there is no Document-absent floor. Install from the ux-compose repo: `pip install -e ".[dev]"`, then `make nook PY314=python`.
 
 ## Rooms
 
@@ -24,24 +24,30 @@ Python **≥ 3.14** with the pinned specialist stack (ux-dom, ux-channel, ux-beh
 
 ## Run
 
-From the ux-compose repo (Python ≥ 3.14). `make nook` builds the CSS, then serves:
+From the ux-compose repo, with the Python you installed into. This builds the CSS, then
+serves http://127.0.0.1:8080 in dev mode (`DEBUG=1`, a throwaway channel secret):
 
 ```bash
-make nook
+make nook PY314=python
 ```
 
-The built `/css/output.css` is not in the repo. Any other way to run needs it built first:
+The built `/css/output.css` is not in the repo. Any other way to run needs it built first,
+and again after you change classes:
 
 ```bash
 uxcompose build --skip-import --app apps/nook/app:asgi
-PYTHONPATH=src:. python -m uvicorn apps.nook.server:app --host 0.0.0.0 --port 8080
 ```
+
+`python -m uvicorn apps.nook.server:app` also needs `DEBUG=1`, or your own `UX_CHANNEL_SECRET`,
+in the environment. Without either it refuses to start.
 
 Create-app path (page units under `routes/`, composition root `app.py`):
 
 ```bash
 uxcompose serve dev apps.nook.app:asgi
 ```
+
+From the repo root it does not rebuild Nook's CSS: run the build above after you change classes.
 
 ## Own the kit
 

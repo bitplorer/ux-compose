@@ -13,6 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 MAKE = shutil.which("make") or shutil.which("mingw32-make")
+needs_make = pytest.mark.skipif(MAKE is None, reason="no make on this machine")
 
 FAKE_TAILWIND = """\
 import sys
@@ -52,10 +53,8 @@ else:
 """
 
 
-@pytest.mark.skipif(MAKE is None, reason="no make on this machine")
-@pytest.mark.parametrize("app", ["nook", "pulseboard"])
-def test_every_asset_the_pages_reference_is_served(app, tmp_path):
-    """``make <app>`` in a fresh shell (no secret, no DEBUG) on a clean checkout."""
+def _make(tmp_path: Path, app: str, **shell: str) -> subprocess.CompletedProcess[str]:
+    """``make <app>`` on a clean checkout. The shell has no secret and no DEBUG but ``shell``."""
     shutil.copytree(
         ROOT / "apps",
         tmp_path / "apps",
@@ -72,13 +71,27 @@ def test_every_asset_the_pages_reference_is_served(app, tmp_path):
         "REPO": str(ROOT),
         "PYTHONUTF8": "1",
         "UXCOMPOSE_TAILWIND": f"{python} -B {(tmp_path / 'fake_tailwind.py').as_posix()}",
+        **shell,
     }
-    proc = subprocess.run(
+    return subprocess.run(
         [MAKE, app, f"PY314={python} fake_python.py"],
         cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8",
     )
+
+
+@needs_make
+@pytest.mark.parametrize("app", ["nook", "pulseboard"])
+def test_every_asset_the_pages_reference_is_served(app, tmp_path):
+    proc = _make(tmp_path, app)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "BROKEN []" in proc.stdout
+
+
+@needs_make
+def test_make_in_production_mode_still_needs_a_secret(tmp_path):
+    proc = _make(tmp_path, "nook", DEBUG="0")
+    assert proc.returncode != 0
+    assert "attach() requires UX_CHANNEL_SECRET" in proc.stderr
 
 
 CSP_CRAWL = """\

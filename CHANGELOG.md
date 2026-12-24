@@ -440,6 +440,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make nook` builds `/css/output.css` before it serves; it was a 404 on a
   clean checkout (#139). `apps/nook/README.md` gives the build command for
   the other ways to run it.
+- `make nook` and `make pulseboard` start in a fresh shell: they default to
+  `DEBUG=1` and listen on 127.0.0.1 only. They exited with "attach() requires
+  UX_CHANNEL_SECRET". `make nook DEBUG=0` is production mode and still refuses
+  to start without a secret.
 - Nook's production CSP lists Google Fonts, as Pulseboard's does; browsers
   blocked its stylesheet and fonts.
 

@@ -143,7 +143,7 @@ uxcompose doctor --prod --port 8080    # also warn if 0.0.0.0:8080 cannot be bou
 | `.env` | WARN: present ("do not ship; set secrets on the host"). FAIL: present, a `Dockerfile` exists, and `.dockerignore` does not exclude `.env` the way Docker reads it (`*`, `?`, `[…]`, `**`, `!` re-include, last match wins, leading `/` dropped, `#` comments). A pattern with `\` before a letter or digit FAILs as "cannot be checked" |
 | `deploy:render` | FAIL: `render.yaml` exists and does not declare `UX_CHANNEL_SECRET` |
 | `deploy:vps` | FAIL: a `deploy/*.service` unit has neither `EnvironmentFile=` nor `Environment=UX_CHANNEL_SECRET=` |
-| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds (Windows: `SO_EXCLUSIVEADDRUSE`). The default also probes `127.0.0.1`, since macOS binds `0.0.0.0` beside a listener there; "cannot resolve host H" when `--host` does not resolve |
+| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds (Windows: `SO_EXCLUSIVEADDRUSE`). The default also probes `127.0.0.1`, since macOS binds `0.0.0.0` beside a listener there. Only "address in use" is reported as in use; any other refusal of `--host` is "cannot bind" with its reason; "cannot resolve host H" when `--host` does not resolve |
 
 `--port` without `--prod` and `--host` without `--port` exit 2. `doctor` without `--prod` prints the
 same report and exit code as before.
@@ -176,12 +176,20 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   uxcompose, …`. That line is printed even when an earlier step failed,
   and `doctor` notes a changed bundle inside the app (it is scanned as
   source, so its `document.py` is a dual-Document risk). The bundle
-  is assembled in a temp dir inside `--out` and renamed into place; a
+  is assembled in a work folder inside `--out` and renamed into place; a
   refused bundle leaves nothing behind, and `--package` alone removes that
   bundle's older archive. When the old bundle or archive is locked (on
   Windows, one that is still running), the build FAILs naming it and both
   stay as they were. Bundled files are owner-writable even when the source
   is read-only.
+- The folder and the archive are finished in `<out>/.uxcompose-<name>/`
+  before the old pair is touched. If the build is killed, the next build of
+  that name puts the old pair back first (it is in
+  `.uxcompose-<name>/old/` until then) and removes that folder.
+  `doctor` and later bundles skip `.uxcompose-*` folders.
+- One build at a time per `--out`: a second one FAILs at once with
+  "another uxcompose build is writing there". The OS drops the lock when a
+  build ends or is killed.
 - Allowlist (regular files only): every `*.py` under the app root, so
   `lib/`, nested and relative-import packages ship; root
   `requirements.txt`, `README.md` and existing deploy files

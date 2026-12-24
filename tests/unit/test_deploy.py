@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import pytest
 
-from ux_compose.cli.deploy import _DOCKERFILE, format_deploy_result, prepare_deploy
+from ux_compose.cli.deploy import _DOCKERFILE, format_deploy_result, main, prepare_deploy
 
 
 def test_checklist_needs_app_root(tmp_path, monkeypatch):
@@ -112,3 +112,32 @@ def test_checklist_names_the_secret(tmp_path, monkeypatch):
         "Set UX_CHANNEL_SECRET (≥16 chars, never commit it)" in step
         for step in result.instructions
     )
+
+
+HOSTILE = "x\nExecStart=/bin/sh -c 'id' # $(id); `id` \" & ../y"
+
+
+@pytest.mark.parametrize("name", [HOSTILE, "x;id", "$(id)", "a b", "../x", "-rf", "x\n", "", "Shop"])
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_an_unsafe_name_is_refused_and_writes_nothing(tmp_path, monkeypatch, capsys, provider, name):
+    _app(tmp_path, monkeypatch)
+    assert main(["-p", provider, f"--name={name}"]) == 1
+    assert "must be lowercase letters and digits" in capsys.readouterr().err
+    assert [p.name for p in tmp_path.iterdir()] == ["app.py"]
+
+
+@pytest.mark.parametrize(
+    ("folder", "name"), [("My App", "my-app"), ("x; $(id) & 'y'", "x-id-y"), ("shop_1", "shop-1"), ("$()", "app")]
+)
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_the_folder_name_becomes_a_safe_name(tmp_path, monkeypatch, provider, folder, name):
+    root = tmp_path / folder
+    root.mkdir()
+    _app(root, monkeypatch)
+    result = prepare_deploy(provider)
+    written = "".join((root / rel).read_text(encoding="utf-8") for rel in result.files_written)
+    assert folder not in written + "".join(result.instructions)
+    if provider == "docker":
+        assert result.instructions[0] == f"docker build -t {name} ."
+    if provider == "render":
+        assert f'    name: "{name}"\n' in written

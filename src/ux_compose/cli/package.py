@@ -10,8 +10,9 @@ the build machine, and the archive is byte-identical for the same inputs.
 
 Safety: ``--out`` must be a new, empty, or dedicated bundle directory (only
 bundles this tool marked), never the app or one of its parents. The bundle
-is assembled in a temp dir inside ``--out`` and renamed into place; only a
-directory carrying this tool's MANIFEST marker is ever replaced.
+and its archive are finished in ``OUT/.uxcompose-<name>/`` and renamed into
+place; only a directory carrying this tool's MANIFEST marker is ever
+replaced. A build that is cut short is undone by the next one (``_settle``).
 """
 from __future__ import annotations
 
@@ -23,15 +24,24 @@ import os
 import re
 import shutil
 import stat
+import sys
 import tarfile
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from importlib import metadata
 from pathlib import Path
 
-from ux_compose.doctor import BUNDLE_GENERATOR, SOURCE_DIRS, bundle_changes, is_bundle, is_skipped_dir
+from ux_compose.doctor import (
+    BUNDLE_GENERATOR,
+    BUNDLE_TMP,
+    SOURCE_DIRS,
+    bundle_changes,
+    is_bundle,
+    is_skipped_dir,
+)
 
 ROOT_FILES = (
     "requirements.txt",
@@ -61,7 +71,7 @@ KEY_NAMES = (
 _KEY_CONTENT = (b"PRIVATE KEY-----", b'"private_key":')
 DISTS = ("ux-compose", "ux-dom", "ux-channel", "ux-behavior", "ux-motion")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-_TMP = ".uxcompose-"
+_LOCK = f"{BUNDLE_TMP}.lock"  # no bundle name starts with a dot
 
 RUN_SH = """\
 #!/bin/sh
@@ -225,7 +235,7 @@ def check_out(root: Path, out_dir: Path, name: str) -> Path:
             if not (
                 (p.is_dir() and not p.is_symlink() and not p.is_junction() and is_bundle(p, allow_venv=False))
                 or _is_bundle_archive(p)
-                or (p.name.startswith(_TMP) and p.is_dir() and not p.is_symlink() and not p.is_junction())
+                or (p.name.startswith(BUNDLE_TMP) and not p.is_symlink() and not p.is_junction())
             )
         ]
         if foreign:
@@ -327,31 +337,90 @@ def _unlocked(move: Callable[[], None], path: Path, tries: int = 5) -> None:
             time.sleep(0.1)
 
 
-def _write_archive(src: Path, tar_path: Path, name: str, mtime: int) -> None:
-    """Sorted members, one ``<name>/`` root, fixed mtime, owner 0; temp file, then rename."""
-    paths = sorted(src.rglob("*"), key=lambda p: p.relative_to(src).as_posix())
-    fd, tmp = tempfile.mkstemp(prefix=_TMP, dir=tar_path.parent)
+@contextmanager
+def _locked(out: Path) -> Iterator[None]:
+    """One build at a time writes to ``out``. The OS drops the lock when this process ends, however it ends."""
+    path, fd = out / _LOCK, -1
     try:
-        with os.fdopen(fd, "wb") as raw, gzip.GzipFile(
-            filename="", mode="wb", fileobj=raw, mtime=mtime
-        ) as gz, tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tf:
-            for p in [src, *paths]:
-                info = tf.gettarinfo(str(p), arcname="/".join([name, *p.relative_to(src).parts]))
-                info.mtime, info.uid, info.gid, info.uname, info.gname = mtime, 0, 0, "", ""
-                # POSIX: the staged file's exec bit (copymode from the source), as the folder bundle has it.
-                # Windows has no exec bit (every file passes X_OK): only run.sh is executable.
-                exe = p == src / "run.sh" if os.name == "nt" else bool(p.stat().st_mode & 0o100)
-                info.mode = 0o755 if p.is_dir() or exe else 0o644
-                if info.isfile():
-                    with open(p, "rb") as fh:
-                        tf.addfile(info, fh)
-                else:
-                    tf.addfile(info)
-        os.chmod(tmp, 0o644)
-        _unlocked(lambda: os.replace(tmp, tar_path), tar_path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+        # O_TEMPORARY: Windows deletes the file when it is closed.
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_TEMPORARY", 0), 0o666)
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not os.path.samestat(os.fstat(fd), os.stat(path)):  # its last holder deleted it after our open
+            raise BlockingIOError(0, "just released")
+    except OSError as exc:
+        if fd != -1:
+            os.close(fd)
+        raise PackageError(
+            f"cannot lock {out} ({exc.strerror}): another uxcompose build is writing there. "
+            "Wait for it to finish, then build again"
+        ) from None
+    try:
+        yield
+    finally:
+        if sys.platform != "win32":
+            path.unlink(missing_ok=True)  # before the close: afterwards it may be another build's lock
+        os.close(fd)
+
+
+def _write_archive(src: Path, tar_path: Path, name: str, mtime: int) -> None:
+    """Sorted members, one ``<name>/`` root, fixed mtime, owner 0."""
+    paths = sorted(src.rglob("*"), key=lambda p: p.relative_to(src).as_posix())
+    with open(tar_path, "wb") as raw, gzip.GzipFile(
+        filename="", mode="wb", fileobj=raw, mtime=mtime
+    ) as gz, tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tf:
+        for p in [src, *paths]:
+            info = tf.gettarinfo(str(p), arcname="/".join([name, *p.relative_to(src).parts]))
+            info.mtime, info.uid, info.gid, info.uname, info.gname = mtime, 0, 0, "", ""
+            # POSIX: the staged file's exec bit (_stage copies the source's), as the folder bundle has it.
+            # Windows has no exec bit (every file passes X_OK): only run.sh is executable.
+            exe = p == src / "run.sh" if os.name == "nt" else bool(p.stat().st_mode & 0o100)
+            info.mode = 0o755 if p.is_dir() or exe else 0o644
+            if info.isfile():
+                with open(p, "rb") as fh:
+                    tf.addfile(info, fh)
+            else:
+                tf.addfile(info)
+    tar_path.chmod(0o644)
+
+
+def _move(src: Path, dst: Path) -> None:
+    if src.exists():
+        _unlocked(lambda: os.replace(src, dst), src)
+
+
+def _swap(out: Path, name: str) -> None:
+    """Put ``new/`` in place of the live folder and archive. Only renames; ``_settle`` undoes them from any point."""
+    work, parts = out / f"{BUNDLE_TMP}{name}", (name, f"{name}.tar.gz")
+    (work / "old").mkdir()
+    for part in parts:
+        _move(out / part, work / "old" / part)
+    for part in parts:
+        _move(work / "new" / part, out / part)
+    _unlocked((work / "new").rmdir, work / "new")  # the commit: from here on the new pair stays
+
+
+def _settle(out: Path, name: str) -> None:
+    """Undo a ``_swap`` that did not commit, then delete the work folder. Safe to repeat after a kill at any point."""
+    work, parts = out / f"{BUNDLE_TMP}{name}", (name, f"{name}.tar.gz")
+    new, old = work / "new", work / "old"
+    if new.is_dir() and old.is_dir():
+        try:
+            if not (new / name).exists():  # the new pair was going in: take it out, last one first
+                for part in reversed(parts):
+                    _move(out / part, new / part)
+            for part in parts:
+                _move(old / part, out / part)
+            _unlocked(old.rmdir, old)  # before new/ goes: new/ without its folder means "take the live one out"
+        except PackageError as exc:
+            raise PackageError(f"{exc}. The previous bundle is kept in {old}; the next build puts it back") from None
+    shutil.rmtree(work, ignore_errors=True)
 
 
 # Boot the app as uvicorn would (ASGI lifespan startup; an app that rejects
@@ -586,8 +655,8 @@ def write_bundle(
 
     Checked before any write: ``--out`` (``check_out``), the file set
     (``collect``) and ``SOURCE_DATE_EPOCH``. The assembled bundle must pass
-    ``doctor --prod`` and the ux-compose pin check before it replaces the
-    previous bundle, which is put back when any step of that fails.
+    ``doctor --prod`` and the ux-compose pin check, and the archive is written,
+    before the previous pair is touched; it is put back when the swap fails.
     """
     root = Path(root).resolve()
     out = check_out(root, Path(out_dir), name)
@@ -596,56 +665,48 @@ def write_bundle(
 
     created = not out.exists()
     out.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix=_TMP, dir=out))
-    old = out / f"{tmp.name}-old"
-    dest = out / name
-    tar_path = out / f"{name}.tar.gz"
+    work, dest, tar_path = out / f"{BUNDLE_TMP}{name}", out / name, out / f"{name}.tar.gz"
+    staged = work / "new" / name
     warnings: list[str] = []
     try:
-        manifest_files = _stage(root, found, tmp)
-        manifest = {
-            "generator": BUNDLE_GENERATOR,
-            "name": name,
-            "entrypoint": entry,
-            "static_model": "single_copy_from_site_packages",
-            "files": manifest_files,
-            "resolved": _check_staged(tmp, entry, warnings),
-        }
-        # newline="\n": the same bytes on every OS, and sh rejects a CRLF run.sh.
-        (tmp / "README.RUN.txt").write_text(README_RUN.format(name=name, entry=entry), encoding="utf-8", newline="\n")
-        (tmp / "run.sh").write_text(RUN_SH.format(entry=entry), encoding="utf-8", newline="\n")
-        (tmp / "run.sh").chmod(0o755)
-        (tmp / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
-        tmp.chmod(0o755)
-        try:
-            if dest.exists():
-                if dest.is_symlink() or dest.is_junction() or not is_bundle(dest, allow_venv=False):  # changed since check_out
-                    raise PackageError(f"{dest} changed during the build and is no longer a bundle this tool wrote")
-                _unlocked(lambda: os.replace(dest, old), dest)
-            _unlocked(lambda: os.replace(tmp, dest), tmp)
-            if archive:
-                _write_archive(dest, tar_path, name, mtime)
-            else:  # an older bundle's archive (check_out proved it ours)
-                _unlocked(lambda: tar_path.unlink(missing_ok=True), tar_path)
-        except BaseException:
-            if not tmp.exists():
-                _unlocked(lambda: os.replace(dest, tmp), dest)
-            if old.exists():
-                _unlocked(lambda: os.replace(old, dest), old)
-            raise
-    except BaseException:
-        shutil.rmtree(tmp, ignore_errors=True)
-        if created:
+        with _locked(out):
+            _settle(out, name)
+            if work.exists():
+                raise PackageError(f"{work} is left from an earlier build and cannot be deleted; delete it yourself")
             try:
+                staged.mkdir(parents=True)
+                manifest = {
+                    "generator": BUNDLE_GENERATOR,
+                    "name": name,
+                    "entrypoint": entry,
+                    "static_model": "single_copy_from_site_packages",
+                    "files": _stage(root, found, staged),
+                    "resolved": _check_staged(staged, entry, warnings),
+                }
+                # newline="\n": the same bytes on every OS, and sh rejects a CRLF run.sh.
+                (staged / "README.RUN.txt").write_text(README_RUN.format(name=name, entry=entry), encoding="utf-8", newline="\n")
+                (staged / "run.sh").write_text(RUN_SH.format(entry=entry), encoding="utf-8", newline="\n")
+                (staged / "run.sh").chmod(0o755)
+                (staged / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+                staged.chmod(0o755)
+                if archive:
+                    _write_archive(staged, work / "new" / tar_path.name, name, mtime)
+                if dest.exists() and (dest.is_symlink() or dest.is_junction() or not is_bundle(dest, allow_venv=False)):
+                    raise PackageError(f"{dest} changed during the build and is no longer a bundle this tool wrote")
+                _swap(out, name)
+            except BaseException as exc:
+                try:
+                    _settle(out, name)
+                except PackageError as stuck:
+                    raise PackageError(f"{str(exc) or type(exc).__name__}; and {stuck}") from None
+                raise
+            shutil.rmtree(work, ignore_errors=True)
+            if work.exists():
+                warnings.append(f"WARNING: could not delete the replaced bundle in {work}; delete it yourself")
+    finally:
+        if created:
+            with suppress(OSError):
                 out.rmdir()  # only if still empty: never another writer's files
-            except OSError:
-                pass
-        raise
-
-    if old.exists():
-        shutil.rmtree(old, ignore_errors=True)
-        if old.exists():
-            warnings.append(f"WARNING: could not delete the replaced bundle {old}; delete it yourself")
     return Bundle(path=dest, archive=tar_path if archive else None, excluded=found.excluded, warnings=warnings)
 
 

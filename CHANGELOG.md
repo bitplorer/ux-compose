@@ -168,11 +168,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which macOS hides from a `0.0.0.0` bind. `deploy --provider docker`
   prints a PowerShell line on Windows, `README.RUN.txt` has the Windows
   commands, and printed `pip install` hints use double quotes (cmd.exe
-  keeps single ones). macOS CI runs the whole unit suite.
+  keeps single ones). macOS CI runs the whole unit suite. Printed `cd`
+  lines quote the path. `deploy` turns the folder name into a safe app
+  name (`My App` is `my-app`) and refuses an unsafe `--name`. A port the
+  user may not bind is "cannot bind", not "in use".
 - `uxcompose build --package` / `--archive` replace a bundle completely
   or not at all: a bundle or archive locked by a running app is named in
   one line instead of a `PermissionError` traceback, and the old bundle
-  and archive stay as they were. A read-only source file no longer makes
+  and archive stay as they were. Both new ones are finished before the old
+  pair is touched, the next build undoes one that was killed, and a second
+  build into the same `--out` stops with one line. A leftover work folder
+  or temp archive no longer blocks a build or ships as app source.
+  A read-only source file no longer makes
   the next build fail on Windows (the bundle's copy is owner-writable;
   the source keeps its mode). `serve dev --tunnel cloudflare` reads
   cloudflared's output as UTF-8.

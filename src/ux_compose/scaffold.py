@@ -587,6 +587,16 @@ def scan_requirements(path: Path) -> RequirementsScan:
     return RequirementsScan(problem, unchecked, names)
 
 
+def shell_path(path: Path) -> str:
+    """``path`` quoted for a printed command: sh and PowerShell both take the line, and neither expands the path."""
+    text = str(path)
+    if sys.platform != "win32":
+        return shlex.quote(text)
+    if re.search("[$`\u2018-\u201e]", text):  # PowerShell also reads curly quotes as quotes
+        return "'" + re.sub("(['\u2018-\u201b])", r"\1\1", text) + "'"
+    return f'"{text}"'
+
+
 class ComposeRefError(RuntimeError):
     """create-app cannot tell which ux-compose the requirements should pin."""
 

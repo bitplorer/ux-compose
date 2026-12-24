@@ -6,6 +6,7 @@ Default ASGI entry: ``app:asgi`` (uxcompose create-app composition root).
 """
 from __future__ import annotations
 
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -118,7 +119,7 @@ primary_region = "iad"
 _RENDER = """\
 services:
   - type: web
-    name: {app_name}
+    name: "{app_name}"
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -169,7 +170,10 @@ def prepare_deploy(
     app_name: Optional[str] = None,
 ) -> DeployResult:
     root = _find_app_root(cwd)
-    name = app_name or root.name.replace("_", "-").lower()
+    # The name goes into shell commands, YAML, TOML and a systemd unit: only a docker-tag-shaped one may.
+    name = re.sub("[^a-z0-9]+", "-", root.name.lower()).strip("-") or "app" if app_name is None else app_name
+    if not re.fullmatch("[a-z0-9]+([._-]+[a-z0-9]+)*", name):
+        raise ValueError(f"--name {name!r} must be lowercase letters and digits, with . _ or - between them")
     result = DeployResult(root=root, provider=provider)
 
     result.notes.append("uxcompose deploy prepares config only — does not upload.")
@@ -282,7 +286,7 @@ def main(argv: list[str]) -> int:
     args = p.parse_args(argv)
     try:
         result = prepare_deploy(args.provider, force=args.force, app_name=args.name)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 1
     print(format_deploy_result(result))

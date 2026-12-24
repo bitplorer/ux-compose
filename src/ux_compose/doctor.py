@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import errno
 import importlib.machinery
 import json
 import os
@@ -46,6 +47,7 @@ FORBIDDEN_IMPORTS = {
 SKIP_DIRS = frozenset({"__pycache__", ".git", ".pytest_cache", ".mypy_cache", "node_modules"})
 BUNDLE_GENERATOR = "uxcompose build --package"
 BUNDLE_GENERATED = frozenset({"MANIFEST.json", "run.sh", "README.RUN.txt"})
+BUNDLE_TMP = ".uxcompose-"  # the work folder of a build; a killed one leaves it behind
 
 
 def is_venv(path: str | Path) -> bool:
@@ -117,7 +119,7 @@ SOURCE_DIRS = frozenset({"routes", "components", "assets", "deploy"})
 
 def is_skipped_dir(path: str | Path, *, source: bool = False) -> bool:
     p = Path(path)
-    return p.name in SKIP_DIRS or (not source and (is_venv(p) or is_bundle(p)))
+    return p.name in SKIP_DIRS or p.name.startswith(BUNDLE_TMP) or (not source and (is_venv(p) or is_bundle(p)))
 
 
 def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
@@ -501,8 +503,11 @@ def _port_row(host: str, port: int) -> str:
                 s.bind((addr, port))
             except socket.gaierror:
                 return _row("WARN", f"port:{port}", f"cannot resolve host {host}")
-            except OSError:
-                return _row("WARN", f"port:{port}", f"in use on {addr}:{port}")
+            except OSError as exc:
+                if exc.errno == errno.EADDRINUSE:
+                    return _row("WARN", f"port:{port}", f"in use on {addr}:{port}")
+                if addr == host:  # macOS lets a user bind 0.0.0.0:80 but not 127.0.0.1:80
+                    return _row("WARN", f"port:{port}", f"cannot bind {addr}:{port} ({exc.strerror})")
     return _row("OK", f"port:{port}", f"free on {host}:{port}")
 
 

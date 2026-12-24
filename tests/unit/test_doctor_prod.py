@@ -1,6 +1,7 @@
 """``uxcompose doctor --prod``: product readiness rows, additive to the law scans."""
 from __future__ import annotations
 
+import errno
 import importlib
 import socket
 import sys
@@ -373,18 +374,24 @@ def test_port_in_use_warns_on_the_address_the_app_binds(app, listen_on):
     assert row == f"[WARN] port:{port}: in use on {where}:{port}"
 
 
-def test_port_probe_sees_a_loopback_listener_the_wildcard_bind_misses(app, monkeypatch):
-    """macOS lets 0.0.0.0 bind beside a 127.0.0.1 listener, and localhost then reaches that listener."""
+@pytest.mark.parametrize(
+    ("refused", "code", "row"),
+    [
+        ("127.0.0.1", errno.EADDRINUSE, "[WARN] port:80: in use on 127.0.0.1:80"),
+        ("127.0.0.1", errno.EACCES, "[OK  ] port:80: free on 0.0.0.0:80"),
+        ("0.0.0.0", errno.EACCES, "[WARN] port:80: cannot bind 0.0.0.0:80 (refused)"),
+    ],
+)
+def test_port_probe_tells_a_listener_from_a_missing_permission(app, monkeypatch, refused, code, row):
+    """macOS binds 0.0.0.0 beside a 127.0.0.1 listener, and lets a user bind 0.0.0.0:80 but not 127.0.0.1:80."""
 
     class BSDSocket(socket.socket):
         def bind(self, address):
-            if address[0] == "127.0.0.1":
-                raise OSError("Address already in use")
+            if address[0] == refused:
+                raise OSError(code, "refused")
 
     monkeypatch.setattr(socket, "socket", BSDSocket)
-    assert _row(scan_product_readiness(app, env=PROD, port=8080), "port:8080") == (
-        "[WARN] port:8080: in use on 127.0.0.1:8080"
-    )
+    assert _row(scan_product_readiness(app, env=PROD, port=80), "port:80") == row
 
 
 def test_port_free_ok(app):

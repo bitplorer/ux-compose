@@ -6,7 +6,7 @@ import sys
 
 
 def main(argv: list[str]) -> int:
-    from ux_compose.scaffold import ComposeRefError, ReservedDestError, create_app
+    from ux_compose.scaffold import ComposeRefError, ReservedDestError, create_app, shell_path
 
     p = argparse.ArgumentParser(prog="uxcompose create-app")
     p.add_argument("dest", help="Destination directory")
@@ -29,7 +29,7 @@ def main(argv: list[str]) -> int:
         return 1
     print(f"Created {root.resolve()} (level={args.level}, host={args.host})")
     # One command per line: `&&` is not a PowerShell 5 operator.
-    print(f"  Next:  cd {root}")
+    print(f"  Next:  cd {shell_path(root)}")
     print("         uxcompose serve dev")
     print("  Ship:  uxcompose build")
     print("         uxcompose deploy --provider docker")

@@ -65,6 +65,8 @@ jobs:
           python -m pytest tests/unit -q -rs -p no:randomly "${args[@]}"
       - name: serve dev smoke (create-app, GET, click, ui reload, restart-channel, stop)
         run: python -m pytest tests/integration/test_serve_dev_smoke.py -v -p no:randomly
+      - name: make nook / make pulseboard in a fresh shell
+        run: python -m pytest tests/integration/test_app_assets.py -v -p no:randomly
 
   full-stack:
     name: full-stack (py3.14)

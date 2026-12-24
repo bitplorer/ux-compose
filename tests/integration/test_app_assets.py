@@ -13,6 +13,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+MAKE = shutil.which("make") or shutil.which("mingw32-make")
+
 FAKE_TAILWIND = """\
 import sys
 from pathlib import Path
@@ -37,35 +39,47 @@ assert "/css/output.css" in assets, assets
 print("BROKEN", [(a, s) for a in sorted(assets) if (s := asgi_get(server.app, a).status_code) != 200])
 """
 
+# Stands in for $(PY314): runs each recipe line, but GETs the pages instead of serving them.
+FAKE_PYTHON = """\
+import os, runpy, sys
+sys.path[:1] = [os.getcwd(), os.environ["REPO"]]
+module, *args = sys.argv[2:]
+if module == "uvicorn":
+    sys.argv = ["crawl", args[0].split(":")[0]]
+    runpy.run_path("crawl.py")
+else:
+    sys.argv = [module, *args]
+    runpy.run_module(module, run_name="__main__")
+"""
 
+
+@pytest.mark.skipif(MAKE is None, reason="no make on this machine")
 @pytest.mark.parametrize("app", ["nook", "pulseboard"])
 def test_every_asset_the_pages_reference_is_served(app, tmp_path):
-    """The app starts as ``make <app>`` starts it: from a clean checkout, its build steps run first."""
+    """``make <app>`` in a fresh shell (no secret, no DEBUG) on a clean checkout."""
     shutil.copytree(
         ROOT / "apps",
         tmp_path / "apps",
         ignore=lambda src, names: ["static"] if Path(src) == ROOT / "apps/nook/assets" else [],
     )
-    fake = tmp_path / "fake_tailwind.py"
-    fake.write_text(FAKE_TAILWIND, encoding="utf-8")
+    shutil.copy(ROOT / "Makefile", tmp_path)
+    (tmp_path / "fake_tailwind.py").write_text(FAKE_TAILWIND, encoding="utf-8")
+    (tmp_path / "fake_python.py").write_text(FAKE_PYTHON, encoding="utf-8")
+    (tmp_path / "crawl.py").write_text(CRAWL, encoding="utf-8")
+    python = Path(sys.executable).as_posix()
+    unset = {"DEBUG", "UX_CHANNEL_SECRET", "UX_BEHAVIOR_SECRET"}
     env = {
-        **os.environ,
-        "PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT / "src"), str(ROOT)]),
+        **{k: v for k, v in os.environ.items() if k not in unset},
+        "REPO": str(ROOT),
         "PYTHONUTF8": "1",
-        "UXCOMPOSE_TAILWIND": f"{sys.executable} -B {fake}",
+        "UXCOMPOSE_TAILWIND": f"{python} -B {(tmp_path / 'fake_tailwind.py').as_posix()}",
     }
-
-    def run(*args: str) -> str:
-        proc = subprocess.run(
-            [sys.executable, *args], cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8"
-        )
-        assert proc.returncode == 0, proc.stdout + proc.stderr
-        return proc.stdout
-
-    recipe = re.search(rf"^{app}:\n((?:\t.*\n)+)", (ROOT / "Makefile").read_text(encoding="utf-8"), re.M)[1]
-    for args in re.findall(r"\$\(PY314\) (-m ux_compose\.cli .*)", recipe):
-        run(*args.split())
-    assert "BROKEN []" in run("-c", CRAWL, f"apps.{app}.server")
+    proc = subprocess.run(
+        [MAKE, app, f"PY314={python} fake_python.py"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8",
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "BROKEN []" in proc.stdout
 
 
 CSP_CRAWL = """\
@@ -77,23 +91,30 @@ seen, blocked = set(), set()
 for page in [r["path"] for r in server.BUNDLE.route_table]:
     response = asgi_get(server.app, page)
     policy = dict(d.strip().split(" ", 1) for d in response.headers["content-security-policy"].split(";") if " " in d.strip())
-    for tag in re.findall(r"<link\\b[^>]*>", response.text):
-        attrs = dict(re.findall(r'\\b(rel|href|crossorigin)="([^"]*)"', tag))
-        url = urlsplit(attrs["href"])
+    for name, rest in re.findall(r"<(link|script|img)\\b([^>]*)>", response.text):
+        attrs = dict(re.findall(r'\\b(rel|href|src|crossorigin|nonce)="([^"]*)"', rest))
+        url = urlsplit(attrs.get("src") or attrs.get("href", ""))
         # Browsers fetch fonts with CORS, so a crossorigin preconnect names the font host.
-        directive = {"stylesheet": "style-src", "preconnect": "crossorigin" in attrs and "font-src"}.get(attrs["rel"])
+        directive = {
+            "script": "script-src",
+            "img": "img-src",
+            "stylesheet": "style-src",
+            "preconnect": "crossorigin" in attrs and "font-src",
+        }.get(attrs.get("rel", name))
         if url.netloc and directive:
             use = (directive, f"{url.scheme}://{url.netloc}")
             seen.add(use)
-            if use[1] not in policy[directive].split():
+            # 'strict-dynamic' ignores hosts: a script passes by its nonce.
+            source = f"'nonce-{attrs.get('nonce')}'" if name == "script" else use[1]
+            if source not in policy[directive].split():
                 blocked.add(use)
-assert {d for d, _ in seen} == {"style-src", "font-src"}, seen
+assert {d for d, _ in seen} >= {"style-src", "font-src"}, seen
 print("BLOCKED", sorted(blocked))
 """
 
 
 @pytest.mark.parametrize("app", ["nook", "pulseboard"])
-def test_production_csp_allows_every_cross_origin_style_and_font(app):
+def test_production_csp_allows_every_cross_origin_asset(app):
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT), str(ROOT / "src")]), "DEBUG": "0"}
     proc = subprocess.run(
         [sys.executable, "-c", CSP_CRAWL, f"apps.{app}.server"],

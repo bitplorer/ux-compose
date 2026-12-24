@@ -67,7 +67,7 @@ class Chat(Component):
     )
 
     lines = RefState(("Atelier: the table is set.",), shared=True)
-    draft = MorphState("")
+    draft = MorphState("", validate=lambda d: str(d)[:500])  # cap per-visitor store (MAX_TEXT)
     typing = MorphState(False)
     dirty = MorphState("idle")
 

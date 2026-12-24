@@ -270,20 +270,42 @@ def test_a_failed_resume_kills_the_suspended_worker_and_says_so(tmp_path, monkey
 
 def test_the_tailwind_watch_starts_suspended_until_it_is_in_the_job(tmp_path, monkeypatch):
     """A node_modules/.bin tailwind.cmd starts node.exe; it must not run before the job join."""
+    from types import SimpleNamespace
+
     from tests.unit.test_secret_readiness import _run_serve_dev
     from ux_compose import tailwind
     from ux_compose.cli import serve_dev
 
+    if sys.platform == "win32":
+        try:
+            serve_dev._children_job()
+        except OSError as exc:
+            pytest.skip(f"no Job Object on this runner: {exc}")
     seen = {}
     watcher = object()
-    monkeypatch.setattr(tailwind, "start_tailwind_watch", lambda cwd, **kw: seen.update(kw) or watcher)
+    css = (tmp_path / "input.css", tmp_path / "out" / "output.css")
+    monkeypatch.setattr(tailwind, "discover_css_io", lambda root: css)
+    monkeypatch.setattr(
+        tailwind, "resolve_tailwind", lambda **kw: SimpleNamespace(argv=["tailwindcss"], source="test")
+    )
+
+    def fake_popen(cmd, **kw):
+        seen["popen"] = (cmd, kw)
+        return watcher
+
+    # The real start_tailwind_watch runs; only the OS spawn is replaced.
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
     monkeypatch.setattr(
         serve_dev, "_join_job", lambda proc, resume=False: seen.setdefault("joined", (proc, resume))
     )
     rc, _spawned = _run_serve_dev(tmp_path, monkeypatch, lambda spawned: None, css_watch=True)
     assert rc == 0
-    suspended = serve_dev._CREATE_SUSPENDED if serve_dev._children_job() else 0
-    assert seen["creationflags"] == suspended
+    cmd, kw = seen["popen"]
+    assert "--watch=always" in cmd
+    if sys.platform == "win32":
+        assert kw["creationflags"] == serve_dev._CREATE_SUSPENDED == 0x4
+    else:
+        assert kw["creationflags"] == 0 and kw["start_new_session"] is True
     assert seen["joined"] == (watcher, True)
 
 

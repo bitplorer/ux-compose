@@ -136,7 +136,7 @@ class FormLayout(Component):
     def set_field(self, field: str = "", value: str = "", name: str = "", email: str = "", note: str = ""):
         posted = {"name": name, "email": email, "note": note}
         vals = self._map(self.values)
-        vals[field] = str(value or posted.get(field, "") or "")
+        vals[field] = str(value or posted.get(field, "") or "")[:500]  # cap per-visitor store
         errs = self._map(self.errors)
         errs.pop(field, None)
         self.values = tuple(vals.items())
@@ -150,7 +150,7 @@ class FormLayout(Component):
         vals = self._map(self.values)
         for key, _caption, _k, _ph in self._fields():
             if posted.get(key):
-                vals[key] = str(posted[key])
+                vals[key] = str(posted[key])[:500]  # cap per-visitor store
         errs = {}
         if len(vals.get("name", "").strip()) < 2:
             errs["name"] = "Enter a name."

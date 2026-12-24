@@ -676,6 +676,13 @@ def channel_worker():
 _PORT_TAKEN = "serve-dev: another process took the {} worker port {} before it bound; not routing to it"
 
 
+def _note_slow(what: str, started: float) -> float:
+    """Say a worker is still starting; return when to say it again (30s)."""
+    now = time.monotonic()
+    print(f"serve-dev: {what} still starting after {now - started:.0f}s; waiting (Ctrl-C to stop)", file=sys.stderr)
+    return now + 30
+
+
 def worker_state(port: int, key: str) -> Literal["ours", "foreign", "closed"]:
     """Is our worker serving ``port``? POSIX: it holds the inherited fd, so
     an open port is ours. Windows: the port was free for a moment, so the
@@ -710,17 +717,17 @@ def _watch_workers(
 ) -> None:
     """If a worker dies after bind, stop the origin process too.
 
-    A planned Channel restart sets ``restarting`` so this loop does not
-    take the origin down while the worker is being replaced. Teardown
+    A planned Channel restart sets ``restarting``: the channel is not
+    checked while it is being replaced, but the ui still is. Teardown
     sets ``stopping``: workers exit then because the origin stops them.
     """
     while not stopping.is_set():
         time.sleep(0.4)
-        if restarting.is_set() or stopping.is_set():
+        if stopping.is_set():
             continue
-        channel = channel_holder[0] if channel_holder else None
         ui_dead = ui.poll() is not None
-        ch_dead = channel is None or channel.poll() is not None
+        channel = channel_holder[0] if channel_holder else None
+        ch_dead = not restarting.is_set() and (channel is None or channel.poll() is not None)
         if ui_dead or ch_dead:
             print(
                 "serve-dev: a worker exited — stopping the origin process",
@@ -847,8 +854,9 @@ def run(
                     extra_env=session_env,
                     pass_fds=channel_fds,
                 )
-            deadline = time.time() + 8
-            while time.time() < deadline:
+            started = time.monotonic()  # a slow restart is not a failed one; see the first bind
+            notice = started + 8
+            while not stopping.is_set():
                 proc = channel_holder[0]
                 if proc.poll() is not None:
                     print(
@@ -863,8 +871,9 @@ def run(
                 if state == "foreign":
                     print(_PORT_TAKEN.format("channel", channel_port), file=sys.stderr)
                     return
+                if time.monotonic() > notice:
+                    notice = _note_slow("channel worker (restart)", started)
                 time.sleep(0.15)
-            print("serve-dev: channel worker did not bind after restart", file=sys.stderr)
 
         restart_channel_worker(
             stop=lambda: _stop(channel_holder[0]),
@@ -929,8 +938,11 @@ def run(
                 pass_fds=ui_fds,
             )
         ui_sock.close()
-        deadline = time.time() + 12
-        while time.time() < deadline:
+        # No wall-clock limit: a cold start on a loaded machine is slow, not
+        # failed. A worker exit or a foreign port ends the wait; Ctrl-C too.
+        started = time.monotonic()
+        notice = started + 12
+        while True:
             if channel_holder[0].poll() is not None:
                 print(
                     f"serve-dev: channel worker exited {channel_holder[0].returncode}",
@@ -950,10 +962,10 @@ def run(
                     return 1
             if all(state == "ours" for _, _, state in states):
                 break
+            if time.monotonic() > notice:
+                waiting = " and ".join(name for name, _, state in states if state != "ours")
+                notice = _note_slow(f"{waiting} worker", started)
             time.sleep(0.15)
-        else:
-            print("serve-dev: workers did not bind in time", file=sys.stderr)
-            return 1
         session = REDIS_URL_ENV if redis_url() else os.environ.get(STATE_STORE_ENV)
         print(
             f"serve-dev: origin http://{browse_host(host)}:{port}  "

@@ -24,7 +24,7 @@ class LimitedNote(Component):
     """Remaining characters are *derived*. Store the text, not the count, as MorphState."""
 
     id = "limited"
-    text = MorphState("")
+    text = MorphState("", validate=lambda t: str(t)[:500])  # cap per-visitor store; above LIMIT so "over" still shows
     dirty = MorphState("idle")
     LIMIT = 80
 

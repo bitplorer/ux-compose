@@ -35,7 +35,7 @@ class Coupon(Component):
     """
 
     id = "coupon"
-    code = MorphState("")
+    code = MorphState("", validate=lambda c: str(c)[:64])  # cap per-visitor store
     applied = MorphState(False)
     error = MorphState("")
     dirty = MorphState("idle")

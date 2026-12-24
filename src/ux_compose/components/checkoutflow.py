@@ -36,7 +36,7 @@ class CheckoutFlow(Component):
 
     id = "checkout"
     step = MorphState("who")
-    name = MorphState("")
+    name = MorphState("", validate=lambda n: str(n)[:200])  # cap per-visitor store
     ship = MorphState("house")
     pay = MorphState("cap")
     dirty = MorphState("idle")

@@ -26,7 +26,7 @@ class Wizard(Component):
 
     id = "wizard"
     step = MorphState("who")
-    name = MorphState("")
+    name = MorphState("", validate=lambda n: str(n)[:200])  # cap per-visitor store
     piece = MorphState("linen")
     dirty = MorphState("idle")
 

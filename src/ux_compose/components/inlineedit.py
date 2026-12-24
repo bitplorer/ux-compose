@@ -24,7 +24,7 @@ from ux_compose.author import act, field, mark_dirty
 class InlineEdit(Component):
     id = "inline"
     editing = MorphState(False)
-    text = MorphState("Work shirt")
+    text = MorphState("Work shirt", validate=lambda t: str(t)[:200])  # cap per-visitor store
     dirty = MorphState("idle")
 
     def render(self):

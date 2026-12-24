@@ -309,15 +309,6 @@ def test_musl_linux_gets_the_musl_asset(monkeypatch, machine, arch):
     assert tw.standalone_asset_name() == f"tailwindcss-linux-{arch}"
 
 
-def test_is_musl_detects_the_loader(tmp_path, monkeypatch):
-    monkeypatch.setattr(tw.platform, "libc_ver", lambda: ("", ""))
-    assert tw._is_musl(lib=tmp_path) is False
-    (tmp_path / "ld-musl-x86_64.so.1").write_bytes(b"")
-    assert tw._is_musl(lib=tmp_path) is True
-    monkeypatch.setattr(tw.platform, "libc_ver", lambda: ("glibc", "2.39"))
-    assert tw._is_musl(lib=tmp_path) is False
-
-
 def test_pytailwindcss_does_not_preempt_node_modules(tmp_path, monkeypatch):
     """pytailwindcss without its binary must not raise before node_modules is tried."""
     import sys

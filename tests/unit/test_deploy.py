@@ -87,6 +87,15 @@ def test_written_files_are_lf_and_hints_one_command_per_line(tmp_path, monkeypat
     assert not [step for step in result.instructions if "&&" in step]
 
 
+@pytest.mark.parametrize(("platform", "prefix"), [("win32", "$env:"), ("linux", "export "), ("darwin", "export ")])
+def test_docker_secret_step_fits_the_shell(tmp_path, monkeypatch, platform, prefix):
+    """PowerShell has no `export`."""
+    _app(tmp_path, monkeypatch)
+    monkeypatch.setattr(sys, "platform", platform)
+    step = prepare_deploy("docker", app_name="demo").instructions[1]
+    assert step.startswith(f"{prefix}UX_CHANNEL_SECRET=$(python -c '")
+
+
 def test_vps_unit_reads_an_environment_file(tmp_path, monkeypatch):
     _app(tmp_path, monkeypatch)
     result = prepare_deploy("vps", app_name="demo")

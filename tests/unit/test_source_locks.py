@@ -71,7 +71,7 @@ def test_pypi_unclaimed_in_brand_tables():
         assert "**PyPI / pip**" not in text
         assert "not on PyPI" in text
     cli = _read("cli/serve.py")
-    assert "pip install -e '.[serve]'" in cli
+    assert 'pip install -e ".[serve]"' in cli  # cmd.exe keeps single quotes
     assert "pip install 'ux-compose[serve]'" not in cli
     assert 'pip install "ux-compose[serve]"' not in cli
 

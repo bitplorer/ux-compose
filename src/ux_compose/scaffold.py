@@ -606,7 +606,7 @@ def _git(checkout: Path, *args: str) -> str | None:
 
 _SUPPORTED_INSTALLS = (
     "create-app supports two ux-compose installs: git at a commit "
-    f"(pip install 'ux-compose @ git+{COMPOSE_GIT}@<sha>') or an editable git "
+    f'(pip install "ux-compose @ git+{COMPOSE_GIT}@<sha>") or an editable git '
     "checkout (pip install -e <checkout>). Install one, then rerun."
 )
 

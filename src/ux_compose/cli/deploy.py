@@ -6,6 +6,7 @@ Default ASGI entry: ``app:asgi`` (uxcompose create-app composition root).
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -192,7 +193,8 @@ def prepare_deploy(
             result.files_written.append(".dockerignore")
         result.instructions = [
             f"docker build -t {name} .",
-            f"export UX_CHANNEL_SECRET={_MAKE_SECRET}",
+            # The one step typed into the developer's own shell: PowerShell has no `export`.
+            f"{'$env:' if sys.platform == 'win32' else 'export '}UX_CHANNEL_SECRET={_MAKE_SECRET}",
             f"docker run --rm -p 8080:8080 -e UX_CHANNEL_SECRET {name}",
         ]
     elif provider == "fly":
@@ -267,7 +269,6 @@ def format_deploy_result(result: DeployResult) -> str:
 
 def main(argv: list[str]) -> int:
     import argparse
-    import sys
 
     p = argparse.ArgumentParser(prog="uxcompose deploy")
     p.add_argument(

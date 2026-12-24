@@ -82,6 +82,11 @@ ux-compose runnable bundle: {name}
   export UX_CHANNEL_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
   ./run.sh                      # PORT (default 8080), HOST (default 0.0.0.0)
 
+run.sh needs a POSIX sh. In Windows PowerShell, instead of the last two lines:
+
+  $env:UX_CHANNEL_SECRET = python -c 'import secrets; print(secrets.token_urlsafe(32))'
+  uvicorn {entry} --app-dir . --port 8080
+
 run.sh uses the python3 and uvicorn on PATH (activating ./.venv when it
 exists): install requirements.txt into that environment. Keep a .venv in a
 copy of this directory or an unpacked archive, not here; see the end.
@@ -307,10 +312,10 @@ def _resolved(root: Path, warnings: list[str]) -> dict:
 
 
 def _rename(src: Path, dst: Path, tries: int = 5) -> None:
-    """``os.rename``, retried on PermissionError: on Windows a scanner or indexer briefly holds new files."""
+    """``os.replace``, retried on PermissionError: on Windows a scanner or indexer briefly holds new files."""
     for attempt in range(tries):
         try:
-            return os.rename(src, dst)
+            return os.replace(src, dst)
         except PermissionError:
             if attempt == tries - 1:
                 raise
@@ -338,7 +343,7 @@ def _write_archive(src: Path, tar_path: Path, name: str, mtime: int) -> None:
                 else:
                     tf.addfile(info)
         os.chmod(tmp, 0o644)
-        os.replace(tmp, tar_path)
+        _rename(Path(tmp), tar_path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -463,6 +468,8 @@ def _smoke_import(bundle: Path, entry: str) -> None:
     mod, _, attr = entry.partition(":")
     code = (
         "import importlib, sys\n"
+        # -I ignores PYTHONIOENCODING; a Windows pipe is cp1252, and this process reads UTF-8.
+        "for s in (sys.stdout, sys.stderr): s.reconfigure(encoding='utf-8', errors='backslashreplace')\n"
         "sys.path.insert(0, '.')\n"
         f"m = importlib.import_module({mod!r})\n"
         f"APP = getattr(m, {attr!r}, None)\n"
@@ -483,6 +490,8 @@ def _smoke_import(bundle: Path, entry: str) -> None:
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=IMPORT_TIMEOUT,
         )
     except subprocess.TimeoutExpired:
@@ -594,7 +603,7 @@ def write_bundle(
             "resolved": _check_staged(tmp, entry, warnings),
         }
         # newline="\n": the same bytes on every OS, and sh rejects a CRLF run.sh.
-        (tmp / "README.RUN.txt").write_text(README_RUN.format(name=name), encoding="utf-8", newline="\n")
+        (tmp / "README.RUN.txt").write_text(README_RUN.format(name=name, entry=entry), encoding="utf-8", newline="\n")
         (tmp / "run.sh").write_text(RUN_SH.format(entry=entry), encoding="utf-8", newline="\n")
         (tmp / "run.sh").chmod(0o755)
         (tmp / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")

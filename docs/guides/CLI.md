@@ -61,7 +61,7 @@ See `docs/OWNERSHIP.md`.
 `uxcompose serve dev` is origin + ui + channel, clocks on.
 `uxcompose serve prod` is one process, clocks off, disk CSS.
 `uxcompose serve restart-channel` drops Channel RAM once in a running `serve dev`.
-Missing origin extras fail closed (`pip install -e '.[serve]'` from the clone; not on PyPI).
+Missing origin extras fail closed (`pip install -e ".[serve]"` from the clone; not on PyPI).
 There is no `--one-process` / `--hmr` / `--css-watch` flag.
 `uxcompose serve` without a mode exits 2. `uxcompose build` is the
 one-shot minify. Deploy runs raw uvicorn, not `serve`.
@@ -143,7 +143,7 @@ uxcompose doctor --prod --port 8080    # also warn if 0.0.0.0:8080 cannot be bou
 | `.env` | WARN: present ("do not ship; set secrets on the host"). FAIL: present, a `Dockerfile` exists, and `.dockerignore` does not exclude `.env` the way Docker reads it (`*`, `?`, `[…]`, `**`, `!` re-include, last match wins, leading `/` dropped, `#` comments). A pattern with `\` before a letter or digit FAILs as "cannot be checked" |
 | `deploy:render` | FAIL: `render.yaml` exists and does not declare `UX_CHANNEL_SECRET` |
 | `deploy:vps` | FAIL: a `deploy/*.service` unit has neither `EnvironmentFile=` nor `Environment=UX_CHANNEL_SECRET=` |
-| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds; "cannot resolve host H" when `--host` does not resolve |
+| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds (Windows: `SO_EXCLUSIVEADDRUSE`). The default also probes `127.0.0.1`, since macOS binds `0.0.0.0` beside a listener there; "cannot resolve host H" when `--host` does not resolve |
 
 `--port` without `--prod` and `--host` without `--port` exit 2. `doctor` without `--prod` prints the
 same report and exit code as before.
@@ -197,7 +197,7 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   venv or bundle, by the bundle or by `doctor`, so planting `pyvenv.cfg`
   and `bin/python` there hides nothing.
 - Refused (FAIL, nothing written), each listed:
-  - any symlink in the walked tree, whatever it points at;
+  - any symlink or NTFS junction in the walked tree, whatever it points at;
   - a key-shaped file inside an allowed directory: by name (`.env`,
     `.env.*`, `*.env`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`,
     `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`,

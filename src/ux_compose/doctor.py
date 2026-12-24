@@ -492,15 +492,17 @@ def _port_row(host: str, port: int) -> str:
     """The bind uvicorn makes: SO_REUSEADDR, so TIME_WAIT does not count.
 
     Windows: SO_EXCLUSIVEADDRUSE, since SO_REUSEADDR there binds over a live listener.
+    macOS binds 0.0.0.0 beside a 127.0.0.1 listener, which then answers localhost: probe both.
     """
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", socket.SO_REUSEADDR), 1)
-        try:
-            s.bind((host, port))
-        except socket.gaierror:
-            return _row("WARN", f"port:{port}", f"cannot resolve host {host}")
-        except OSError:
-            return _row("WARN", f"port:{port}", f"in use on {host}:{port}")
+    for addr in (host, "127.0.0.1") if host == "0.0.0.0" else (host,):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", socket.SO_REUSEADDR), 1)
+            try:
+                s.bind((addr, port))
+            except socket.gaierror:
+                return _row("WARN", f"port:{port}", f"cannot resolve host {host}")
+            except OSError:
+                return _row("WARN", f"port:{port}", f"in use on {addr}:{port}")
     return _row("OK", f"port:{port}", f"free on {host}:{port}")
 
 

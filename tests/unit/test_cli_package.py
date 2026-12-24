@@ -295,29 +295,31 @@ def test_a_rename_that_stays_locked_raises_after_the_retries(app, monkeypatch):
         calls.append(src)
         raise PermissionError(13, "The process cannot access the file", str(src))
 
-    monkeypatch.setattr(package.os, "rename", locked)
+    monkeypatch.setattr(package.os, "replace", locked)
     monkeypatch.setattr(package.time, "sleep", lambda s: None)
     with pytest.raises(PermissionError):
         _package()
     assert len(calls) == 5
 
 
-def test_a_briefly_locked_rename_is_retried(app, monkeypatch):
+@pytest.mark.parametrize("locked", ["demo", "demo.tar.gz"])
+def test_a_briefly_locked_rename_is_retried(app, monkeypatch, locked):
     """Windows: a scanner or indexer holding a fresh file makes the rename raise PermissionError for a moment."""
     import ux_compose.cli.package as package
 
-    real, calls = os.rename, []
+    real, calls = os.replace, []
 
     def flaky(src, dst):
-        calls.append(src)
-        if len(calls) == 1:
-            raise PermissionError(13, "The process cannot access the file", str(src))
+        if Path(dst).name == locked:
+            calls.append(src)
+            if len(calls) == 1:
+                raise PermissionError(13, "The process cannot access the file", str(src))
         return real(src, dst)
 
-    monkeypatch.setattr(package.os, "rename", flaky)
-    assert _package() == 0
+    monkeypatch.setattr(package.os, "replace", flaky)
+    assert _package("--archive") == 0
     assert len(calls) == 2
-    assert (app / "dist" / "demo" / "run.sh").is_file()
+    assert {p.name for p in (app / "dist").iterdir()} == {"demo", "demo.tar.gz"}
 
 
 def test_package_hint_is_one_command_per_line(app, capsys):
@@ -325,7 +327,9 @@ def test_package_hint_is_one_command_per_line(app, capsys):
     out = capsys.readouterr().out
     assert "&&" not in out and "UX_CHANNEL_SECRET=" not in out
     assert "  pip install -r requirements.txt\n" in out
-    assert out.rstrip().endswith("  ./run.sh")
+    assert out.rstrip().endswith("  ./run.sh   (Windows: see README.RUN.txt)")
+    readme = (app / "dist" / "demo" / "README.RUN.txt").read_text(encoding="utf-8")
+    assert "\n  uvicorn app:asgi --app-dir . --port 8080\n" in readme
 
 
 def _write(root: Path, files: dict[str, str]) -> None:
@@ -374,6 +378,16 @@ def test_refuses_a_bundle_that_cannot_import_alone(app, capsys):
     assert "[FAIL] package: import app:asgi from the bundle alone failed: FileNotFoundError: " in out
     assert f"No such file or directory: {str(Path('lib/data.yaml'))!r}" in out  # the bundle copy's path is cut
     assert not (app / "dist").exists()
+
+
+@pytest.mark.real_smoke_import
+def test_import_failure_reason_survives_undecodable_output(app, capsys):
+    """Bytes the locale cannot decode killed the pipe reader, and the app's reason with it."""
+    (app / "settings.py").write_text(
+        "import os\nos.write(2, bytes([0x81, 0xFF, 10]))\nraise RuntimeError('café →')\n", encoding="utf-8"
+    )
+    assert _package() == 1
+    assert "from the bundle alone failed: RuntimeError: café →" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

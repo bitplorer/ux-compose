@@ -355,7 +355,12 @@ def test_no_deploy_files_no_deploy_rows(app):
 # port:<N> (owner decision D4: WARN)
 
 
-@pytest.mark.parametrize("listen_on", ["127.0.0.1", "127.0.0.2", "0.0.0.0"])
+no_second_loopback = pytest.mark.skipif(sys.platform == "darwin", reason="macOS has only 127.0.0.1 on lo0")
+
+
+@pytest.mark.parametrize(
+    "listen_on", ["127.0.0.1", pytest.param("127.0.0.2", marks=no_second_loopback), "0.0.0.0"]
+)
 def test_port_in_use_warns_on_the_address_the_app_binds(app, listen_on):
     """serve prod and every deploy target bind 0.0.0.0; any listener on the port blocks it."""
     with socket.socket() as busy:
@@ -363,7 +368,23 @@ def test_port_in_use_warns_on_the_address_the_app_binds(app, listen_on):
         busy.listen()
         port = busy.getsockname()[1]
         row = _row(scan_product_readiness(app, env=PROD, port=port), f"port:{port}")
-    assert row == f"[WARN] port:{port}: in use on 0.0.0.0:{port}"
+    # macOS binds 0.0.0.0 beside a 127.0.0.1 listener; the loopback probe catches it there.
+    where = "127.0.0.1" if (sys.platform, listen_on) == ("darwin", "127.0.0.1") else "0.0.0.0"
+    assert row == f"[WARN] port:{port}: in use on {where}:{port}"
+
+
+def test_port_probe_sees_a_loopback_listener_the_wildcard_bind_misses(app, monkeypatch):
+    """macOS lets 0.0.0.0 bind beside a 127.0.0.1 listener, and localhost then reaches that listener."""
+
+    class BSDSocket(socket.socket):
+        def bind(self, address):
+            if address[0] == "127.0.0.1":
+                raise OSError("Address already in use")
+
+    monkeypatch.setattr(socket, "socket", BSDSocket)
+    assert _row(scan_product_readiness(app, env=PROD, port=8080), "port:8080") == (
+        "[WARN] port:8080: in use on 127.0.0.1:8080"
+    )
 
 
 def test_port_free_ok(app):
@@ -393,6 +414,7 @@ def test_port_in_time_wait_is_free(app):
     )
 
 
+@no_second_loopback
 def test_port_probes_the_given_host(app):
     with socket.socket() as busy:
         busy.bind(("127.0.0.2", 0))

@@ -278,7 +278,7 @@ def run_product_build(
                 f"assert obj is not None, 'attr missing'\n"
                 f"print(type(obj).__name__)\n"
             )
-            env = {**os.environ, "PYTHONPATH": str(root)}
+            env = {**os.environ, "PYTHONPATH": str(root), "PYTHONIOENCODING": "utf-8"}
             proc = subprocess.run(
                 [sys.executable, "-c", code],
                 cwd=str(root),
@@ -462,7 +462,7 @@ def format_product_build_report(report: ProductBuildReport) -> str:
             f"  cd {report.package_path}",
             "  pip install -r requirements.txt",
             "  set UX_CHANNEL_SECRET in the environment (16+ chars)",
-            "  ./run.sh",
+            "  ./run.sh   (Windows: see README.RUN.txt)",
         ]
     elif report.ok:
         lines.append("Next: uxcompose serve prod")

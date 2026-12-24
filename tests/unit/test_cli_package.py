@@ -286,20 +286,77 @@ def test_a_bundle_swapped_for_a_junction_mid_build_is_not_replaced(app, tmp_path
     assert (tmp_path / "real" / "demo" / "MANIFEST.json").is_file()
 
 
-def test_a_rename_that_stays_locked_raises_after_the_retries(app, monkeypatch):
+def _snapshot(out: Path) -> dict[str, bytes]:
+    return {p.relative_to(out).as_posix(): p.read_bytes() for p in out.rglob("*") if p.is_file()}
+
+
+# What the locked os.replace moves: the old bundle aside, the new one in, the new archive in.
+@pytest.mark.parametrize("step", ["old bundle", "new bundle", "archive"])
+def test_a_lock_that_stays_is_one_line_and_keeps_the_old_bundle(app, capsys, monkeypatch, step):
+    """Windows refuses to move a bundle that is still running."""
     import ux_compose.cli.package as package
 
-    calls = []
+    assert _package("--archive") == 0
+    out = app / "dist"
+    before = _snapshot(out)
+    _write(app, {"routes/new.py": ""})
+    real, calls = os.replace, []
 
     def locked(src, dst):
-        calls.append(src)
-        raise PermissionError(13, "The process cannot access the file", str(src))
+        src, dst = Path(src), Path(dst)
+        moves = {"old bundle": src.name == "demo", "archive": dst.name == "demo.tar.gz"}
+        moves["new bundle"] = dst.name == "demo" and not src.name.endswith("-old")
+        if moves[step] and len(calls) < 5:
+            calls.append(src)
+            raise PermissionError(13, "in use", str(src))
+        return real(src, dst)
 
     monkeypatch.setattr(package.os, "replace", locked)
     monkeypatch.setattr(package.time, "sleep", lambda s: None)
-    with pytest.raises(PermissionError):
-        _package()
+    capsys.readouterr()
+    assert _package("--archive") == 1
+    said = capsys.readouterr().out
+    path = {"old bundle": out / "demo", "new bundle": calls[0], "archive": out / "demo.tar.gz"}[step]
+    assert f"[FAIL] package: {path} is locked (in use); the old bundle may still be running" in said
     assert len(calls) == 5
+    assert _snapshot(out) == before
+    assert {p.name for p in out.iterdir()} == {"demo", "demo.tar.gz"}
+
+
+@windows_only
+def test_a_running_bundle_is_not_replaced(app, capsys):
+    """The real lock: a process whose cwd is the old bundle."""
+    assert _package() == 0
+    before = _snapshot(app / "dist")
+    proc = subprocess.Popen([sys.executable, "-c", "input()"], cwd=app / "dist" / "demo", stdin=subprocess.PIPE)
+    try:
+        assert _package() == 1
+    finally:
+        proc.communicate(b"\n")
+    assert f"{app / 'dist' / 'demo'} is locked (" in capsys.readouterr().out
+    assert _snapshot(app / "dist") == before
+    assert _package() == 0
+
+
+def test_a_read_only_source_file_does_not_block_the_next_build(app):
+    """Windows cannot delete a read-only file: the bundle's copy is writable, the source keeps its mode."""
+    source = app / "settings.py"
+    source.chmod(0o444)
+    mode = source.stat().st_mode
+    for _ in range(2):
+        assert _package() == 0
+        assert (app / "dist" / "demo" / "settings.py").stat().st_mode & 0o200
+    assert source.stat().st_mode == mode
+    assert [p.name for p in (app / "dist").iterdir()] == ["demo"]
+
+
+def test_an_old_bundle_that_cannot_be_deleted_is_a_warning(app, capsys, monkeypatch):
+    import ux_compose.cli.package as package
+
+    assert _package() == 0
+    monkeypatch.setattr(package.shutil, "rmtree", lambda path, ignore_errors: None)
+    assert _package() == 0
+    assert "WARNING: could not delete the replaced bundle" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("locked", ["demo", "demo.tar.gz"])

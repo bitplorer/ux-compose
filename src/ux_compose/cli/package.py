@@ -22,9 +22,11 @@ import json
 import os
 import re
 import shutil
+import stat
 import tarfile
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import metadata
 from pathlib import Path
@@ -311,14 +313,17 @@ def _resolved(root: Path, warnings: list[str]) -> dict:
     return resolved
 
 
-def _rename(src: Path, dst: Path, tries: int = 5) -> None:
-    """``os.replace``, retried on PermissionError: on Windows a scanner or indexer briefly holds new files."""
+def _unlocked(move: Callable[[], None], path: Path, tries: int = 5) -> None:
+    """``move()`` on ``path``, retried on PermissionError: on Windows a scanner or indexer briefly holds new files."""
     for attempt in range(tries):
         try:
-            return os.replace(src, dst)
-        except PermissionError:
+            return move()
+        except PermissionError as exc:
             if attempt == tries - 1:
-                raise
+                raise PackageError(
+                    f"{path} is locked ({exc.strerror}); the old bundle may still be running or open "
+                    "in another program. Stop it, then build again"
+                ) from None
             time.sleep(0.1)
 
 
@@ -343,7 +348,7 @@ def _write_archive(src: Path, tar_path: Path, name: str, mtime: int) -> None:
                 else:
                     tf.addfile(info)
         os.chmod(tmp, 0o644)
-        _rename(Path(tmp), tar_path)
+        _unlocked(lambda: os.replace(tmp, tar_path), tar_path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -533,7 +538,8 @@ def _stage(root: Path, found: Collected, dest: Path) -> list[dict]:
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         data = (root / rel).read_bytes()
         (dest / rel).write_bytes(data)
-        shutil.copymode(root / rel, dest / rel)
+        # Owner-writable: Windows cannot delete a read-only file, so the next build could not replace this one.
+        (dest / rel).chmod((root / rel).stat().st_mode | stat.S_IWUSR)
         manifest_files.append(
             {"path": rel.as_posix(), "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
         )
@@ -581,7 +587,7 @@ def write_bundle(
     Checked before any write: ``--out`` (``check_out``), the file set
     (``collect``) and ``SOURCE_DATE_EPOCH``. The assembled bundle must pass
     ``doctor --prod`` and the ux-compose pin check before it replaces the
-    previous bundle.
+    previous bundle, which is put back when any step of that fails.
     """
     root = Path(root).resolve()
     out = check_out(root, Path(out_dir), name)
@@ -591,6 +597,9 @@ def write_bundle(
     created = not out.exists()
     out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=_TMP, dir=out))
+    old = out / f"{tmp.name}-old"
+    dest = out / name
+    tar_path = out / f"{name}.tar.gz"
     warnings: list[str] = []
     try:
         manifest_files = _stage(root, found, tmp)
@@ -608,6 +617,22 @@ def write_bundle(
         (tmp / "run.sh").chmod(0o755)
         (tmp / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
         tmp.chmod(0o755)
+        try:
+            if dest.exists():
+                if dest.is_symlink() or dest.is_junction() or not is_bundle(dest, allow_venv=False):  # changed since check_out
+                    raise PackageError(f"{dest} changed during the build and is no longer a bundle this tool wrote")
+                _unlocked(lambda: os.replace(dest, old), dest)
+            _unlocked(lambda: os.replace(tmp, dest), tmp)
+            if archive:
+                _write_archive(dest, tar_path, name, mtime)
+            else:  # an older bundle's archive (check_out proved it ours)
+                _unlocked(lambda: tar_path.unlink(missing_ok=True), tar_path)
+        except BaseException:
+            if not tmp.exists():
+                _unlocked(lambda: os.replace(dest, tmp), dest)
+            if old.exists():
+                _unlocked(lambda: os.replace(old, dest), old)
+            raise
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         if created:
@@ -617,25 +642,11 @@ def write_bundle(
                 pass
         raise
 
-    dest = out / name
-    tar_path = out / f"{name}.tar.gz"
-    if dest.exists():
-        if dest.is_symlink() or dest.is_junction() or not is_bundle(dest, allow_venv=False):  # changed since check_out
-            shutil.rmtree(tmp, ignore_errors=True)
-            raise PackageError(f"{dest} changed during the build and is no longer a bundle this tool wrote")
-        trash = Path(tempfile.mkdtemp(prefix=_TMP, dir=out))
-        _rename(dest, trash / name)
-        _rename(tmp, dest)
-        shutil.rmtree(trash)
-    else:
-        _rename(tmp, dest)
-    bundle = Bundle(path=dest, excluded=found.excluded, warnings=warnings)
-    if archive:
-        _write_archive(dest, tar_path, name, mtime)
-        bundle.archive = tar_path
-    else:
-        tar_path.unlink(missing_ok=True)  # an older bundle's archive (check_out proved it ours)
-    return bundle
+    if old.exists():
+        shutil.rmtree(old, ignore_errors=True)
+        if old.exists():
+            warnings.append(f"WARNING: could not delete the replaced bundle {old}; delete it yourself")
+    return Bundle(path=dest, archive=tar_path if archive else None, excluded=found.excluded, warnings=warnings)
 
 
 __all__ = ["Bundle", "Collected", "PackageError", "check_bundle", "check_out", "collect", "write_bundle"]

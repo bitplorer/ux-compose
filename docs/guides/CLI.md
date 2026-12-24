@@ -178,7 +178,10 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   source, so its `document.py` is a dual-Document risk). The bundle
   is assembled in a temp dir inside `--out` and renamed into place; a
   refused bundle leaves nothing behind, and `--package` alone removes that
-  bundle's older archive.
+  bundle's older archive. When the old bundle or archive is locked (on
+  Windows, one that is still running), the build FAILs naming it and both
+  stay as they were. Bundled files are owner-writable even when the source
+  is read-only.
 - Allowlist (regular files only): every `*.py` under the app root, so
   `lib/`, nested and relative-import packages ship; root
   `requirements.txt`, `README.md` and existing deploy files

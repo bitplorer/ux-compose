@@ -136,7 +136,7 @@ def test_the_folder_name_becomes_a_safe_name(tmp_path, monkeypatch, provider, fo
     _app(root, monkeypatch)
     result = prepare_deploy(provider)
     written = "".join((root / rel).read_text(encoding="utf-8") for rel in result.files_written)
-    assert folder not in written + "".join(result.instructions)
+    assert folder.lower() not in (written + "".join(result.instructions)).lower()
     if provider == "docker":
         assert result.instructions[0] == f"docker build -t {name} ."
     if provider == "render":

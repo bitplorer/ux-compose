@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
+  nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
+  nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).
+  `DirectoryASGI.add_middleware` is the one verb ux-dom `Csp` needs; the
+  FastAPI host is unchanged. The `attach_live_client` script tags carry the
+  nonce on both hosts; the policy blocked them before.
 - Typed per-visitor kit strings are capped like the search queries, so a
   visitor cannot park a request-sized string in the session store: chat
   and limited-note text 500, form-layout values 500, tags-input draft and

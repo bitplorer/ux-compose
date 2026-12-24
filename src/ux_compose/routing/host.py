@@ -83,7 +83,8 @@ def bind(
 ) -> Any:
     """Attach Document runtimes + page routes. Returns the ASGI app.
 
-    ``document`` is mounted (CSP middleware, SafeStatic) on FastAPI.
+    ``document`` is mounted: CSP middleware on both hosts, SafeStatic on
+    FastAPI only (DirectoryASGI has no routes to add files to).
     ``wrap`` is the HTML shell for page GET.
 
     ``build()`` passes the author Document as ``wrap`` and the (possibly
@@ -120,5 +121,10 @@ def bind(
             asgi.document = wrap
         if partial is not None:
             asgi.partial = partial
-        return asgi
-    return DirectoryASGI(core, document=wrap, partial=partial)
+    else:
+        asgi = DirectoryASGI(core, document=wrap, partial=partial)
+    # Not document.mount: it raises when it cannot add the SafeStatic routes.
+    for runtime in document.runtimes() if hasattr(document, "runtimes") else ():
+        if hasattr(runtime, "mount"):
+            runtime.mount(asgi)
+    return asgi

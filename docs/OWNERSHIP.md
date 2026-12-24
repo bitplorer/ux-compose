@@ -120,7 +120,7 @@ host.open  →  App L1  →  Document  →  App.use_channel(asgi)  →  host.bin
       Response        → as-is
 
 Author `document=` is the wrap. A synthesized Document is mount-only
-(CSP / static on FastAPI). Payload type picks media type, not Accept.
+(CSP on both hosts, package static on FastAPI). Payload type picks media type, not Accept.
 Trees stay buffered (CSP + `Content-Length`). `str` is HTML, never JSON,
 never a stream.
 

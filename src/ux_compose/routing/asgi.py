@@ -2,8 +2,8 @@
 
 Degrade path (host="asgi"), not a peer product. Clock A still holds:
 resolve → render → payload dispatch. HTML goes through apply_html_document.
-CSP middleware is FastAPI-only; doctor reports that when Document.mount
-cannot attach.
+The Document's runtimes (``Csp``) add their middleware through
+``add_middleware``, as on FastAPI.
 """
 from __future__ import annotations
 
@@ -196,6 +196,7 @@ class DirectoryASGI:
         self.hooks = core.hooks or RouterHooks()
         self.document = document
         self.partial = partial
+        self._app: Callable = self._respond
         self._records = list(core.records)
         for rec in self._records:
             if "{" in (rec.path or ""):
@@ -205,7 +206,14 @@ class DirectoryASGI:
     def route_table(self) -> list:
         return self.core.route_table()
 
+    def add_middleware(self, middleware: Callable, **options: Any) -> None:
+        """Starlette's verb: the last middleware added is the outermost."""
+        self._app = middleware(self._app, **options)
+
     async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+        await self._app(scope, receive, send)
+
+    async def _respond(self, scope: dict, receive: Callable, send: Callable) -> None:
         if scope["type"] != "http":
             await send({"type": "http.response.start", "status": 404, "headers": []})
             await send({"type": "http.response.body", "body": b"", "more_body": False})

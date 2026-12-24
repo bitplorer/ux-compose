@@ -255,9 +255,9 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
 - Document is SSoT: one `Document` in `document.py`. `build(document=)` attaches
   it. Dual-Document is a doctor fail.
 - `document.mount(asgi)` (CSP middleware, package static) runs in `host.bind`
-  on FastAPI only, using the (possibly synthesized) Document. Page GET wraps
-  **only** the author `document=` (`wrap=`). DirectoryASGI has no middleware;
-  doctor reports CSP middleware is not attached.
+  using the (possibly synthesized) Document. Page GET wraps **only** the
+  author `document=` (`wrap=`). DirectoryASGI gets the middleware but not the
+  package static: `/ux-dom/static/*` is a 404 there.
 - HTMX is opt-in (`build(use_htmx=True)` / `Document.use(Htmx())`, from
   `ux_compose.htmx`). With `use_htmx=True` a page GET with `HX-Request: true`
   that is not a history restore gets the fragment, not the Document shell.
@@ -345,10 +345,12 @@ folder is not served.
 
 ---
 
-## 9. CSP on FastAPI (two layers, one nonce)
+## 9. CSP on both hosts (two layers, one nonce)
 
-FastAPI has no CSP of its own. The product path installs ux-dom `Csp` because
-the process has `add_middleware`. DirectoryASGI does not.
+Neither host has a CSP of its own. `host.bind` mounts the Document's ux-dom
+`Csp`, which calls the host's `add_middleware`. FastAPI and DirectoryASGI both
+have one, so policy and mechanism are the same. On `host="asgi"`,
+`WebAssets.mount_css` wraps the host, so `/css/*` files carry no CSP header.
 
 | Layer | What | When | Owner |
 |-------|------|------|-------|
@@ -359,12 +361,12 @@ Same nonce. Middleware creates it (`ContextVar` + `scope["ux_dom_csp_nonce"]`).
 Serialize only reads it. Middleware does **not** overwrite a CSP header the
 response already set.
 
-| `render()` returns | Document wrap | Nonce stamp | CSP header (FastAPI) |
+| `render()` returns | Document wrap | Nonce stamp | CSP header |
 |--------------------|---------------|-------------|----------------------|
 | tag / HTML `str` | yes (author wrap) | yes (`HTMLResponse.render`) | yes |
 | `dict` | no | n/a | yes (process-wide) |
-| generator | no | no | yes |
-| ux-dom `StreamingResponse(tree)` | no | yes (stamp then chunks) | yes |
+| generator | no | tree chunks yes; `str` / `Markup` no | yes |
+| ux-dom `StreamingResponse(tree)` (FastAPI only) | no | yes (stamp then chunks) | yes |
 
 `Csp.auto()` picks `Csp.dev()` when `DEBUG` is truthy, else `Csp.prod()`.
 Authors attach once in `document.py`: `.use(XElement(), Csp.auto())`. They

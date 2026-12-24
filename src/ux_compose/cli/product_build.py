@@ -463,7 +463,7 @@ def format_product_build_report(report: ProductBuildReport) -> str:
             "Run:",
             f"  cd {shell_path(report.package_path)}",
             "  pip install -r requirements.txt",
-            "  set UX_CHANNEL_SECRET in the environment (16+ chars)",
+            "  # set UX_CHANNEL_SECRET in the environment (16+ chars)",
             "  ./run.sh   # Windows: see README.RUN.txt",
         ]
     elif report.ok:

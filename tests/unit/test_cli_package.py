@@ -538,7 +538,7 @@ def test_package_hint_is_one_command_per_line(app, capsys):
     assert "&&" not in out and "UX_CHANNEL_SECRET=" not in out
     assert "  pip install -r requirements.txt\n" in out
     assert out.rstrip().endswith("  ./run.sh   # Windows: see README.RUN.txt")
-    hint = out[out.index("Run:\n") + 5 :].replace("  set UX_CHANNEL_SECRET in the environment (16+ chars)\n", "")
+    hint = out[out.index("Run:\n") + 5 :]
     assert subprocess.run(["sh", "-n"], input=hint.encode(), check=False).returncode == 0
     readme = (app / "dist" / "demo" / "README.RUN.txt").read_text(encoding="utf-8")
     assert "\n  uvicorn app:asgi --app-dir . --port 8080\n" in readme

@@ -2627,7 +2627,7 @@ def _lock_inversion_once(
     """Thread B's main.py calls build(). Thread A builds the other folder.
 
     A must not keep the name lock while it waits for that import. The
-    hard limit is 30s even when the wait is ``None`` or the default 60s.
+    hard limit is 50s even when the wait is ``None`` or the default 60s.
     """
     from ux_compose.build import build
     from ux_compose.routing.core import PackageImportConflict
@@ -2717,7 +2717,7 @@ def _lock_inversion_once(
 
     left = threading.Thread(target=loader, daemon=True)
     right = threading.Thread(target=builder, daemon=True)
-    limit = 30.0
+    limit = 50.0
     started = time.monotonic()
     deadline = started + limit
     try:

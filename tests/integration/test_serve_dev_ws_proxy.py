@@ -81,6 +81,13 @@ def origin(upstream):
         thread.join(5)
 
 
+def test_worker_gets_the_ws_path_as_the_browser_sent_it(origin):
+    state, port = origin
+    state["handler"] = lambda conn, state: conn.send(conn.request.path)
+    with connect(f"ws://127.0.0.1:{port}/ws/a%2561%3Fb?q=%2525", open_timeout=5) as ws:
+        assert ws.recv(timeout=2) == "/ws/a%2561%3Fb?q=%2525"
+
+
 def test_worker_close_reaches_client_with_code_and_reason(origin):
     state, port = origin
 

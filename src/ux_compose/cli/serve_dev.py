@@ -64,7 +64,6 @@ import time
 from collections.abc import Mapping
 from contextlib import contextmanager
 from typing import Literal
-from urllib.parse import urlsplit
 
 from ux_compose.cli.serve_restart import (
     clear_pid,
@@ -197,8 +196,13 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         "keep-alive",
     }
 
-    def worker_base(path: str) -> str:
-        return channel() if worker_for(path) == "channel" else ui()
+    def worker_url(conn) -> str:
+        scope = conn.scope
+        base = channel() if worker_for(scope["path"]) == "channel" else ui()
+        # raw_path: scope["path"] is decoded, and the worker decodes again.
+        raw = scope["raw_path"].decode("latin-1")
+        # Without the slash, "@host" in the target would replace the worker's host.
+        return base + (raw if raw.startswith("/") else "/" + raw)
 
     def proto(conn) -> str:
         # Origin's own scheme (its uvicorn already applied trusted proxy headers):
@@ -206,8 +210,7 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         return "https" if conn.url.scheme in ("https", "wss") else "http"
 
     async def forward_http(request):
-        path = request.url.path
-        url = worker_base(path) + path
+        url = worker_url(request)
         if request.url.query:
             url += "?" + request.url.query
         # Raw pairs, not dicts: a dict keeps one of two Cookie headers, and
@@ -225,13 +228,14 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         resp.raw_headers.extend(
             (k.lower(), v) for k, v in r.headers.raw if k.lower().decode("latin-1") not in hop
         )
+        # FastAPI redirects to an absolute URL, built from the worker's own host.
+        scheme, own, rest = r.headers.get("location", "").partition(f"://{r.url.netloc.decode()}/")
+        if own and scheme in ("http", "https"):
+            resp.headers["location"] = f"{request.url.scheme}://{request.url.netloc}/{rest}"
         return resp
 
     async def forward_ws(ws: WebSocket):
-        path = ws.url.path
-        parts = urlsplit(worker_base(path))
-        scheme = "wss" if parts.scheme == "https" else "ws"
-        dest = f"{scheme}://{parts.netloc}{path}"
+        dest = "ws" + worker_url(ws).removeprefix("http")  # https -> wss
         if ws.url.query:
             dest += "?" + ws.url.query
         try:

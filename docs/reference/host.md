@@ -118,6 +118,8 @@ becomes `sanitize_html(...)`, and inside a Document ux-dom
 
 DirectoryASGI (`host="asgi"`) uses the same predicates. Streams go out as
 chunked ASGI `more_body`. JSON is `json.dumps`. HTML is `to_html_bytes`.
+A page answers only for the exact `scope["path"]` a middleware saw. A trailing
+slash is a 307 to the exact path, as on FastAPI.
 
 A stream that holds more than ux-dom `MAX_BUFFER_CHARS` (1 MiB) characters
 without a safe HTML boundary raises `HtmlStreamOverflow` and none of the

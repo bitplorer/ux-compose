@@ -13,7 +13,7 @@ import logging
 import re
 from functools import cached_property
 from typing import Any, Callable, Optional
-from urllib.parse import unquote
+from urllib.parse import quote
 
 from ux_compose.routing.core import (
     DirectoryRoutes,
@@ -40,18 +40,14 @@ def _compile_path(path: str) -> tuple[re.Pattern[str], list[str]]:
         )
     names: list[str] = []
     parts = []
-    for seg in path.strip("/").split("/"):
-        if not seg:
-            continue
+    for seg in path.split("/"):
         if seg.startswith("{") and seg.endswith("}"):
             name = seg[1:-1]
             names.append(name)
             parts.append(rf"(?P<{name}>[^/]+)")
         else:
             parts.append(re.escape(seg))
-    if not parts:
-        return re.compile(r"^/?$"), names
-    return re.compile(r"^/" + "/".join(parts) + r"/?$"), names
+    return re.compile("/".join(parts)), names
 
 
 def match_record(
@@ -59,25 +55,28 @@ def match_record(
     method: str,
     path: str,
 ) -> Optional[tuple[RouteRecord, dict[str, str]]]:
+    """The page for exactly ``path``, which is ``scope["path"]`` as every middleware saw it.
+
+    Never decode or repair it here (a missing or extra slash, a newline): the
+    page would answer for a path that a guard did not check.
+    """
     method_u = method.upper()
-    path = unquote(path or "/")
-    if not path.startswith("/"):
-        path = "/" + path
     for rec in records:
         if rec.method.upper() != method_u and not (
             method_u == "HEAD" and rec.method.upper() == "GET"
         ):
             continue
-        if rec.path == path or rec.path.rstrip("/") == path.rstrip("/"):
-            return rec, {}
-        if "{" in rec.path:
+        if "{" not in rec.path:
+            if rec.path == path:
+                return rec, {}
+        else:
             try:
                 rx, _names = _compile_path(rec.path)
             except DirectoryRoutesError:
                 continue
-            m = rx.match(path)
+            m = rx.fullmatch(path)
             if m:
-                return rec, {k: unquote(v) for k, v in m.groupdict().items()}
+                return rec, m.groupdict()
     return None
 
 
@@ -239,14 +238,30 @@ class DirectoryASGI:
 
     async def _respond(self, scope: dict, receive: Callable, send: Callable) -> None:
         if scope["type"] != "http":
+            if scope["type"] == "websocket":
+                # Closed before accept: the server answers 403.
+                await send({"type": "websocket.close", "code": 1000, "reason": ""})
+                return
             await send({"type": "http.response.start", "status": 404, "headers": []})
             await send({"type": "http.response.body", "body": b"", "more_body": False})
             return
 
         method = scope.get("method", "GET")
-        path = scope.get("path", "/") or "/"
+        path = scope["path"]
         hit = match_record(self._records, method, path)
         if hit is None:
+            exact = path.rstrip("/")
+            if exact != path and match_record(self._records, "GET", exact):
+                # As FastAPI: the client asks again, so a guard sees the exact path.
+                # A page path starts with one slash and quote() encodes "\", so the
+                # location stays on this host.
+                location = quote(exact).encode()
+                if query := scope.get("query_string"):
+                    location += b"?" + query
+                headers = [(b"location", location), (b"content-length", b"0")]
+                await send({"type": "http.response.start", "status": 307, "headers": headers})
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
+                return
             body = b"Not Found"
             payload = b"" if str(method).upper() == "HEAD" else body
             await send(

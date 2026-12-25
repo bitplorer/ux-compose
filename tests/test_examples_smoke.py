@@ -161,3 +161,31 @@ def test_protected_actions_fail_closed_offline():
     loose = App.boot("Ex", strict_caps=False)
     loose.add(Stepper)
     assert isinstance(loose.dispatch("stepper.finish"), list)
+
+
+@pytest.mark.parametrize(
+    "package, path, action",
+    [("page_unit_demo", "/hello", "hello.inc"), ("live_asgi_app", "/", "livecounter.inc")],
+)
+def test_the_button_of_a_page_unit_example_counts(package, path, action):
+    """The page signs an action the app has, and its args survive the HTML."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from tests.intent_from_control import intent_from_control
+
+    asgi = FastAPI()
+    app = App.boot("Ex", level=1)
+    app.use_channel(asgi_app=asgi)
+    app.mount(
+        ROOT / "examples" / package,
+        asgi_app=asgi,
+        base="routes",
+        fail_closed=True,
+        bind_pages=True,
+    )
+    client = TestClient(asgi, base_url="https://testserver")
+    intent = intent_from_control(client.get(path).text, action)
+    res = client.post("/ux-channel/action", json=intent, headers={"X-Channel": "1"})
+    assert res.status_code == 200, res.text
+    assert "1</" in str(res.json()["ops"])

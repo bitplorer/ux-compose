@@ -31,7 +31,7 @@ class Index(Component):
         return div(
             h1(f"Count: {val}"),
             span("+ via Channel Intent when live"),
-            button("+1", **control("inc")),
+            button("+1", **control("livecounter.inc")),
             id=self.id,
             className="counter",
         )

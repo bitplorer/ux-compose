@@ -4,7 +4,7 @@ Used by DirectoryRoutes + App.mount (page-unit scan step). Product path is build
 """
 from __future__ import annotations
 
-from ux_compose import Component, MorphState, action, control
+from ux_compose import Component, MorphState, action, button, control, div, span
 
 
 class Hello(Component):
@@ -12,13 +12,10 @@ class Hello(Component):
     n = MorphState(0)
 
     def render(self):
-        attrs = control("inc")
-        attr_str = " ".join(f'{k}="{v}"' for k, v in attrs.items())
-        return (
-            f'<div id="hello">'
-            f"<span>{self.n}</span>"
-            f"<button {attr_str}>+1</button>"
-            f"</div>"
+        return div(
+            span(str(self.n)),
+            button("+1", **control("hello.inc")),
+            id=self.id,
         )
 
     @action(caps=())

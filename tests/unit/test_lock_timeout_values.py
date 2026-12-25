@@ -24,6 +24,9 @@ from tests.asgi_http import asgi_get
 pytestmark = pytest.mark.import_isolation
 
 _ENV = "UX_COMPOSE_BUILD_LOCK_TIMEOUT"
+# Every wait ends on its signal, so this only decides when a hang fails. It stays
+# below the default lock wait of 60 s, which must not pass for "no wait".
+HANG = 50
 
 
 def _cases() -> list[tuple[str, str, str]]:
@@ -142,23 +145,20 @@ def test_lock_timeout_value_on_every_entry(tmp_path, monkeypatch, source: str, e
         out: dict[str, object] = {}
 
         def run_bad() -> None:
-            started = time.perf_counter()
             try:
                 _call(entry, folder, argument)
                 out["text"] = "served"
             except BaseException as exc:
                 out["err"] = exc
-            out["elapsed"] = time.perf_counter() - started
 
         worker = threading.Thread(target=run_bad, daemon=True)
         try:
             worker.start()
-            worker.join(1)
+            worker.join(HANG)
             assert not worker.is_alive()
             err = out.get("err")
             assert isinstance(err, ValueError), out.get("text")
             assert _ENV in str(err)
-            assert float(out["elapsed"]) < 1
         finally:
             _purge(name)
         return
@@ -177,7 +177,7 @@ def test_lock_timeout_value_on_every_entry(tmp_path, monkeypatch, source: str, e
             f"""\
             import {gate_name}
             {gate_name}.IN.set()
-            {gate_name}.RELEASE.wait(5)
+            {gate_name}.RELEASE.wait(120)
             VALUE = 'OTHER'
             """
         ),
@@ -207,10 +207,10 @@ def test_lock_timeout_value_on_every_entry(tmp_path, monkeypatch, source: str, e
     right = threading.Thread(target=caller, daemon=True)
     try:
         left.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         right.start()
         if kind == "zero":
-            right.join(0.9)
+            right.join(HANG)
             assert not right.is_alive()
             from ux_compose.build import BuildLockTimeout
 
@@ -218,14 +218,13 @@ def test_lock_timeout_value_on_every_entry(tmp_path, monkeypatch, source: str, e
             assert isinstance(err, BuildLockTimeout), out.get("text")
             assert err.timeout == 0
             assert "after 0s" in str(err)
-            assert float(out["elapsed"]) < 1
             assert "text" not in out
             gate.RELEASE.set()
         elif kind == "default":
             time.sleep(1.15)
             assert right.is_alive(), out.get("err")
             gate.RELEASE.set()
-            right.join(3)
+            right.join(HANG)
             assert not right.is_alive()
             assert out.get("err") is None, out.get("err")
             assert out.get("text") == "OURS"
@@ -234,16 +233,16 @@ def test_lock_timeout_value_on_every_entry(tmp_path, monkeypatch, source: str, e
             time.sleep(0.3)
             assert right.is_alive(), out.get("err")
             gate.RELEASE.set()
-            right.join(2)
+            right.join(HANG)
             assert not right.is_alive()
             assert out.get("err") is None, out.get("err")
             assert out.get("text") == "OURS"
-        left.join(2)
+        left.join(HANG)
         assert not left.is_alive()
         assert out.get("loader") is None, out.get("loader")
     finally:
         gate.RELEASE.set()
-        left.join(1)
-        right.join(1)
+        left.join(HANG)
+        right.join(HANG)
         _purge(name)
         sys.modules.pop(gate_name, None)

@@ -84,6 +84,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also when it has no slash after the port, and keeps its bytes.
 - `make shop`, `make studio` and `make pulse` serve on 127.0.0.1 in dev mode by
   default, as `make nook` does. They listened on every interface.
+- `uxcompose serve dev` no longer answers with a 500 while a worker restarts.
+  The origin waits a few seconds for the worker, then sends a 503 page that
+  reloads itself. It never sends a request twice: a POST that may already have
+  run is a 500 that says so.
 
 ### Added
 

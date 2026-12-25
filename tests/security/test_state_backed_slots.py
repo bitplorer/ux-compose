@@ -7,7 +7,8 @@ from __future__ import annotations
 import pytest
 
 from tests.visitor_flow import boot, reading, visit
-from ux_compose import MorphState
+from ux_compose import App, MorphState
+from ux_compose.arrange import arrange_slots
 from ux_compose.components.alertdialog import AlertDialog
 from ux_compose.components.avatar import Avatar
 from ux_compose.components.countdown import Countdown
@@ -40,7 +41,9 @@ def _shown(cls):
 
 
 def _text(value):
-    return value[0]["message"] if isinstance(value, tuple) else str(value)
+    if isinstance(value, int):  # digits alone also turn up in a random Cap
+        return f'data-remain="{value}"'
+    return value[0]["message"] if isinstance(value, tuple) else value
 
 
 @pytest.mark.parametrize(("cls", "slot", "value"), SLOTS, ids=IDS)
@@ -71,3 +74,28 @@ def test_a_render_slot_wins_over_the_visitors_state_and_leaves_it(cls, slot, val
         before = getattr(inst, slot)
         assert _text(value) in str(inst.render(**{slot: value}))
         assert getattr(inst, slot) == before
+
+
+@pytest.mark.parametrize(("cls", "slot", "value"), SLOTS, ids=IDS)
+def test_without_a_channel_a_render_slot_does_not_show_in_the_next_render(cls, slot, value):
+    app = App.boot("no_channel", strict_caps=False)
+    app.add(_shown(cls))
+    inst = app.behavior.get(cls.id)
+    assert _text(value) in str(inst.render(**{slot: value}))
+    assert _text(value) not in str(inst.render())
+
+
+def test_arrange_slots_from_a_render_without_params_leaves_the_shared_instance_alone():
+    class Mine(Avatar):
+        id = "mine"
+
+        def render(self):
+            arrange_slots(self, name="Grace")
+            return super().render()
+
+    _app, _asgi, inst = boot(Mine())
+    before = dict(inst.__dict__)
+    assert "Grace" in str(inst.render())
+    assert "Grace" in str(inst.render())
+    assert inst.__dict__ == before
+    assert inst.name == Avatar().name

@@ -1,6 +1,6 @@
 """Drop-in data table — sort key and selection MorphState.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``columns``, ``rows`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 Archiving spends a Cap. Selecting is public.

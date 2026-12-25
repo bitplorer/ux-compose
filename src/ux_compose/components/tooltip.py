@@ -1,6 +1,6 @@
 """Drop-in tooltip — described-by hint on MorphState open.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``tip`` (same type as ``TIP``), ``trigger`` (str — control label);
 ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.

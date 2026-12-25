@@ -26,7 +26,6 @@ from ux_behavior import (  # type: ignore
     RefState,
     action,
 )
-from ux_behavior.fields import Field
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
 
@@ -158,21 +157,21 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
                 raise TypeError(f"{name}(...): {exc}") from None
             self._ux_args = tuple(bound.args[1:])
             self._ux_kwargs = dict(bound.kwargs)
-        # Actions read slots too, so these go on the instance. In a state field it is
-        # the start value: not replayed, or it would undo what an action has set.
+        # Actions read slots too, so these go on the instance. They are not replayed:
+        # that would undo what an action has set.
         for slot, attr in getattr(type(self), "_SEAMS", {}).items():
             if slot in self._ux_kwargs and slot not in meta.names:
-                setattr(self, attr, self._ux_kwargs[slot])
-                if isinstance(getattr(type(self), attr, None), Field):
-                    del self._ux_kwargs[slot]
+                setattr(self, attr, self._ux_kwargs.pop(slot))
 
 
 def _render_copy(inst):
     """What ``render`` writes on ``self`` belongs to that render.
 
-    One instance serves every visitor, so a slot left on it would show in the
-    next visitor's page.
+    One instance serves every visitor, so anything left on it would show in the
+    next visitor's page. A ``render`` called inside it shares its copy.
     """
+    if inst.__dict__.get("_ux_in_render"):
+        return inst
     inst = copy.copy(inst)
     inst._ux_in_render = True
     return inst
@@ -185,8 +184,13 @@ def _bind_render(fn):
     """
     meta = _RenderMeta(fn)
     if len(meta.sig.parameters) <= 1:
-        fn.__ux_render__ = fn
-        return fn
+
+        @functools.wraps(fn)
+        def render(self):
+            return fn(_render_copy(self))
+
+        render.__ux_render__ = fn
+        return render
     required = meta.required
 
     @functools.wraps(fn)
@@ -201,9 +205,7 @@ def _bind_render(fn):
                     from ux_compose.placeholder import render_missing
 
                     return render_missing(self, missing)
-            if not d.get("_ux_in_render"):
-                self = _render_copy(self)
-            return fn(self, *args, **kwargs)
+            return fn(_render_copy(self), *args, **kwargs)
         if d.get("_ux_in_render"):
             # super().render(...) inside an outer render: pass through untouched.
             return fn(self, *args, **kwargs)

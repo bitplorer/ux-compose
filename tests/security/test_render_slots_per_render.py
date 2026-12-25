@@ -28,6 +28,41 @@ def test_a_visitors_slots_do_not_show_in_the_next_render():
     assert tree.__render__() == before
 
 
+def test_what_a_render_without_params_writes_ends_with_it():
+    visitor = ["Alice"]
+
+    class Hello(Component):
+        id = "hello"
+
+        def render(self):
+            if visitor[0]:
+                self.greeting = f"Hi {visitor[0]}"
+            return div(getattr(self, "greeting", "Hi guest"), id=self.id)
+
+    hello = _app(Hello).get("hello")
+    assert "Hi Alice" in hello.__render__()
+    visitor[0] = None  # the next visitor is not signed in
+    assert "Hi guest" in hello.__render__()
+
+
+def test_a_render_without_params_sees_the_slots_it_gave_to_super():
+    from ux_compose.components.card import Card
+
+    class Mine(Card):
+        id = "mine"
+        seen = []
+
+        def render(self):
+            tree = super().render(title="Mine")
+            self.seen.append(self.TITLE)
+            return tree
+
+    mine = _app(Mine).get("mine")
+    before = mine.TITLE
+    assert "Mine" in mine.__render__()
+    assert (mine.seen, mine.TITLE) == (["Mine"], before)
+
+
 @pytest.mark.parametrize("stem", sorted(set(CATALOG) - {"overlay"}))
 def test_no_kit_widget_keeps_a_slot(stem):
     meta = CATALOG[stem]

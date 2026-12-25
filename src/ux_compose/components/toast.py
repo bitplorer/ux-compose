@@ -1,6 +1,6 @@
 """Drop-in toast host — server list is authority.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``items`` (same type as the RefState list); ``shell`` (bool;
 ``False`` is the live stack only, no demo kicker/title/lede card).
 Instance attrs win over class consts.

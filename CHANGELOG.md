@@ -35,14 +35,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** slots passed to `render(...)` hold for that render only
   (#176). They stayed on the one instance that serves every visitor, so a
   kit page on a `[title].py` route showed one visitor's URL in the next
-  visitor's page. `render` with parameters now runs on a copy of the
-  instance, so anything it writes on `self` ends with it, and two renders at
-  once no longer lose the stored constructor parameters. For slots that every
-  render and morph shows, use `app.add(Fab(actions=..., shell=False))` or a
-  subclass.
-- A slot given to the constructor is on the instance, so actions see it too,
-  also before the first render. In a state field (`Countdown(remain=5)`) it is
-  each visitor's start value: it no longer overwrites what an action set (#177).
+  visitor's page. Every outermost `render` now runs on a copy of the instance,
+  with or without parameters, so what it sets on `self` ends with it, and two
+  renders at once no longer lose the stored constructor parameters. What to
+  change:
+  - `app.behavior.get("stepper").render(steps=...)` to set a widget up: write
+    `app.add(Stepper(steps=...))` or a subclass. Actions and morphs do not see
+    a slot passed to `render`.
+  - A value cached or counted on `self` in `render`, also in a
+    `RefState(shared=True)`: set it in an action or when the app starts.
+  - A list or dict changed in place (`self.rows.append(...)`) is still the
+    shared one.
+- A slot given to the constructor is on the instance, so actions see it, also
+  before the first render. `render` no longer puts it back over what an action
+  has set: a dismissed `Toast(items=...)` row came back.
 - `render(title=...)` for a slot backed by a state field shows for that render
   and writes no visitor state. On a live page GET it was a 500 for `Avatar`,
   `UserMenu`, `Dialog`, `AlertDialog`, `Sheet`, `Toast` and `Countdown` (#177).

@@ -1822,8 +1822,9 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
     try:
         left.start()
         right.start()
-        left.join(HANG)
-        right.join(HANG)
+        deadline = time.monotonic() + HANG  # shared: a hung build holds up both
+        for thread in (left, right):
+            thread.join(max(0.0, deadline - time.monotonic()))
         assert not left.is_alive() and not right.is_alive()
         err = out.get("err")
         assert isinstance(err, BuildLockTimeout), err

@@ -88,15 +88,19 @@ def reading(app: Any, cookie: str) -> Iterator[str]:
     verified Cap subject, so this also binds a verified Cap for *subject*,
     as Channel does around an action.
     """
-    from ux_channel.host.context import VerifiedContext, _verified
+    from ux_channel.host.context import ClientOps, VerifiedContext, _client_ops, _verified
     from ux_channel.host.ssr_state import reading_as
 
     value = cookie.split("=", 1)[-1]  # "name=value" or the bare value; a value has no "="
     subject = verify(visitor_key(app._channel), value)
     assert subject, f"cookie does not verify: {cookie!r}"
-    token = _verified.set(VerifiedContext.from_claims({"action": "test.read", "sub": subject}))
+    # A Cap counts only inside the dispatch that verified it.
+    dispatch = ClientOps()
+    ops_token = _client_ops.set(dispatch)
+    token = _verified.set((dispatch, VerifiedContext.from_claims({"action": "test.read", "sub": subject})))
     try:
         with reading_as(subject):
             yield subject
     finally:
         _verified.reset(token)
+        _client_ops.reset(ops_token)

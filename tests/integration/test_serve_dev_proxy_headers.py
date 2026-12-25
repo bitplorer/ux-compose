@@ -111,3 +111,62 @@ def test_an_encoded_leading_slash_cannot_name_another_host(worker_url):
         await origin({**scope, "raw_path": b"%2F@127.0.0.1:1/x"}, receive, send)
 
     assert asgi_http(server, "/@127.0.0.1:1/x")[0] == 200
+
+
+def _refuse_connects(monkeypatch, times: float) -> list:
+    """The next ``times`` connects of the origin are refused, as while the worker restarts."""
+    import anyio
+
+    real, refused = anyio.connect_tcp, []
+
+    async def connect_tcp(*args, **kwargs):
+        if len(refused) < times:
+            refused.append(args)
+            raise ConnectionRefusedError("restarting")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(anyio, "connect_tcp", connect_tcp)
+    return refused
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_a_request_waits_for_a_restarting_worker(worker_url, monkeypatch, method):
+    refused = _refuse_connects(monkeypatch, 2)
+    origin = make_origin_asgi(ui_url=worker_url, channel_url=worker_url)
+    with TestClient(origin) as client:
+        r = client.request(method, "/hello", headers={"x-dup": "one"})
+    assert (r.status_code, r.text) == (200, "one")
+    assert len(refused) == 2
+
+
+def test_a_worker_that_stays_away_is_a_503(monkeypatch):
+    _refuse_connects(monkeypatch, float("inf"))
+    origin = make_origin_asgi(ui_url="http://127.0.0.1:1", channel_url="http://127.0.0.1:1")
+    with TestClient(origin) as client:
+        page, post = client.get("/hello"), client.post("/ux-channel/action")
+    assert [r.status_code for r in (page, post)] == [503, 503]
+    assert [r.headers["retry-after"] for r in (page, post)] == ["1", "1"]
+    assert '<meta http-equiv="refresh"' in page.text and "the ui worker" in page.text
+    assert "refresh" not in post.text and "the channel worker" in post.text
+
+
+@pytest.mark.parametrize(("method", "status"), [("GET", 503), ("HEAD", 503), ("POST", 500)])
+def test_a_request_the_worker_dropped_is_not_sent_again(method, status):
+    """ux-channel.js sends a POST again on 502, 503 and 504, and this one may have run."""
+    got = []
+
+    def drop(listener):
+        while True:
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                return
+            with conn:
+                got.append(conn.recv(65536))
+
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        threading.Thread(target=drop, args=(listener,), daemon=True).start()
+        url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        with TestClient(make_origin_asgi(ui_url=url, channel_url=url)) as client:
+            assert client.request(method, "/hello").status_code == status
+    assert len(got) == 1

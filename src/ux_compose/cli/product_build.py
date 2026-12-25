@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
+TAILWIND_TIMEOUT = 180.0
+
 
 @dataclass
 class BuildStep:
@@ -235,12 +237,16 @@ def run_product_build(
                             text=True,
                             encoding="utf-8",
                             errors="replace",
-                            timeout=180,
+                            timeout=TAILWIND_TIMEOUT,
                             env=env,
                         )
                     except OSError as exc:
                         report.steps.append(
                             BuildStep("tailwind", False, f"{hit.source}: cannot run {hit.argv[0]}: {exc.strerror or exc}")
+                        )
+                    except subprocess.TimeoutExpired as exc:
+                        report.steps.append(
+                            BuildStep("tailwind", False, f"{hit.source}: did not finish within {exc.timeout:g}s")
                         )
                     else:
                         out = ((proc.stdout or "") + (proc.stderr or "")).strip()
@@ -279,16 +285,22 @@ def run_product_build(
                 f"print(type(obj).__name__)\n"
             )
             env = {**os.environ, "PYTHONPATH": str(root), "PYTHONIOENCODING": "utf-8"}
-            proc = subprocess.run(
-                [sys.executable, "-c", code],
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-                env=env,
-            )
+            from ux_compose.cli import package as package_cli
+
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-c", code],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=package_cli.IMPORT_TIMEOUT,
+                    env=env,
+                )
+            except subprocess.TimeoutExpired as exc:
+                late = f"did not finish within {exc.timeout:g}s; a blocking call at import time?"
+                proc = subprocess.CompletedProcess(exc.cmd, 1, "", late)
             refusal = [
                 line
                 for line in (proc.stderr or "").splitlines()
@@ -362,10 +374,12 @@ def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -
         try:
             proc = subprocess.run(
                 cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=180, env=_tailwind_env(root),
+                timeout=TAILWIND_TIMEOUT, env=_tailwind_env(root),
             )
         except OSError as exc:
             return BuildStep("tailwind", False, f"{hit.source}: cannot run {hit.argv[0]}: {exc.strerror or exc}")
+        except subprocess.TimeoutExpired as exc:
+            return BuildStep("tailwind", False, f"{hit.source}: did not finish within {exc.timeout:g}s")
         if proc.returncode != 0 or not fresh.is_file():
             out = ((proc.stdout or "") + (proc.stderr or "")).strip()
             return BuildStep("tailwind", False, f"{hit.source} exit {proc.returncode} · {out[:200]}")

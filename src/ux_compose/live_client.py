@@ -22,6 +22,7 @@ positional ``str`` becomes script ``src``).
 from __future__ import annotations
 
 import re
+from html import escape
 from typing import Any
 
 CHANNEL_JS_URL = "/ux-channel/static/ux-channel.js"
@@ -39,13 +40,14 @@ def is_html_content_type(value: bytes) -> bool:
     return b"text/html" in value.lower()
 
 
-def live_client_script_tags(*, bridge: bool = False) -> str:
+def live_client_script_tags(*, bridge: bool = False, nonce: str = "") -> str:
     """Script tags that load the Channel client. Pin public URLs only."""
+    attr = f' nonce="{escape(nonce)}"' if nonce else ""
     tags = [
-        f'<script src="{CHANNEL_JS_URL}" defer data-uxcompose-live-client></script>',
+        f'<script src="{CHANNEL_JS_URL}" defer data-uxcompose-live-client{attr}></script>',
     ]
     if bridge:
-        tags.append(f'<script src="{CHANNEL_BRIDGE_URL}" defer></script>')
+        tags.append(f'<script src="{CHANNEL_BRIDGE_URL}" defer{attr}></script>')
     return "".join(tags)
 
 
@@ -105,12 +107,14 @@ class LiveClientMiddleware:
 
     def __init__(self, app: Any, *, bridge: bool = False) -> None:
         self.app = app
-        self.script = live_client_script_tags(bridge=bridge).encode("utf-8")
+        self.bridge = bridge
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+
+        from ux_dom.plugins.csp import resolve_nonce
 
         state: dict[str, Any] = {"html": False, "buf": []}
 
@@ -134,7 +138,10 @@ class LiveClientMiddleware:
                 state["buf"].append(message.get("body", b""))
                 if message.get("more_body"):
                     return
-                body = insert_live_client(b"".join(state["buf"]), self.script)
+                tags = live_client_script_tags(
+                    bridge=self.bridge, nonce=resolve_nonce(scope=scope)
+                )
+                body = insert_live_client(b"".join(state["buf"]), tags.encode("utf-8"))
                 message = {**message, "body": body, "more_body": False}
             await send(message)
 
@@ -145,8 +152,8 @@ def attach_live_client(asgi_app: Any, *, bridge: bool = False) -> Any:
     """Wrap HTML responses with the Channel live client. Idempotent.
 
     FastAPI/Starlette: ``add_middleware`` so ``.mount`` / routes stay on the
-    process object (CSS mount happens after ``build()``). DirectoryASGI: wrap
-    the ASGI callable.
+    process object (CSS mount happens after ``build()``). Same on
+    DirectoryASGI. Any other ASGI callable is wrapped.
     """
     if asgi_app is None:
         return asgi_app

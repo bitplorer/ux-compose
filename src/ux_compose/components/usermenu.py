@@ -1,6 +1,6 @@
 """Drop-in user menu — identity presence, Cap on sign-out.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``name``, ``email`` (str — same as the RefState attrs), ``items``
 (tuple of ``(key, label)`` menu rows); ``shell`` (bool; ``False`` renders only
 the interactive unit, no demo kicker/title/lede card).

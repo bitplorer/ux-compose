@@ -17,6 +17,8 @@ from ux_compose import App
 from ux_compose.cli.registry import CATALOG
 from ux_compose.components.avatar import Avatar
 from ux_compose.components.countdown import Countdown
+from ux_compose.components.stepper import Stepper
+from ux_compose.components.toast import Toast
 
 
 def _slots_read_by_actions():
@@ -75,6 +77,32 @@ def test_each_visitor_starts_from_the_constructor_slot_and_keeps_their_own():
     visit(asgi)  # a third visitor's page
     with reading(app, alice):
         assert inst.remain == 3
+
+
+def test_a_dismissed_toast_stays_away():
+    _app, asgi, _inst = boot(Toast(items=({"id": "7", "message": "Kiln ready"},)))
+    alice, html = visit(asgi)
+    assert "Kiln ready" in html
+    assert "Kiln ready" not in browser_post(asgi, alice, "toast.dismiss").text
+    assert "Kiln ready" in visit(asgi)[1]  # another visitor still has it
+
+
+def test_a_stepper_walks_the_steps_it_was_given():
+    steps = tuple((f"s{n}", f"Label {n}", "") for n in range(6))
+    app, asgi, inst = boot(Stepper(steps=steps))
+    alice, _html = visit(asgi)
+    for _ in range(5):
+        browser_post(asgi, alice, "stepper.next")
+    with reading(app, alice):
+        assert inst.step == "s5"
+
+
+def test_render_does_not_put_a_constructor_slot_back():
+    """The slot is on the instance only: what the app sets there later wins."""
+    inst = Stepper(steps=(("a", "FIRST", ""),))
+    inst.STEPS = (("b", "SECOND", ""),)
+    html = str(inst.render())
+    assert "SECOND" in html and "FIRST" not in html
 
 
 def test_a_restart_keeps_what_an_action_stored():

@@ -1,6 +1,6 @@
 """Drop-in separator — composite rule with an optional accessible name.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``label`` (same type as ``LABEL``); ``shell`` (bool; ``False``
 renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.

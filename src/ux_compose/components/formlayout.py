@@ -1,6 +1,6 @@
 """Drop-in form layout — labeled fields with error wiring.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``fields`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 The browser posts the whole form under the inputs' own names, and

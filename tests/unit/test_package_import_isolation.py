@@ -21,12 +21,13 @@ from pathlib import Path
 import pytest
 
 from tests.asgi_http import asgi_get
-from tests.import_hold import end_import_once_build_saw_it
+from tests.import_hold import end_import_once_build_saw_it, time_import_waits
 
 pytestmark = pytest.mark.import_isolation
 
 # Every wait ends on its signal, so this only decides when a hang fails. It stays
 # below the default lock wait of 60 s, which must not pass for "no wait".
+# A thread that missed it gets one more second in ``finally``, not a second HANG.
 HANG = 50
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -641,7 +642,9 @@ def test_repeated_builds_do_not_grow_sys_modules(tmp_path, monkeypatch):
         _drop_tree(tmp_path)
 
 
-def test_sixteen_threads_three_builds_serve_their_own_routes(tmp_path):
+def test_sixteen_threads_three_builds_serve_their_own_routes(tmp_path, monkeypatch):
+    # 48 builds queue on one package lock, for over 60 s on a slow machine.
+    monkeypatch.setenv("UX_COMPOSE_BUILD_LOCK_TIMEOUT", "none")
     left = _write(
         tmp_path / "left" / "demo",
         {
@@ -687,8 +690,9 @@ def test_sixteen_threads_three_builds_serve_their_own_routes(tmp_path):
     try:
         for thread in threads:
             thread.start()
+        deadline = time.monotonic() + 240
         for thread in threads:
-            thread.join(HANG)
+            thread.join(max(0.0, deadline - time.monotonic()))
         assert not any(thread.is_alive() for thread in threads)
         assert errors == []
     finally:
@@ -1792,6 +1796,7 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
     )
     monkeypatch.syspath_prepend(str(x1.parent))
     gate = importlib.import_module(gate_name)
+    waits = time_import_waits(monkeypatch)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -1825,6 +1830,7 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
         assert err.package == "myapp"
         assert err.timeout == 0.2
         assert "timed out waiting to build 'myapp' after 0.2s" in str(err)
+        assert 0 < sum(waits) < 5, waits
         assert "served" not in out
     finally:
         gate.OUT.set()
@@ -3174,7 +3180,7 @@ def test_mount_and_discover_wait_out_a_short_foreign_import(
         assert not left.is_alive()
         assert out.get("loader") is None
     finally:
-        left.join(HANG)
+        left.join(1)
         _purge_package(name)
         sys.modules.pop(gate_name, None)
         _drop_tree(tmp_path)
@@ -3324,7 +3330,7 @@ def test_direct_call_default_wait_exceeds_one_second(tmp_path, monkeypatch, entr
         assert not left.is_alive()
         assert out.get("loader") is None
     finally:
-        left.join(HANG)
+        left.join(1)
         _purge_package(name)
         sys.modules.pop(gate_name, None)
         _drop_tree(tmp_path)
@@ -3397,7 +3403,7 @@ def test_build_timeout_does_not_stick_for_a_later_mount(tmp_path, monkeypatch):
         assert not left.is_alive()
         assert out.get("loader") is None
     finally:
-        left.join(HANG)
+        left.join(1)
         _purge_package(name)
         sys.modules.pop(gate_name, None)
         _drop_tree(tmp_path)

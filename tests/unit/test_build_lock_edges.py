@@ -17,12 +17,14 @@ from pathlib import Path
 import pytest
 
 from tests.asgi_http import asgi_get
+from tests.import_hold import time_import_waits
 
 pytestmark = pytest.mark.import_isolation
 
 _ENV = "UX_COMPOSE_BUILD_LOCK_TIMEOUT"
 # Every wait ends on its signal, so this only decides when a hang fails. It stays
 # below the default lock wait of 60 s, which must not pass for "no wait".
+# A thread that missed it gets one more second in ``finally``, not a second HANG.
 HANG = 50
 
 
@@ -89,6 +91,7 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
         monkeypatch.setenv(_ENV, env)
     gate_name = f"gate_{name}"
     folder, gate = _hold_foreign(tmp_path, monkeypatch, name, gate_name)
+    waits = time_import_waits(monkeypatch)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -98,13 +101,11 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
             out["loader"] = exc
 
     def caller() -> None:
-        started = time.perf_counter()
         try:
             built = build(folder, name="X", host="asgi", live="null", level=1)
             out["text"] = asgi_get(built[1], "/home").text
         except BaseException as exc:
             out["err"] = exc
-        out["elapsed"] = time.perf_counter() - started
 
     left = threading.Thread(target=loader, daemon=True)
     right = threading.Thread(target=caller, daemon=True)
@@ -118,11 +119,12 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
         assert isinstance(err, BuildLockTimeout), out.get("text")
         assert err.timeout == 0.25
         assert "after 0.25s" in str(err)
+        assert 0 < sum(waits) < 5, waits
         assert "text" not in out
     finally:
         gate.RELEASE.set()
         left.join(HANG)
-        right.join(HANG)
+        right.join(1)
         _purge(name)
         sys.modules.pop(gate_name, None)
 
@@ -193,8 +195,8 @@ def test_env_none_waits_past_a_tiny_default(tmp_path, monkeypatch):
         assert out.get("loader") is None, out.get("loader")
     finally:
         gate.RELEASE.set()
-        left.join(HANG)
-        right.join(HANG)
+        left.join(1)
+        right.join(1)
         _purge(name)
         sys.modules.pop(gate_name, None)
 
@@ -265,7 +267,7 @@ def test_none_acquire_waits_past_half_a_second(tmp_path, monkeypatch):
     finally:
         release.set()
         left.join(HANG)
-        right.join(HANG)
+        right.join(1)
         _purge(name)
 
 
@@ -379,9 +381,9 @@ def test_failed_reacquire_raises_and_serves_nothing(tmp_path, monkeypatch):
         stop.set()
         gate.HELD.set()
         gate.RELEASE.set()
-        left.join(HANG)
+        left.join(1)
         mid.join(HANG)
-        right.join(HANG)
+        right.join(1)
         _purge(name)
         sys.modules.pop(gate_name, None)
 
@@ -475,8 +477,8 @@ def test_false_wait_raises_and_serves_nothing(tmp_path, monkeypatch):
         assert out.get("loader") is None, out.get("loader")
     finally:
         gate.OUT.set()
-        left.join(HANG)
-        right.join(HANG)
+        left.join(1)
+        right.join(1)
         _purge(name)
         sys.modules.pop(gate_name, None)
 

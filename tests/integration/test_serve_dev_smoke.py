@@ -180,7 +180,7 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
     finally:
         stopped = _stop(proc)
     assert stopped, f"serve dev did not stop\n{log.read_text(errors='replace')}"
-    deadline = time.time() + HANG
+    deadline = time.time() + 60  # the workers are gone already or outlive it
     while time.time() < deadline and not all(_binds(p) for p in [port, *ports]):
         time.sleep(0.2)
     assert all(_binds(p) for p in [port, *ports]), log.read_text(errors="replace")
@@ -199,7 +199,7 @@ def test_a_hard_killed_origin_takes_its_workers_with_it(tmp_path):
         _wait(pidfile.is_file, HANG, "origin pidfile", log, proc)
         origin = int(pidfile.read_text(encoding="utf-8"))  # origin itself, not a venv launcher
         subprocess.run(["taskkill", "/F", "/PID", str(origin)], capture_output=True, check=True)
-        deadline = time.time() + HANG
+        deadline = time.time() + 60  # the job object kills them at once
         while time.time() < deadline and (
             _pid_alive(channel_pid) or not all(_binds(p) for p in ports)
         ):

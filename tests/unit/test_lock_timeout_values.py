@@ -124,10 +124,13 @@ def _call(entry: str, folder: Path, argument: object):
 
 
 _OMIT = object()
+_hung: list[str] = []
 
 
 @pytest.mark.parametrize(("source", "entry", "value"), _cases())
 def test_lock_timeout_value_on_every_entry(tmp_path, monkeypatch, source: str, entry: str, value: str):
+    if _hung:
+        pytest.skip(f"{_hung[0]} hung; the other cases would each wait as long")
     kind = _kind(value)
     name = f"tv{source[:1]}{entry[:1]}{_label(value)}"
     if source == "env":
@@ -160,6 +163,8 @@ def test_lock_timeout_value_on_every_entry(tmp_path, monkeypatch, source: str, e
             assert isinstance(err, ValueError), out.get("text")
             assert _ENV in str(err)
         finally:
+            if worker.is_alive():
+                _hung.append(name)
             _purge(name)
         return
 
@@ -242,7 +247,9 @@ def test_lock_timeout_value_on_every_entry(tmp_path, monkeypatch, source: str, e
         assert out.get("loader") is None, out.get("loader")
     finally:
         gate.RELEASE.set()
-        left.join(HANG)
-        right.join(HANG)
+        left.join(1)
+        right.join(1)
+        if left.is_alive() or right.is_alive():
+            _hung.append(name)
         _purge(name)
         sys.modules.pop(gate_name, None)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+import time
 
 
 def end_import_once_build_saw_it(monkeypatch, gate) -> None:
@@ -18,3 +19,20 @@ def end_import_once_build_saw_it(monkeypatch, gate) -> None:
         return wait(*args)
 
     monkeypatch.setattr(core, "_wait_for_import_or_name_lock", seen)
+
+
+def time_import_waits(monkeypatch) -> list[float]:
+    """Collect the seconds builds spend waiting for an import, without the build itself."""
+    core = importlib.import_module("ux_compose.routing.core")
+    wait = core._wait_for_import_or_name_lock
+    waits: list[float] = []
+
+    def timed(*args):
+        started = time.monotonic()
+        try:
+            return wait(*args)
+        finally:
+            waits.append(time.monotonic() - started)
+
+    monkeypatch.setattr(core, "_wait_for_import_or_name_lock", timed)
+    return waits

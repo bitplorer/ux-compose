@@ -15,6 +15,7 @@ are reserved tree verbs today, and more will land. Sharing that MRO with
 """
 from __future__ import annotations
 
+import copy
 import functools
 import inspect
 from typing import Any, AsyncIterator
@@ -158,8 +159,22 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
             self._ux_kwargs = dict(bound.kwargs)
 
 
+def _render_copy(inst):
+    """What ``render`` writes on ``self`` belongs to that render.
+
+    One instance serves every visitor, so a slot left on it would show in the
+    next visitor's page.
+    """
+    inst = copy.copy(inst)
+    inst._ux_in_render = True
+    return inst
+
+
 def _bind_render(fn):
-    """Wrap a subclass ``render`` so stored params replay once and gaps become placeholders."""
+    """Wrap a subclass ``render`` so stored params replay once and gaps become placeholders.
+
+    The outermost ``render`` runs on a copy of the instance.
+    """
     meta = _RenderMeta(fn)
     if len(meta.sig.parameters) <= 1:
         fn.__ux_render__ = fn
@@ -171,13 +186,15 @@ def _bind_render(fn):
         d = self.__dict__
         stored = d.get("_ux_kwargs")
         if stored is None and "_ux_args" not in d:
-            # Hot path: nothing bound on this instance, so nothing to replay or leak.
+            # Hot path: nothing bound on this instance, so nothing to replay.
             if required and not args:
                 missing = [n for n in required if n not in kwargs]
                 if missing:
                     from ux_compose.placeholder import render_missing
 
                     return render_missing(self, missing)
+            if not d.get("_ux_in_render"):
+                self = _render_copy(self)
             return fn(self, *args, **kwargs)
         if d.get("_ux_in_render"):
             # super().render(...) inside an outer render: pass through untouched.
@@ -205,11 +222,7 @@ def _bind_render(fn):
                     from ux_compose.placeholder import render_missing
 
                     return render_missing(self, missing)
-        d["_ux_in_render"] = True
-        try:
-            return fn(self, *args, **kwargs)
-        finally:
-            d["_ux_in_render"] = False
+        return fn(_render_copy(self), *args, **kwargs)
 
     render.__ux_render__ = fn
     render.__ux_meta__ = meta

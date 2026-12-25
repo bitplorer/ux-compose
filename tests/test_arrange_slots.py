@@ -138,8 +138,6 @@ def test_fab_render_slots_shell_false_omits_demo_title():
     assert "A" in html
     assert 'role="menuitem"' in html
     assert 'id="fab"' in html
-    assert inst.ACTIONS == (("a", "A"),)
-    assert inst.shell is False
 
 
 def test_fab_zero_arg_keeps_atelier_demo():
@@ -166,12 +164,9 @@ def test_fab_subclass_const_then_instance_wins():
     html = _html(plain)
     assert "X" in html
 
-    inst = Mine()
-    inst.render(actions=(("z", "Z"),), shell=False)
-    assert inst.ACTIONS == (("z", "Z"),)
-    html = _html(inst)
-    assert "Z" in html
-    assert "X" not in html
+    html = _html(Mine(actions=(("z", "Z"),), shell=False))
+    assert ">Z<" in html
+    assert ">X<" not in html
     assert "A new thing" not in html
 
 
@@ -187,19 +182,12 @@ def test_fab_behavior_add_zero_arg_still_greens():
     assert "New note" in html
 
 
-def test_fab_render_slots_survive_morph():
+def test_slots_given_to_the_constructor_survive_morph():
     app = App.boot("FabSlotsMorph", strict_caps=False)
-    app.add(Fab)
-    inst = app.behavior.get("fab")
-    inst.render(actions=(("a", "A"),), shell=False)
-    assert inst.ACTIONS == (("a", "A"),)
-    app.dispatch("fab.toggle")
-    later = app.behavior.get("fab")
-    html = _html(later)
-    assert "A" in html
-    assert "A new thing" not in html
-    assert later.ACTIONS == (("a", "A"),)
-    assert later.shell is False
+    app.add(Fab(actions=(("a", "Only this"),), shell=False))
+    ops = app.dispatch("fab.toggle")
+    assert "Only this" in str(ops)
+    assert "New note" not in str(ops) and "A new thing" not in str(ops)
 
 
 def test_apply_slots_unknown_fails_closed():
@@ -256,9 +244,7 @@ def test_shell_false_omits_demo_framing(stem: str):
     meta = CATALOG[stem]
     mod = __import__(meta["module"], fromlist=[meta["name"]])
     cls = getattr(mod, meta["name"])
-    inst = cls()
-    inst.render(shell=False)
-    html = _html(inst)
+    html = _html(cls(shell=False))
     assert f'id="{cls.id}"' in html, stem
     for phrase in DEMO_FRAMING.get(stem, ()):
         assert phrase not in html, f"{stem}: {phrase!r} leaked at shell=False"
@@ -268,8 +254,7 @@ def test_shell_false_omits_demo_framing(stem: str):
 def test_alert_closed_shell_false_omits_no_alerts():
     from ux_compose.components.alert import Alert
 
-    inst = Alert()
-    inst.render(shell=False)
+    inst = Alert(shell=False)
     inst.open = False
     html = _html(inst)
     assert "No alerts" not in html
@@ -277,33 +262,26 @@ def test_alert_closed_shell_false_omits_no_alerts():
 
 
 def test_dialog_title_refstate_slot():
-    inst = Dialog()
-    inst.render(title="Scrap this oak?", body="Gone for good.", shell=False)
-    assert str(inst.title) == "Scrap this oak?"
-    assert str(inst.body) == "Gone for good."
+    inst = Dialog(title="Scrap this oak?", body="Gone for good.", shell=False)
+    inst.open = True
     html = _html(inst)
+    assert "Scrap this oak?" in html
+    assert "Gone for good." in html
     assert "Confirm a delete" not in html
 
 
 def test_toast_items_refstate_slot():
     rows = ({"id": "1", "message": "Board waxed"},)
-    inst = Toast()
-    inst.render(items=rows, shell=False)
-    assert tuple(inst.items or ()) == rows
-    html = _html(inst)
+    html = _html(Toast(items=rows, shell=False))
     assert "Board waxed" in html
     assert "Notices" not in html
 
 
 def test_hovercard_popover_render_copy():
-    card = HoverCard()
-    card.render(title="Oak", body="Waxed board.", trigger="Open oak", kind="Maker", shell=False)
-    assert card.TITLE == "Oak"
-    assert card.TRIGGER == "Open oak"
-    pop = Popover()
-    pop.render(title="Restock", body="Thursday.", trigger="News", shell=False)
-    assert pop.TITLE == "Restock"
-    assert pop.TRIGGER == "News"
+    card = HoverCard(title="Oak", body="Waxed board.", trigger="Open oak", kind="Maker", shell=False)
+    assert "Open oak" in _html(card)
+    pop = Popover(title="Restock", body="Thursday.", trigger="News", shell=False)
+    assert "News" in _html(pop)
     with pytest.raises(TypeError, match="unexpected slots"):
         Popover().render(ghost=True)
 

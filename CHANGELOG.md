@@ -180,6 +180,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The serve dev origin keeps repeated headers apart. Two `Set-Cookie` headers became one broken header, and a repeated request header kept one value. WebSocket subprotocols now pass through to the worker. The serve banners print `http://127.0.0.1:PORT` instead of `0.0.0.0`, and keep the brackets of an IPv6 host.
 
+- `uxcompose build` no longer crashes with a `TimeoutExpired` traceback when the app takes over 30 seconds to import, as on a busy machine. The import step allows 120 seconds, like `--package`, and then fails with one line.
+
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).
 
 - A fresh install 500'd on every request: opentelemetry-api 1.46.0 made

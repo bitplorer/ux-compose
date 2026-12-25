@@ -279,16 +279,22 @@ def run_product_build(
                 f"print(type(obj).__name__)\n"
             )
             env = {**os.environ, "PYTHONPATH": str(root)}
-            proc = subprocess.run(
-                [sys.executable, "-c", code],
-                cwd=str(root),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-                env=env,
-            )
+            from ux_compose.cli import package as package_cli
+
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-c", code],
+                    cwd=str(root),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=package_cli.IMPORT_TIMEOUT,
+                    env=env,
+                )
+            except subprocess.TimeoutExpired as exc:
+                late = f"did not finish within {exc.timeout:g}s; a blocking call at import time?"
+                proc = subprocess.CompletedProcess(exc.cmd, 1, "", late)
             refusal = [
                 line
                 for line in (proc.stderr or "").splitlines()

@@ -845,16 +845,16 @@ def _free_port() -> int:
 
 
 def _wait_http(proc: subprocess.Popen[str], url: str) -> str:
-    deadline = time.time() + 15
+    deadline = time.time() + 120
     last = ""
     while time.time() < deadline:
         if proc.poll() is not None:
             err = proc.stderr.read() if proc.stderr is not None else ""
             raise AssertionError(err or f"uvicorn exited {proc.returncode}")
         try:
-            with urllib.request.urlopen(url, timeout=0.5) as response:
+            with urllib.request.urlopen(url, timeout=120) as response:
                 return response.read().decode("utf-8", "replace")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        except (urllib.error.URLError, ConnectionError) as exc:  # not listening yet
             last = str(exc)
             time.sleep(0.05)
     raise AssertionError(last or "uvicorn did not serve /hello")
@@ -1583,7 +1583,7 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(tmp_path))
     p1 = tmp_path / "P1" / "myapp"
     p2 = tmp_path / "P2" / "myapp"
-    hold = f"import {gate_name}\nMARK = 'FROM_P1'\n{gate_name}.IN.set()\n{gate_name}.OUT.wait(0.15)\n"
+    hold = f"import {gate_name}\nMARK = 'FROM_P1'\n{gate_name}.IN.set()\n{gate_name}.OUT.wait(60)\n"
     for folder, body in (
         (p1, hold),
         (p2, "MARK = 'FROM_P2'\n"),
@@ -1602,6 +1602,14 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
         )
     monkeypatch.syspath_prepend(str(p1.parent))
     gate = importlib.import_module(gate_name)
+    core = importlib.import_module("ux_compose.routing.core")
+    wait = core._wait_for_import_or_name_lock
+
+    def seen_in_use(*args):
+        gate.OUT.set()  # the build saw the helper mid-import; that import may end now
+        return wait(*args)
+
+    monkeypatch.setattr(core, "_wait_for_import_or_name_lock", seen_in_use)
     raised = 0
     try:
         for _ in range(20):
@@ -1618,7 +1626,7 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
                     out["loader"] = exc
 
             def builder() -> None:
-                assert gate.IN.wait(5)
+                assert gate.IN.wait(60)
                 try:
                     built = build(p2, name="X", host="asgi", live="null", level=1)
                     out["served"] = asgi_get(built[1], "/home").text
@@ -1631,8 +1639,8 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
             right = threading.Thread(target=builder, daemon=True)
             left.start()
             right.start()
-            left.join(8)
-            right.join(8)
+            left.join(60)
+            right.join(60)
             assert not left.is_alive() and not right.is_alive()
             err = out.get("err")
             assert isinstance(err, PackageImportConflict), out.get("served")

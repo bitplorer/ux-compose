@@ -196,7 +196,8 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   skip `.uxcompose-*` folders, except inside `routes/`, `components/`,
   `assets/` and `deploy/`, where no build writes one.
 - One build at a time per `--out`: a second one FAILs at once with
-  "another uxcompose build is writing there". The OS drops the lock when a
+  "another uxcompose build is writing there" (on Windows, from the third on,
+  "may be writing there"). The OS drops the lock when a
   build ends or is killed. A lock file that cannot be opened, or a disk
   without locks, FAILs with that reason.
 - Allowlist (regular files only): every `*.py` under the app root, so

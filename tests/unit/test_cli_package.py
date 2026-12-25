@@ -559,7 +559,7 @@ def test_a_stray_file_does_not_block_the_undo_or_later_builds(app, capsys, monke
 
 
 @pytest.mark.parametrize("kind", [pytest.param("symlink", marks=needs_symlinks), pytest.param("junction", marks=windows_only)])
-@pytest.mark.parametrize("planted", ["new", "old", "old/demo"])
+@pytest.mark.parametrize("planted", ["new", "old", "old/demo", "undone"])
 def test_a_link_planted_in_the_work_folder_moves_nothing(app, tmp_path, capsys, kind, planted):
     """A cloned repo can carry dist/.uxcompose-demo/ with a link: the undo moved folders through it."""
     assert _package() == 0
@@ -580,6 +580,22 @@ def test_a_link_planted_in_the_work_folder_moves_nothing(app, tmp_path, capsys, 
     assert f"[FAIL] package: {link} is a link, which uxcompose never makes; delete it" in capsys.readouterr().out
     assert _tree(out / "demo") == before
     assert _tree(elsewhere) == theirs == {"demo/mine.txt"}
+
+
+@needs_symlinks
+def test_an_archive_link_without_its_target_moves_with_its_bundle(tmp_path):
+    import ux_compose.cli.package as package
+
+    _pair(tmp_path, "old", False)
+    live, work = tmp_path / "demo.tar.gz", tmp_path / ".uxcompose-demo"
+    live.symlink_to(tmp_path / "gone.tar.gz")
+    _pair(work / "new", "new", False)
+    package._swap(tmp_path, "demo")
+    assert not live.is_symlink()  # it belonged to the replaced bundle
+    (work / "done").rename(work / "new")  # as if killed right before the commit
+    package._settle(tmp_path, "demo")
+    assert live.is_symlink()
+    assert (tmp_path / "demo" / "a.txt").read_text(encoding="utf-8") == "old"
 
 
 @needs_symlinks
@@ -684,15 +700,16 @@ def test_a_second_build_into_the_same_out_is_refused(app, capsys, monkeypatch):
     def meanwhile(staged, entry, warnings):
         if not second:
             second.append(None)
-            second[0] = _package("--archive")
+            second[:] = _package("--archive"), _package("--archive")
         return real(staged, entry, warnings)
 
     monkeypatch.setattr(package, "_check_staged", meanwhile)
     assert _package("--archive") == 0
-    assert second == [1]
+    assert second == [1, 1]
     said = capsys.readouterr().out
     assert f"[FAIL] package: cannot lock {app / 'dist'} (" in said
     assert "another uxcompose build is writing there" in said
+    assert said.count("another uxcompose build") == 2
     _assert_pair(app / "dist")
     assert _package("--archive") == 0  # released
 

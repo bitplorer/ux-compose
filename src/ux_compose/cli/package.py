@@ -353,7 +353,10 @@ def _locked(out: Path) -> Iterator[None]:
         # O_TEMPORARY: Windows deletes the file when it is closed.
         fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_TEMPORARY", 0), 0o666)
     except OSError as exc:
-        raise PackageError(f"cannot open the lock file {path} ({exc.strerror})") from None
+        # Windows: once a refused build closed the file, it cannot be opened until the running build ends.
+        busy = isinstance(exc, PermissionError) and not path.is_dir()
+        why = ": another uxcompose build may be writing there, or the folder is not writable" if busy else ""
+        raise PackageError(f"cannot open the lock file {path} ({exc.strerror}){why}") from None
     try:
         if sys.platform == "win32":
             import msvcrt
@@ -402,7 +405,7 @@ def _write_archive(src: Path, tar_path: Path, name: str, mtime: int) -> None:
 
 
 def _move(src: Path, dst: Path) -> None:
-    if src.exists():
+    if os.path.lexists(src):  # a link moves too, also when its target is gone
         _unlocked(lambda: os.replace(src, dst), src)
 
 
@@ -425,7 +428,7 @@ def _settle(out: Path, name: str) -> None:
     """
     work, parts = out / f"{BUNDLE_TMP}{name}", (name, f"{name}.tar.gz")
     new, old = work / "new", work / "old"
-    for path in (work, new, old, new / name, old / name):
+    for path in (work, new, old, new / name, old / name, work / "undone"):
         if _is_link(path):  # planted, a cloned repo can carry one: the renames below would reach through it
             raise PackageError(f"{path} is a link, which uxcompose never makes; delete it, then build again")
     if new.is_dir() and old.is_dir():

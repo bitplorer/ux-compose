@@ -40,6 +40,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once no longer lose the stored constructor parameters. For slots that every
   render and morph shows, use `app.add(Fab(actions=..., shell=False))` or a
   subclass.
+- A slot given to the constructor is on the instance, so actions see it too,
+  also before the first render. In a state field (`Countdown(remain=5)`) it is
+  each visitor's start value: it no longer overwrites what an action set (#177).
+- `render(title=...)` for a slot backed by a state field shows for that render
+  and writes no visitor state. On a live page GET it was a 500 for `Avatar`,
+  `UserMenu`, `Dialog`, `AlertDialog`, `Sheet`, `Toast` and `Countdown` (#177).
 - **Breaking:** `Chat.peer_done` (the house's reply into the shared room)
   needs the `chat.peer` Cap. It was public (`caps=()`), so any visitor
   could POST it through a host `/act` door and push the room's 100-row

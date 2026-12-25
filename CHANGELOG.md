@@ -32,6 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tags input holds at most `MAX_TAGS` (20) tags. Newsletter, signup and
   login refuse an email over 254 characters, posted or stored, instead of
   accepting its first 254 (the store keeps 255 so a cut address is seen).
+- **Breaking:** slots passed to `render(...)` hold for that render only
+  (#176). They stayed on the one instance that serves every visitor, so a
+  kit page on a `[title].py` route showed one visitor's URL in the next
+  visitor's page. `render` with parameters now runs on a copy of the
+  instance, so anything it writes on `self` ends with it, and two renders at
+  once no longer lose the stored constructor parameters. For slots that every
+  render and morph shows, use `app.add(Fab(actions=..., shell=False))` or a
+  subclass.
 - **Breaking:** `Chat.peer_done` (the house's reply into the shared room)
   needs the `chat.peer` Cap. It was public (`caps=()`), so any visitor
   could POST it through a host `/act` door and push the room's 100-row

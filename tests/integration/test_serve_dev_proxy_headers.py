@@ -13,6 +13,7 @@ import threading
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -148,6 +149,21 @@ def test_a_worker_that_stays_away_is_a_503(monkeypatch):
     assert [r.headers["retry-after"] for r in (page, post)] == ["1", "1"]
     assert '<meta http-equiv="refresh"' in page.text and "the ui worker" in page.text
     assert "refresh" not in post.text and "the channel worker" in post.text
+    assert "look at the terminal" in page.text
+
+
+@pytest.mark.parametrize(("method", "status"), [("GET", 504), ("POST", 500)])
+def test_a_request_that_takes_too_long_is_not_reloaded(monkeypatch, method, status):
+    """The worker has it: a page that reloads itself would run it again and again."""
+
+    async def too_slow(*args, **kwargs):
+        raise httpx.ReadTimeout("")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", too_slow)
+    with TestClient(make_origin_asgi(ui_url="http://ui", channel_url="http://ui")) as client:
+        r = client.request(method, "/hello")
+    assert r.status_code == status
+    assert "within 15 s" in r.text and "refresh" not in r.text and "retry-after" not in r.headers
 
 
 @pytest.mark.parametrize(("method", "status"), [("GET", 503), ("HEAD", 503), ("POST", 500)])

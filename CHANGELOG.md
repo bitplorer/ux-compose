@@ -63,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `uxcompose serve dev` no longer answers with a 500 while a worker restarts.
   The origin waits a few seconds for the worker, then sends a 503 page that
   reloads itself. It never sends a request twice: a POST that may already have
-  run is a 500 that says so.
+  run is a 500 that says so. A page that takes over 15 s is a 504 without a reload.
 
 ### Added
 

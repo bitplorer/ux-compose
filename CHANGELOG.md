@@ -190,7 +190,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Sibling pins: ux-behavior @ `efe73d4` (#26: a page GET reads a fresh copy of a RefState seed; #27: `control(sub=)`, `DISPATCH_OPS_DROPPED` warning), ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `bf1ca5e` (#22: the player strips unsafe HTML from `html=` payloads), ux-channel @ `ab47a49` (#87 one Redis URL, #88 client ops scoped per dispatch, #89 once-Cap use recorded in the shared state store, #90 nested session quantity check and production boot refuses a Redis URL without the redis extra, #93 `dispatch_peer` binds its Cap to `principal=` or mints it `once=True`).
+- Sibling pins: ux-behavior @ `8a97b51` (#28: `attach()` mounts at the path it is given; #29: a start value set on the instance counts for session fields; #26: a page GET reads a fresh copy of a RefState seed; #27: `control(sub=)`, `DISPATCH_OPS_DROPPED` warning), ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `bf1ca5e` (#22: the player strips unsafe HTML from `html=` payloads), ux-channel @ `ab47a49` (#87 one Redis URL, #88 client ops scoped per dispatch, #89 once-Cap use recorded in the shared state store, #90 nested session quantity check and production boot refuses a Redis URL without the redis extra, #93 `dispatch_peer` binds its Cap to `principal=` or mints it `once=True`).
 
 ### Fixed
 

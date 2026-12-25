@@ -54,14 +54,7 @@ def test_a_render_slot_shows_on_a_page_get_and_ends_with_it(cls, slot, value):
     assert _text(value) not in str(inst.render())
 
 
-NEEDS_BEHAVIOR = pytest.mark.xfail(
-    strict=True, reason="the pinned ux-behavior reads a session field without the instance's start value"
-)
-
-
-@pytest.mark.parametrize(
-    ("cls", "slot", "value"), [pytest.param(*SLOTS[0], marks=NEEDS_BEHAVIOR), *SLOTS[1:]], ids=IDS
-)
+@pytest.mark.parametrize(("cls", "slot", "value"), SLOTS, ids=IDS)
 def test_a_constructor_slot_shows_on_a_page_get(cls, slot, value):
     _app, asgi, _inst = boot(_shown(cls)(**{slot: value}))
     assert _text(value) in visit(asgi)[1]

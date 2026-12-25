@@ -53,7 +53,9 @@ def arrange_slots(
     """Write documented render slots onto ``inst``. Return effective ``shell``.
 
     Call it from ``render``: ``inst`` is then this render's copy, so the slots
-    end with the render, and a slot backed by a state field writes no state. For
+    end with the render, and a slot backed by a state field writes no state. In an
+    action ``inst`` is shared: such a slot goes to the visitor's state, any other
+    slot to every visitor. For
     slots that later morphs keep, use ``app.add(Fab(actions=...))`` or a subclass.
 
     ``seams`` maps slot name → attribute (``actions`` → ``ACTIONS``).
@@ -69,11 +71,13 @@ def arrange_slots(
         )
     fields = {allowed[k] for k in slots if isinstance(getattr(type(inst), allowed[k], None), Field)}
     behavior = getattr(inst, "_behavior", None)
-    if fields and behavior is not None:
+    # Only on a render's copy. In an action inst is shared, so the visitor's state must take it.
+    bypass = fields and behavior is not None and inst.__dict__.get("_ux_in_render")
+    if bypass:
         inst._behavior = None  # unbound, a state field is a plain attribute of inst
     for key, value in slots.items():
         setattr(inst, allowed[key], value)
-    if fields and behavior is not None:
+    if bypass:
         inst._behavior = _RenderSlots(behavior, fields)
     return bool(getattr(inst, "shell", True))
 

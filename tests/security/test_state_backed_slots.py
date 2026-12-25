@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests.visitor_flow import boot, reading, visit
-from ux_compose import App, MorphState
+from tests.visitor_flow import boot, browser_post, reading, visit
+from ux_compose import App, Component, MorphState, RefState, action, button, div
 from ux_compose.arrange import arrange_slots
 from ux_compose.components.alertdialog import AlertDialog
 from ux_compose.components.avatar import Avatar
@@ -16,6 +16,7 @@ from ux_compose.components.dialog import Dialog
 from ux_compose.components.sheet import Sheet
 from ux_compose.components.toast import Toast
 from ux_compose.components.usermenu import UserMenu
+from ux_compose.helpers import bind, update_with
 
 SLOTS = [
     (Avatar, "name", "Grace"),
@@ -99,3 +100,32 @@ def test_arrange_slots_from_a_render_without_params_leaves_the_shared_instance_a
     assert "Grace" in str(inst.render())
     assert inst.__dict__ == before
     assert inst.name == Avatar().name
+
+
+def test_arrange_slots_from_an_action_sets_that_visitors_own_state():
+    """An action runs on the instance every visitor shares, not on a render's copy."""
+
+    class Badge(Component):
+        id = "badge"
+        _SEAMS = {"name": "name", "note": "note"}
+        name = MorphState("Guest")
+        note = RefState("no note")
+
+        def render(self):
+            return div(self.name, button("Rename", **bind(self.rename)), id=self.id)
+
+        @action(caps=())
+        def rename(self):
+            arrange_slots(self, name="Ann Private", note="secret of Ann")
+            return update_with(self)
+
+    app, asgi, inst = boot(Badge())
+    ann, _html = visit(asgi)
+    bob, _html = visit(asgi)
+    assert "Ann Private" in browser_post(asgi, ann, "badge.rename").text
+    assert "Ann Private" in visit(asgi, ann)[1]
+    assert "Ann Private" not in visit(asgi, bob)[1]
+    with reading(app, ann):
+        assert (inst.name, inst.note) == ("Ann Private", "secret of Ann")
+    with reading(app, bob):
+        assert (inst.name, inst.note) == ("Guest", "no note")

@@ -26,6 +26,7 @@ from ux_behavior import (  # type: ignore
     RefState,
     action,
 )
+from ux_behavior.fields import Field
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
 
@@ -157,6 +158,13 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
                 raise TypeError(f"{name}(...): {exc}") from None
             self._ux_args = tuple(bound.args[1:])
             self._ux_kwargs = dict(bound.kwargs)
+        # Actions read slots too, so these go on the instance. In a state field it is
+        # the start value: not replayed, or it would undo what an action has set.
+        for slot, attr in getattr(type(self), "_SEAMS", {}).items():
+            if slot in self._ux_kwargs and slot not in meta.names:
+                setattr(self, attr, self._ux_kwargs[slot])
+                if isinstance(getattr(type(self), attr, None), Field):
+                    del self._ux_kwargs[slot]
 
 
 def _render_copy(inst):

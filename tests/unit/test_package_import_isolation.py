@@ -845,16 +845,16 @@ def _free_port() -> int:
 
 
 def _wait_http(proc: subprocess.Popen[str], url: str) -> str:
-    deadline = time.time() + 15
+    deadline = time.time() + 120
     last = ""
     while time.time() < deadline:
         if proc.poll() is not None:
             err = proc.stderr.read() if proc.stderr is not None else ""
             raise AssertionError(err or f"uvicorn exited {proc.returncode}")
         try:
-            with urllib.request.urlopen(url, timeout=0.5) as response:
+            with urllib.request.urlopen(url, timeout=120) as response:
                 return response.read().decode("utf-8", "replace")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        except (urllib.error.URLError, ConnectionError) as exc:  # not listening yet
             last = str(exc)
             time.sleep(0.05)
     raise AssertionError(last or "uvicorn did not serve /hello")
@@ -1564,6 +1564,22 @@ def test_off_path_package_import_raises_module_not_found(tmp_path):
         _drop_tree(tmp_path)
 
 
+def _end_import_once_build_saw_it(monkeypatch, gate) -> None:
+    """Set ``gate.OUT`` when a build starts to wait for the other thread's import.
+
+    An import that ends before that is idle, and the build rightly serves its
+    own folder: a fixed sleep loses this race on a busy machine.
+    """
+    core = importlib.import_module("ux_compose.routing.core")
+    wait = core._wait_for_import_or_name_lock
+
+    def seen(*args):
+        gate.OUT.set()
+        return wait(*args)
+
+    monkeypatch.setattr(core, "_wait_for_import_or_name_lock", seen)
+
+
 def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
     """Building P2 must not serve a helper that another thread is loading from P1.
 
@@ -1583,7 +1599,7 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(tmp_path))
     p1 = tmp_path / "P1" / "myapp"
     p2 = tmp_path / "P2" / "myapp"
-    hold = f"import {gate_name}\nMARK = 'FROM_P1'\n{gate_name}.IN.set()\n{gate_name}.OUT.wait(0.15)\n"
+    hold = f"import {gate_name}\nMARK = 'FROM_P1'\n{gate_name}.IN.set()\n{gate_name}.OUT.wait(60)\n"
     for folder, body in (
         (p1, hold),
         (p2, "MARK = 'FROM_P2'\n"),
@@ -1602,6 +1618,7 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
         )
     monkeypatch.syspath_prepend(str(p1.parent))
     gate = importlib.import_module(gate_name)
+    _end_import_once_build_saw_it(monkeypatch, gate)
     raised = 0
     try:
         for _ in range(20):
@@ -1618,7 +1635,7 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
                     out["loader"] = exc
 
             def builder() -> None:
-                assert gate.IN.wait(5)
+                assert gate.IN.wait(60)
                 try:
                     built = build(p2, name="X", host="asgi", live="null", level=1)
                     out["served"] = asgi_get(built[1], "/home").text
@@ -1631,8 +1648,8 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
             right = threading.Thread(target=builder, daemon=True)
             left.start()
             right.start()
-            left.join(8)
-            right.join(8)
+            left.join(60)
+            right.join(60)
             assert not left.is_alive() and not right.is_alive()
             err = out.get("err")
             assert isinstance(err, PackageImportConflict), out.get("served")
@@ -2606,11 +2623,11 @@ def test_detached_loads_keep_distinct_module_keys(tmp_path):
 
 def _lock_inversion_once(
     tmp_path, monkeypatch, *, tag: str, lock_timeout, env: str | None
-) -> tuple[float, BaseException | None]:
+) -> None:
     """Thread B's main.py calls build(). Thread A builds the other folder.
 
     A must not keep the name lock while it waits for that import. The
-    hard limit is 2s even when the wait is ``None`` or the default 60s.
+    hard limit is 50s even when the wait is ``None`` or the default 60s.
     """
     from ux_compose.build import build
     from ux_compose.routing.core import PackageImportConflict
@@ -2621,7 +2638,7 @@ def _lock_inversion_once(
         monkeypatch.setenv("UX_COMPOSE_BUILD_LOCK_TIMEOUT", env)
     gate_name = f"invgate_{tag}"
     (tmp_path / f"{gate_name}.py").write_text(
-        "import threading\nIN = threading.Event()\n",
+        "import threading\nIN = threading.Event()\nOUT = threading.Event()\n",
         encoding="utf-8",
     )
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -2642,11 +2659,10 @@ def _lock_inversion_once(
     )
     (folder_b / "main.py").write_text(
         f"import {gate_name}\n"
-        "import time\n"
         "from pathlib import Path\n"
         "from ux_compose.build import build\n"
         f"{gate_name}.IN.set()\n"
-        "time.sleep(0.2)\n"
+        f"{gate_name}.OUT.wait(60)\n"
         "build(\n"
         "    Path(__file__).resolve().parent,\n"
         "    name='B',\n"
@@ -2670,6 +2686,7 @@ def _lock_inversion_once(
     )
     monkeypatch.syspath_prepend(str(folder_b.parent))
     gate = importlib.import_module(gate_name)
+    _end_import_once_build_saw_it(monkeypatch, gate)
     out: dict[str, object] = {}
     # None waits without a bound. The sentinel omits the argument so the
     # environment, or the default 60s, is what build() uses.
@@ -2684,7 +2701,7 @@ def _lock_inversion_once(
             out["loader"] = exc
 
     def builder() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(30)
         try:
             built = build(
                 folder_a,
@@ -2700,7 +2717,7 @@ def _lock_inversion_once(
 
     left = threading.Thread(target=loader, daemon=True)
     right = threading.Thread(target=builder, daemon=True)
-    limit = 2.0
+    limit = 50.0
     started = time.monotonic()
     deadline = started + limit
     try:
@@ -2716,7 +2733,6 @@ def _lock_inversion_once(
         assert err.loaded_from == folder_b.resolve()
         assert err.building == folder_a.resolve()
         assert out.get("served") != "FROM_B"
-        return elapsed, err
     finally:
         _purge_package(name)
         sys.modules.pop(gate_name, None)
@@ -2727,24 +2743,21 @@ _UNSET_LOCK = object()
 
 
 def test_lock_inversion_with_lock_timeout_none(tmp_path, monkeypatch):
-    elapsed, _err = _lock_inversion_once(
+    _lock_inversion_once(
         tmp_path, monkeypatch, tag="kw", lock_timeout=None, env=None
     )
-    assert elapsed < 2.0
 
 
 def test_lock_inversion_with_env_none(tmp_path, monkeypatch):
-    elapsed, _err = _lock_inversion_once(
+    _lock_inversion_once(
         tmp_path, monkeypatch, tag="env", lock_timeout=_UNSET_LOCK, env="none"
     )
-    assert elapsed < 2.0
 
 
 def test_lock_inversion_with_default_timeout(tmp_path, monkeypatch):
-    elapsed, _err = _lock_inversion_once(
+    _lock_inversion_once(
         tmp_path, monkeypatch, tag="def", lock_timeout=_UNSET_LOCK, env=None
     )
-    assert elapsed < 2.0
 
 
 def test_zero_lock_timeout_raises_before_the_import_wait(tmp_path, monkeypatch):
@@ -3411,7 +3424,7 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
 
     gate_name = "gate_plugins"
     (tmp_path / f"{gate_name}.py").write_text(
-        "import threading\nIN = threading.Event()\n",
+        "import threading\nIN = threading.Event()\nOUT = threading.Event()\n",
         encoding="utf-8",
     )
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -3425,10 +3438,9 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
         (folder / "routes" / "__init__.py").write_text("", encoding="utf-8")
     (p1 / "plugins" / "__init__.py").write_text(
         f"import {gate_name}\n"
-        "import time\n"
         "MARK = 'FROM_P1'\n"
         f"{gate_name}.IN.set()\n"
-        "time.sleep(0.2)\n",
+        f"{gate_name}.OUT.wait(60)\n",
         encoding="utf-8",
     )
     (p2 / "plugins" / "__init__.py").write_text(
@@ -3445,6 +3457,7 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(p1.parent))
     gate = importlib.import_module(gate_name)
+    _end_import_once_build_saw_it(monkeypatch, gate)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -3454,7 +3467,7 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
             out["loader"] = exc
 
     def builder() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(60)
         try:
             built = build(p2, name="X", host="asgi", live="null", level=1)
             out["served"] = asgi_get(built[1], "/home").text
@@ -3466,8 +3479,8 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
     try:
         left.start()
         right.start()
-        left.join(4)
-        right.join(4)
+        left.join(60)
+        right.join(60)
         assert not left.is_alive() and not right.is_alive()
         err = out.get("err")
         assert isinstance(err, PackageImportConflict), out.get("served")

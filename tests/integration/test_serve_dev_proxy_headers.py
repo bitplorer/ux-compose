@@ -7,6 +7,7 @@ has a comma), and a dict kept only one of two request headers.
 """
 from __future__ import annotations
 
+import asyncio
 import socket
 import sys
 import threading
@@ -209,7 +210,11 @@ def test_a_request_the_worker_dropped_is_not_sent_again(method, status):
 )
 def test_a_redirect_to_the_worker_goes_to_the_origin(worker_url, sent, location):
     origin = make_origin_asgi(ui_url=worker_url, channel_url=worker_url)
-    with TestClient(origin, follow_redirects=False) as client:
-        r = client.get(f"/redirect?{sent}")
+
+    async def ask():  # not TestClient: that refuses a header that is not ASCII
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(origin), base_url="http://testserver") as client:
+            return await client.get(f"/redirect?{sent}")
+
+    r = asyncio.run(ask())
     assert r.status_code == 302
     assert dict(r.headers.raw)[b"location"] == (location or sent.replace("OWN", worker_url).encode())

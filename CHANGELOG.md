@@ -179,6 +179,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pair is touched, the next build undoes one that was killed, and a second
   build into the same `--out` stops with one line. A leftover work folder
   or temp archive no longer blocks a build or ships as app source.
+  A stray file there (`.DS_Store`) does not undo a finished build or block
+  the next one, and a link there is refused before anything moves. `--name`
+  may not end in a dot or `.tar.gz`.
   A read-only source file no longer makes
   the next build fail on Windows (the bundle's copy is owner-writable;
   the source keeps its mode). `serve dev --tunnel cloudflare` reads

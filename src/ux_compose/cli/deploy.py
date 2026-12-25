@@ -172,8 +172,8 @@ def prepare_deploy(
     root = _find_app_root(cwd)
     # The name goes into shell commands, YAML, TOML and a systemd unit: only a docker-tag-shaped one may.
     name = re.sub("[^a-z0-9]+", "-", root.name.lower()).strip("-") or "app" if app_name is None else app_name
-    if not re.fullmatch("[a-z0-9]+([._-]+[a-z0-9]+)*", name):
-        raise ValueError(f"--name {name!r} must be lowercase letters and digits, with . _ or - between them")
+    if not re.fullmatch(r"[a-z0-9]+((\.|__?|-+)[a-z0-9]+)*", name):
+        raise ValueError(f"--name {name!r} must be lowercase letters and digits, with one of . _ __ or dashes between them")
     result = DeployResult(root=root, provider=provider)
 
     result.notes.append("uxcompose deploy prepares config only — does not upload.")

@@ -117,13 +117,19 @@ def test_checklist_names_the_secret(tmp_path, monkeypatch):
 HOSTILE = "x\nExecStart=/bin/sh -c 'id' # $(id); `id` \" & ../y"
 
 
-@pytest.mark.parametrize("name", [HOSTILE, "x;id", "$(id)", "a b", "../x", "-rf", "x\n", "", "Shop"])
+@pytest.mark.parametrize("name", [HOSTILE, "x;id", "$(id)", "a b", "../x", "-rf", "x\n", "", "Shop", "a..b", "a.-b", "a___b"])
 @pytest.mark.parametrize("provider", _PROVIDERS)
 def test_an_unsafe_name_is_refused_and_writes_nothing(tmp_path, monkeypatch, capsys, provider, name):
     _app(tmp_path, monkeypatch)
     assert main(["-p", provider, f"--name={name}"]) == 1
     assert "must be lowercase letters and digits" in capsys.readouterr().err
     assert [p.name for p in tmp_path.iterdir()] == ["app.py"]
+
+
+@pytest.mark.parametrize("name", ["a.b", "a_b", "a__b", "a--b", "a-b.c2"])
+def test_a_docker_name_is_taken_as_it_is(tmp_path, monkeypatch, name):
+    _app(tmp_path, monkeypatch)
+    assert f"docker build -t {name} ." in prepare_deploy("docker", app_name=name).instructions
 
 
 @pytest.mark.parametrize(

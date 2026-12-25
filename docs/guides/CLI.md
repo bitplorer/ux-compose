@@ -95,6 +95,11 @@ Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
   never writes a value: render `generateValue: true`; fly `fly secrets set`;
   docker `docker run -e UX_CHANNEL_SECRET`; railway `railway variables
   --set`; vps `EnvironmentFile=/etc/<name>.env`; checklist step 3.
+- The app name in those files is the folder name in lowercase, every other
+  run of characters a dash: `my.app` and `My App` are both `my-app`.
+  `--name` is taken as it is and must be a Docker name: lowercase letters
+  and digits, with one `.`, one or two `_`, or dashes between them.
+  Uppercase, `a..b` and `a.-b` are refused.
 
 ### App module names that shadow the standard library
 
@@ -161,7 +166,8 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
 ```
 
 - `--out DIR` (default `<app root>/dist`), `--name NAME` (default the app
-  directory name; one plain path segment). `--archive` implies `--package`.
+  directory name; one plain path segment, not ending in a dot or `.tar.gz`).
+  `--archive` implies `--package`.
 - `--out` safety, checked on the resolved path (symlinks followed) before
   anything is written or deleted: it is refused when it is the app
   directory or one of its parents (`.`, `..`, `/`, `~` for an app under
@@ -186,10 +192,13 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   before the old pair is touched. If the build is killed, the next build of
   that name puts the old pair back first (it is in
   `.uxcompose-<name>/old/` until then) and removes that folder.
-  `doctor` and later bundles skip `.uxcompose-*` folders.
+  A link there is refused before anything moves. `doctor` and later bundles
+  skip `.uxcompose-*` folders, except inside `routes/`, `components/`,
+  `assets/` and `deploy/`, where no build writes one.
 - One build at a time per `--out`: a second one FAILs at once with
   "another uxcompose build is writing there". The OS drops the lock when a
-  build ends or is killed.
+  build ends or is killed. A lock file that cannot be opened, or a disk
+  without locks, FAILs with that reason.
 - Allowlist (regular files only): every `*.py` under the app root, so
   `lib/`, nested and relative-import packages ship; root
   `requirements.txt`, `README.md` and existing deploy files

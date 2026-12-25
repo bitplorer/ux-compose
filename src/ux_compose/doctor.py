@@ -117,9 +117,13 @@ def is_bundle(path: str | Path, *, allow_venv: bool = True) -> bool:
 SOURCE_DIRS = frozenset({"routes", "components", "assets", "deploy"})
 
 
-def is_skipped_dir(path: str | Path, *, source: bool = False) -> bool:
-    p = Path(path)
-    return p.name in SKIP_DIRS or p.name.startswith(BUNDLE_TMP) or (not source and (is_venv(p) or is_bundle(p)))
+def is_skipped_dir(path: Path, root: Path) -> bool:
+    top, *below = path.relative_to(root).parts
+    if path.name in SKIP_DIRS:
+        return True
+    if top in SOURCE_DIRS:  # never holds a build's work folder: --out is refused there, and routes/ serves any name
+        return bool(below) and (is_venv(path) or is_bundle(path))
+    return path.name.startswith(BUNDLE_TMP) or is_venv(path) or is_bundle(path)
 
 
 def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
@@ -127,14 +131,13 @@ def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
-        top = here == Path(root)
         dirnames[:] = sorted(
             d
             for d in dirnames
             # os.walk follows a Windows junction: one pointing up the tree loops, one pointing out leaves the app.
             if not (here / d).is_symlink()
             and not (here / d).is_junction()
-            and not is_skipped_dir(here / d, source=top and d in SOURCE_DIRS)
+            and not is_skipped_dir(here / d, Path(root))
         )
         if notes is not None and here != Path(root) and (changes := bundle_changes(here)):
             notes.append(

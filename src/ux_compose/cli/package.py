@@ -16,6 +16,7 @@ replaced. A build that is cut short is undone by the next one (``_settle``).
 """
 from __future__ import annotations
 
+import errno
 import fnmatch
 import gzip
 import hashlib
@@ -70,7 +71,7 @@ KEY_NAMES = (
 )  # fmt: skip
 _KEY_CONTENT = (b"PRIVATE KEY-----", b'"private_key":')
 DISTS = ("ux-compose", "ux-dom", "ux-channel", "ux-behavior", "ux-motion")
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9_-])?")  # Windows drops a trailing dot
 _LOCK = f"{BUNDLE_TMP}.lock"  # no bundle name starts with a dot
 
 RUN_SH = """\
@@ -132,6 +133,10 @@ class Bundle:
     warnings: list[str] = field(default_factory=list)
 
 
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
 def _key_name(name: str) -> bool:
     return any(fnmatch.fnmatchcase(name, pattern) for pattern in KEY_NAMES)
 
@@ -165,8 +170,7 @@ def collect(root: Path, *, skip: Path | None = None) -> Collected:
         elif path.is_junction():
             out.refused.append(f"{rel} (junction)")
         elif path.is_dir():
-            source = path.parent == root and path.name in SOURCE_DIRS
-            if path == skip or is_skipped_dir(path, source=source):
+            if path == skip or is_skipped_dir(path, root):
                 out.excluded.append(f"{rel}/")
                 return
             if allowed is None and path.parent == root:
@@ -208,8 +212,10 @@ def _is_bundle_archive(path: Path) -> bool:
 
 def check_out(root: Path, out_dir: Path, name: str) -> Path:
     """The resolved ``--out``, or ``PackageError`` before anything is written or deleted."""
-    if not _NAME.fullmatch(name):
-        raise PackageError(f"--name {name!r} must be one plain path segment (letters, digits, . _ -)")
+    if not _NAME.fullmatch(name) or name.lower().endswith(".tar.gz"):
+        raise PackageError(
+            f"--name {name!r} must be one plain path segment (letters, digits, . _ -), not ending in a dot or .tar.gz"
+        )
     root, out = root.resolve(), out_dir.resolve()
     if root == out or root.is_relative_to(out):
         raise PackageError(
@@ -222,20 +228,22 @@ def check_out(root: Path, out_dir: Path, name: str) -> Path:
         if not out.is_dir():
             raise PackageError(f"--out {out_dir} is not a directory")
         dest = out / name
-        if dest.is_dir() and not dest.is_symlink() and not dest.is_junction() and (changes := bundle_changes(dest, allow_venv=False)):
+        if dest.is_dir() and not _is_link(dest) and (changes := bundle_changes(dest, allow_venv=False)):
             shown = ", ".join(changes[:5]) + (", …" if len(changes) > 5 else "")
             where = dest.relative_to(root) if dest.is_relative_to(root) else dest
             raise PackageError(
                 f"{where.as_posix()} holds {shown}: not written by uxcompose, "
                 "so it is not replaced; move them out or pick another --out"
             )
+        if (out / f"{name}.tar.gz").is_dir():
+            raise PackageError(f"{out / name}.tar.gz is a folder, not the archive of {name}; move it or pick another --name")
         foreign = [
             p.name
             for p in sorted(out.iterdir())
             if not (
-                (p.is_dir() and not p.is_symlink() and not p.is_junction() and is_bundle(p, allow_venv=False))
+                (p.is_dir() and not _is_link(p) and is_bundle(p, allow_venv=False))
                 or _is_bundle_archive(p)
-                or (p.name.startswith(BUNDLE_TMP) and not p.is_symlink() and not p.is_junction())
+                or (p.name.startswith(BUNDLE_TMP) and not _is_link(p))
             )
         ]
         if foreign:
@@ -340,10 +348,13 @@ def _unlocked(move: Callable[[], None], path: Path, tries: int = 5) -> None:
 @contextmanager
 def _locked(out: Path) -> Iterator[None]:
     """One build at a time writes to ``out``. The OS drops the lock when this process ends, however it ends."""
-    path, fd = out / _LOCK, -1
+    path = out / _LOCK
     try:
         # O_TEMPORARY: Windows deletes the file when it is closed.
         fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_TEMPORARY", 0), 0o666)
+    except OSError as exc:
+        raise PackageError(f"cannot open the lock file {path} ({exc.strerror})") from None
+    try:
         if sys.platform == "win32":
             import msvcrt
 
@@ -353,19 +364,19 @@ def _locked(out: Path) -> Iterator[None]:
 
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if not os.path.samestat(os.fstat(fd), os.stat(path)):  # its last holder deleted it after our open
-            raise BlockingIOError(0, "just released")
+            raise BlockingIOError(errno.EAGAIN, "just released")
     except OSError as exc:
-        if fd != -1:
-            os.close(fd)
-        raise PackageError(
-            f"cannot lock {out} ({exc.strerror}): another uxcompose build is writing there. "
-            "Wait for it to finish, then build again"
-        ) from None
+        os.close(fd)
+        # EACCES: a held lock on Windows. ENOENT: the stat above, after its last holder deleted it.
+        held = exc.errno in (errno.EAGAIN, errno.EACCES, errno.ENOENT)
+        why = ": another uxcompose build is writing there. Wait for it to finish, then build again" if held else ""
+        raise PackageError(f"cannot lock {out} ({exc.strerror}){why}") from None
     try:
         yield
     finally:
         if sys.platform != "win32":
-            path.unlink(missing_ok=True)  # before the close: afterwards it may be another build's lock
+            # A refused build leaves nothing in --out. Before the close: afterwards it may be another build's lock.
+            path.unlink(missing_ok=True)
         os.close(fd)
 
 
@@ -403,13 +414,20 @@ def _swap(out: Path, name: str) -> None:
         _move(out / part, work / "old" / part)
     for part in parts:
         _move(work / "new" / part, out / part)
-    _unlocked((work / "new").rmdir, work / "new")  # the commit: from here on the new pair stays
+    # The commit: from here on the new pair stays. A rename, since a stray file (.DS_Store) blocks an rmdir.
+    _move(work / "new", work / "done")
 
 
 def _settle(out: Path, name: str) -> None:
-    """Undo a ``_swap`` that did not commit, then delete the work folder. Safe to repeat after a kill at any point."""
+    """Undo a ``_swap`` that did not commit, then delete the work folder. Safe to repeat after a kill at any point.
+
+    ``new/`` and ``old/`` both there means "not committed": the commit renames ``new/``, the end of the undo ``old/``.
+    """
     work, parts = out / f"{BUNDLE_TMP}{name}", (name, f"{name}.tar.gz")
     new, old = work / "new", work / "old"
+    for path in (work, new, old, new / name, old / name):
+        if _is_link(path):  # planted, a cloned repo can carry one: the renames below would reach through it
+            raise PackageError(f"{path} is a link, which uxcompose never makes; delete it, then build again")
     if new.is_dir() and old.is_dir():
         try:
             if not (new / name).exists():  # the new pair was going in: take it out, last one first
@@ -417,9 +435,9 @@ def _settle(out: Path, name: str) -> None:
                     _move(out / part, new / part)
             for part in parts:
                 _move(old / part, out / part)
-            _unlocked(old.rmdir, old)  # before new/ goes: new/ without its folder means "take the live one out"
         except PackageError as exc:
             raise PackageError(f"{exc}. The previous bundle is kept in {old}; the next build puts it back") from None
+        _move(old, work / "undone")  # before new/ goes: new/ without its folder means "take the live one out"
     shutil.rmtree(work, ignore_errors=True)
 
 
@@ -691,7 +709,7 @@ def write_bundle(
                 staged.chmod(0o755)
                 if archive:
                     _write_archive(staged, work / "new" / tar_path.name, name, mtime)
-                if dest.exists() and (dest.is_symlink() or dest.is_junction() or not is_bundle(dest, allow_venv=False)):
+                if dest.exists() and (_is_link(dest) or not is_bundle(dest, allow_venv=False)):
                     raise PackageError(f"{dest} changed during the build and is no longer a bundle this tool wrote")
                 _swap(out, name)
             except BaseException as exc:

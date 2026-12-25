@@ -22,7 +22,7 @@ PYTHONPATH=src:. uxcompose serve apps.pulseboard.server:app --host 0.0.0.0 --por
 Or the Makefile target:
 
 ```bash
-make pulseboard
+make pulseboard PY314=python
 ```
 
 Open http://127.0.0.1:8080

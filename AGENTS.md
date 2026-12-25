@@ -100,7 +100,7 @@ Do not collapse these. The stale design is an in-process hub + watcher.
 `cli/__init__.py` parses the mode; `serve_dev.py` starts the clocks (CSS watch +
 tunnel). Missing extras fail closed — no single-uvicorn fallback.
 HTML insert is `HmrClientMiddleware`, not `Document.use`.
-`assets.py` `_StaticDirASGI` must emit `ETag` / `Last-Modified`.
+`/css/*` must answer with `ETag` / `Last-Modified` (`WebAssets.mount_css`).
 Architecture: [docs/internals/hmr.md](docs/internals/hmr.md).
 Decision: [docs/adr/0005-serve-dev-split.md](docs/adr/0005-serve-dev-split.md).
 How-to: [docs/guides/serve-hmr-tunnel.md](docs/guides/serve-hmr-tunnel.md).

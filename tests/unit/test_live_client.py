@@ -347,7 +347,7 @@ def test_live_client_bridge_is_opt_in():
     )
     assert CHANNEL_JS_URL.encode() in body
     assert b"ux-bridge.js" not in body
-    assert CHANNEL_BRIDGE_URL.encode() in LiveClientMiddleware(None, bridge=True).script
+    assert LiveClientMiddleware(None, bridge=True).bridge is True
 
 
 def test_attach_live_client_passes_bridge_opt_in():
@@ -358,8 +358,8 @@ def test_attach_live_client_passes_bridge_opt_in():
     default, opted = _App(), _App()
     attach_live_client(default)
     attach_live_client(opted, bridge=True)
-    assert b"ux-bridge.js" not in default.mw.script
-    assert CHANNEL_BRIDGE_URL.encode() in opted.mw.script
+    assert default.mw.bridge is False
+    assert opted.mw.bridge is True
 
 
 @pytest.mark.skipif(not HAS_FASTAPI, reason="fastapi required")

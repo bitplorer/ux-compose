@@ -203,7 +203,7 @@ Gone: `Hello.get()`, `document.mount(asgi)` in `main()`, class HTTP verbs.
 | What happens on GET /hello? | `src/ux_compose/routing/fastapi.py` |
 | Process order? | `src/ux_compose/routing/host.py` |
 | Path / stem / JSON / stream / wrap? | `src/ux_compose/routing/core.py` |
-| No-Starlette degrade? | `src/ux_compose/routing/asgi.py` |
+| No-FastAPI degrade? | `src/ux_compose/routing/asgi.py` |
 | Orchestra (`wrap=` vs `document=`)? | `src/ux_compose/build.py`, `surfaces_host.py` |
 | Channel attach? | `src/ux_compose/wire/boot.py` only |
 | Scaffold? | `src/ux_compose/scaffold.py` |
@@ -224,9 +224,9 @@ the product path.
 
 | `host=` | Process | Fail |
 |---------|---------|------|
-| `auto` | FastAPI if importable, else DirectoryASGI | never |
+| `auto` | FastAPI if importable, else DirectoryASGI | as `asgi` when FastAPI is missing |
 | `fastapi` | FastAPI | closed if FastAPI missing |
-| `asgi` | DirectoryASGI (no Starlette) | never |
+| `asgi` | DirectoryASGI (no FastAPI; Starlette serves the files) | closed if Starlette missing |
 | other names | — | closed (`ValueError`) |
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
@@ -255,9 +255,10 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
 - Document is SSoT: one `Document` in `document.py`. `build(document=)` attaches
   it. Dual-Document is a doctor fail.
 - `document.mount(asgi)` (CSP middleware, package static) runs in `host.bind`
-  on FastAPI only, using the (possibly synthesized) Document. Page GET wraps
-  **only** the author `document=` (`wrap=`). DirectoryASGI has no middleware;
-  doctor reports CSP middleware is not attached.
+  using the (possibly synthesized) Document. Page GET wraps **only** the
+  author `document=` (`wrap=`). Both hosts take the same call. DirectoryASGI
+  imports Starlette only to serve files (`/ux-dom/static/*`, `/css/*`); without
+  it, `build()` raises. The Document made when you pass none has package files too.
 - HTMX is opt-in (`build(use_htmx=True)` / `Document.use(Htmx())`, from
   `ux_compose.htmx`). With `use_htmx=True` a page GET with `HX-Request: true`
   that is not a history restore gets the fragment, not the Document shell.
@@ -345,10 +346,12 @@ folder is not served.
 
 ---
 
-## 9. CSP on FastAPI (two layers, one nonce)
+## 9. CSP on both hosts (two layers, one nonce)
 
-FastAPI has no CSP of its own. The product path installs ux-dom `Csp` because
-the process has `add_middleware`. DirectoryASGI does not.
+Neither host has a CSP of its own. `host.bind` mounts the Document's ux-dom
+`Csp`, which calls the host's `add_middleware`. FastAPI and DirectoryASGI both
+have one, so policy and mechanism are the same. Files sit behind it too:
+`/ux-dom/static/*` and `/css/*` carry the header on both hosts.
 
 | Layer | What | When | Owner |
 |-------|------|------|-------|
@@ -359,12 +362,12 @@ Same nonce. Middleware creates it (`ContextVar` + `scope["ux_dom_csp_nonce"]`).
 Serialize only reads it. Middleware does **not** overwrite a CSP header the
 response already set.
 
-| `render()` returns | Document wrap | Nonce stamp | CSP header (FastAPI) |
+| `render()` returns | Document wrap | Nonce stamp | CSP header |
 |--------------------|---------------|-------------|----------------------|
 | tag / HTML `str` | yes (author wrap) | yes (`HTMLResponse.render`) | yes |
 | `dict` | no | n/a | yes (process-wide) |
-| generator | no | no | yes |
-| ux-dom `StreamingResponse(tree)` | no | yes (stamp then chunks) | yes |
+| generator | no | tree chunks yes; `str` / `Markup` no | yes |
+| ux-dom `StreamingResponse(tree)` (FastAPI only) | no | yes (stamp then chunks) | yes |
 
 `Csp.auto()` picks `Csp.dev()` when `DEBUG` is truthy, else `Csp.prod()`.
 Authors attach once in `document.py`: `.use(XElement(), Csp.auto())`. They

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
+  nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
+  nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).
+  The FastAPI host is unchanged. The `attach_live_client` script tags carry
+  the nonce on both hosts; the policy blocked them before.
+- `host="asgi"` serves `/ux-dom/static/*` (`x_element.js` was a 404) through
+  the same `document.mount` call as FastAPI, and `/css/*` carries the policy.
+  `DirectoryASGI` has Starlette's `add_middleware`, `add_route` and `mount`,
+  so types, caching, HEAD and 405 match FastAPI. `WebAssets.mount_css` returns
+  that host itself, not a wrapper (#146).
+- **Breaking:** `host="asgi"` needs Starlette (a declared dependency) to serve
+  those files; without it `build()` raises. The docs promised it did not.
+- `GET /css/%3F` on Windows is a 404 with the policy on both hosts. It was a
+  500 without it on FastAPI.
 - Typed per-visitor kit strings are capped like the search queries, so a
   visitor cannot park a request-sized string in the session store: chat
   and limited-note text 500, form-layout values 500, tags-input draft and

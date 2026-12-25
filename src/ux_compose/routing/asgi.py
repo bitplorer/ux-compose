@@ -1,15 +1,17 @@
-"""Pure ASGI adapter — DirectoryRoutes without FastAPI/Starlette.
+"""Pure ASGI adapter — DirectoryRoutes without FastAPI.
 
 Degrade path (host="asgi"), not a peer product. Clock A still holds:
 resolve → render → payload dispatch. HTML goes through apply_html_document.
-CSP middleware is FastAPI-only; doctor reports that when Document.mount
-cannot attach.
+The Document's runtimes (``Csp``) add their middleware through
+``add_middleware``, as on FastAPI. Files (package static, ``/css``) go through
+Starlette's own router, so ``build()`` needs Starlette.
 """
 from __future__ import annotations
 
 import inspect
 import logging
 import re
+from functools import cached_property
 from typing import Any, Callable, Optional
 from urllib.parse import unquote
 
@@ -179,7 +181,7 @@ async def _send_stream(send: Callable, iterable: Any, *, content_type: bytes) ->
 class DirectoryASGI:
     """Pure ASGI application over :class:`DirectoryRoutes`.
 
-    No FastAPI / Starlette imports. Uses ux-dom ``to_html_bytes`` when
+    No FastAPI import. Uses ux-dom ``to_html_bytes`` when
     present; otherwise stringifies the render result.
     """
 
@@ -196,6 +198,8 @@ class DirectoryASGI:
         self.hooks = core.hooks or RouterHooks()
         self.document = document
         self.partial = partial
+        self._inner: Callable = self._respond
+        self._app: Callable = self._dispatch
         self._records = list(core.records)
         for rec in self._records:
             if "{" in (rec.path or ""):
@@ -205,7 +209,35 @@ class DirectoryASGI:
     def route_table(self) -> list:
         return self.core.route_table()
 
+    def add_middleware(self, middleware: Callable, **options: Any) -> None:
+        """Starlette's verb: the last middleware added is the outermost."""
+        self._app = middleware(self._app, **options)
+
+    def add_route(self, path: str, endpoint: Callable, **options: Any) -> None:
+        """Starlette's verb; a route answers before the pages."""
+        self._router.add_route(path, endpoint, **options)
+
+    def mount(self, path: str, app: Callable, name: Optional[str] = None) -> None:
+        """Starlette's verb; a mount answers before the pages."""
+        self._router.mount(path, app, name)
+
+    @cached_property
+    def _router(self) -> Any:
+        from starlette.middleware.exceptions import ExceptionMiddleware
+        from starlette.routing import Router
+
+        router = Router(default=self._respond, redirect_slashes=False)
+        # StaticFiles raises HTTPException for its 404 and 405.
+        self._inner = ExceptionMiddleware(router)
+        return router
+
     async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+        await self._app(scope, receive, send)
+
+    async def _dispatch(self, scope: dict, receive: Callable, send: Callable) -> None:
+        await self._inner(scope, receive, send)
+
+    async def _respond(self, scope: dict, receive: Callable, send: Callable) -> None:
         if scope["type"] != "http":
             await send({"type": "http.response.start", "status": 404, "headers": []})
             await send({"type": "http.response.body", "body": b"", "more_body": False})

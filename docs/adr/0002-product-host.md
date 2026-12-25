@@ -24,7 +24,7 @@ wrap trees and pass everything else through. Compose must keep the L1 HTML
 ## Decision
 
 1. FastAPI is the product process (`host="auto"|"fastapi"`). DirectoryASGI is
-   the no-Starlette degrade, not a peer product.
+   the no-FastAPI degrade, not a peer product.
 2. `routing/fastapi.py` owns page GET. Units have no HTTP verbs. Path params
    come from the Request.
 3. `routing/host.py` owns order: `open()` then `bind()` (Document.mount + pages).

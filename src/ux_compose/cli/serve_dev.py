@@ -209,6 +209,33 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         # page and channel websocket then pick the same visitor cookie name.
         return "https" if conn.url.scheme in ("https", "wss") else "http"
 
+    answer_limit_s = 15.0
+
+    def no_answer(request, exc: httpx.TransportError) -> Response:
+        worker = f"uxcompose: the {worker_for(request.scope['path'])} worker"
+        if isinstance(exc, httpx.ReadTimeout):
+            why = (
+                f"{worker} did not answer within {answer_limit_s:g} s. "
+                "The page is slow, or the app has an error: look at the terminal."
+            )
+            if request.method in ("GET", "HEAD"):
+                # No reload: the worker has the request, and each one would run a slow page again.
+                return Response(why, 504, media_type="text/plain")
+        else:
+            why = (
+                f"{worker} does not answer ({type(exc).__name__}). It may be restarting. "
+                "If this stays, look at the terminal: the app may have an error."
+            )
+        unsent = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
+        if request.method not in ("GET", "HEAD") and not unsent:
+            # Not a 503: ux-channel.js sends a POST again on 502, 503 and 504.
+            return Response(f"{why} The request may have run.", 500, media_type="text/plain")
+        retry = {"Retry-After": "1"}
+        if request.method != "GET":
+            return Response(f"{why} The request did not run.", 503, retry, "text/plain")
+        page = f'<!doctype html><meta http-equiv="refresh" content="1"><title>Restarting</title><p>{why}</p>'
+        return Response(page, 503, retry, "text/html")
+
     async def forward_http(request):
         url = worker_url(request)
         if request.url.query:
@@ -222,8 +249,13 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         ]
         headers.append((b"x-forwarded-proto", proto(request).encode("latin-1")))
         body = await request.body()
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
-            r = await client.request(request.method, url, headers=headers, content=body)
+        # These retries are for the connect only, so no request is sent twice.
+        wait = httpx.AsyncHTTPTransport(retries=2)
+        try:
+            async with httpx.AsyncClient(transport=wait, timeout=answer_limit_s, follow_redirects=False) as client:
+                r = await client.request(request.method, url, headers=headers, content=body)
+        except httpx.TransportError as exc:
+            return no_answer(request, exc)
         resp = Response(content=r.content, status_code=r.status_code)
         resp.raw_headers.extend(
             (k.lower(), v) for k, v in r.headers.raw if k.lower().decode("latin-1") not in hop

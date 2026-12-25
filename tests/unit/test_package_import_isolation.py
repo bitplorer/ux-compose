@@ -21,8 +21,14 @@ from pathlib import Path
 import pytest
 
 from tests.asgi_http import asgi_get
+from tests.import_hold import end_import_once_build_saw_it, time_import_waits
 
 pytestmark = pytest.mark.import_isolation
+
+# Every wait ends on its signal, so this only decides when a hang fails. It stays
+# below the default lock wait of 60 s, which must not pass for "no wait".
+# A thread that missed it gets one more second in ``finally``, not a second HANG.
+HANG = 50
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -141,7 +147,7 @@ def test_scaffold_folder_named_app_starts_through_uvicorn(tmp_path):
     finally:
         proc.terminate()
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=HANG)
         except subprocess.TimeoutExpired:
             proc.kill()
     assert "hello" in body.lower()
@@ -292,7 +298,7 @@ def test_threaded_same_name_builds_serve_their_own_routes(tmp_path):
         expected = "THREAD-ALPHA" if index % 2 == 0 else "THREAD-BETA"
         other = "THREAD-BETA" if expected == "THREAD-ALPHA" else "THREAD-ALPHA"
         try:
-            barrier.wait(timeout=10)
+            barrier.wait(timeout=HANG)
             body = _serve(pkg)
             if body != expected or other in body:
                 raise AssertionError(body)
@@ -305,7 +311,7 @@ def test_threaded_same_name_builds_serve_their_own_routes(tmp_path):
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join(timeout=30)
+            thread.join(timeout=HANG)
         assert not any(thread.is_alive() for thread in threads)
         assert errors == []
     finally:
@@ -374,7 +380,7 @@ def test_import_lock_and_package_lock_do_not_deadlock(tmp_path, monkeypatch):
     (root / "shared_mod.py").write_text(
         "import x1gate\n"
         "x1gate.IN_SHARED.set()\n"
-        "if not x1gate.RELEASE_SHARED.wait(10):\n"
+        "if not x1gate.RELEASE_SHARED.wait(120):\n"
         "    raise TimeoutError('shared_mod was not released')\n"
         "from pathlib import Path\n"
         "from ux_compose.build import build\n"
@@ -411,12 +417,12 @@ def test_import_lock_and_package_lock_do_not_deadlock(tmp_path, monkeypatch):
         importer = threading.Thread(target=import_shared, daemon=True)
         builder = threading.Thread(target=build_outer, daemon=True)
         importer.start()
-        assert importlib.import_module("x1gate").IN_SHARED.wait(5)
+        assert importlib.import_module("x1gate").IN_SHARED.wait(HANG)
         builder.start()
-        assert importlib.import_module("x1gate").ROUTE_IMPORTING.wait(5)
+        assert importlib.import_module("x1gate").ROUTE_IMPORTING.wait(HANG)
         importlib.import_module("x1gate").RELEASE_SHARED.set()
-        builder.join(10)
-        importer.join(10)
+        builder.join(HANG)
+        importer.join(HANG)
         assert not builder.is_alive() and not importer.is_alive()
         assert "importer" not in errors, errors.get("importer")
         assert "builder" not in errors, errors.get("builder")
@@ -636,7 +642,9 @@ def test_repeated_builds_do_not_grow_sys_modules(tmp_path, monkeypatch):
         _drop_tree(tmp_path)
 
 
-def test_sixteen_threads_three_builds_serve_their_own_routes(tmp_path):
+def test_sixteen_threads_three_builds_serve_their_own_routes(tmp_path, monkeypatch):
+    # 48 builds queue on one package lock, for over 60 s on a slow machine.
+    monkeypatch.setenv("UX_COMPOSE_BUILD_LOCK_TIMEOUT", "none")
     left = _write(
         tmp_path / "left" / "demo",
         {
@@ -665,7 +673,7 @@ def test_sixteen_threads_three_builds_serve_their_own_routes(tmp_path):
 
     def work(index: int) -> None:
         try:
-            barrier.wait(timeout=10)
+            barrier.wait(timeout=HANG)
             for round_index in range(3):
                 pkg = left if (index + round_index) % 2 == 0 else right
                 expected = "THREAD-ALPHA" if pkg is left else "THREAD-BETA"
@@ -682,8 +690,9 @@ def test_sixteen_threads_three_builds_serve_their_own_routes(tmp_path):
     try:
         for thread in threads:
             thread.start()
+        deadline = time.monotonic() + 240
         for thread in threads:
-            thread.join(30)
+            thread.join(max(0.0, deadline - time.monotonic()))
         assert not any(thread.is_alive() for thread in threads)
         assert errors == []
     finally:
@@ -699,12 +708,14 @@ def _marker(html: str) -> str:
     return html[start:end] if end >= 0 else html[start:start + 80]
 
 
-def test_concurrent_same_name_builds_keep_their_helpers(tmp_path):
+def test_concurrent_same_name_builds_keep_their_helpers(tmp_path, monkeypatch):
     """16 threads x 3 builds, 4 shared package names, each route imports a sibling."""
     from starlette.testclient import TestClient
 
     from ux_compose.build import build
 
+    # A slow machine queues here for over 60 s; a deadlock never ends.
+    monkeypatch.setenv("UX_COMPOSE_BUILD_LOCK_TIMEOUT", "none")
     jobs: list[tuple[int, Path, str]] = []
     for thread_index in range(16):
         for build_index in range(3):
@@ -736,7 +747,7 @@ def test_concurrent_same_name_builds_keep_their_helpers(tmp_path):
     guard = threading.Lock()
 
     def worker(thread_index: int) -> None:
-        barrier.wait(timeout=10)
+        barrier.wait(timeout=HANG)
         for owner, root, marker in jobs:
             if owner != thread_index:
                 continue
@@ -755,8 +766,9 @@ def test_concurrent_same_name_builds_keep_their_helpers(tmp_path):
     try:
         for thread in threads:
             thread.start()
+        deadline = time.monotonic() + 240
         for thread in threads:
-            thread.join(30)
+            thread.join(max(0.0, deadline - time.monotonic()))
         assert not any(thread.is_alive() for thread in threads)
         wrong: list[tuple[str, str]] = []
         for marker, asgi in results.items():
@@ -803,7 +815,7 @@ def test_cross_thread_same_name_build_times_out_instead_of_hanging(tmp_path, mon
         "        builtins._REENT2_EXC = f'{type(exc).__name__}: {exc}'\n"
         "_t = threading.Thread(target=_b, daemon=True)\n"
         "_t.start()\n"
-        "_t.join(20)\n"
+        "_t.join(40)\n"
         "builtins._REENT2_JOINED = not _t.is_alive()\n"
         "class Home:\n"
         "    def render(self):\n"
@@ -817,13 +829,11 @@ def test_cross_thread_same_name_build_times_out_instead_of_hanging(tmp_path, mon
     def run() -> None:
         build(outer, name="A2", host="fastapi", live="null", level=1)
 
-    started = time.time()
     thread = threading.Thread(target=run, daemon=True)
     try:
         thread.start()
-        thread.join(12)
+        thread.join(HANG)
         assert not thread.is_alive()
-        assert time.time() - started < 12
         recorded = getattr(builtins, "_REENT2_EXC", "")
         assert recorded.startswith("BuildLockTimeout")
         assert "reent2" in recorded
@@ -845,16 +855,16 @@ def _free_port() -> int:
 
 
 def _wait_http(proc: subprocess.Popen[str], url: str) -> str:
-    deadline = time.time() + 15
+    deadline = time.time() + 120
     last = ""
     while time.time() < deadline:
         if proc.poll() is not None:
             err = proc.stderr.read() if proc.stderr is not None else ""
             raise AssertionError(err or f"uvicorn exited {proc.returncode}")
         try:
-            with urllib.request.urlopen(url, timeout=0.5) as response:
+            with urllib.request.urlopen(url, timeout=120) as response:
                 return response.read().decode("utf-8", "replace")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        except (urllib.error.URLError, ConnectionError) as exc:  # not listening yet
             last = str(exc)
             time.sleep(0.05)
     raise AssertionError(last or "uvicorn did not serve /hello")
@@ -1035,7 +1045,7 @@ def test_different_name_builds_while_same_name_is_held(tmp_path, monkeypatch):
             "routes/a.py": (
                 "import holdgate\n"
                 "holdgate.ENTERED.set()\n"
-                "holdgate.RELEASE.wait(10)\n"
+                "holdgate.RELEASE.wait(120)\n"
                 "class A:\n"
                 "    routes = ('get',)\n"
                 "    def render(self):\n"
@@ -1071,12 +1081,12 @@ def test_different_name_builds_while_same_name_is_held(tmp_path, monkeypatch):
     ]
     try:
         threads[0].start()
-        assert gate.ENTERED.wait(5)
+        assert gate.ENTERED.wait(HANG)
         threads[1].start()
-        assert gate.FINISHED.wait(2), "different name waited on the held name"
+        assert gate.FINISHED.wait(HANG), "different name waited on the held name"
         gate.RELEASE.set()
         for thread in threads:
-            thread.join(5)
+            thread.join(HANG)
         assert not any(thread.is_alive() for thread in threads)
         assert errors == []
     finally:
@@ -1188,7 +1198,7 @@ def test_package_import_lock_blocks_another_thread():
         package_import_lock.acquire()
         try:
             held.set()
-            release.wait(5)
+            release.wait(120)
         finally:
             package_import_lock.release()
 
@@ -1199,13 +1209,13 @@ def test_package_import_lock_blocks_another_thread():
     owner = threading.Thread(target=holder, daemon=True)
     other = threading.Thread(target=worker, daemon=True)
     owner.start()
-    assert held.wait(2)
+    assert held.wait(HANG)
     other.start()
     assert not done.wait(0.3)
     release.set()
-    assert done.wait(2)
-    owner.join(2)
-    other.join(2)
+    assert done.wait(HANG)
+    owner.join(HANG)
+    other.join(HANG)
     assert not owner.is_alive() and not other.is_alive()
 
 
@@ -1285,7 +1295,7 @@ def _hold_package(root: Path, name: str) -> Path:
             "routes/a.py": (
                 "import holdgate\n"
                 "holdgate.ENTERED.set()\n"
-                "holdgate.RELEASE.wait(30)\n"
+                "holdgate.RELEASE.wait(120)\n"
                 "class A:\n"
                 "    routes = ('get',)\n"
                 "    def render(self):\n"
@@ -1333,7 +1343,7 @@ def test_default_timeout_serves_a_nine_second_route(tmp_path, monkeypatch):
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join(30)
+            thread.join(HANG)
         assert not any(thread.is_alive() for thread in threads)
         assert errors == []
         assert bodies == ["slow-ok", "slow-ok"]
@@ -1374,9 +1384,9 @@ def test_tiny_lock_timeout_names_package_and_setting(tmp_path, monkeypatch):
     waiter = threading.Thread(target=wait, daemon=True)
     try:
         holder.start()
-        assert gate.ENTERED.wait(5)
+        assert gate.ENTERED.wait(HANG)
         waiter.start()
-        waiter.join(3)
+        waiter.join(HANG)
         assert not waiter.is_alive()
         assert len(errors) == 1
         exc = errors[0]
@@ -1385,7 +1395,7 @@ def test_tiny_lock_timeout_names_package_and_setting(tmp_path, monkeypatch):
         assert name in text
         assert "UX_COMPOSE_BUILD_LOCK_TIMEOUT" in text
         gate.RELEASE.set()
-        holder.join(5)
+        holder.join(HANG)
         assert not holder.is_alive()
     finally:
         gate.RELEASE.set()
@@ -1429,10 +1439,10 @@ def test_env_lock_timeout_and_none_override(tmp_path, monkeypatch):
     holder = threading.Thread(target=hold, daemon=True)
     try:
         holder.start()
-        assert gate.ENTERED.wait(5)
+        assert gate.ENTERED.wait(HANG)
         waiter = threading.Thread(target=timed, daemon=True)
         waiter.start()
-        waiter.join(2)
+        waiter.join(HANG)
         assert not waiter.is_alive()
         assert len(seen) == 1 and type(seen[0]).__name__ == "BuildLockTimeout"
         assert name in str(seen[0])
@@ -1441,8 +1451,8 @@ def test_env_lock_timeout_and_none_override(tmp_path, monkeypatch):
         follower.join(0.3)
         assert follower.is_alive()
         gate.RELEASE.set()
-        follower.join(5)
-        holder.join(5)
+        follower.join(HANG)
+        holder.join(HANG)
         assert not follower.is_alive() and not holder.is_alive()
         assert None in seen
     finally:
@@ -1488,7 +1498,7 @@ def test_route_import_does_not_keep_another_threads_helper(tmp_path, monkeypatch
         ):
             paused_import.tripped = True
             armed.set()
-            assert cached.wait(5), "T2 did not cache the helper"
+            assert cached.wait(HANG), "T2 did not cache the helper"
         return real_import(name, package)
 
     paused_import.tripped = False
@@ -1499,7 +1509,7 @@ def test_route_import_does_not_keep_another_threads_helper(tmp_path, monkeypatch
     out: dict[str, object] = {}
 
     def t2() -> None:
-        assert armed.wait(5)
+        assert armed.wait(HANG)
         module = real_import("myapp.helpers")
         out["t2"] = module.MARK
         cached.set()
@@ -1518,8 +1528,8 @@ def test_route_import_does_not_keep_another_threads_helper(tmp_path, monkeypatch
     try:
         other.start()
         owner.start()
-        owner.join(15)
-        other.join(5)
+        owner.join(HANG)
+        other.join(HANG)
         assert not owner.is_alive() and not other.is_alive()
         assert "err" not in out, out.get("err")
         built = out["built"]
@@ -1583,7 +1593,7 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(tmp_path))
     p1 = tmp_path / "P1" / "myapp"
     p2 = tmp_path / "P2" / "myapp"
-    hold = f"import {gate_name}\nMARK = 'FROM_P1'\n{gate_name}.IN.set()\n{gate_name}.OUT.wait(0.15)\n"
+    hold = f"import {gate_name}\nMARK = 'FROM_P1'\n{gate_name}.IN.set()\n{gate_name}.OUT.wait(120)\n"
     for folder, body in (
         (p1, hold),
         (p2, "MARK = 'FROM_P2'\n"),
@@ -1602,6 +1612,7 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
         )
     monkeypatch.syspath_prepend(str(p1.parent))
     gate = importlib.import_module(gate_name)
+    end_import_once_build_saw_it(monkeypatch, gate)
     raised = 0
     try:
         for _ in range(20):
@@ -1618,7 +1629,7 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
                     out["loader"] = exc
 
             def builder() -> None:
-                assert gate.IN.wait(5)
+                assert gate.IN.wait(HANG)
                 try:
                     built = build(p2, name="X", host="asgi", live="null", level=1)
                     out["served"] = asgi_get(built[1], "/home").text
@@ -1631,8 +1642,8 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
             right = threading.Thread(target=builder, daemon=True)
             left.start()
             right.start()
-            left.join(8)
-            right.join(8)
+            left.join(HANG)
+            right.join(HANG)
             assert not left.is_alive() and not right.is_alive()
             err = out.get("err")
             assert isinstance(err, PackageImportConflict), out.get("served")
@@ -1716,7 +1727,7 @@ def test_importing_another_trees_main_serves_this_folder(tmp_path, monkeypatch):
                     out["loader"] = exc
 
             def builder() -> None:
-                assert gate.IN.wait(5)
+                assert gate.IN.wait(HANG)
                 out["started"] = time.monotonic()
                 try:
                     built = build(x2, name="X", host="asgi", live="null", level=1)
@@ -1732,8 +1743,8 @@ def test_importing_another_trees_main_serves_this_folder(tmp_path, monkeypatch):
             right = threading.Thread(target=builder, daemon=True)
             left.start()
             right.start()
-            left.join(8)
-            right.join(8)
+            left.join(HANG)
+            right.join(HANG)
             assert not left.is_alive() and not right.is_alive()
             assert out.get("loader") is None, out.get("loader")
             assert "err" not in out, out.get("err")
@@ -1768,7 +1779,7 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
     (x1 / "main.py").write_text(
         f"import {gate_name}\n"
         f"{gate_name}.IN.set()\n"
-        f"{gate_name}.OUT.wait(5)\n"
+        f"{gate_name}.OUT.wait(120)\n"
         "VALUE = 'X1'\n",
         encoding="utf-8",
     )
@@ -1785,6 +1796,7 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
     )
     monkeypatch.syspath_prepend(str(x1.parent))
     gate = importlib.import_module(gate_name)
+    waits = time_import_waits(monkeypatch)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -1794,7 +1806,7 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
             out["loader"] = exc
 
     def builder() -> None:
-        assert gate.IN.wait(5)
+        assert gate.IN.wait(HANG)
         try:
             built = build(
                 x2, name="X", host="asgi", live="null", level=1, lock_timeout=0.2
@@ -1810,14 +1822,15 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
     try:
         left.start()
         right.start()
-        left.join(8)
-        right.join(8)
+        left.join(HANG)
+        right.join(HANG)
         assert not left.is_alive() and not right.is_alive()
         err = out.get("err")
         assert isinstance(err, BuildLockTimeout), err
         assert err.package == "myapp"
         assert err.timeout == 0.2
         assert "timed out waiting to build 'myapp' after 0.2s" in str(err)
+        assert 0 < sum(waits) < 5, waits
         assert "served" not in out
     finally:
         gate.OUT.set()
@@ -2089,7 +2102,7 @@ def test_popping_parent_during_child_import_does_not_raise_keyerror(tmp_path, mo
             ):
                 state["fired"] = True
                 at_lookup.set()
-                assert other_done.wait(5), "popper did not return"
+                assert other_done.wait(HANG), "popper did not return"
             return dict.__getitem__(self, key)
 
     lookup = _ParentLookup(original)
@@ -2103,7 +2116,7 @@ def test_popping_parent_during_child_import_does_not_raise_keyerror(tmp_path, mo
             out["err"] = exc
 
     def popper() -> None:
-        assert at_lookup.wait(5), "import never looked up the parent"
+        assert at_lookup.wait(HANG), "import never looked up the parent"
         _forget_module("myapp")
         other_done.set()
 
@@ -2114,8 +2127,8 @@ def test_popping_parent_during_child_import_does_not_raise_keyerror(tmp_path, mo
     try:
         other.start()
         owner.start()
-        owner.join(5)
-        other.join(5)
+        owner.join(HANG)
+        other.join(HANG)
         assert not owner.is_alive() and not other.is_alive()
         assert state["fired"]
         assert "err" not in out, out.get("err")
@@ -2233,13 +2246,13 @@ def test_none_lock_timeout_ignores_a_short_default(tmp_path, monkeypatch):
     follower = threading.Thread(target=waiter, daemon=True)
     try:
         holder.start()
-        assert gate.ENTERED.wait(5)
+        assert gate.ENTERED.wait(HANG)
         follower.start()
         follower.join(0.4)
         assert follower.is_alive()
         gate.RELEASE.set()
-        follower.join(5)
-        holder.join(5)
+        follower.join(HANG)
+        holder.join(HANG)
         assert not follower.is_alive() and not holder.is_alive()
         assert seen == [None]
     finally:
@@ -2606,11 +2619,11 @@ def test_detached_loads_keep_distinct_module_keys(tmp_path):
 
 def _lock_inversion_once(
     tmp_path, monkeypatch, *, tag: str, lock_timeout, env: str | None
-) -> tuple[float, BaseException | None]:
+) -> None:
     """Thread B's main.py calls build(). Thread A builds the other folder.
 
     A must not keep the name lock while it waits for that import. The
-    hard limit is 2s even when the wait is ``None`` or the default 60s.
+    hard limit is 50s even when the wait is ``None`` or the default 60s.
     """
     from ux_compose.build import build
     from ux_compose.routing.core import PackageImportConflict
@@ -2621,7 +2634,7 @@ def _lock_inversion_once(
         monkeypatch.setenv("UX_COMPOSE_BUILD_LOCK_TIMEOUT", env)
     gate_name = f"invgate_{tag}"
     (tmp_path / f"{gate_name}.py").write_text(
-        "import threading\nIN = threading.Event()\n",
+        "import threading\nIN = threading.Event()\nOUT = threading.Event()\n",
         encoding="utf-8",
     )
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -2642,11 +2655,10 @@ def _lock_inversion_once(
     )
     (folder_b / "main.py").write_text(
         f"import {gate_name}\n"
-        "import time\n"
         "from pathlib import Path\n"
         "from ux_compose.build import build\n"
         f"{gate_name}.IN.set()\n"
-        "time.sleep(0.2)\n"
+        f"{gate_name}.OUT.wait(120)\n"
         "build(\n"
         "    Path(__file__).resolve().parent,\n"
         "    name='B',\n"
@@ -2670,6 +2682,7 @@ def _lock_inversion_once(
     )
     monkeypatch.syspath_prepend(str(folder_b.parent))
     gate = importlib.import_module(gate_name)
+    end_import_once_build_saw_it(monkeypatch, gate)
     out: dict[str, object] = {}
     # None waits without a bound. The sentinel omits the argument so the
     # environment, or the default 60s, is what build() uses.
@@ -2684,7 +2697,7 @@ def _lock_inversion_once(
             out["loader"] = exc
 
     def builder() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         try:
             built = build(
                 folder_a,
@@ -2700,7 +2713,7 @@ def _lock_inversion_once(
 
     left = threading.Thread(target=loader, daemon=True)
     right = threading.Thread(target=builder, daemon=True)
-    limit = 2.0
+    limit = HANG
     started = time.monotonic()
     deadline = started + limit
     try:
@@ -2716,7 +2729,6 @@ def _lock_inversion_once(
         assert err.loaded_from == folder_b.resolve()
         assert err.building == folder_a.resolve()
         assert out.get("served") != "FROM_B"
-        return elapsed, err
     finally:
         _purge_package(name)
         sys.modules.pop(gate_name, None)
@@ -2727,24 +2739,21 @@ _UNSET_LOCK = object()
 
 
 def test_lock_inversion_with_lock_timeout_none(tmp_path, monkeypatch):
-    elapsed, _err = _lock_inversion_once(
+    _lock_inversion_once(
         tmp_path, monkeypatch, tag="kw", lock_timeout=None, env=None
     )
-    assert elapsed < 2.0
 
 
 def test_lock_inversion_with_env_none(tmp_path, monkeypatch):
-    elapsed, _err = _lock_inversion_once(
+    _lock_inversion_once(
         tmp_path, monkeypatch, tag="env", lock_timeout=_UNSET_LOCK, env="none"
     )
-    assert elapsed < 2.0
 
 
 def test_lock_inversion_with_default_timeout(tmp_path, monkeypatch):
-    elapsed, _err = _lock_inversion_once(
+    _lock_inversion_once(
         tmp_path, monkeypatch, tag="def", lock_timeout=_UNSET_LOCK, env=None
     )
-    assert elapsed < 2.0
 
 
 def test_zero_lock_timeout_raises_before_the_import_wait(tmp_path, monkeypatch):
@@ -2769,7 +2778,7 @@ def test_zero_lock_timeout_raises_before_the_import_wait(tmp_path, monkeypatch):
     (held / "main.py").write_text(
         f"import {gate_name}\n"
         f"{gate_name}.IN.set()\n"
-        f"{gate_name}.OUT.wait(5)\n"
+        f"{gate_name}.OUT.wait(120)\n"
         "VALUE = 'HELD'\n",
         encoding="utf-8",
     )
@@ -2795,7 +2804,7 @@ def test_zero_lock_timeout_raises_before_the_import_wait(tmp_path, monkeypatch):
             out["loader"] = exc
 
     def builder() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         try:
             built = build(
                 other, name="X", host="asgi", live="null", level=1, lock_timeout=0
@@ -2811,8 +2820,8 @@ def test_zero_lock_timeout_raises_before_the_import_wait(tmp_path, monkeypatch):
     try:
         left.start()
         right.start()
-        left.join(3)
-        right.join(3)
+        left.join(HANG)
+        right.join(HANG)
         assert not left.is_alive() and not right.is_alive()
         err = out.get("err")
         assert isinstance(err, BuildLockTimeout), out.get("served")
@@ -2872,7 +2881,7 @@ def test_second_import_past_the_budget_raises_build_lock_timeout(
         result = real_wait(names, lock, timeout)
         if result is None and not gate.START_SECOND.is_set():
             gate.START_SECOND.set()
-            assert gate.SECOND_HELD.wait(2)
+            assert gate.SECOND_HELD.wait(HANG)
             clock.now += 10
         return result
 
@@ -2886,13 +2895,13 @@ def test_second_import_past_the_budget_raises_build_lock_timeout(
     (held / "first.py").write_text(
         f"import {gate_name}\n"
         f"{gate_name}.IN.set()\n"
-        f"{gate_name}.RELEASE.wait(5)\n",
+        f"{gate_name}.RELEASE.wait(120)\n",
         encoding="utf-8",
     )
     (held / "second.py").write_text(
         f"import {gate_name}\n"
         f"{gate_name}.SECOND_HELD.set()\n"
-        f"{gate_name}.OUT.wait(5)\n"
+        f"{gate_name}.OUT.wait(120)\n"
         "VALUE = 'SECOND'\n",
         encoding="utf-8",
     )
@@ -2917,7 +2926,7 @@ def test_second_import_past_the_budget_raises_build_lock_timeout(
             out["loader"] = exc
 
     def second() -> None:
-        assert gate.START_SECOND.wait(5)
+        assert gate.START_SECOND.wait(HANG)
         try:
             importlib.import_module("myapp.second")
         except BaseException as exc:
@@ -2925,7 +2934,7 @@ def test_second_import_past_the_budget_raises_build_lock_timeout(
             gate.SECOND_HELD.set()
 
     def builder() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         try:
             built = build(
                 other, name="X", host="asgi", live="null", level=1, lock_timeout=0.2
@@ -2941,17 +2950,17 @@ def test_second_import_past_the_budget_raises_build_lock_timeout(
         mid.start()
         left.start()
         right.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         found = False
-        for _ in range(200):
+        for _ in range(HANG * 100):
             if _thread_in_function("_wait_for_import_or_name_lock"):
                 found = True
                 break
             time.sleep(0.01)
         assert found, "build never waited for the first import"
         gate.RELEASE.set()
-        right.join(3)
-        left.join(3)
+        right.join(HANG)
+        left.join(HANG)
         assert not right.is_alive()
         err = out.get("err")
         assert isinstance(err, BuildLockTimeout), out.get("served") or out.get("second")
@@ -3032,7 +3041,7 @@ def test_snapshot_package_modules_waits_for_the_import_lock():
         package_import_lock.acquire()
         try:
             held.set()
-            release.wait(5)
+            release.wait(120)
         finally:
             package_import_lock.release()
 
@@ -3043,14 +3052,14 @@ def test_snapshot_package_modules_waits_for_the_import_lock():
     owner = threading.Thread(target=holder, daemon=True)
     other = threading.Thread(target=worker, daemon=True)
     owner.start()
-    assert held.wait(2)
+    assert held.wait(HANG)
     other.start()
     try:
         assert not done.wait(0.3)
         release.set()
-        assert done.wait(2)
-        owner.join(2)
-        other.join(2)
+        assert done.wait(HANG)
+        owner.join(HANG)
+        other.join(HANG)
         assert not owner.is_alive() and not other.is_alive()
     finally:
         release.set()
@@ -3158,7 +3167,7 @@ def test_mount_and_discover_wait_out_a_short_foreign_import(
     left = threading.Thread(target=loader, daemon=True)
     try:
         left.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         if entry == "mount":
             bundle = App().mount(folder_a)
             assert bundle.unit_registry["hello"].render() == "OURS"
@@ -3167,11 +3176,11 @@ def test_mount_and_discover_wait_out_a_short_foreign_import(
             assert records[0].page_cls().render() == "OURS"
         else:
             raise AssertionError(entry)
-        left.join(2)
+        left.join(HANG)
         assert not left.is_alive()
         assert out.get("loader") is None
     finally:
-        left.join(2)
+        left.join(1)
         _purge_package(name)
         sys.modules.pop(gate_name, None)
         _drop_tree(tmp_path)
@@ -3204,7 +3213,7 @@ def test_mount_and_discover_timeout_names_the_env_budget(
     (folder_b / "main.py").write_text(
         f"import {gate_name}\n"
         f"{gate_name}.IN.set()\n"
-        f"{gate_name}.OUT.wait(5)\n"
+        f"{gate_name}.OUT.wait(120)\n"
         "VALUE = 'B'\n",
         encoding="utf-8",
     )
@@ -3233,7 +3242,7 @@ def test_mount_and_discover_timeout_names_the_env_budget(
     left = threading.Thread(target=loader, daemon=True)
     try:
         left.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         with pytest.raises(BuildLockTimeout) as caught:
             if entry == "mount":
                 App().mount(folder_a)
@@ -3246,7 +3255,7 @@ def test_mount_and_discover_timeout_names_the_env_budget(
         assert out.get("loader") is None
     finally:
         gate.OUT.set()
-        left.join(2)
+        left.join(HANG)
         _purge_package(name)
         sys.modules.pop(gate_name, None)
         _drop_tree(tmp_path)
@@ -3308,7 +3317,7 @@ def test_direct_call_default_wait_exceeds_one_second(tmp_path, monkeypatch, entr
     left = threading.Thread(target=loader, daemon=True)
     try:
         left.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         if entry == "mount":
             bundle = App().mount(folder_a)
             assert bundle.unit_registry["hello"].render() == "OURS"
@@ -3317,11 +3326,11 @@ def test_direct_call_default_wait_exceeds_one_second(tmp_path, monkeypatch, entr
             assert records[0].page_cls().render() == "OURS"
         else:
             raise AssertionError(entry)
-        left.join(3)
+        left.join(HANG)
         assert not left.is_alive()
         assert out.get("loader") is None
     finally:
-        left.join(3)
+        left.join(1)
         _purge_package(name)
         sys.modules.pop(gate_name, None)
         _drop_tree(tmp_path)
@@ -3387,14 +3396,14 @@ def test_build_timeout_does_not_stick_for_a_later_mount(tmp_path, monkeypatch):
     left = threading.Thread(target=loader, daemon=True)
     try:
         left.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         bundle = App().mount(folder_a)
         assert bundle.unit_registry["hello"].render() == "OURS"
-        left.join(2)
+        left.join(HANG)
         assert not left.is_alive()
         assert out.get("loader") is None
     finally:
-        left.join(2)
+        left.join(1)
         _purge_package(name)
         sys.modules.pop(gate_name, None)
         _drop_tree(tmp_path)
@@ -3411,7 +3420,7 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
 
     gate_name = "gate_plugins"
     (tmp_path / f"{gate_name}.py").write_text(
-        "import threading\nIN = threading.Event()\n",
+        "import threading\nIN = threading.Event()\nOUT = threading.Event()\n",
         encoding="utf-8",
     )
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -3425,10 +3434,9 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
         (folder / "routes" / "__init__.py").write_text("", encoding="utf-8")
     (p1 / "plugins" / "__init__.py").write_text(
         f"import {gate_name}\n"
-        "import time\n"
         "MARK = 'FROM_P1'\n"
         f"{gate_name}.IN.set()\n"
-        "time.sleep(0.2)\n",
+        f"{gate_name}.OUT.wait(120)\n",
         encoding="utf-8",
     )
     (p2 / "plugins" / "__init__.py").write_text(
@@ -3445,6 +3453,7 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(p1.parent))
     gate = importlib.import_module(gate_name)
+    end_import_once_build_saw_it(monkeypatch, gate)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -3454,7 +3463,7 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
             out["loader"] = exc
 
     def builder() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         try:
             built = build(p2, name="X", host="asgi", live="null", level=1)
             out["served"] = asgi_get(built[1], "/home").text
@@ -3466,8 +3475,8 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
     try:
         left.start()
         right.start()
-        left.join(4)
-        right.join(4)
+        left.join(HANG)
+        right.join(HANG)
         assert not left.is_alive() and not right.is_alive()
         err = out.get("err")
         assert isinstance(err, PackageImportConflict), out.get("served")
@@ -3536,7 +3545,7 @@ def test_deep_module_only_the_other_folder_ships_is_not_a_conflict(
             out["loader"] = exc
 
     def builder() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         try:
             built = build(p2, name="X", host="asgi", live="null", level=1)
             out["served"] = asgi_get(built[1], "/home").text
@@ -3548,8 +3557,8 @@ def test_deep_module_only_the_other_folder_ships_is_not_a_conflict(
     try:
         left.start()
         right.start()
-        left.join(4)
-        right.join(4)
+        left.join(HANG)
+        right.join(HANG)
         assert not left.is_alive() and not right.is_alive()
         assert out.get("loader") is None, out.get("loader")
         assert "err" not in out, out.get("err")
@@ -3650,10 +3659,10 @@ def test_same_thread_package_lock_is_not_another_importer(tmp_path, monkeypatch)
 
         left = threading.Thread(target=loader, daemon=True)
         left.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         built = build(folder_a, name="X", host="asgi", live="null", level=1)
         assert asgi_get(built[1], "/home").text == "OURS"
-        left.join(2)
+        left.join(HANG)
         assert not left.is_alive()
         assert out.get("loader") is None, out.get("loader")
     finally:

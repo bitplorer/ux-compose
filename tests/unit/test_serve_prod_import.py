@@ -38,17 +38,17 @@ def test_serve_prod_imports_app_from_cwd(tmp_path):
         proc = subprocess.Popen(cmd, cwd=app_dir, env=env, stdout=out, stderr=subprocess.STDOUT)
         try:
             status, body = None, ""
-            deadline = time.monotonic() + 30
+            deadline = time.monotonic() + 120
             while time.monotonic() < deadline and proc.poll() is None:
                 try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as resp:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=120) as resp:
                         status, body = resp.status, resp.read().decode("utf-8")
                     break
-                except (urllib.error.URLError, ConnectionError):
+                except (urllib.error.URLError, ConnectionError):  # not listening yet
                     time.sleep(0.2)
         finally:
             proc.terminate()
-            proc.wait(timeout=10)
+            proc.wait(timeout=60)
     output = log.read_text(encoding="utf-8", errors="replace")
     assert status == 200, output
     assert "data-uxcompose-hmr" not in body

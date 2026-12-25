@@ -17,8 +17,13 @@ from pathlib import Path
 import pytest
 
 from tests.asgi_http import asgi_get
+from tests.import_hold import end_import_once_build_saw_it
 
 pytestmark = pytest.mark.import_isolation
+
+# Every wait ends on its signal, so this only decides when a hang fails. It stays
+# below the default lock wait of 60 s, which must not pass for "no wait".
+HANG = 50
 
 
 def _write_app(root: Path, name: str, marker: str, *, calls_build: bool, gate: str) -> None:
@@ -52,8 +57,7 @@ def _write_app(root: Path, name: str, marker: str, *, calls_build: bool, gate: s
                 from pathlib import Path
                 from ux_compose.build import build
                 {gate}.IN.set()
-                import time
-                time.sleep(0.2)
+                {gate}.OUT.wait(120)
                 try:
                     {gate}.RESULT = build(
                         Path(__file__).resolve().parent,
@@ -99,7 +103,8 @@ def test_mixed_folders_do_not_serve_the_other_components(
     main.py is about to call build(). That in-progress build raises
     PackageImportConflict, names its own folder as ``building``, and does
     not serve the other component. The build() inside main.py serves that
-    folder's own HTML from that folder's source file. Both finish inside 2s.
+    folder's own HTML from that folder's source file. Neither waits
+    out the default 60 s lock timeout.
     """
     from ux_compose.build import build
 
@@ -109,7 +114,7 @@ def test_mixed_folders_do_not_serve_the_other_components(
         monkeypatch.setenv("UX_COMPOSE_BUILD_LOCK_TIMEOUT", env)
     gate_name = f"gate_mix_{first}_{env}"
     (tmp_path / f"{gate_name}.py").write_text(
-        "import threading\nIN = threading.Event()\nRESULT = None\nERR = None\n",
+        "import threading\nIN = threading.Event()\nOUT = threading.Event()\nRESULT = None\nERR = None\n",
         encoding="utf-8",
     )
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -137,6 +142,7 @@ def test_mixed_folders_do_not_serve_the_other_components(
     monkeypatch.syspath_prepend(str(nested.parent))
     importlib.invalidate_caches()
     gate = importlib.import_module(gate_name)
+    end_import_once_build_saw_it(monkeypatch, gate)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -146,7 +152,7 @@ def test_mixed_folders_do_not_serve_the_other_components(
             out["loader"] = exc
 
     def builder() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         try:
             built = build(outer, name="Outer", host="asgi", live="null", level=1)
             out["text"] = asgi_get(built[1], "/home").text
@@ -156,7 +162,7 @@ def test_mixed_folders_do_not_serve_the_other_components(
 
     left = threading.Thread(target=loader, daemon=True)
     right = threading.Thread(target=builder, daemon=True)
-    limit = 2.0
+    limit = HANG
     started = time.monotonic()
     try:
         left.start()

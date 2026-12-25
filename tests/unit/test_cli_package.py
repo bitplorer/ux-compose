@@ -767,6 +767,17 @@ def test_a_blocked_import_or_sync_startup_is_one_line(app, capsys, monkeypatch, 
         assert "Traceback" not in out
 
 
+def test_a_blocked_import_in_a_plain_build_is_one_line(app, capsys, monkeypatch):
+    import ux_compose.cli.package as package
+
+    monkeypatch.setattr(package, "IMPORT_TIMEOUT", 2.0)
+    with (app / "app.py").open("a", encoding="utf-8") as src:
+        src.write("\nimport threading\nthreading.Event().wait()\n")
+    assert main(["build", "--skip-tailwind"]) == 1
+    out = capsys.readouterr().out
+    assert "[FAIL] import:app:asgi: did not finish within 2s; a blocking call at import time?" in out
+
+
 def test_a_planted_venv_does_not_hide_a_source_dir(app, capsys):
     """routes/pyvenv.cfg + routes/bin/python made routes/ a venv: skipped by doctor and the bundle."""
     _write(app, {"routes/pyvenv.cfg": "home = /usr/bin", "routes/bin/python": "", "routes/evil.py": "import ux_channel\n"})

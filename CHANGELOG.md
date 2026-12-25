@@ -32,6 +32,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tags input holds at most `MAX_TAGS` (20) tags. Newsletter, signup and
   login refuse an email over 254 characters, posted or stored, instead of
   accepting its first 254 (the store keeps 255 so a cut address is seen).
+- **Breaking:** slots passed to `render(...)` hold for that render only
+  (#176). They stayed on the one instance that serves every visitor, so a
+  kit page on a `[title].py` route showed one visitor's URL in the next
+  visitor's page. Every outermost `render` now runs on a copy of the instance,
+  with or without parameters, so what it sets on `self` ends with it, and two
+  renders at once no longer lose the stored constructor parameters. What to
+  change:
+  - `app.behavior.get("stepper").render(steps=...)` to set a widget up: write
+    `app.add(Stepper(steps=...))` or a subclass. Actions and morphs do not see
+    a slot passed to `render`.
+  - A value cached or counted on `self` in `render`, also in a
+    `RefState(shared=True)`: set it in an action or when the app starts.
+  - A list or dict changed in place (`self.rows.append(...)`) is still the
+    shared one, and a slot backed by a state field, such as `Avatar(name)`,
+    still writes that state (#177).
+- A slot given to the constructor is on the instance, so actions see it, also
+  before the first render. `render` no longer puts it back over what an action
+  has set: a dismissed `Toast(items=...)` row came back.
 - **Breaking:** `Chat.peer_done` (the house's reply into the shared room)
   needs the `chat.peer` Cap. It was public (`caps=()`), so any visitor
   could POST it through a host `/act` door and push the room's 100-row

@@ -1,6 +1,6 @@
 """Drop-in hover card — richer tooltip, non-modal dialog.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``title``, ``body``, ``trigger``, ``kind`` (str — panel/trigger copy);
 ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.

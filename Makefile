@@ -81,18 +81,18 @@ examples:
 doctor:
 	$(PY314) -m ux_compose.cli doctor --no-fail .
 
-shop:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.atelier_shop.server:app --host 0.0.0.0 --port 8080
-
-studio:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.atelier_studio.server:app --host 0.0.0.0 --port 8080
-
-pulse:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulse.server:app --host 0.0.0.0 --port 8080
-
 # Dev by default, so they start without UX_CHANNEL_SECRET, and only on this machine.
 # No PYTHONPATH=...: make on Windows may run recipes in cmd.exe.
-nook pulseboard: export DEBUG ?= 1
+shop studio pulse nook pulseboard: export DEBUG ?= 1
+
+shop:
+	$(PY314) -m uvicorn apps.atelier_shop.server:app --host 127.0.0.1 --port 8080
+
+studio:
+	$(PY314) -m uvicorn apps.atelier_studio.server:app --host 127.0.0.1 --port 8080
+
+pulse:
+	$(PY314) -m uvicorn apps.pulse.server:app --host 127.0.0.1 --port 8080
 
 # output.css is not in the tree. --skip-import: apps.nook only imports from the repo root.
 nook:

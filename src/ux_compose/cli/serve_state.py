@@ -21,10 +21,14 @@ logger = logging.getLogger("ux_compose.cli.serve_state")
 STATE_STORE_ENV = "UXCOMPOSE_STATE_STORE"
 STATE_STORE_NAME = ".uxcompose-serve-dev.state"
 REDIS_URL_ENV = "REDIS_URL"
-# ux-channel StateStoreOnceBackend.PREFIX (not importable here: no ux_channel).
-ONCE_PREFIX = "cek/once/"
-# ux-channel StateRevocationStore.PREFIX
-REVOKED_PREFIX = "ticket/revoked/"
+# Records a restart keeps: the channel comes back with the same secret, so what
+# they refuse would be accepted again. ux-channel's own prefixes, not importable
+# here (no ux_channel).
+KEPT_PREFIXES = (
+    "cek/once/",  # StateStoreOnceBackend: a spent once-Cap
+    "ticket/revoked/",  # StateRevocationStore: a revoked ticket
+    "nonce/",  # StateNonceStore: a spent MCP confirmation token
+)
 
 
 def redis_url() -> str | None:
@@ -57,9 +61,7 @@ def prepare_shared_state(cwd: str | Path) -> Path | None:
 def clear_shared_state() -> bool:
     """Empty the sqlite bag and keep the file. False when DELETE failed.
 
-    Once-Cap use records (``ONCE_PREFIX``) and ticket revokes
-    (``REVOKED_PREFIX``) stay: the restarted channel keeps the same secret, so
-    a spent once-Cap or a revoked ticket would verify again.
+    ``KEPT_PREFIXES`` stay.
     A missing env var or a missing file is success: there is no bag.
     ``no such table`` and other sqlite errors are logged and return False.
     """
@@ -70,8 +72,8 @@ def clear_shared_state() -> bool:
         conn = sqlite3.connect(str(path), timeout=8.0)
         try:
             conn.execute(
-                "DELETE FROM kv WHERE k NOT LIKE ? AND k NOT LIKE ?",
-                (ONCE_PREFIX + "%", REVOKED_PREFIX + "%"),
+                "DELETE FROM kv WHERE " + " AND ".join(["k NOT LIKE ?"] * len(KEPT_PREFIXES)),
+                [prefix + "%" for prefix in KEPT_PREFIXES],
             )
             conn.commit()
         except sqlite3.OperationalError as exc:

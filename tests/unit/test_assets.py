@@ -137,21 +137,36 @@ def test_mount_css_rejects_traversal(tmp_path):
     assert start["status"] == 404
 
 
-@pytest.mark.parametrize("host", ["fastapi", "asgi"])
-def test_css_name_the_os_rejects_is_404_with_the_policy(tmp_path, host, monkeypatch):
-    """Windows stat() answers EINVAL for a name with ``?``; the patch makes every OS do so."""
-    (tmp_path / "pkg" / "routes").mkdir(parents=True)
-    document = Document(head=[], body=[], ensure_csrf_token=False).use(Csp.prod())
-    asgi = build(tmp_path / "pkg", host=host, live="null", document=document).asgi
-    WebAssets(tmp_path / "assets").mount_css(asgi)
+def _reject_question_marks(monkeypatch, winerror: int) -> None:
+    """``os.stat`` fails on a name that ends in ``?`` as Windows does, on every OS."""
     real = os.stat
 
     def stat(path, *args, **kwargs):
         if str(path).endswith("?"):
-            raise OSError(errno.EINVAL, "Invalid argument", str(path))
+            error = OSError(errno.EINVAL, "Invalid argument", str(path))
+            error.winerror = winerror
+            raise error
         return real(path, *args, **kwargs)
 
     monkeypatch.setattr(os, "stat", stat)
+
+
+@pytest.mark.parametrize("host", ["fastapi", "asgi"])
+def test_css_name_the_os_rejects_is_404_with_the_policy(tmp_path, host, monkeypatch):
+    (tmp_path / "pkg" / "routes").mkdir(parents=True)
+    document = Document(head=[], body=[], ensure_csrf_token=False).use(Csp.prod())
+    asgi = build(tmp_path / "pkg", host=host, live="null", document=document).asgi
+    WebAssets(tmp_path / "assets").mount_css(asgi)
+    _reject_question_marks(monkeypatch, 123)  # ERROR_INVALID_NAME
     status, headers, _ = asgi_http(asgi, "/css/?")
     assert status == 404
     assert "'nonce-" in headers["content-security-policy"]
+
+
+def test_another_os_error_on_a_css_file_is_not_a_404(tmp_path, monkeypatch):
+    from starlette.applications import Starlette
+
+    asgi = WebAssets(tmp_path / "assets").mount_css(Starlette())
+    _reject_question_marks(monkeypatch, 87)  # ERROR_INVALID_PARAMETER, the same errno
+    with pytest.raises(OSError):
+        asgi_http(asgi, "/css/?")

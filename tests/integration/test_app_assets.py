@@ -88,6 +88,21 @@ def test_every_asset_the_pages_reference_is_served(app, tmp_path):
 
 
 @needs_make
+@pytest.mark.parametrize("app", ["shop", "studio", "pulse", "nook", "pulseboard"])
+def test_make_serves_in_dev_mode_and_only_on_this_machine(app, tmp_path):
+    show = tmp_path / "show.py"
+    show.write_text("import os, sys\nprint(os.environ.get('DEBUG'), *sys.argv[1:])\n", encoding="utf-8")
+    proc = subprocess.run(
+        [MAKE, "-s", "-f", str(ROOT / "Makefile"), app, f"PY314={Path(sys.executable).as_posix()} show.py"],
+        cwd=tmp_path, env={k: v for k, v in os.environ.items() if k != "DEBUG"},
+        capture_output=True, text=True, encoding="utf-8",
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    served = proc.stdout.splitlines()[-1]
+    assert served.startswith("1 -m uvicorn apps.") and "--host 127.0.0.1 " in served
+
+
+@needs_make
 def test_make_in_production_mode_still_needs_a_secret(tmp_path):
     proc = _make(tmp_path, "nook", DEBUG="0")
     assert proc.returncode != 0

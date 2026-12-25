@@ -16,7 +16,6 @@ not a second SSoT.
 """
 from __future__ import annotations
 
-import errno
 from dataclasses import dataclass
 from email.utils import formatdate
 from pathlib import Path
@@ -189,8 +188,8 @@ class WebAssets:
                     try:
                         return super().lookup_path(path)
                     except OSError as e:
-                        # Windows: a name like "?" cannot exist. Starlette would answer 500.
-                        if e.errno != errno.EINVAL:
+                        # Windows ERROR_INVALID_NAME: a name like "?" cannot exist. Starlette would answer 500.
+                        if getattr(e, "winerror", None) != 123:
                             raise
                         return "", None
 

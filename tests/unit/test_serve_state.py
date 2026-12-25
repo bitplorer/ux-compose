@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose.cli.serve_state import (
-    ONCE_PREFIX,
     REDIS_URL_ENV,
     STATE_STORE_ENV,
     STATE_STORE_NAME,
@@ -54,7 +53,6 @@ def test_restart_clear_keeps_once_cap_use_so_a_replay_is_refused(tmp_path, monke
     from ux_channel.cek.runtime_host import StateStoreOnceBackend
     from ux_channel.host.stores import FileStateStore
 
-    assert ONCE_PREFIX == StateStoreOnceBackend.PREFIX
     path = tmp_path / STATE_STORE_NAME
     monkeypatch.setenv(STATE_STORE_ENV, str(path))
     store = FileStateStore(str(path))
@@ -97,6 +95,28 @@ def test_restart_clear_keeps_ticket_revokes(tmp_path, monkeypatch):
     try:
         assert store.get("n") is None
         assert store.get(key) is not None
+    finally:
+        store.close()
+
+
+def test_restart_clear_keeps_a_spent_confirmation_token(tmp_path, monkeypatch):
+    from ux_channel.host import nonce
+    from ux_channel.host.stores import FileStateStore
+
+    path = tmp_path / STATE_STORE_NAME
+    monkeypatch.setenv(STATE_STORE_ENV, str(path))
+    store = FileStateStore(str(path))
+    key = "mcp-confirm:0123abcd"
+    # The pinned ux-channel has no such store yet; once it has, this checks its real key.
+    nonces = getattr(nonce, "StateNonceStore", None)
+
+    def use_once() -> bool:
+        return nonces(store).use_once(key) if nonces else store.set_if_absent("nonce/" + key, 1, ttl_s=600)
+
+    try:
+        assert use_once()
+        assert clear_shared_state()
+        assert not use_once()
     finally:
         store.close()
 

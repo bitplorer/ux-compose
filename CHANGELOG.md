@@ -61,7 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `uxcompose serve restart-channel` keeps ticket revokes
   (`ticket/revoked/`, written by ux-channel from its #110 on) when it
   empties the shared sqlite bag. Before, a revoked push, RTC or workplace
-  ticket worked again after the restart.
+  ticket worked again after the restart. It also keeps spent MCP confirmation
+  tokens (`nonce/`, written by ux-channel from its #122 on).
 - `uxcompose serve restart-channel` keeps once-Cap use records
   (`cek/once/`) when it empties the shared sqlite bag, so a spent
   once-Cap is still refused after the restart.
@@ -73,11 +74,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/admin/`, `/admin//` and `/team/1/edit%0A` served the page past the same
   guard. A trailing slash is now a 307 to the exact path, as on FastAPI; the
   others are a 404. `/item/%7Bid%7D` is no longer a 500 (#171).
+  On `host="fastapi"` with Starlette before 1.11.1, `/admin%0A` still serves
+  `/admin` past such a guard: upgrade to `starlette>=1.11.1` (#173).
 - An unknown websocket on `host="asgi"` is refused with a 403, as on FastAPI.
   It was a 500 with a traceback (#171).
 - The `uxcompose serve dev` origin forwards the path as the browser sent it.
   `/a%2Fb`, `/100%25` and `/%2561` reached the worker decoded once too often.
-  A redirect from a FastAPI page no longer sends the browser to the worker's port.
+  A redirect from a FastAPI page no longer sends the browser to the worker's port,
+  also when it has no slash after the port, and keeps its bytes.
+- `make shop`, `make studio` and `make pulse` serve on 127.0.0.1 in dev mode by
+  default, as `make nook` does. They listened on every interface.
 
 ### Added
 

@@ -35,6 +35,12 @@ async def worker(scope, receive, send):
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": scope["raw_path"]})
         return
+    if scope["path"] == "/redirect":
+        own = b"http://" + dict(scope["headers"])[b"host"]
+        location = scope["query_string"].replace(b"OWN", own).replace(b"EURO", "\u20ac".encode())
+        await send({"type": "http.response.start", "status": 302, "headers": [(b"location", location)]})
+        await send({"type": "http.response.body", "body": b""})
+        return
     if scope["path"] == "/hop":
         # Report the hop-by-hop headers that reached us; reply chunked, with keep-alive.
         names = [k for k, _ in scope["headers"]]
@@ -111,3 +117,24 @@ def test_an_encoded_leading_slash_cannot_name_another_host(worker_url):
         await origin({**scope, "raw_path": b"%2F@127.0.0.1:1/x"}, receive, send)
 
     assert asgi_http(server, "/@127.0.0.1:1/x")[0] == 200
+
+
+@pytest.mark.parametrize(
+    ("sent", "location"),
+    [
+        ("OWN/a", b"http://testserver/a"),
+        ("OWN/EURO", "http://testserver/\u20ac".encode()),
+        ("OWN", b"http://testserver"),
+        ("OWN?q=1", b"http://testserver?q=1"),
+        ("/a?next=OWN/b", None),
+        ("OWN0/a", None),
+        ("OWN@other.example/", None),
+        ("http://other.example/EURO", "http://other.example/\u20ac".encode()),
+    ],
+)
+def test_a_redirect_to_the_worker_goes_to_the_origin(worker_url, sent, location):
+    origin = make_origin_asgi(ui_url=worker_url, channel_url=worker_url)
+    with TestClient(origin, follow_redirects=False) as client:
+        r = client.get(f"/redirect?{sent}")
+    assert r.status_code == 302
+    assert dict(r.headers.raw)[b"location"] == (location or sent.replace("OWN", worker_url).encode())

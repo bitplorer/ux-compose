@@ -49,7 +49,7 @@ def test_a_button_on_the_page_works(shop, host):
         assert '<p id="counter">0</p>' in http.get("/").text
         visitor = http.cookies["uxc_visitor"].rpartition(".")[0]
         intent = {"v": "1", "action": "counter.inc", "args": {}}
-        headers = {"x-ux-channel": "1"}
+        headers = {"x-channel": "1"}
         assert http.post("/ux-channel/action", json=intent, headers=headers).status_code == 401
         intent["cap"] = mint_cap(app._channel, "counter.inc", {}, sub=visitor)
         done = http.post("/ux-channel/action", json=intent, headers=headers)

@@ -95,6 +95,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   visitors by client address, logged-in users by id. `submit_intent[_async]`
   has the same limit, also without a visitor. Behind a proxy, uvicorn has to
   trust it (`--forwarded-allow-ips`), or all anonymous visitors share one limit.
+- **Breaking:** outside dev the channel secret needs 32 characters, not 16, and
+  Channel runs with its production settings: a POST needs the `X-Channel`
+  header (`ux-channel.js` sends it), a Cap lasts 15 minutes instead of an hour,
+  and one visitor can call one action 300 times a minute.
 - `uxcompose serve restart-channel` keeps once-Cap use records
   (`cek/once/`) when it empties the shared sqlite bag, so a spent
   once-Cap is still refused after the restart.

@@ -81,7 +81,7 @@ COPY . .
 # Or compile in the image (uncomment; downloads the pinned, SHA256-verified CLI):
 # RUN uxcompose build --skip-import
 
-# Channel needs UX_CHANNEL_SECRET (>=16 chars) at run time. Never bake it in:
+# Channel needs UX_CHANNEL_SECRET (>=32 chars) at run time. Never bake it in:
 #   docker run -e UX_CHANNEL_SECRET ...
 EXPOSE 8080
 CMD ["sh", "-c", "uvicorn app:asgi --host 0.0.0.0 --port ${PORT:-8080}"]
@@ -158,7 +158,7 @@ WantedBy=multi-user.target
 """
 
 
-_SECRET_STEP = "Set UX_CHANNEL_SECRET (≥16 chars, never commit it)"
+_SECRET_STEP = "Set UX_CHANNEL_SECRET (≥32 chars, never commit it)"
 _MAKE_SECRET = "$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 
 

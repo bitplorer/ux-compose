@@ -494,12 +494,13 @@ Every request has a subject, and every page Cap is minted for it
   say so: set (overwrite) `proxy_set_header X-Forwarded-Proto $scheme;`.
   The cookie rule reads that header itself, so the uvicorn
   `--proxy-headers` / `--forwarded-allow-ips` flags are optional for it.
-  The rate limit does need them: Channel counts anonymous visitors by client
-  address, so without them all of them share the proxy's address and one
-  limit. By default uvicorn trusts a proxy on `127.0.0.1` only.
   If the proxy does not set it, the cookie stays plain: no `Secure`, sent
   over plain http, and a sibling subdomain or an http page can plant one
   (session fixation).
+  The rate limit does need those uvicorn flags: Channel counts anonymous
+  visitors by client address, and without the flags they all have the
+  proxy's address and share one limit. By default uvicorn trusts a proxy on
+  `127.0.0.1` only.
   `uxcompose serve dev` forwards its own scheme to both workers as
   `X-Forwarded-Proto`, so the page and the channel WebSocket read the same
   name, also through a `--tunnel` https URL.
@@ -519,7 +520,7 @@ script) names no subject, as before.
 ## Attach secret
 
 Outside dev, `Behavior.attach` requires `UX_CHANNEL_SECRET` (or
-`UX_BEHAVIOR_SECRET`). A secret shorter than 16 characters, and any other
+`UX_BEHAVIOR_SECRET`). A secret shorter than 32 characters, and any other
 error `Channel.boot` raises, is an attach failure too. `wire/boot.py`
 sets `strict_attach=True` before `attach`, so the error propagates.
 `use_channel` raises when that call returns no channel. A `TypeError`

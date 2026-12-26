@@ -212,6 +212,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** an `@action` that Channel cannot serve stops the app at startup (#188). An id such as `my-box` is fine in HTML but not in an action name. Such an action worked in `app.dispatch(...)` and was missing live, without a message. The error names the action and what is wrong with its name. `App.boot(level=2)` and `level=3` raise attach errors too; they were only a note. The checkout dialog of the demo shops had such an id and now opens.
 
+- An `@action` behind Channel gets the types it asks for, like an ux-channel action: a form's `"5"` is `5` for `n: int` (ux-channel #248). It was refused, with `ok: true` in the answer. A value that does not fit is a 422 that names the field, and a missing one is refused by Channel too. An action that declares `principal` gets the caller. `app.dispatch(...)` in the process stays strict. **Breaking:** an annotation that names nothing at runtime stops the app at startup, as in ux-channel.
+
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).
 
 - A fresh install 500'd on every request: opentelemetry-api 1.46.0 made

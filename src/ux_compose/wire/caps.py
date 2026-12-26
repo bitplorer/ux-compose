@@ -12,7 +12,10 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from annotationlib import Format
 from contextvars import ContextVar
+from inspect import Parameter, signature
+from types import MethodType
 from typing import Any, Mapping, Optional
 
 from ux_compose.dom import html_text
@@ -334,28 +337,25 @@ async def async_submit_intent(
 
 
 def _bridge_handler(behavior: Any, name: str) -> Any:
-    """The Channel handler for one action. The name is no parameter: Channel fills those from the client."""
+    """The Channel handler for one action. Channel reads the action's own signature: it converts the
+    arguments and fills ``principal`` and ``ctx`` when the action asks for them."""
+    component_id, method = name.rsplit(".", 1)
+    component = behavior.get(component_id)
+    action = MethodType(getattr(component, method).__func__, component)
+    sig = signature(action, annotation_format=Format.FORWARDREF)
 
-    def _handler(
-        ctx: Any = None,
-        *,
-        args: Any = None,
-        principal: Any = None,  # the visitor; Channel injects it, not caller data
-        **kw: Any,
-    ) -> list[dict]:
-        # Channel Intent is args=dict. dispatch_verified takes that payload.
-        payload: dict[str, Any] = {}
-        if isinstance(args, dict):
-            payload.update(args)
-        payload.update(kw)
-        if ctx is not None:
-            extra = getattr(ctx, "args", None)
-            if isinstance(extra, dict):
-                for key, value in extra.items():
-                    payload.setdefault(key, value)
-        raw = behavior.dispatch_verified(name, payload)
-        return ops_to_wire(raw)
+    def _handler(**kw: Any) -> list[dict]:
+        # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
+        for key in {"principal", "args"} - sig.parameters.keys():
+            kw.pop(key, None)
+        return ops_to_wire(behavior.dispatch_verified(name, kw))
 
+    params = list(sig.parameters.values())
+    if not any(param.kind is Parameter.VAR_KEYWORD for param in params):
+        # An unknown field reaches ux-behavior, which refuses it.
+        params.append(Parameter("_unknown", Parameter.VAR_KEYWORD))
+    _handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
+    _handler.__wrapped__ = action  # type: ignore[attr-defined]  # its module resolves the annotations
     return _handler
 
 

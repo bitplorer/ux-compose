@@ -62,4 +62,4 @@ def test_the_cap_still_runs_its_own_action(shop):
 def test_the_handler_has_no_parameter_for_its_own_data(shop):
     app, _, _ = shop
     code = app._channel.registry.get("shop.look").__code__
-    assert set(code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]) == {"ctx", "args", "principal"}
+    assert set(code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]) == set()

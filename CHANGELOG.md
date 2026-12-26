@@ -28,7 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the `ContextVar` values of the request before it on the same
   connection. **Breaking:** uvicorn 0.45 or newer is required, and a
   `ContextVar` set while the app is imported is not visible in requests; give
-  it a `default=`. Add the flag to a start command you wrote yourself.
+  it a `default=`. That includes a rounding mode set with
+  `decimal.getcontext()` at import: set it on `decimal.DefaultContext`.
+  Add the flag to a start command you wrote yourself.
 - Typed per-visitor kit strings are capped like the search queries, so a
   visitor cannot park a request-sized string in the session store: chat
   and limited-note text 500, form-layout values 500, tags-input draft and

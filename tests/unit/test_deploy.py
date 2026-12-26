@@ -52,7 +52,7 @@ def test_every_uvicorn_command_we_hand_out_resets_the_context():
         (path.relative_to(ROOT).as_posix(), line.strip())
         for path in files
         for line in path.read_text(encoding="utf-8").splitlines()
-        if re.search(r"uvicorn (\S+:\w+|\{entry\}) --|-m uvicorn \S+:\w+", line)
+        if re.search(r"^\s*uvicorn \S+:\w+|uvicorn (\S+:\w+|\{entry\}) --|-m uvicorn \S+:\w+", line)
     ]
     assert len(commands) >= 14, commands  # deploy 6, run.sh, Makefile 5, two docs
     assert [c for c in commands if "--reset-contextvars" not in c[1]] == []

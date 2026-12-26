@@ -88,8 +88,6 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
     if asgi is not None:
         from starlette.middleware import Middleware
 
-        if asgi.middleware_stack is not None:
-            raise RuntimeError("use_channel must run before the ASGI app starts")
         # Innermost (add_middleware inserts outermost): it must see scope["user"]
         # from an AuthenticationMiddleware added before use_channel.
         asgi.user_middleware.append(
@@ -143,6 +141,8 @@ def attach_channel(
         raise TypeError(f"use_channel(channel=) needs a booted Channel, got {type(channel).__name__}")
     if asgi_app is not None and not _is_asgi_app(asgi_app):
         raise TypeError(f"use_channel(asgi_app=) needs a FastAPI app, got {type(asgi_app).__name__}")
+    if asgi_app is not None and asgi_app.middleware_stack is not None:
+        raise RuntimeError("use_channel must run before the ASGI app starts")
 
     # Already a Channel instance — bind only, never boot/attach as asgi
     if channel is not None:

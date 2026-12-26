@@ -40,7 +40,7 @@ Every block is meant to run (or to be the exact fragment you drop into a running
 Sole product lifecycle CLI is uxcompose. uxdom stays pure-dom (doctor / lint / profile / add).
 
 ```bash
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 cd myapp
 uxcompose serve dev
 uxcompose deploy --provider docker
@@ -133,7 +133,7 @@ print(result.ok, result.diagnostics)
 Sole product CLI is uxcompose. Isolation Law: product modules never import Channel at cold import.
 
 ```bash
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 cd myapp
 uxcompose serve dev
 uxcompose doctor .

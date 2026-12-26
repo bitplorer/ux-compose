@@ -208,14 +208,20 @@ def build(
       - ``"asgi"`` — DirectoryASGI. With a live Channel, a FastAPI app carries it and passes the rest on
 
     live:
-      - ``"auto"``, ``"channel"`` — Channel. ``build`` raises when it cannot attach
+      - ``"auto"`` — Channel, unless ``level`` is 1. ``build`` raises when it cannot attach
+      - ``"channel"`` — Channel
       - ``"null"`` — offline Behavior only
+
+    level:
+      - ``"auto"`` — Channel and Motion; offline with ``live="null"``
+      - ``1`` — no Channel. Raises with ``live="channel"``
+      - ``2`` — Channel, no Motion. ``3`` — both. Raises with ``live="null"``
 
     cek:
       - ``"require"`` — product Cap Host (cek-runtime via ``App.use_cek``).
-        Default. Skipped when ``live="null"``.
+        Default. Skipped without a Channel.
         Cap Host ≠ HTTP Product host (ADR 0002).
-      - ``"off"`` — only with ``live="null"``. A live Channel boots with the Cap Host, so ``build`` raises
+      - ``"off"`` — only without a Channel. A live Channel boots with the Cap Host, so ``build`` raises
 
     lock_timeout:
       Seconds to wait while another thread is importing this package name.
@@ -247,12 +253,16 @@ def build(
 
     if live_l not in ("auto", "channel", "null"):
         raise ValueError(f"unknown live {live!r}: use auto|channel|null")
-    want_channel = live_l != "null"
-    cek_mode = resolve_cek_mode(cek)
-
     auto_level = isinstance(level, str) and str(level).lower() == "auto"
-    # Boot is L1. Channel/Motion attach below, after the process exists.
-    boot_level: int | str = 1 if auto_level else min(int(level), 1)
+    if not auto_level and int(level) not in (1, 2, 3):
+        raise ValueError(f"unknown level {level!r}: use auto|1|2|3")
+    offline_level = not auto_level and int(level) == 1
+    if offline_level and live_l == "channel":
+        raise ValueError(f"level={level!r} has no Channel, but live={live!r} asks for one: use level 2 or 3")
+    if live_l == "null" and not auto_level and not offline_level:
+        raise ValueError(f"level={level!r} needs a Channel, but live={live!r} has none: use level 1")
+    want_channel = live_l != "null" and not offline_level
+    cek_mode = resolve_cek_mode(cek)
 
     if openapi is _UNSET:
         settings_flag = _settings_openapi(package_dir)
@@ -264,7 +274,8 @@ def build(
         name=name, host=host_l, asgi_app=asgi_app, openapi=openapi_flag
     )
 
-    app = App.boot(name, strict_caps=strict_caps, level=boot_level)
+    # Boot is L1. Channel/Motion attach below, after the process exists.
+    app = App.boot(name, strict_caps=strict_caps, level=1)
     author_document = document
     author_wrap = author_document if wrap is _UNSET else wrap
     document = _attach_document(app, author_document, use_htmx=use_htmx)
@@ -274,7 +285,7 @@ def build(
 
         partial = is_partial
 
-    # A failure raises. Only live="null" starts without Channel.
+    # A failure raises. Only live="null" and level 1 start without Channel.
     if want_channel:
         if kind != KIND_FASTAPI:
             if asgi is not None:

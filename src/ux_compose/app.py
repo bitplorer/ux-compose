@@ -53,19 +53,9 @@ class App:
         if lv >= 1:
             app.use_behavior()
         if lv >= 2:
-            try:
-                app.use_channel()
-            except ImportError:
-                raise
-            except Exception as exc:
-                app._note("boot.use_channel", "L2", exc)
+            app.use_channel()
         if lv >= 3:
-            try:
-                app.use_motion()
-            except ImportError:
-                raise
-            except Exception as exc:
-                app._note("boot.use_motion", "L3", exc)
+            app.use_motion()
         return app
 
     def use_host(self, host: str = "fastapi") -> "App":

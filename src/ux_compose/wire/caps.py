@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from contextvars import ContextVar
 from typing import Any, Mapping, Optional
 
@@ -381,10 +382,12 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
         try:
             registry.register(name, _bridge_handler(behavior, name))
         except ValueError as exc:
-            raise ValueError(
-                f"@action {name!r} cannot be served: {exc}. The component id and the method name "
-                "may have ASCII letters, digits and _ (my_box, not my-box)"
-            ) from exc
+            why = str(exc)
+            if bad := re.search(r"[^A-Za-z0-9_.]", name):
+                why = f"{bad[0]!r} is not allowed. Use ASCII letters, digits and _ (my_box, not my-box)"
+            elif name[:1].isdigit():
+                why = "the component id must not start with a digit (box_3d, not 3d_box)"
+            raise ValueError(f"@action {name!r} cannot be served: {why}") from exc
         registered.append(name)
     return registered
 

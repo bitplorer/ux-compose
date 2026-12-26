@@ -232,6 +232,19 @@ the product path.
 Your own `asgi_app` must be a FastAPI app to carry the Channel. With any other
 app `build()` raises, unless `live="null"`.
 
+`level=` and `live=` agree, or `build()` raises `ValueError`:
+
+| `level=` | `live="auto"` | `live="channel"` | `live="null"` |
+|----------|---------------|------------------|---------------|
+| `"auto"` | Channel, Motion | Channel, Motion | offline |
+| `1` | offline | raises | offline |
+| `2` | Channel | Channel | raises |
+| `3` | Channel, Motion | Channel, Motion | raises |
+
+A page needs Behavior, so `build()` has no level 0. Offline pages render, and
+`app.dispatch(...)` works. There is no Channel endpoint: a `control()` button
+is on the page and a click does nothing.
+
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
 `@asgi.get("/api/...")` returning a dict stays JSON.
 

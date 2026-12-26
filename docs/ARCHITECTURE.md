@@ -30,7 +30,7 @@ Author  →  ux_compose (this package root)
 ## One product door
 
 ```text
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 uxcompose serve dev
 uxcompose build
 uxcompose serve prod

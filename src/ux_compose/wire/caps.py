@@ -332,6 +332,32 @@ async def async_submit_intent(
     return await adisp(intent, **_visitor_principal())
 
 
+def _bridge_handler(behavior: Any, name: str) -> Any:
+    """The Channel handler for one action. The name is no parameter: Channel fills those from the client."""
+
+    def _handler(
+        ctx: Any = None,
+        *,
+        args: Any = None,
+        principal: Any = None,  # the visitor; Channel injects it, not caller data
+        **kw: Any,
+    ) -> list[dict]:
+        # Channel Intent is args=dict. dispatch_verified takes that payload.
+        payload: dict[str, Any] = {}
+        if isinstance(args, dict):
+            payload.update(args)
+        payload.update(kw)
+        if ctx is not None:
+            extra = getattr(ctx, "args", None)
+            if isinstance(extra, dict):
+                for key, value in extra.items():
+                    payload.setdefault(key, value)
+        raw = behavior.dispatch_verified(name, payload)
+        return ops_to_wire(raw)
+
+    return _handler
+
+
 def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     """Register product @action names on Channel so Caps mint against author names.
 
@@ -356,33 +382,13 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
         if callable(get) and get(name) is not None:
             continue
 
-        def _handler(
-            ctx: Any = None,
-            *,
-            _action: str = name,
-            args: Any = None,
-            principal: Any = None,  # the visitor; Channel injects it, not caller data
-            **kw: Any,
-        ) -> list[dict]:
-            # Channel Intent is args=dict. dispatch_verified takes that payload.
-            payload: dict[str, Any] = {}
-            if isinstance(args, dict):
-                payload.update(args)
-            payload.update(kw)
-            if ctx is not None:
-                extra = getattr(ctx, "args", None)
-                if isinstance(extra, dict):
-                    for key, value in extra.items():
-                        payload.setdefault(key, value)
-            raw = behavior.dispatch_verified(_action, payload)
-            return ops_to_wire(raw)
-
+        handler = _bridge_handler(behavior, name)
         try:
-            channel.register(name, _handler)
+            channel.register(name, handler)
             registered.append(name)
         except Exception:
             try:
-                registry.register(name, _handler)
+                registry.register(name, handler)
                 registered.append(name)
             except Exception:
                 pass

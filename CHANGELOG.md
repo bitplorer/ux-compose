@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no login) reads the session defaults (#183). uvicorn can start it in a copy of
   the context of the request before it on the same connection, and it then read
   that visitor's values.
+- What runs outside `VisitorMiddleware`, such as an app's own handler for
+  unhandled exceptions (the 500 page), no longer sees the visitor of an earlier
+  request on the same connection (#189). Middleware outside it that calls
+  `current_subject()` while it passes a message on now gets `None`; use
+  `ux_compose.visitor.identity(scope)` for the logged-in user.
 - `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
   nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
   nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).

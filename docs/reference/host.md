@@ -505,7 +505,8 @@ Every request has a subject, and every page Cap is minted for it
 
 `use_channel(asgi_app=...)` adds `ux_compose.visitor.VisitorMiddleware` and
 sets the Channel `registry.auth_resolver` to the same subject. A request
-without a subject reads the session defaults. Call it before the app starts
+without a subject reads the session defaults, and so does what runs outside
+the middleware, such as the app's own 500 page. Call it before the app starts
 serving. A Cap minted outside a request (a test, a
 script) names no subject, as before.
 

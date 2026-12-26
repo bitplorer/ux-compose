@@ -187,18 +187,18 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
         except OSError:
             pass
         return 1
+    if not _drop_clear_result(cwd):
+        print(
+            "serve restart-channel: could not remove the previous sqlite result",
+            file=sys.stderr,
+        )
+        return 1
     token = secrets.token_hex(16)
     try:
         write_restart_request(cwd, token)
     except OSError:
         print(
             "serve restart-channel: could not write the restart request",
-            file=sys.stderr,
-        )
-        return 1
-    if not _drop_clear_result(cwd):
-        print(
-            "serve restart-channel: could not remove the previous sqlite result",
             file=sys.stderr,
         )
         return 1

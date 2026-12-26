@@ -95,15 +95,26 @@ def _serve_dev_that(monkeypatch, tmp_path: Path, answers):
 
     mod.pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
     monkeypatch.setattr(mod, "_pid_alive", lambda pid: True)
-    drop = mod._drop_clear_result
+    ask = mod.write_restart_request
 
-    def then_answer(cwd):
-        out = drop(cwd)
+    def then_answer(cwd, token):
+        ask(cwd, token)
         threading.Thread(target=answers, args=(mod,), daemon=True).start()
-        return out
 
-    monkeypatch.setattr(mod, "_drop_clear_result", then_answer)  # the last step before it waits
+    monkeypatch.setattr(mod, "write_restart_request", then_answer)
     return mod
+
+
+def test_restart_channel_keeps_an_answer_that_comes_at_once(tmp_path: Path, monkeypatch):
+    """Origin can answer before the command runs its next line."""
+    from ux_compose.cli import serve_restart as mod
+
+    mod.pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
+    monkeypatch.setattr(mod, "_pid_alive", lambda pid: True)
+    monkeypatch.setattr(
+        mod, "write_restart_request", lambda cwd, token: mod.write_clear_result(cwd, True, token)
+    )
+    assert mod.restart_channel(cwd=str(tmp_path), timeout=0.5) == 0
 
 
 def test_restart_channel_returns_nonzero_when_clear_fails(tmp_path: Path, monkeypatch):

@@ -203,7 +203,6 @@ def test_doctor_ok_when_identity_is_cek_runtime():
 def test_doctor_skips_cek_check_when_off_or_no_channel():
     assert doctor([], fail=False, app=_app(caps_name="CapService", cek="require", channel=False)).ok is True
     assert doctor([], fail=False, app=_app(caps_name="CapService", cek="off")).ok is True
-    assert doctor([], fail=False, app=_app(caps_name="CapService", cek="adapt")).ok is True
 
 
 def test_doctor_treats_unset_cek_as_require_when_channel_live():

@@ -122,6 +122,10 @@ class App:
                 raise RuntimeError(
                     "Channel attach returned no channel; refusing to continue without Caps"
                 )
+            if self._cek is not None:
+                from ux_compose.wire.cek import check_cek
+
+                check_cek(ch, self._cek)
             self._channel = ch
             self._channel_asgi = asgi
             self._level = max(self._level, Level.L2)
@@ -153,35 +157,26 @@ class App:
         return self
 
     def use_cek(self, *, mode: str = "require") -> "App":
-        """Attach product Cap Host (cek-runtime via Channel).
+        """Say which Cap service the App runs on. Raises when the Channel has another.
 
+        The Channel picks its service at boot (``ChannelConfig(cek=...)``);
+        this does not change it. A Channel attached later is checked too.
         Cap Host ≠ HTTP Product host (Clock A / ADR 0002).
 
         mode:
-          off     — not a silent no-op after require. Refuses if Cap Host
-                    is already live; boot ChannelConfig(cek="off") instead.
-                    Does not auto use_channel() into default require then
-                    label off.
-          adapt   — compare-only lab; Channel CapService remains authority
           require — product Cap Host (cek-runtime via Channel). Default.
-                    Unknown values raise ValueError.
+                    Boots a Channel when there is none.
+          off     — Channel's classic CapService. Does not boot a Channel.
+          other   — ValueError
         """
-        from ux_compose.wire.cek import attach_cek, resolve_cek_mode
+        from ux_compose.wire.cek import check_cek, resolve_cek_mode
 
         resolved = resolve_cek_mode(mode)
-        is_off = resolved == "off"
-        if self._channel is None:
-            if is_off:
-                self._cek = "off"
-                return self
+        if self._channel is None and resolved == "require":
             self.use_channel()
-        try:
-            self._cek = attach_cek(self._channel, mode=mode)
-        except ImportError as exc:
-            if not is_off and resolved != "adapt":
-                raise
-            self._note("use_cek", "cek_host", exc)
-            self._cek = None
+        if self._channel is not None:
+            check_cek(self._channel, resolved)
+        self._cek = resolved
         return self
 
     def mint_cap(self, action: str, /, args: Optional[dict] = None, **kwargs) -> str:

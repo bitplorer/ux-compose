@@ -208,13 +208,12 @@ def build(
       - ``"asgi"`` — DirectoryASGI (no FastAPI)
 
     live:
-      - ``"auto"`` — Channel when ux_channel importable
-      - ``"channel"`` — prefer Channel
+      - ``"auto"``, ``"channel"`` — Channel. ``build`` raises when it cannot attach
       - ``"null"`` — offline Behavior only
 
     cek:
       - ``"require"`` — product Cap Host (cek-runtime via ``App.use_cek``).
-        Default. Skipped when ``live="null"`` or Channel did not attach.
+        Default. Skipped when ``live="null"``.
         Cap Host ≠ HTTP Product host (ADR 0002).
       - ``"adapt"`` — compare-only lab
       - ``"off"`` — do not attach Cap Host (honest off; see ``App.use_cek``)
@@ -241,14 +240,15 @@ def build(
     )
     from ux_compose.routing.host import KIND_FASTAPI, bind as host_bind
     from ux_compose.routing.host import open as host_open
+    from ux_compose.wire.cek import resolve_cek_mode
 
     package_dir = Path(package_dir).resolve()
     host_l = (host or "auto").lower()
     live_l = (live or "auto").lower()
 
-    want_channel = live_l in ("auto", "channel")
-    if live_l == "null":
-        want_channel = False
+    if live_l not in ("auto", "channel", "null"):
+        raise ValueError(f"unknown live {live!r}: use auto|channel|null")
+    want_channel = live_l != "null"
 
     auto_level = isinstance(level, str) and str(level).lower() == "auto"
     # Boot is L1. Channel/Motion attach below, after the process exists.
@@ -274,40 +274,16 @@ def build(
 
         partial = is_partial
 
-    if want_channel and kind == KIND_FASTAPI and asgi is not None:
-        # strict_attach lives on the wire attach. A failure raises there.
-        app.use_channel(asgi_app=asgi)
-    elif want_channel:
-        try:
-            app.use_channel()
-        except ImportError:
-            raise
-        except Exception:
-            if live_l == "channel":
-                raise
-
-    # Product Cap Host: App door → Channel → CekHostCapService → cek-runtime.
-    # Isolation: no ux_channel import here. Skip when live=null / no channel.
-    if live_l != "null" and getattr(app, "_channel", None) is not None:
-        cek_l = "require" if cek is None else str(cek).strip().lower()
-        try:
-            app.use_cek(mode=cek_l)
-        except ValueError:
-            raise
-        except Exception:
-            if live_l == "channel" and cek_l not in ("off", "0", "false", "no", "adapt"):
-                raise
-
-    pinned = None if auto_level else max(0, min(3, int(level)))
-    want_motion = live_l != "null" and (auto_level or (pinned is not None and pinned >= 3))
-    if want_motion:
-        try:
+    # A failure raises. Only live="null" starts without Channel.
+    if want_channel:
+        cek_mode = resolve_cek_mode(cek)
+        app.use_channel(asgi_app=asgi if kind == KIND_FASTAPI else None)
+        # Product Cap Host: App door → Channel → CekHostCapService → cek-runtime.
+        # Isolation: no ux_channel import here.
+        if cek_mode != "off":
+            app.use_cek(mode=cek_mode)
+        if auto_level or int(level) >= 3:
             app.use_motion()
-        except ImportError:
-            raise
-        except Exception:
-            if pinned is not None and pinned >= 3:
-                raise
 
     # Same folder name imports one at a time. The lock is reentrant for
     # this thread and times out for another thread. It is not global, so

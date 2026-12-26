@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 from typing import Any
 
 from ux_compose import visitor
@@ -113,8 +114,9 @@ def attach_channel(
       - If *channel* is already a Channel, bind it as _wire — never
         Channel.boot(channel) / Behavior.attach(channel).
       - Headless (no ASGI): Channel.boot(config=) for mint/submit tests.
-        ChannelConfig(secret=) and Channel.boot fail closed (no silent
-        cfg=None / ch=None).
+        Without config or secret it reads UX_CHANNEL_SECRET, then
+        UX_BEHAVIOR_SECRET; only without either is the secret random.
+        A refused secret raises (fail closed).
       - Compose door is Channel.boot (not ActionRegistry.from_config —
         that name is not a frozen wire import). Boot applies the same
         Cap adapter as from_config when cek != off. Do not assume
@@ -147,10 +149,6 @@ def attach_channel(
     if asgi is not None and _is_channel(asgi):
         asgi = None  # refuse Channel-as-asgi
 
-    cfg = config
-    if cfg is None and secret is not None:
-        cfg = ChannelConfig(secret=secret)
-
     # Preferred path: Behavior.attach owns Channel.boot on real ASGI
     if behavior is not None and hasattr(behavior, "attach") and asgi is not None:
         attach_kwargs: dict[str, Any] = {}
@@ -167,11 +165,18 @@ def attach_channel(
             _bind_visitors(ch, asgi)
         return ch
 
-    # Headless / fallback boot — fail closed (do not impersonate offline)
-    if cfg is not None:
-        ch = Channel.boot(config=cfg)
-    else:
-        ch = Channel.boot()
+    # Headless: the secret Behavior.attach would take. DEBUG decides the settings.
+    if config is None:
+        from ux_behavior.wire import attach_secret_problem, debug_requests_dev
+
+        secret = secret or os.environ.get("UX_CHANNEL_SECRET") or os.environ.get("UX_BEHAVIOR_SECRET")
+        if secret and (problem := attach_secret_problem(secret=secret)):
+            raise RuntimeError(problem)
+        if secret and not debug_requests_dev():
+            config = ChannelConfig.production(secret, allow_memory_stores=True)
+        else:
+            config = ChannelConfig.development(secret=secret or "")
+    ch = Channel.boot(config=config)
     _bind_wire(behavior, ch)
     _bridge(behavior, ch)
     _bind_visitors(ch, None)

@@ -205,7 +205,7 @@ def build(
     host:
       - ``"auto"`` — FastAPI if importable, else DirectoryASGI
       - ``"fastapi"`` — FastAPI + page binder (preferred)
-      - ``"asgi"`` — DirectoryASGI (no FastAPI)
+      - ``"asgi"`` — DirectoryASGI. With a live Channel, a FastAPI app carries it and passes the rest on
 
     live:
       - ``"auto"``, ``"channel"`` — Channel. ``build`` raises when it cannot attach
@@ -276,7 +276,16 @@ def build(
 
     # A failure raises. Only live="null" starts without Channel.
     if want_channel:
-        app.use_channel(asgi_app=asgi if kind == KIND_FASTAPI else None)
+        if kind != KIND_FASTAPI:
+            if asgi is not None:
+                raise ValueError(
+                    "this asgi_app cannot carry the Channel: pass a FastAPI app, "
+                    "leave asgi_app out, or build with live='null'"
+                )
+            from ux_compose.routing.fastapi import create
+
+            asgi = create(name)  # carries the Channel; host_bind puts the pages behind it
+        app.use_channel(asgi_app=asgi)
         # Product Cap Host: App door → Channel → CekHostCapService → cek-runtime.
         # Isolation: no ux_channel import here.
         app.use_cek(mode=cek_mode)

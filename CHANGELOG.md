@@ -239,6 +239,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `uxcompose build` no longer crashes with a `TimeoutExpired` traceback when the app takes over 30 seconds to import, as on a busy machine. The import step allows 120 seconds, like `--package`, and then fails with one line. A Tailwind compile that takes over 180 seconds is one line too, also in `--check`.
 
+- **Breaking:** `build(live="auto")` raises when Channel, the Cap Host or Motion cannot attach (#192). It started the app without them and said nothing. `live="null"` is the way to start without Channel; an unknown `live=` value raises `ValueError`. `cek="off"` with a Channel raises too; the Cap Host stayed on.
+
 - **Breaking:** an `@action` that Channel cannot serve stops the app at startup (#188). An id such as `my-box` is fine in HTML but not in an action name. Such an action worked in `app.dispatch(...)` and was missing live, without a message. The error names the action and what is wrong with its name. `App.boot(level=2)` and `level=3` raise attach errors too; they were only a note. The checkout dialog of the demo shops had such an id and now opens.
 
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).

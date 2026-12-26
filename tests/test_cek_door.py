@@ -150,6 +150,15 @@ def test_a_channel_attached_after_off_is_checked(monkeypatch, asgi):
 
 
 @needs_channel
+def test_the_last_mode_named_before_the_channel_counts():
+    from ux_compose import App
+
+    app = App.boot("T", strict_caps=False).use_cek(mode="off").use_cek(mode="require")
+    assert app._cek == "require"
+    _assert_product_cap(_registry_caps(app))
+
+
+@needs_channel
 def test_use_channel_boot_is_cek_runtime_not_classic_capservice():
     """Channel.boot (same machine as from_config) applies the adapter.
 

@@ -172,11 +172,11 @@ class App:
         from ux_compose.wire.cek import check_cek, resolve_cek_mode
 
         resolved = resolve_cek_mode(mode)
-        if self._channel is None and resolved == "require":
-            self.use_channel()
         if self._channel is not None:
             check_cek(self._channel, resolved)
         self._cek = resolved
+        if self._channel is None and resolved == "require":
+            self.use_channel()  # checks the new Channel against _cek
         return self
 
     def mint_cap(self, action: str, /, args: Optional[dict] = None, **kwargs) -> str:

@@ -172,7 +172,8 @@ these ids. `components/command.py` owns local `{id}-scrim` / `{id}-panel` /
 ## Attach notes — missing specialist, visible step-down
 
 `use_channel` / `use_motion` fail loud when the hard-dep is missing
-(`ImportError`). Isolation: product never imports `ux_channel`.
+(`ImportError`). Any other attach error is raised too, also from
+`App.boot(level=2)`. Isolation: product never imports `ux_channel`.
 `App.boot("auto")` stays L1 (does not boot Channel).
 
 Attach notes still record non-import step-downs. Two Apps in one process

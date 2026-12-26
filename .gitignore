@@ -17,6 +17,7 @@ htmlcov/
 
 # Tailwind build output
 assets/css/output.css
+apps/nook/assets/static/
 
 # serve dev origin pidfile (one-shot restart-channel)
 .uxcompose-serve-dev.pid

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A request without a visitor (a write or a WebSocket with no valid cookie and
+  no login) reads the session defaults (#183). uvicorn can start it in a copy of
+  the context of the request before it on the same connection, and it then read
+  that visitor's values.
+- What runs outside `VisitorMiddleware`, such as an app's own handler for
+  unhandled exceptions (the 500 page), no longer sees the visitor of an earlier
+  request on the same connection (#189). Middleware outside it that calls
+  `current_subject()` while it passes a message on now gets `None`; use
+  `ux_compose.visitor.identity(scope)` for the logged-in user.
 - `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
   nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
   nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).
@@ -31,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it a `default=`. That includes a rounding mode set with
   `decimal.getcontext()` at import: set it on `decimal.DefaultContext`.
   Add the flag to a start command you wrote yourself.
+- A Cap for one `@action` runs that action and no other. Client data could
+  choose a different registered action behind `bridge_actions`, and it ran as
+  Cap-verified. The bridge now takes the name from the registration only
+  (#186).
 - Typed per-visitor kit strings are capped like the search queries, so a
   visitor cannot park a request-sized string in the session store: chat
   and limited-note text 500, form-layout values 500, tags-input draft and
@@ -200,6 +213,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cross-OS leftovers of the CLI. `uxcompose build --package` reads its
+  import check as UTF-8 on every OS, so an app's error text is shown on
+  Windows instead of `exit 1`; the `import:` step does the same.
+  `--archive` retries a briefly locked `.tar.gz` like the folder.
+  `doctor --prod --port N` also warns about a listener on `127.0.0.1`,
+  which macOS hides from a `0.0.0.0` bind. `deploy --provider docker`
+  prints a PowerShell line on Windows, `README.RUN.txt` has the Windows
+  commands, and printed `pip install` hints use double quotes (cmd.exe
+  keeps single ones). macOS CI runs the whole unit suite. Printed `cd`
+  lines quote the path. `deploy` turns the folder name into a safe app
+  name (`My App` is `my-app`) and refuses an unsafe `--name`. A port the
+  user may not bind is "cannot bind", not "in use".
+- `uxcompose build --package` / `--archive` replace a bundle completely
+  or not at all: a bundle or archive locked by a running app is named in
+  one line instead of a `PermissionError` traceback, and the old bundle
+  and archive stay as they were. Both new ones are finished before the old
+  pair is touched, the next build undoes one that was killed, and a second
+  build into the same `--out` stops with one line. A leftover work folder
+  or temp archive no longer blocks a build or ships as app source.
+  A stray file there (`.DS_Store`) does not undo a finished build or block
+  the next one, and a link there is refused before anything moves. `--name`
+  may not end in a dot or `.tar.gz`.
+  A read-only source file no longer makes
+  the next build fail on Windows (the bundle's copy is owner-writable;
+  the source keeps its mode). `serve dev --tunnel cloudflare` reads
+  cloudflared's output as UTF-8.
 - `uxcompose serve dev` on Windows no longer leaves its workers running when origin is killed hard (Task Manager, a test timeout, a killed parent). Each run left four processes behind: the channel uvicorn, the ui watchfiles, and their children. Every worker, the Tailwind watch and the tunnel now sit in a Job Object that kills them when origin's handle closes, however origin ends. POSIX is unchanged: a SIGKILLed origin still leaves its workers.
 
 - `uxcompose serve dev` works on Windows. It crashed at once with `AssertionError: pass_fds not supported on Windows`. Same origin + ui + channel processes. On Windows each worker binds `--port` on 127.0.0.1 instead of an inherited `--fd`, `watchfiles` reloads the ui worker on `*.py` (uvicorn `--reload` there stops every process on the console), Ctrl-C ends each child tree with `taskkill /T /F`, and `serve restart-channel` pokes origin through its request token instead of SIGUSR1 (a read that overlaps the token write no longer stops it for the session). Origin routes only to a worker that proves this run's key, so a process that takes a worker port in the moment before uvicorn binds it gets no traffic; serve dev stops with one line instead. Channel never reloads on a ui edit. POSIX is unchanged. `watchfiles` is required for `serve dev` on Windows. CI runs a serve dev smoke test on Linux, macOS and Windows.
@@ -207,6 +246,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The serve dev origin keeps repeated headers apart. Two `Set-Cookie` headers became one broken header, and a repeated request header kept one value. WebSocket subprotocols now pass through to the worker. The serve banners print `http://127.0.0.1:PORT` instead of `0.0.0.0`, and keep the brackets of an IPv6 host.
 
 - `uxcompose build` no longer crashes with a `TimeoutExpired` traceback when the app takes over 30 seconds to import, as on a busy machine. The import step allows 120 seconds, like `--package`, and then fails with one line. A Tailwind compile that takes over 180 seconds is one line too, also in `--check`.
+
+- **Breaking:** `build(live="auto")` raises when Channel, the Cap Host or Motion cannot attach (#192). It started the app without them and said nothing. `live="null"` is the way to start without Channel; an unknown `live=` value raises `ValueError`. `cek="off"` with a Channel raises too; the Cap Host stayed on.
+
+- **Breaking:** an `@action` that Channel cannot serve stops the app at startup (#188). An id such as `my-box` is fine in HTML but not in an action name. Such an action worked in `app.dispatch(...)` and was missing live, without a message. The error names the action and what is wrong with its name. `App.boot(level=2)` and `level=3` raise attach errors too; they were only a note. The checkout dialog of the demo shops had such an id and now opens.
 
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).
 
@@ -479,6 +522,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `build()` does not pop a package out of `sys.modules` while another
   thread is importing a child of that package, so that import does not
   raise `KeyError`.
+- `make nook` builds `/css/output.css` before it serves; it was a 404 on a
+  clean checkout (#139). `apps/nook/README.md` gives the build command for
+  the other ways to run it.
+- `make nook` and `make pulseboard` start in a fresh shell: they default to
+  `DEBUG=1` and listen on 127.0.0.1 only. They exited with "attach() requires
+  UX_CHANNEL_SECRET". `make nook DEBUG=0` is production mode and still refuses
+  to start without a secret.
+- Nook's production CSP lists Google Fonts, as Pulseboard's does; browsers
+  blocked its stylesheet and fonts.
 
 ### Changed
 

@@ -78,7 +78,7 @@ def _clicks(asgi, path: str, action: str, times: int) -> dict:
     return visitor
 
 
-def _build_worker(root: Path, *, name: str, cek: str = "require"):
+def _build_worker(root: Path, *, name: str):
     from ux_compose.build import build
 
     document = _load_document(root, f"{name}_document")
@@ -90,7 +90,6 @@ def _build_worker(root: Path, *, name: str, cek: str = "require"):
         level=1,
         document=document,
         wrap=document,
-        cek=cek,
     )
 
 
@@ -151,7 +150,7 @@ def test_without_shared_store_ui_get_stays_at_default(tmp_path, monkeypatch):
     ch_root = create_app(tmp_path / "memch", name="memch", level=1, host="fastapi")
     ui_root = create_app(tmp_path / "memui", name="memui", level=1, host="fastapi")
 
-    app_ch, asgi_ch, _ = _build_worker(ch_root, name="memch", cek="off")
+    app_ch, asgi_ch, _ = _build_worker(ch_root, name="memch")
     if asgi_ch is None or app_ch._channel is None:
         pytest.skip("Channel did not bind ASGI")
 
@@ -161,7 +160,7 @@ def test_without_shared_store_ui_get_stays_at_default(tmp_path, monkeypatch):
     ch_counts = _hello_counters(ch_page.text)
     assert ch_counts and ch_counts[0] == 2, ch_counts
 
-    _app_ui, asgi_ui, _ = _build_worker(ui_root, name="memui", cek="off")
+    _app_ui, asgi_ui, _ = _build_worker(ui_root, name="memui")
     if asgi_ui is None:
         pytest.skip("UI ASGI missing")
     ui_page = asgi_get(asgi_ui, "/hello", headers=visitor)

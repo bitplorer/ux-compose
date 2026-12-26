@@ -48,12 +48,9 @@ def _bind_wire(behavior: Any, channel: Any) -> None:
 def _bridge(behavior: Any, channel: Any) -> None:
     if behavior is None or channel is None:
         return
-    try:
-        from ux_compose.wire.caps import bridge_actions
+    from ux_compose.wire.caps import bridge_actions
 
-        bridge_actions(behavior, channel)
-    except Exception:
-        pass
+    bridge_actions(behavior, channel)
 
 
 def visitor_key(channel: Any) -> bytes:
@@ -71,17 +68,20 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
     The Channel principal is the request's subject (``visitor.resolve``):
     the logged-in user, else the signed anonymous visitor. On a real ASGI
     app, ``VisitorMiddleware`` binds the same subject for page renders,
-    reads session state as that visitor (``reading_as``), and mints the
-    visitor cookie.
+    reads session state as that visitor (``reading_as``, or ``no_visitor``
+    without one), and mints the visitor cookie.
     """
     from ux_channel import Principal  # Isolation: only here
-    from ux_channel.host.ssr_state import reading_as
+    from ux_channel.host.ssr_state import no_visitor, reading_as
 
     key = visitor_key(channel)
 
     def principal(request: Any) -> Any:
         subject = visitor.resolve(key, getattr(request, "scope", None) or {})
         return Principal(id=subject) if subject else None
+
+    def reading(subject: str | None) -> Any:
+        return reading_as(subject) if subject else no_visitor()
 
     channel.registry.auth_resolver = principal
     if asgi is not None:
@@ -92,7 +92,7 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
         # Innermost (add_middleware inserts outermost): it must see scope["user"]
         # from an AuthenticationMiddleware added before use_channel.
         asgi.user_middleware.append(
-            Middleware(visitor.VisitorMiddleware, key=key, reading=reading_as)
+            Middleware(visitor.VisitorMiddleware, key=key, reading=reading)
         )
 
 

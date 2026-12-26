@@ -214,6 +214,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** `cek=` is `require` or `off` (#196). `adapt` is gone and raises `ValueError`: the app said `adapt` while the Cap Host decided. `use_cek()` no longer changes a running Channel. It raises when the Channel was booted with another Cap service, and so does a `use_channel()` after `use_cek(mode="off")`. Pick the service with `ChannelConfig(cek=...)`.
 
+- **Breaking:** `app.mount(asgi_app=)` raises for an app that is no FastAPI app, for `host="asgi"` and for `bind_pages=False` (#204). The pages went nowhere, or `host=` was ignored. Gone: `base_directory=`, its second name for `base=`, and `package_name=` of `app.mount()`, `mount_surfaces()` and `scan_surfaces()`, which was dropped when no such package could be imported. `create_app(host=)` raises for an unknown host; it wrote `auto`.
+
 - Without a Channel (`level=1` or `live="null"`) the page no longer loads `ux-channel.js`, which nothing served (#202). `build()` logs one warning for each component in `routes/` with live actions, because a click on them does nothing there.
 
 - **Breaking:** `build()` and `use_channel()` use every argument or raise (#198). They accepted these and ignored them: `use_channel(asgi_app=, config=)`, any argument of a second `use_channel()`, an object that is no FastAPI app or no Channel; for `build()`, an `asgi_app` that is no FastAPI app, or with `host="asgi"`; `openapi=` with `host="asgi"` or your own app.

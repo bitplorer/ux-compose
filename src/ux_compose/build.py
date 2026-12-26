@@ -316,11 +316,6 @@ def build(
     asgi, kind = host_open(
         name=name, host=host_l, asgi_app=asgi_app, openapi=openapi_flag
     )
-    if asgi_app is not None and (kind != KIND_FASTAPI or host_l == "asgi"):
-        raise ValueError(
-            "asgi_app must be a FastAPI app, with host='auto' or 'fastapi'. "
-            "For another ASGI app leave asgi_app out and mount the app that build() returns"
-        )
     if (openapi is not _UNSET or openapi_flag) and openapi_flag != bool(getattr(asgi, "openapi_url", None)):
         raise ValueError(
             f"openapi={openapi_flag} has no effect here: host='asgi' has no OpenAPI, "

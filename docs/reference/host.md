@@ -232,7 +232,8 @@ the product path.
 `build()` and `use_channel()` use every argument or raise:
 
 - Your own `asgi_app` must be a FastAPI app, with `host="auto"` or `"fastapi"`.
-  Another ASGI app can mount the app that `build()` returns.
+  Another ASGI app can mount the app that `build()` returns. `app.mount()` has
+  the same rule, and raises for `bind_pages=False` with an `asgi_app`.
 - `openapi=` must match your own `asgi_app`; `host="asgi"` has no OpenAPI.
   `settings.OPENAPI = False` does not close the docs of your own app; its
   `FastAPI(openapi_url=None)` does.

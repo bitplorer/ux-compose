@@ -803,7 +803,7 @@ def create_app(
 
     host_l = (host or "auto").lower()
     if host_l not in ("auto", "fastapi", "asgi"):
-        host_l = "auto"
+        raise ValueError(f"unknown host {host!r}: use auto|fastapi|asgi")
 
     if isinstance(level, str) and level.lower() == "auto":
         level_repr = "auto"

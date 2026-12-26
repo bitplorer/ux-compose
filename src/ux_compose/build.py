@@ -216,7 +216,7 @@ def build(
         Default. Skipped when ``live="null"``.
         Cap Host ≠ HTTP Product host (ADR 0002).
       - ``"adapt"`` — compare-only lab
-      - ``"off"`` — do not attach Cap Host (honest off; see ``App.use_cek``)
+      - ``"off"`` — only with ``live="null"``. A live Channel boots with the Cap Host, so ``build`` raises
 
     lock_timeout:
       Seconds to wait while another thread is importing this package name.
@@ -249,6 +249,7 @@ def build(
     if live_l not in ("auto", "channel", "null"):
         raise ValueError(f"unknown live {live!r}: use auto|channel|null")
     want_channel = live_l != "null"
+    cek_mode = resolve_cek_mode(cek)
 
     auto_level = isinstance(level, str) and str(level).lower() == "auto"
     # Boot is L1. Channel/Motion attach below, after the process exists.
@@ -276,12 +277,10 @@ def build(
 
     # A failure raises. Only live="null" starts without Channel.
     if want_channel:
-        cek_mode = resolve_cek_mode(cek)
         app.use_channel(asgi_app=asgi if kind == KIND_FASTAPI else None)
         # Product Cap Host: App door → Channel → CekHostCapService → cek-runtime.
         # Isolation: no ux_channel import here.
-        if cek_mode != "off":
-            app.use_cek(mode=cek_mode)
+        app.use_cek(mode=cek_mode)
         if auto_level or int(level) >= 3:
             app.use_motion()
 

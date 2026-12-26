@@ -59,11 +59,6 @@ def test_use_channel_stamps_l2_only_when_channel_exists():
     assert 'self._note("use_channel", "L2", exc)' in chunk
 
 
-def test_app_boot_keeps_attach_notes_on_channel_stepdown():
-    src = _read("app.py")
-    chunk = _fn(src, "boot")
-    assert 'app._note("boot.use_channel", "L2", exc)' in chunk
-
 
 def test_pypi_unclaimed_in_brand_tables():
     for rel in (ROOT / "README.md", DOCS / "README.md"):

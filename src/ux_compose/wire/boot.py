@@ -48,12 +48,9 @@ def _bind_wire(behavior: Any, channel: Any) -> None:
 def _bridge(behavior: Any, channel: Any) -> None:
     if behavior is None or channel is None:
         return
-    try:
-        from ux_compose.wire.caps import bridge_actions
+    from ux_compose.wire.caps import bridge_actions
 
-        bridge_actions(behavior, channel)
-    except Exception:
-        pass
+    bridge_actions(behavior, channel)
 
 
 def visitor_key(channel: Any) -> bytes:

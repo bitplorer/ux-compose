@@ -265,7 +265,7 @@ class Cart(Component):
 
 
 class ConfirmModal(Component):
-    id = "confirm-modal"
+    id = "confirm_modal"
     open = MorphState(False)
     title = RefState("Place this order")
     body = RefState("")
@@ -285,10 +285,10 @@ class ConfirmModal(Component):
                             "Keep looking",
                             type="submit",
                             className="btn-ghost",
-                            **control("confirm-modal.close"),
+                            **control("confirm_modal.close"),
                         ),
                         method="post",
-                        action="/act/confirm-modal.close",
+                        action="/act/confirm_modal.close",
                         data_ux="1",
                         data_target="#stage",
                     ),

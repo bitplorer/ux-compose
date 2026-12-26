@@ -9,7 +9,7 @@ Demonstrates:
 - Progressive Superpower: same class at L1–L3
 - render() returns ux-dom tag trees only (no HTML-string fallback)
 
-Id is ``demomodal`` so it does not collide with the product shop's confirm-modal.
+Id is ``demomodal`` so it does not collide with the product shop's confirm_modal.
 
 Run:
   PYTHONPATH=src:. python examples/modal.py

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from contextvars import ContextVar
 from typing import Any, Mapping, Optional
 
@@ -373,25 +374,21 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     registry = getattr(channel, "registry", None)
     if registry is None:
         return registered
-    try:
-        names = list(behavior.actions())
-    except Exception:
-        names = []
-    for name in names:
+    for name in behavior.actions():
         get = getattr(registry, "get", None)
         if callable(get) and get(name) is not None:
             continue
 
-        handler = _bridge_handler(behavior, name)
         try:
-            channel.register(name, handler)
-            registered.append(name)
-        except Exception:
-            try:
-                registry.register(name, handler)
-                registered.append(name)
-            except Exception:
-                pass
+            registry.register(name, _bridge_handler(behavior, name))
+        except ValueError as exc:
+            why = str(exc)
+            if bad := re.search(r"[^A-Za-z0-9_.]", name):
+                why = f"{bad[0]!r} is not allowed. Use ASCII letters, digits and _ (my_box, not my-box)"
+            elif name[:1].isdigit():
+                why = "the component id must not start with a digit (box_3d, not 3d_box)"
+            raise ValueError(f"@action {name!r} cannot be served: {why}") from exc
+        registered.append(name)
     return registered
 
 

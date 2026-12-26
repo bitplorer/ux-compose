@@ -61,7 +61,7 @@ See `docs/OWNERSHIP.md`.
 `uxcompose serve dev` is origin + ui + channel, clocks on.
 `uxcompose serve prod` is one process, clocks off, disk CSS.
 `uxcompose serve restart-channel` drops Channel RAM once in a running `serve dev`.
-Missing origin extras fail closed (`pip install -e '.[serve]'` from the clone; not on PyPI).
+Missing origin extras fail closed (`pip install -e ".[serve]"` from the clone; not on PyPI).
 There is no `--one-process` / `--hmr` / `--css-watch` flag.
 `uxcompose serve` without a mode exits 2. `uxcompose build` is the
 one-shot minify. Deploy runs raw uvicorn, not `serve`.
@@ -95,6 +95,11 @@ Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
   never writes a value: render `generateValue: true`; fly `fly secrets set`;
   docker `docker run -e UX_CHANNEL_SECRET`; railway `railway variables
   --set`; vps `EnvironmentFile=/etc/<name>.env`; checklist step 3.
+- The app name in those files is the folder name in lowercase, every other
+  run of characters a dash: `my.app` and `My App` are both `my-app`.
+  `--name` is taken as it is and must be a Docker name: lowercase letters
+  and digits, with one `.`, one or two `_`, or dashes between them.
+  Uppercase, `a..b` and `a.-b` are refused.
 
 ### App module names that shadow the standard library
 
@@ -143,7 +148,7 @@ uxcompose doctor --prod --port 8080    # also warn if 0.0.0.0:8080 cannot be bou
 | `.env` | WARN: present ("do not ship; set secrets on the host"). FAIL: present, a `Dockerfile` exists, and `.dockerignore` does not exclude `.env` the way Docker reads it (`*`, `?`, `[…]`, `**`, `!` re-include, last match wins, leading `/` dropped, `#` comments). A pattern with `\` before a letter or digit FAILs as "cannot be checked" |
 | `deploy:render` | FAIL: `render.yaml` exists and does not declare `UX_CHANNEL_SECRET` |
 | `deploy:vps` | FAIL: a `deploy/*.service` unit has neither `EnvironmentFile=` nor `Environment=UX_CHANNEL_SECRET=` |
-| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds; "cannot resolve host H" when `--host` does not resolve |
+| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds (Windows: `SO_EXCLUSIVEADDRUSE`). The default also probes `127.0.0.1`, since macOS binds `0.0.0.0` beside a listener there. Only "address in use" is reported as in use; any other refusal of `--host` is "cannot bind" with its reason; "cannot resolve host H" when `--host` does not resolve |
 
 `--port` without `--prod` and `--host` without `--port` exit 2. `doctor` without `--prod` prints the
 same report and exit code as before.
@@ -161,7 +166,8 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
 ```
 
 - `--out DIR` (default `<app root>/dist`), `--name NAME` (default the app
-  directory name; one plain path segment). `--archive` implies `--package`.
+  directory name; one plain path segment, not ending in a dot or `.tar.gz`).
+  `--archive` implies `--package`.
 - `--out` safety, checked on the resolved path (symlinks followed) before
   anything is written or deleted: it is refused when it is the app
   directory or one of its parents (`.`, `..`, `/`, `~` for an app under
@@ -176,9 +182,24 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   uxcompose, …`. That line is printed even when an earlier step failed,
   and `doctor` notes a changed bundle inside the app (it is scanned as
   source, so its `document.py` is a dual-Document risk). The bundle
-  is assembled in a temp dir inside `--out` and renamed into place; a
+  is assembled in a work folder inside `--out` and renamed into place; a
   refused bundle leaves nothing behind, and `--package` alone removes that
-  bundle's older archive.
+  bundle's older archive. When the old bundle or archive is locked (on
+  Windows, one that is still running), the build FAILs naming it and both
+  stay as they were. Bundled files are owner-writable even when the source
+  is read-only.
+- The folder and the archive are finished in `<out>/.uxcompose-<name>/`
+  before the old pair is touched. If the build is killed, the next build of
+  that name puts the old pair back first (it is in
+  `.uxcompose-<name>/old/` until then) and removes that folder.
+  A link there is refused before anything moves. `doctor` and later bundles
+  skip `.uxcompose-*` folders, except inside `routes/`, `components/`,
+  `assets/` and `deploy/`, where no build writes one.
+- One build at a time per `--out`: a second one FAILs at once with
+  "another uxcompose build is writing there" (on Windows, from the third on,
+  "may be writing there"). The OS drops the lock when a
+  build ends or is killed. A lock file that cannot be opened, or a disk
+  without locks, FAILs with that reason.
 - Allowlist (regular files only): every `*.py` under the app root, so
   `lib/`, nested and relative-import packages ship; root
   `requirements.txt`, `README.md` and existing deploy files
@@ -197,7 +218,7 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   venv or bundle, by the bundle or by `doctor`, so planting `pyvenv.cfg`
   and `bin/python` there hides nothing.
 - Refused (FAIL, nothing written), each listed:
-  - any symlink in the walked tree, whatever it points at;
+  - any symlink or NTFS junction in the walked tree, whatever it points at;
   - a key-shaped file inside an allowed directory: by name (`.env`,
     `.env.*`, `*.env`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`,
     `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`,

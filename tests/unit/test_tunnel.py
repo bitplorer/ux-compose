@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import pytest
 
-from ux_compose.cli.tunnel import local_probe_host, parse_provider, provider_available
+from ux_compose.cli.tunnel import local_probe_host, parse_provider, provider_available, start_tunnel
 
 
 def test_parse_provider_aliases():
@@ -33,3 +33,22 @@ def test_local_probe_host_wildcard():
 
 def test_provider_available_none():
     assert provider_available("none") is True
+
+
+def test_cloudflare_url_is_found_after_undecodable_output(tmp_path, monkeypatch):
+    """cloudflared writes UTF-8; bytes the locale codec refuses must not stop the tunnel."""
+    monkeypatch.chdir(tmp_path)
+    # Python stands in for cloudflared: its first argument, `tunnel`, is then a script in the cwd.
+    monkeypatch.setattr("ux_compose.cli.tunnel.shutil.which", lambda name: sys.executable)
+    (tmp_path / "tunnel").write_text(
+        "import os, threading\n"
+        "os.write(1, bytes([0x81, 0xFF, 10]) + b'https://a-b.trycloudflare.com\\n')\n"
+        "threading.Event().wait()\n",
+        encoding="utf-8",
+    )
+    handle = start_tunnel("cloudflare", 8080)
+    try:
+        assert handle.public_url == "https://a-b.trycloudflare.com"
+    finally:
+        handle.close()
+        handle.process.stdout.close()

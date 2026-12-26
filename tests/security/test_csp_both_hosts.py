@@ -68,7 +68,7 @@ def host(request) -> str:
     return request.param
 
 
-def _build(tmp_path: Path, host: str, csp: Csp):
+def _build(tmp_path: Path, host: str, csp: Csp, live: str = "null"):
     pkg = tmp_path / "cspapp"
     (pkg / "routes").mkdir(parents=True)
     for name, source in ROUTES.items():
@@ -76,7 +76,7 @@ def _build(tmp_path: Path, host: str, csp: Csp):
     document = Document(
         head=[style("body{}")], body=[script("shell()")], ensure_csrf_token=False
     ).use(XElement(), Htmx(), csp, Channel.optional(), *attach_motion())
-    return build(pkg, host=host, live="null", document=document).asgi
+    return build(pkg, host=host, live=live, document=document).asgi
 
 
 def _fetch(asgi, *paths: str, method: str = "GET") -> list[httpx.Response]:
@@ -100,10 +100,13 @@ def _assert_csp(response: httpx.Response, csp: Csp) -> str:
     return nonce
 
 
+@pytest.mark.parametrize("live", ["null", "auto"])
 @pytest.mark.parametrize("preset", POLICIES)
-def test_every_response_carries_the_document_policy(tmp_path, host, preset):
+def test_every_response_carries_the_document_policy(tmp_path, monkeypatch, host, preset, live):
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "k" * 48)
     csp = preset()
-    asgi = _build(tmp_path, host, csp)
+    asgi = _build(tmp_path, host, csp, live)
     paths = {"/": 200, "/text": 200, "/ticks": 200, "/health": 200, "/broken": 500, "/nope": 404}
     responses = dict(zip(paths, _fetch(asgi, *paths)))
     nonces = {_assert_csp(r, csp) for r in responses.values()}
@@ -111,8 +114,9 @@ def test_every_response_carries_the_document_policy(tmp_path, host, preset):
     assert len(nonces) == len(paths)
 
     page = responses["/"].text
-    for expected in ("page()", "shell()", "htmx", "x_element.js", "ux-motion", "ux-channel.js"):
+    for expected in ("page()", "shell()", "htmx", "x_element.js", "ux-motion"):
         assert expected in page
+    assert ("ux-channel.js" in page) is (live == "auto")
     assert page.count("nonce=") == len(re.findall(r"<(?:script|style)\b", page))
     assert responses["/ticks"].text.count("<script nonce=") == 2
     assert "evil()" not in responses["/ticks"].text + responses["/text"].text

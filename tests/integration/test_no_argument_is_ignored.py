@@ -244,6 +244,16 @@ def test_a_refused_call_keeps_the_channel_and_its_secret(shop):
     assert app.use_channel(asgi_app=FastAPI())._channel.config.secret == OTHER
 
 
+def test_an_app_that_has_started_is_refused_untouched(shop):
+    started = FastAPI()
+    TestClient(started).get("/")
+    app = new().use_channel(secret=OTHER)
+    routes, session = list(started.routes), vars(app._behavior).copy()
+    refused("before the ASGI app starts", lambda: app.use_channel(asgi_app=started), RuntimeError)
+    assert started.routes == routes
+    assert {k: v for k, v in vars(app._behavior).items() if session.get(k) is not v} == {}
+
+
 def test_only_one_way_to_configure_the_channel(shop):
     config = ChannelConfig.development()
     refused("only one of config, secret", lambda: new().use_channel(config=config, secret=SECRET))

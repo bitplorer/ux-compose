@@ -231,7 +231,7 @@ app, asgi, bundle = build(
     live="auto",    # auto | channel | null
     level="auto",
     base="routes",
-    cek="require",  # product Cap Host; Channel.boot applies the adapter (skip if live=null)
+    cek="require",  # product Cap Host; Channel.boot applies the adapter (waits for a Channel)
 )
 print(app.name, app.level, bundle)
 ```

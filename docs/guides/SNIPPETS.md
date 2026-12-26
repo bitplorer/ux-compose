@@ -277,7 +277,7 @@ print(int(app.level), app.level.label)   # 1 offline interactive
 app.use_host("fastapi")                  # auto | fastapi | asgi
 # app.use_channel(asgi_app=api)          # Level 2 — Isolation-safe wire/ import
 # app.use_motion()                       # Level 3
-# app.use_cek()                          # product Cap; mode="adapt" is compare-only lab
+# app.use_cek()                          # product Cap (cek-runtime Host via Channel)
 
 assert Level.L1.value == 1
 ```

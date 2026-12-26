@@ -333,7 +333,7 @@ def test_unknown_cek_mode_does_not_attach_a_channel():
     from ux_compose import App
 
     app = App()
-    with pytest.raises(ValueError, match="off, adapt, or require"):
+    with pytest.raises(ValueError, match="off or require"):
         app.use_cek(mode="banana")
     assert app._channel is None
     assert int(app.level) == 0

@@ -35,7 +35,7 @@ def open(
     host:
       auto     — FastAPI if importable, else DirectoryASGI
       fastapi  — fail closed if FastAPI missing
-      asgi     — DirectoryASGI (no FastAPI; Starlette serves the files)
+      asgi     — DirectoryASGI (Starlette serves the files); None here, bind() makes it
       other    — ValueError
 
     openapi:
@@ -112,7 +112,11 @@ def bind(
             if partial is not None:
                 asgi.partial = partial
         else:
-            asgi = DirectoryASGI(core, document=wrap, partial=partial)
+            pages = DirectoryASGI(core, document=wrap, partial=partial)
+            if hasattr(asgi, "include_router"):
+                asgi.router.default = pages  # after the Channel and every later route or mount
+            else:
+                asgi = pages
 
     if document is not None and hasattr(document, "mount") and hasattr(asgi, "add_middleware"):
         document.mount(asgi)

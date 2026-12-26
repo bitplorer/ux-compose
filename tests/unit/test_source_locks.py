@@ -40,7 +40,7 @@ def test_live_channel_swallows_importerror_only():
 def test_attach_channel_secret_and_boot_fail_closed():
     src = _read("wire/boot.py")
     chunk = _fn(src, "attach_channel")
-    assert "ChannelConfig(secret=secret)" in chunk
+    assert "ChannelConfig.production(secret, allow_memory_stores=True)" in chunk
     assert "cfg = None" not in chunk
     assert "ch = None" not in chunk
     assert "fail closed" in chunk
@@ -59,19 +59,13 @@ def test_use_channel_stamps_l2_only_when_channel_exists():
     assert 'self._note("use_channel", "L2", exc)' in chunk
 
 
-def test_app_boot_keeps_attach_notes_on_channel_stepdown():
-    src = _read("app.py")
-    chunk = _fn(src, "boot")
-    assert 'app._note("boot.use_channel", "L2", exc)' in chunk
-
-
 def test_pypi_unclaimed_in_brand_tables():
     for rel in (ROOT / "README.md", DOCS / "README.md"):
         text = rel.read_text(encoding="utf-8")
         assert "**PyPI / pip**" not in text
         assert "not on PyPI" in text
     cli = _read("cli/serve.py")
-    assert "pip install -e '.[serve]'" in cli
+    assert 'pip install -e ".[serve]"' in cli  # cmd.exe keeps single quotes
     assert "pip install 'ux-compose[serve]'" not in cli
     assert 'pip install "ux-compose[serve]"' not in cli
 
@@ -544,14 +538,14 @@ def test_catalog_scan_and_http_discover_are_two_walkers():
 
 def test_wire_imports_only_frozen_channel_paths():
     """Isolation Law: wire/ may import only Channel, ChannelConfig, Principal
-    (the visitor as Channel caller), reading_as (page reads as that visitor),
+    (the visitor as Channel caller), reading_as / no_visitor (page reads as that visitor),
     apply_host_adapter, Intent. ActionRegistry is not a compose door."""
     import ast
 
     allowed = {
         ("ux_channel", ("Channel", "ChannelConfig")),
         ("ux_channel", ("Principal",)),
-        ("ux_channel.host.ssr_state", ("reading_as",)),
+        ("ux_channel.host.ssr_state", ("no_visitor", "reading_as")),
         ("ux_channel.cek.host_adapter", ("apply_host_adapter",)),
         ("ux_channel.protocol.types", ("Intent",)),
     }

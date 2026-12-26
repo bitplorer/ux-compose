@@ -192,6 +192,8 @@ def _start_cloudflare(
         stderr=subprocess.STDOUT,
         env=env,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         bufsize=1,
     )
     deadline = time.monotonic() + 30.0

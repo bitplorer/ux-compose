@@ -127,6 +127,21 @@ def test_no_minify_is_compared_as_built(built, capsys):
     assert main(["build", "--check", "--no-minify"]) == 0
 
 
+@pytest.mark.parametrize("args", [["build"], ["build", "--check"]], ids=["build", "check"])
+def test_a_tailwind_that_never_ends_is_one_line(app, capsys, monkeypatch, tmp_path, args):
+    import ux_compose.cli.product_build as product_build
+
+    css = app / CSS
+    css.parent.mkdir(parents=True, exist_ok=True)
+    css.write_text("/*old*/", encoding="utf-8")
+    (tmp_path / "bin" / "fake_tailwind.py").write_text(
+        "import threading\nthreading.Event().wait()\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(product_build, "TAILWIND_TIMEOUT", 0.5)
+    assert main(args) == 1
+    assert _rows(capsys.readouterr().out)["tailwind"] == "[FAIL] tailwind: env: did not finish within 0.5s"
+
+
 def test_missing_css_fails(app, capsys):
     before = _snapshot(app)
     assert main(["build", "--check"]) == 1

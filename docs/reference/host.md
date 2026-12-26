@@ -226,8 +226,11 @@ the product path.
 |---------|---------|------|
 | `auto` | FastAPI if importable, else DirectoryASGI | as `asgi` when FastAPI is missing |
 | `fastapi` | FastAPI | closed if FastAPI missing |
-| `asgi` | DirectoryASGI (no FastAPI; Starlette serves the files) | closed if Starlette missing |
+| `asgi` | DirectoryASGI (Starlette serves the files). With a live Channel, a FastAPI app carries it and passes every other request on | closed if Starlette is missing, or FastAPI with a live Channel |
 | other names | — | closed (`ValueError`) |
+
+Your own `asgi_app` must be a FastAPI app to carry the Channel. With any other
+app `build()` raises, unless `live="null"`.
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
 `@asgi.get("/api/...")` returning a dict stays JSON.
@@ -504,8 +507,10 @@ Every request has a subject, and every page Cap is minted for it
   missing one. The client never chooses the id.
 
 `use_channel(asgi_app=...)` adds `ux_compose.visitor.VisitorMiddleware` and
-sets the Channel `registry.auth_resolver` to the same subject. Call it
-before the app starts serving. A Cap minted outside a request (a test, a
+sets the Channel `registry.auth_resolver` to the same subject. A request
+without a subject reads the session defaults, and so does what runs outside
+the middleware, such as the app's own 500 page. Call it before the app starts
+serving. A Cap minted outside a request (a test, a
 script) names no subject, as before.
 
 ## Attach secret

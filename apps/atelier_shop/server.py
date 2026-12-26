@@ -213,10 +213,10 @@ def _html_response(tree: Any, *, status_code: int = 200):
 
 def _stage_trees():
     cart = _inst("cart")
-    modal = _inst("confirm-modal")
+    modal = _inst("confirm_modal")
     cart_tree = cart.render() if cart is not None else aside(id="cart", className="bag")
     modal_tree = (
-        modal.render() if modal is not None else div(id="confirm-modal", hidden=True)
+        modal.render() if modal is not None else div(id="confirm_modal", hidden=True)
     )
     stage = div(
         catalog_grid(),
@@ -372,7 +372,7 @@ def build_asgi():
                 total = cart.subtotal() if cart is not None else 0
                 n = sum(q for _, q in cart._rows()) if cart is not None else 0
                 await _as_visitor(
-                    "confirm-modal.open_modal",
+                    "confirm_modal.open_modal",
                     title="Place this order",
                     body=f"{n} piece(s) · {total}. The host will mint a Cap for checkout.",
                 )
@@ -386,10 +386,10 @@ def build_asgi():
                 if not ok:
                     flash = "Checkout refused — no Cap."
                 else:
-                    await _as_visitor("confirm-modal.close")
+                    await _as_visitor("confirm_modal.close")
                     flash = "Order placed."
-            elif name == "confirm-modal.close":
-                await _as_visitor("confirm-modal.close")
+            elif name == "confirm_modal.close":
+                await _as_visitor("confirm_modal.close")
             elif _is_public_action(UX, name):
                 await _as_visitor(name, **args)
             else:

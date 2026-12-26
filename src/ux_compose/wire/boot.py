@@ -25,8 +25,8 @@ from ux_compose import visitor
 
 
 def _is_asgi_app(obj: Any) -> bool:
-    """True for FastAPI / Starlette (have include_router). Channel does not."""
-    return obj is not None and hasattr(obj, "include_router")
+    """True for a FastAPI app. A Channel, an APIRouter and a plain Starlette app are not."""
+    return hasattr(obj, "include_router") and hasattr(obj, "state")
 
 
 def _is_channel(obj: Any) -> bool:

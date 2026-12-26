@@ -298,10 +298,10 @@ class App:
             bridge_actions(self._behavior, self._channel)
         return self
 
-    def mount(self, package_dir, *, asgi_app=None, base: str = "routes", base_directory: str | None = None, fail_closed: bool = True, bind_pages: bool = True, on_surface=None, package_name=None, host: str | None = None):
+    def mount(self, package_dir, *, asgi_app=None, base: str = "routes", fail_closed: bool = True, bind_pages: bool = True, on_surface=None, host: str | None = None):
         from ux_compose.surfaces import mount_surfaces
         self.use_behavior()
-        return mount_surfaces(package_dir=package_dir, base_directory=base_directory or base, compose_app=self, asgi_app=asgi_app, fail_closed=fail_closed, bind_pages=bind_pages, on_surface=on_surface, package_name=package_name, host=host or getattr(self, "_host", "auto"))
+        return mount_surfaces(package_dir=package_dir, base_directory=base, compose_app=self, asgi_app=asgi_app, fail_closed=fail_closed, bind_pages=bind_pages, on_surface=on_surface, host=host or self._host)
 
     def trust(self):
         """Trust dispatches in this context only.

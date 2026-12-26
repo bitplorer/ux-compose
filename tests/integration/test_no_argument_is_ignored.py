@@ -121,6 +121,13 @@ def b_cek(shop, host):
     refused("off or require", lambda: offline(shop, host, cek="other"))
 
 
+def b_channel_settings(shop, host):
+    app = build(shop, host=host, channel_settings={"max_cap_age": 1800}).app
+    assert app._channel.config.max_cap_age == 1800
+    for offline_by in ({"live": "null"}, {"level": 1}):
+        refused("channel_settings= needs a Channel", lambda: build(shop, host=host, channel_settings={}, **offline_by))
+
+
 def b_openapi(shop, host):
     if host == "asgi":
         refused("openapi=True has no effect", lambda: offline(shop, host, openapi=True))
@@ -187,6 +194,19 @@ def c_channel(shop, host):
         return
     assert new().use_channel(channel=channel)._channel is channel
     refused("needs a booted Channel, got object", lambda: new().use_channel(channel=object()), TypeError)
+
+
+def c_channel_settings(shop, host):
+    settings, asgi = {"max_cap_age": 1800, "rate_limit_per_minute": 600}, {"asgi_app": FastAPI()} if host == "fastapi" else {}
+    app = new().use_channel(channel_settings=settings, secret=OTHER, **asgi)
+    channel = app._channel
+    assert (channel.config.max_cap_age, channel.config.rate_limit_per_minute, channel.config.secret) == (1800, 600, OTHER)
+    # A later call may repeat them, or leave them out.
+    assert app.use_channel(**asgi).use_channel(channel_settings=settings, **asgi)._channel is channel
+    refused(r"already has a Channel.*\(channel_settings\[max_cap_age\]\)",
+            lambda: app.use_channel(channel_settings={**settings, "max_cap_age": 60}, **asgi), RuntimeError)
+    if host == "asgi":  # headless first: the settings move along
+        assert app.use_channel(asgi_app=FastAPI())._channel.config.max_cap_age == 1800
 
 
 # --- App.mount -------------------------------------------------------------
@@ -337,3 +357,25 @@ def test_an_app_that_has_started_is_refused_untouched(shop):
 def test_only_one_way_to_configure_the_channel(shop):
     config = ChannelConfig.development()
     refused("only one of config, secret", lambda: new().use_channel(config=config, secret=SECRET))
+    channel = Channel.boot(config=config)
+    for own in ({"config": config}, {"channel": channel}):
+        refused("channel_settings= cannot change", lambda: new().use_channel(channel_settings={"max_cap_age": 60}, **own))
+
+
+# region is an argument of Behavior.attach, not a field of ChannelConfig.
+@pytest.mark.parametrize("name", ["secret", "path", "redis_url", "allow_memory_stores", "environment", "region", "max_cap_agee"])
+@pytest.mark.parametrize("host", HOSTS)
+def test_a_setting_that_is_not_the_apps_raises_and_changes_nothing(shop, host, name):
+    asgi = FastAPI()
+    routes, call = list(asgi.routes), {"asgi_app": asgi} if host == "fastapi" else {}
+    app = new()
+    refused(name, lambda: app.use_channel(channel_settings={name: SECRET}, **call), TypeError)
+    assert app._channel is None and asgi.routes == routes
+    assert app.use_channel(**call)._channel is not None
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_channel_settings_are_a_dict_of_values_channel_accepts(shop, host):
+    asgi = {"asgi_app": FastAPI()} if host == "fastapi" else {}
+    refused("needs a dict", lambda: new().use_channel(channel_settings=Channel.boot(config=ChannelConfig.development()), **asgi), TypeError)
+    refused("push_open", lambda: new().use_channel(channel_settings={"push_open": True}, **asgi))  # outside dev only

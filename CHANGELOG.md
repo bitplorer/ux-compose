@@ -58,11 +58,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A value cached or counted on `self` in `render`, also in a
     `RefState(shared=True)`: set it in an action or when the app starts.
   - A list or dict changed in place (`self.rows.append(...)`) is still the
-    shared one, and a slot backed by a state field, such as `Avatar(name)`,
-    still writes that state (#177).
+    shared one.
 - A slot given to the constructor is on the instance, so actions see it, also
   before the first render. `render` no longer puts it back over what an action
   has set: a dismissed `Toast(items=...)` row came back.
+- `render(title=...)` for a slot backed by a state field shows for that render
+  and writes no visitor state. On a live page GET it was a 500 for `Avatar`,
+  `UserMenu`, `Dialog`, `AlertDialog`, `Sheet`, `Toast` and `Countdown` (#177).
 - **Breaking:** `Chat.peer_done` (the house's reply into the shared room)
   needs the `chat.peer` Cap. It was public (`caps=()`), so any visitor
   could POST it through a host `/act` door and push the room's 100-row

@@ -1,6 +1,7 @@
 """Unit: deploy prepare checklist without writing project tree."""
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -40,6 +41,21 @@ def test_dockerfile_relies_on_honest_requirements_txt():
     assert "COPY --from=build /opt/venv /opt/venv" in runtime
     assert "PATH=/opt/venv/bin:$PATH" in runtime
     assert "COPY . ." in runtime
+
+
+def test_every_uvicorn_command_we_hand_out_resets_the_context():
+    """Without the flag a pipelined request starts with the ContextVars of the one before it."""
+    files = [ROOT / "Makefile", ROOT / "README.md"]
+    for folder in ("src", "docs", "apps"):
+        files += [p for p in (ROOT / folder).rglob("*") if p.suffix in (".py", ".md")]
+    commands = [
+        (path.relative_to(ROOT).as_posix(), line.strip())
+        for path in files
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if re.search(r"uvicorn (\S+:\w+|\{entry\}) .*--host", line)
+    ]
+    assert len(commands) >= 14, commands  # deploy 6, run.sh, Makefile 5, two docs
+    assert [c for c in commands if "--reset-contextvars" not in c[1]] == []
 
 
 _PROVIDERS = ("docker", "fly", "render", "railway", "vps")

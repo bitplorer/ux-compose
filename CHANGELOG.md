@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `uxcompose serve` and every `uxcompose deploy` / `build --package` template
+  start uvicorn with `--reset-contextvars`, so an HTTP request never starts
+  with the `ContextVar` values of the request before it on the same
+  connection. **Breaking:** uvicorn 0.45 or newer is required, and a
+  `ContextVar` set while the app is imported is not visible in requests; give
+  it a `default=`. Add the flag to a start command you wrote yourself.
 - `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
   nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
   nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).

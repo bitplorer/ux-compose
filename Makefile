@@ -82,16 +82,16 @@ doctor:
 	$(PY314) -m ux_compose.cli doctor --no-fail .
 
 shop:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.atelier_shop.server:app --host 0.0.0.0 --port 8080
+	PYTHONPATH=src:. $(PY314) -m uvicorn apps.atelier_shop.server:app --reset-contextvars --host 0.0.0.0 --port 8080
 
 studio:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.atelier_studio.server:app --host 0.0.0.0 --port 8080
+	PYTHONPATH=src:. $(PY314) -m uvicorn apps.atelier_studio.server:app --reset-contextvars --host 0.0.0.0 --port 8080
 
 pulse:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulse.server:app --host 0.0.0.0 --port 8080
+	PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulse.server:app --reset-contextvars --host 0.0.0.0 --port 8080
 
 nook:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.nook.server:app --host 0.0.0.0 --port 8080
+	PYTHONPATH=src:. $(PY314) -m uvicorn apps.nook.server:app --reset-contextvars --host 0.0.0.0 --port 8080
 
 pulseboard:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulseboard.server:app --host 0.0.0.0 --port 8080
+	PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulseboard.server:app --reset-contextvars --host 0.0.0.0 --port 8080

@@ -27,7 +27,7 @@ Python **≥ 3.14** with the pinned specialist stack (ux-dom, ux-channel, ux-beh
 From the ux-compose repo (Python ≥ 3.14):
 
 ```bash
-PYTHONPATH=src:. python -m uvicorn apps.nook.server:app --host 0.0.0.0 --port 8080
+PYTHONPATH=src:. python -m uvicorn apps.nook.server:app --reset-contextvars --host 0.0.0.0 --port 8080
 ```
 
 Or the Makefile target:

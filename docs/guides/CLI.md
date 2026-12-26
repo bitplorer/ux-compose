@@ -65,6 +65,8 @@ Missing origin extras fail closed (`pip install -e '.[serve]'` from the clone; n
 There is no `--one-process` / `--hmr` / `--css-watch` flag.
 `uxcompose serve` without a mode exits 2. `uxcompose build` is the
 one-shot minify. Deploy runs raw uvicorn, not `serve`.
+Both start uvicorn (0.45 or newer) with `--reset-contextvars`; keep it in
+your own command too ([why](../reference/host.md#start-uvicorn-with---reset-contextvars)).
 `cli/__init__.py` is argv only (`uxcompose = ux_compose.cli:main`). Clock bodies
 live in `cli/serve_dev.py` (sibling Tailwind `--watch` + tunnel). No `serve/` /
 `services/` packages. Library modules do not import `ux_compose.cli`.
@@ -232,7 +234,7 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   0.0.0.0 defaults, activates `.venv` if present (in a copy or an unpacked
   archive: the next build refuses to replace a bundle holding one), runs `python3` to print
   the one-line `Channel secret refused: …` and exit 1 when the secret is
-  not usable, then `exec uvicorn app:asgi --app-dir .`; `--app` sets the
+  not usable, then `exec uvicorn app:asgi --app-dir . --reset-contextvars`; `--app` sets the
   entry, no `PYTHONPATH`), `README.RUN.txt`, and `MANIFEST.json`
   (`generator`, `name`, `entrypoint`, `static_model:
   single_copy_from_site_packages`, each file's `path` / `sha256` / `bytes`,

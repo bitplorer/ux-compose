@@ -454,7 +454,7 @@ def test_run_sh(app):
     for rel in GENERATED:  # LF on every OS: sh rejects "\r", and the archive is the same bytes everywhere
         assert b"\r" not in (run_sh.parent / rel).read_bytes(), rel
     text = run_sh.read_text(encoding="utf-8")
-    assert 'exec uvicorn app:asgi --app-dir . --host "$HOST" --port "$PORT"' in text
+    assert 'exec uvicorn app:asgi --app-dir . --reset-contextvars --host "$HOST" --port "$PORT"' in text
     assert "secret_readiness" in text
     assert "PYTHONPATH" not in text
     assert subprocess.run(["sh", "-n", str(run_sh)], check=False).returncode == 0

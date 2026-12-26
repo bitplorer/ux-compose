@@ -152,7 +152,12 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "clear_shared_state", lambda: True)
-    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: fake_origin(spawned))
+
+    def origin(*_a, **kwargs):
+        assert kwargs["reset_contextvars"] is True
+        fake_origin(spawned)
+
+    monkeypatch.setattr(uvicorn, "run", origin)
     usr1 = getattr(signal, "SIGUSR1", None)
     old_usr1 = signal.getsignal(usr1) if usr1 is not None else None
     try:

@@ -31,7 +31,9 @@ dependencies = [
     # import these directly. Declared so a plain install can serve.
     "fastapi>=0.115",
     "starlette>=0.40",
-    "uvicorn>=0.30",
+    # 0.45: first release with --reset-contextvars, which `serve` and the
+    # deploy templates pass.
+    "uvicorn>=0.45",
     # Dependency intake
     # name: opentelemetry-api (upper bound only; FastAPI already requires it)
     # version: <1.46

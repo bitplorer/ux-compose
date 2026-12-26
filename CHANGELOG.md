@@ -251,6 +251,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** `build(live="auto")` raises when Channel, the Cap Host or Motion cannot attach (#192). It started the app without them and said nothing. `live="null"` is the way to start without Channel; an unknown `live=` value raises `ValueError`. `cek="off"` with a Channel raises too; the Cap Host stayed on.
 
+- **Breaking:** `build(level=1)` attaches no Channel (#199), as the docs say. `live="auto"` attached it anyway, also in an app from `create-app --level 1`. `level=1` with `live="channel"` and `level=2` or `3` with `live="null"` raise `ValueError`. So does any level other than 1 to 3: `build` treated 0 as 1, and `create-app` refuses it too. The quickstarts leave `--level 1` out, so their app answers clicks.
+
+- **Breaking:** `cek=` is `require` or `off` (#196). `adapt` is gone and raises `ValueError`: the app said `adapt` while the Cap Host decided. `use_cek()` no longer changes a running Channel. It raises when the Channel was booted with another Cap service, and so does a `use_channel()` after `use_cek(mode="off")`. Pick the service with `ChannelConfig(cek=...)`.
+
+- **Breaking:** `app.mount(asgi_app=)` raises for an app that is no FastAPI app, for `host="asgi"` and for `bind_pages=False` (#204). The pages went nowhere, or `host=` was ignored. Gone: `base_directory=`, its second name for `base=`, and `package_name=` of `app.mount()`, `mount_surfaces()` and `scan_surfaces()`, which was dropped when no such package could be imported. `create_app(host=)` raises for an unknown host; it wrote `auto`.
+
+- Without a Channel (`level=1` or `live="null"`) the page no longer loads `ux-channel.js`, which nothing served (#202). `build()` logs one warning for each component in `routes/` with live actions, because a click on them does nothing there.
+
+- **Breaking:** `build()` and `use_channel()` use every argument or raise (#198). They accepted these and ignored them: `use_channel(asgi_app=, config=)`, any argument of a second `use_channel()`, an object that is no FastAPI app or no Channel; for `build()`, an `asgi_app` that is no FastAPI app, or with `host="asgi"`; `openapi=` with `host="asgi"` or your own app.
+
 - **Breaking:** an `@action` that Channel cannot serve stops the app at startup (#188). An id such as `my-box` is fine in HTML but not in an action name. Such an action worked in `app.dispatch(...)` and was missing live, without a message. The error names the action and what is wrong with its name. `App.boot(level=2)` and `level=3` raise attach errors too; they were only a note. The checkout dialog of the demo shops had such an id and now opens.
 
 - `build(host="asgi")` with a live Channel answers actions (#194). The pages rendered, but there was no Channel endpoint and their buttons did nothing. A FastAPI app now carries the Channel, at the same path and with the same secret as `host="fastapi"`, and passes every other request on. **Breaking:** an `asgi_app` that cannot carry the Channel raises; it was dropped without a message. `use_channel()` without an app takes `UX_CHANNEL_SECRET` or `UX_BEHAVIOR_SECRET` too, with the production settings unless `DEBUG` is on; it used a random secret and the development settings. A WebSocket on a path without a route is closed (403) with `host="asgi"`; it was a 500.

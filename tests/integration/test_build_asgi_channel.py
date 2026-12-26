@@ -66,10 +66,10 @@ def test_routes_added_after_the_build_answer_before_the_pages(shop):
         assert http.get("/nowhere").status_code == 404
 
 
-def test_an_app_that_cannot_carry_the_channel_is_refused(shop):
+def test_an_app_that_is_no_fastapi_app_is_refused(shop):
     async def own_app(scope, receive, send): ...
 
-    with pytest.raises(ValueError, match="pass a FastAPI app, leave asgi_app out, or build with live='null'"):
+    with pytest.raises(ValueError, match="asgi_app must be a FastAPI app"):
         build(shop, name="shop", asgi_app=own_app)
 
 

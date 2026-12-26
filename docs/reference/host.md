@@ -229,8 +229,36 @@ the product path.
 | `asgi` | DirectoryASGI (Starlette serves the files). With a live Channel, a FastAPI app carries it and passes every other request on | closed if Starlette is missing, or FastAPI with a live Channel |
 | other names | — | closed (`ValueError`) |
 
-Your own `asgi_app` must be a FastAPI app to carry the Channel. With any other
-app `build()` raises, unless `live="null"`.
+`build()` and `use_channel()` use every argument or raise:
+
+- Your own `asgi_app` must be a FastAPI app, with `host="auto"` or `"fastapi"`.
+  Another ASGI app can mount the app that `build()` returns. `app.mount()` has
+  the same rule, and raises for `bind_pages=False` with an `asgi_app`.
+- `openapi=` must match your own `asgi_app`; `host="asgi"` has no OpenAPI.
+  `settings.OPENAPI = False` does not close the docs of your own app; its
+  `FastAPI(openapi_url=None)` does.
+- `use_channel(config=)` and `use_channel(channel=)` are headless. With an
+  `asgi_app`, `secret=` and the environment configure the Channel.
+- A second `use_channel()` with other values, or with another `asgi_app`, raises
+  and names both places; the first Channel stays. So does a second
+  App on an `asgi_app` that already carries a Channel.
+
+`cek="require"` with `live="null"` is the one exception: it waits for a Channel.
+
+`level=` and `live=` agree, or `build()` raises `ValueError`:
+
+| `level=` | `live="auto"` | `live="channel"` | `live="null"` |
+|----------|---------------|------------------|---------------|
+| `"auto"` | Channel, Motion | Channel, Motion | offline |
+| `1` | offline | raises | offline |
+| `2` | Channel | Channel | raises |
+| `3` | Channel, Motion | Channel, Motion | raises |
+
+A page needs Behavior, so `build()` has no level 0. Offline pages render, and
+`app.dispatch(...)` works. There is no Channel endpoint: a `control()` button
+is on the page and a click does nothing. `build()` logs one warning for each
+component in `routes/` with actions, and the page does not load `ux-channel.js`
+(a `wrap=` that returns a string is left as it is).
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
 `@asgi.get("/api/...")` returning a dict stays JSON.

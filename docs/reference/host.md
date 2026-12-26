@@ -504,8 +504,9 @@ Every request has a subject, and every page Cap is minted for it
   missing one. The client never chooses the id.
 
 `use_channel(asgi_app=...)` adds `ux_compose.visitor.VisitorMiddleware` and
-sets the Channel `registry.auth_resolver` to the same subject. Call it
-before the app starts serving. A Cap minted outside a request (a test, a
+sets the Channel `registry.auth_resolver` to the same subject. A request
+without a subject reads the session defaults. Call it before the app starts
+serving. A Cap minted outside a request (a test, a
 script) names no subject, as before.
 
 ## Attach secret

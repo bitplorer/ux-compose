@@ -104,9 +104,9 @@ class VisitorMiddleware:
     """ASGI middleware: bind the request's subject; mint a visitor when absent.
 
     ``reading(subject)`` is a context manager that makes session reads in
-    the request (the page render, a streamed body) that visitor's values.
-    ``wire/`` passes Channel's ``reading_as``; inside an action the Cap
-    subject still wins.
+    the request (the page render, a streamed body) that visitor's values,
+    and the defaults when ``subject`` is None. ``wire/`` passes Channel's
+    ``reading_as`` / ``no_visitor``; inside an action the Cap subject still wins.
     """
 
     def __init__(
@@ -114,7 +114,7 @@ class VisitorMiddleware:
         app: Any,
         *,
         key: bytes,
-        reading: Optional[Callable[[str], ContextManager[Any]]] = None,
+        reading: Optional[Callable[[Optional[str]], ContextManager[Any]]] = None,
     ) -> None:
         self.app = app
         self.key = key
@@ -145,12 +145,13 @@ class VisitorMiddleware:
 
         token = _subject.set(subject)
         try:
-            # No cookie on a websocket or a write: no subject, reads defaults.
-            if subject and self.reading is not None:
+            if self.reading is None:
+                await self.app(scope, receive, send_with_cookie)
+            else:
+                # Without a subject too: uvicorn can start this request in a copy
+                # of the context of the one before it, still reading as its visitor.
                 with self.reading(subject):
                     await self.app(scope, receive, send_with_cookie)
-            else:
-                await self.app(scope, receive, send_with_cookie)
         finally:
             _subject.reset(token)
 

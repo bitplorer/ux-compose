@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A request without a visitor (a write or a WebSocket with no valid cookie and
+  no login) reads the session defaults (#183). uvicorn can start it in a copy of
+  the context of the request before it on the same connection, and it then read
+  that visitor's values.
 - `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
   nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
   nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).

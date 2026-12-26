@@ -40,7 +40,7 @@ def test_live_channel_swallows_importerror_only():
 def test_attach_channel_secret_and_boot_fail_closed():
     src = _read("wire/boot.py")
     chunk = _fn(src, "attach_channel")
-    assert "ChannelConfig(secret=secret)" in chunk
+    assert "ChannelConfig.production(secret, allow_memory_stores=True)" in chunk
     assert "cfg = None" not in chunk
     assert "ch = None" not in chunk
     assert "fail closed" in chunk

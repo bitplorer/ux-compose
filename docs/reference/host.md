@@ -522,7 +522,8 @@ from the right and stops at the first address that is not in the list. Never
 use `*`: then it takes the leftmost one, which a visitor can write itself.
 
 Without the address of the proxy in that list, all visitors count as one
-address in a limit per address. That is the safe side.
+address in a limit per address: nobody can get around the limit, but one busy
+visitor can use it up for the others.
 
 | Where | What `uxcompose deploy` writes | The app sees |
 |---|---|---|
@@ -536,7 +537,8 @@ address in a limit per address. That is the safe side.
   Caddy sends the header by itself.
 - **nginx or Caddy on the Docker host:** publish the port for that host only
   and name the bridge, `docker run -p 127.0.0.1:8080:8080 -e
-  FORWARDED_ALLOW_IPS=172.17.0.1 ...`.
+  FORWARDED_ALLOW_IPS=172.17.0.1 ...`. That is the gateway of Docker's default
+  bridge; `docker network inspect <network>` shows the one of another network.
 - **A CDN in front:** do not list its networks. Its other customers can send
   requests from them.
 - `--no-proxy-headers` also leaves `request.url.scheme` at `http`. The visitor

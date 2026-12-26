@@ -511,9 +511,9 @@ script) names no subject, as before.
 ## Start uvicorn with `--reset-contextvars`
 
 `uxcompose serve` and every `uxcompose deploy` template pass it. Without it,
-an HTTP request pipelined behind another on one connection starts with the
-`ContextVar` values of the request before it, and a proxy that pipelines can
-put two visitors on one connection. `VisitorMiddleware` covers what runs
+an HTTP request can start with the `ContextVar` values of the request before
+it on the same connection: when it is pipelined, or when the one before it had
+a body over 64 KB. A proxy can put two visitors on one connection. `VisitorMiddleware` covers what runs
 inside it; the flag also covers your own middleware outside it.
 
 - A `ContextVar` your app sets while it is imported is not visible in HTTP

@@ -175,8 +175,8 @@ def main(argv: list[str]) -> int:
     )
     # The uvicorn CLI defaults to --app-dir "."; uvicorn.run does not, and a
     # console script never has the cwd on sys.path.
-    # reset_contextvars: without it a pipelined request starts with the ContextVars
-    # of the request before it on that connection, which can be another visitor's.
+    # reset_contextvars: without it a request can start with the ContextVars of the
+    # request before it on that connection, which can be another visitor's.
     uvicorn.run(
         args.app,
         host=args.host,

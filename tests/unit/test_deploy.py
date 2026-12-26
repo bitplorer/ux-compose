@@ -44,7 +44,7 @@ def test_dockerfile_relies_on_honest_requirements_txt():
 
 
 def test_every_uvicorn_command_we_hand_out_resets_the_context():
-    """Without the flag a pipelined request starts with the ContextVars of the one before it."""
+    """Without the flag a request can start with the ContextVars of the one before it."""
     files = [ROOT / "Makefile", ROOT / "README.md"]
     for folder in ("src", "docs", "apps"):
         files += [p for p in (ROOT / folder).rglob("*") if p.suffix in (".py", ".md")]
@@ -52,7 +52,7 @@ def test_every_uvicorn_command_we_hand_out_resets_the_context():
         (path.relative_to(ROOT).as_posix(), line.strip())
         for path in files
         for line in path.read_text(encoding="utf-8").splitlines()
-        if re.search(r"uvicorn (\S+:\w+|\{entry\}) .*--host", line)
+        if re.search(r"uvicorn (\S+:\w+|\{entry\}) --|-m uvicorn \S+:\w+", line)
     ]
     assert len(commands) >= 14, commands  # deploy 6, run.sh, Makefile 5, two docs
     assert [c for c in commands if "--reset-contextvars" not in c[1]] == []

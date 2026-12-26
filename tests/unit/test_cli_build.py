@@ -22,6 +22,15 @@ def test_app_ref_with_a_drive_letter_splits_on_the_last_colon():
     assert _entry("myapp/app:asgi") == "app:asgi"
 
 
+def test_import_step_reads_the_child_as_utf8(tmp_path, monkeypatch, capsys):
+    """A Windows pipe makes the child write cp1252; PYTHONIOENCODING reproduces that on every OS."""
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    (tmp_path / "app.py").write_text("class Café:\n    pass\nasgi = Café()\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    main(["build", "--skip-tailwind"])
+    assert "import:app:asgi: Café\n" in capsys.readouterr().out
+
+
 def test_build_imports_an_app_given_by_file_path(tmp_path, monkeypatch):
     """build --app <path>/app.py:asgi imported the path as a module name and failed."""
     from ux_compose.cli.product_build import run_product_build

@@ -90,8 +90,14 @@ studio:
 pulse:
 	PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulse.server:app --host 0.0.0.0 --port 8080
 
+# Dev by default, so they start without UX_CHANNEL_SECRET, and only on this machine.
+# No PYTHONPATH=...: make on Windows may run recipes in cmd.exe.
+nook pulseboard: export DEBUG ?= 1
+
+# output.css is not in the tree. --skip-import: apps.nook only imports from the repo root.
 nook:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.nook.server:app --host 0.0.0.0 --port 8080
+	$(PY314) -m ux_compose.cli build --skip-import --app apps/nook/app:asgi
+	$(PY314) -m uvicorn apps.nook.server:app --host 127.0.0.1 --port 8080
 
 pulseboard:
-	PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulseboard.server:app --host 0.0.0.0 --port 8080
+	$(PY314) -m uvicorn apps.pulseboard.server:app --host 127.0.0.1 --port 8080

@@ -494,6 +494,9 @@ Every request has a subject, and every page Cap is minted for it
   say so: set (overwrite) `proxy_set_header X-Forwarded-Proto $scheme;`.
   The cookie rule reads that header itself, so the uvicorn
   `--proxy-headers` / `--forwarded-allow-ips` flags are optional for it.
+  The rate limit does need them: Channel counts anonymous visitors by client
+  address, so without them all of them share the proxy's address and one
+  limit. By default uvicorn trusts a proxy on `127.0.0.1` only.
   If the proxy does not set it, the cookie stays plain: no `Secure`, sent
   over plain http, and a sibling subdomain or an http page can plant one
   (session fixation).

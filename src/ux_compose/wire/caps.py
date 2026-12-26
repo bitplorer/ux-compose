@@ -17,7 +17,7 @@ from typing import Any, Mapping, Optional
 
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names
-from ux_compose.visitor import current_subject
+from ux_compose.visitor import _ANON, current_peer, current_subject
 
 _PROCESS_CHANNEL: Any = None
 _LIVE: ContextVar[Any] = ContextVar("ux_compose_live_channel", default=None)
@@ -164,18 +164,31 @@ def mint_cap(
     return mint(action, dict(args or {}), **kwargs)
 
 
-def _visitor_principal() -> dict:
-    """``principal=`` for an in-process dispatch: this request's visitor, if any.
+def principal_for(subject: Optional[str]) -> Any:
+    """The Channel principal of a visitor, or None without one.
+
+    An anonymous visitor is a ``guest``: every page opened without a cookie
+    gives a new id, so Channel must not give each id a rate limit of its own.
+    """
+    from ux_channel import Principal  # Isolation: only wire/
+
+    return Principal(id=subject, guest=subject.startswith(_ANON)) if subject else None
+
+
+def _visitor() -> dict:
+    """``principal=`` and ``client=`` for an in-process dispatch: this request's visitor.
 
     In-process there is no request for ``auth_resolver``; without this a Cap
     bound to the visitor (``mint_cap`` inside a request) would be refused.
+    ``client`` is always given: without it the call would have no rate limit.
     """
-    subject = current_subject()
-    if not subject:
-        return {}
-    from ux_channel import Principal  # Isolation: only wire/
+    from ux_channel.security.ratelimit import client_ip_from_scope  # Isolation: only wire/
 
-    return {"principal": Principal(id=subject)}
+    peer = current_peer()
+    return {
+        "principal": principal_for(current_subject()),
+        "client": client_ip_from_scope({"client": peer}) if peer else None,
+    }
 
 
 _HTML_OPS = frozenset({"morph", "swap"})
@@ -291,7 +304,7 @@ def submit_intent(
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        return registry.dispatch(intent, **_visitor_principal())
+        return registry.dispatch(intent, **_visitor())
     raise RuntimeError(
         "submit_intent() called from a running event loop; "
         "use await async_submit_intent(...) instead"
@@ -329,8 +342,8 @@ async def async_submit_intent(
         raise TypeError("channel has no registry")
     adisp = getattr(registry, "async_dispatch", None)
     if not callable(adisp):
-        return registry.dispatch(intent, **_visitor_principal())
-    return await adisp(intent, **_visitor_principal())
+        return registry.dispatch(intent, **_visitor())
+    return await adisp(intent, **_visitor())
 
 
 def _bridge_handler(behavior: Any, name: str) -> Any:

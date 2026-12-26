@@ -7,7 +7,7 @@ from __future__ import annotations
 import inspect
 
 import pytest
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from starlette.testclient import TestClient
 from ux_channel import Channel, ChannelConfig
 from ux_dom import Document
@@ -16,6 +16,7 @@ from ux_dom.dom import title
 from ux_compose import App
 from ux_compose.build import build
 from ux_compose.routing.asgi import DirectoryASGI
+from ux_compose.wire.caps import live_channel
 
 SECRET, OTHER = "k" * 48, "o" * 48
 HOSTS = ["asgi", "fastapi"]
@@ -153,7 +154,8 @@ def c_asgi_app(shop, host):
     new().use_channel(asgi_app=api)
     with TestClient(api) as http:
         assert http.get("/ux-channel/static/ux-channel.js").status_code == 200
-    refused("needs a FastAPI app, got object", lambda: new().use_channel(asgi_app=object()), TypeError)
+    for wrong in (object(), APIRouter()):
+        refused(f"needs a FastAPI app, got {type(wrong).__name__}", lambda: new().use_channel(asgi_app=wrong), TypeError)
     channel = new().use_channel()._channel
     refused("needs a FastAPI app, got Channel", lambda: new().use_channel(asgi_app=channel), TypeError)
     refused("asgi_app already carries a Channel, from ", lambda: new().use_channel(asgi_app=api), RuntimeError)
@@ -166,7 +168,7 @@ def c_config(shop, host):
         return
     app = new().use_channel(config=config)
     assert app._channel.config == config
-    refused("cannot use config=", lambda: app.use_channel(asgi_app=FastAPI()))
+    refused("cannot use config= from .*test_no_argument_is_ignored.py:", lambda: app.use_channel(asgi_app=FastAPI()))
 
 
 def c_secret(shop, host):
@@ -222,6 +224,24 @@ def test_a_second_different_channel_names_both_places_and_no_secret(shop, carrie
         text = str(caught.value)
         assert named in text and text.count("test_no_argument_is_ignored.py:") == 2
         assert SECRET not in text and OTHER not in text
+
+
+def test_a_channel_does_not_move_to_a_second_app(shop):
+    """Two apps with one secret would each spend the same once-Cap."""
+    first, second = FastAPI(), FastAPI()
+    app = new().use_channel(asgi_app=first)
+    channel = app._channel
+    refused(r"already has a Channel.*\(asgi_app\)", lambda: app.use_channel(asgi_app=second), RuntimeError)
+    assert app._channel is channel
+    assert not hasattr(second.state, "ux_compose_channel") and TestClient(second).post("/ux-channel/action").status_code == 404
+
+
+def test_a_refused_call_keeps_the_channel_and_its_secret(shop):
+    app = new().use_channel(secret=OTHER)
+    channel = app._channel
+    refused("needs a FastAPI app", lambda: app.use_channel(asgi_app=object()), TypeError)
+    assert app._channel is app._behavior._wire is live_channel() is channel
+    assert app.use_channel(asgi_app=FastAPI())._channel.config.secret == OTHER
 
 
 def test_only_one_way_to_configure_the_channel(shop):

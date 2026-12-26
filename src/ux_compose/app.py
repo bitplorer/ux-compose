@@ -140,6 +140,8 @@ class App:
         if self._channel is not None:
             moves = asgi is not None and asgi is not self._channel_asgi
             other = _differences(self._channel, given) if self._channel_given or not moves else []
+            if moves and self._channel_asgi is not None:
+                other.append("asgi_app")
             if other:
                 raise RuntimeError(
                     f"this App already has a Channel, from {self._channel_place}. "
@@ -154,8 +156,9 @@ class App:
         if asgi is not None:
             for name in ("config", "channel"):
                 if name in given:
+                    origin = "" if config is not None or channel is not None else f" from {self._channel_place}"
                     raise ValueError(
-                        f"use_channel(asgi_app=...) cannot use {name}=: there the Channel is configured by "
+                        f"use_channel(asgi_app=...) cannot use {name}={origin}: there the Channel is configured by "
                         "secret=, UX_CHANNEL_SECRET, REDIS_URL and DEBUG"
                     )
             carried = getattr(getattr(asgi, "state", None), "ux_compose_channel", None)
@@ -164,7 +167,8 @@ class App:
                     f"this asgi_app already carries a Channel, from {carried}. "
                     f"use_channel() at {place} would add a second one that gets no request"
                 )
-        if self._channel is not None:
+        kept = self._channel
+        if kept is not None:
             behavior = self._behavior
             if behavior is not None and getattr(behavior, "_wire", None) is not None:
                 behavior._wire = None
@@ -201,6 +205,10 @@ class App:
                 "ux-compose hard-depends on the pinned specialist stack. "
                 "Isolation: attach only through App.use_channel (wire/)."
             ) from exc
+        finally:
+            if self._channel is None and kept is not None:  # a refused call changes nothing
+                self._channel = self._behavior._wire = kept
+                register_live_channel(kept)
         return self
 
     def use_motion(self) -> "App":

@@ -234,10 +234,13 @@ the product path.
 - Your own `asgi_app` must be a FastAPI app, with `host="auto"` or `"fastapi"`.
   Another ASGI app can mount the app that `build()` returns.
 - `openapi=` must match your own `asgi_app`; `host="asgi"` has no OpenAPI.
+  `settings.OPENAPI = False` does not close the docs of your own app; its
+  `FastAPI(openapi_url=None)` does.
 - `use_channel(config=)` and `use_channel(channel=)` are headless. With an
   `asgi_app`, `secret=` and the environment configure the Channel.
-- A second `use_channel()` with other values raises and names both places. So
-  does a second App on an `asgi_app` that already carries a Channel.
+- A second `use_channel()` with other values, or with another `asgi_app`, raises
+  and names both places; the first Channel stays. So does a second
+  App on an `asgi_app` that already carries a Channel.
 
 `cek="require"` with `live="null"` is the one exception: it waits for a Channel.
 

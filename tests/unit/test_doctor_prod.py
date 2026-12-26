@@ -1,6 +1,7 @@
 """``uxcompose doctor --prod``: product readiness rows, additive to the law scans."""
 from __future__ import annotations
 
+import errno
 import importlib
 import socket
 import sys
@@ -355,7 +356,12 @@ def test_no_deploy_files_no_deploy_rows(app):
 # port:<N> (owner decision D4: WARN)
 
 
-@pytest.mark.parametrize("listen_on", ["127.0.0.1", "127.0.0.2", "0.0.0.0"])
+no_second_loopback = pytest.mark.skipif(sys.platform == "darwin", reason="macOS has only 127.0.0.1 on lo0")
+
+
+@pytest.mark.parametrize(
+    "listen_on", ["127.0.0.1", pytest.param("127.0.0.2", marks=no_second_loopback), "0.0.0.0"]
+)
 def test_port_in_use_warns_on_the_address_the_app_binds(app, listen_on):
     """serve prod and every deploy target bind 0.0.0.0; any listener on the port blocks it."""
     with socket.socket() as busy:
@@ -363,7 +369,29 @@ def test_port_in_use_warns_on_the_address_the_app_binds(app, listen_on):
         busy.listen()
         port = busy.getsockname()[1]
         row = _row(scan_product_readiness(app, env=PROD, port=port), f"port:{port}")
-    assert row == f"[WARN] port:{port}: in use on 0.0.0.0:{port}"
+    # macOS binds 0.0.0.0 beside a 127.0.0.1 listener; the loopback probe catches it there.
+    where = "127.0.0.1" if (sys.platform, listen_on) == ("darwin", "127.0.0.1") else "0.0.0.0"
+    assert row == f"[WARN] port:{port}: in use on {where}:{port}"
+
+
+@pytest.mark.parametrize(
+    ("refused", "code", "row"),
+    [
+        ("127.0.0.1", errno.EADDRINUSE, "[WARN] port:80: in use on 127.0.0.1:80"),
+        ("127.0.0.1", errno.EACCES, "[OK  ] port:80: free on 0.0.0.0:80"),
+        ("0.0.0.0", errno.EACCES, "[WARN] port:80: cannot bind 0.0.0.0:80 (refused)"),
+    ],
+)
+def test_port_probe_tells_a_listener_from_a_missing_permission(app, monkeypatch, refused, code, row):
+    """macOS binds 0.0.0.0 beside a 127.0.0.1 listener, and lets a user bind 0.0.0.0:80 but not 127.0.0.1:80."""
+
+    class BSDSocket(socket.socket):
+        def bind(self, address):
+            if address[0] == refused:
+                raise OSError(code, "refused")
+
+    monkeypatch.setattr(socket, "socket", BSDSocket)
+    assert _row(scan_product_readiness(app, env=PROD, port=80), "port:80") == row
 
 
 def test_port_free_ok(app):
@@ -393,6 +421,7 @@ def test_port_in_time_wait_is_free(app):
     )
 
 
+@no_second_loopback
 def test_port_probes_the_given_host(app):
     with socket.socket() as busy:
         busy.bind(("127.0.0.2", 0))

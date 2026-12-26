@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import errno
 import importlib.machinery
 import json
 import os
@@ -46,6 +47,7 @@ FORBIDDEN_IMPORTS = {
 SKIP_DIRS = frozenset({"__pycache__", ".git", ".pytest_cache", ".mypy_cache", "node_modules"})
 BUNDLE_GENERATOR = "uxcompose build --package"
 BUNDLE_GENERATED = frozenset({"MANIFEST.json", "run.sh", "README.RUN.txt"})
+BUNDLE_TMP = ".uxcompose-"  # the work folder of a build; a killed one leaves it behind
 
 
 def is_venv(path: str | Path) -> bool:
@@ -115,9 +117,13 @@ def is_bundle(path: str | Path, *, allow_venv: bool = True) -> bool:
 SOURCE_DIRS = frozenset({"routes", "components", "assets", "deploy"})
 
 
-def is_skipped_dir(path: str | Path, *, source: bool = False) -> bool:
-    p = Path(path)
-    return p.name in SKIP_DIRS or (not source and (is_venv(p) or is_bundle(p)))
+def is_skipped_dir(path: Path, root: Path) -> bool:
+    top, *below = path.relative_to(root).parts
+    if path.name in SKIP_DIRS:
+        return True
+    if top in SOURCE_DIRS:  # never holds a build's work folder: --out is refused there, and routes/ serves any name
+        return bool(below) and (is_venv(path) or is_bundle(path))
+    return path.name.startswith(BUNDLE_TMP) or is_venv(path) or is_bundle(path)
 
 
 def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
@@ -125,14 +131,13 @@ def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
-        top = here == Path(root)
         dirnames[:] = sorted(
             d
             for d in dirnames
             # os.walk follows a Windows junction: one pointing up the tree loops, one pointing out leaves the app.
             if not (here / d).is_symlink()
             and not (here / d).is_junction()
-            and not is_skipped_dir(here / d, source=top and d in SOURCE_DIRS)
+            and not is_skipped_dir(here / d, Path(root))
         )
         if notes is not None and here != Path(root) and (changes := bundle_changes(here)):
             notes.append(
@@ -492,15 +497,20 @@ def _port_row(host: str, port: int) -> str:
     """The bind uvicorn makes: SO_REUSEADDR, so TIME_WAIT does not count.
 
     Windows: SO_EXCLUSIVEADDRUSE, since SO_REUSEADDR there binds over a live listener.
+    macOS binds 0.0.0.0 beside a 127.0.0.1 listener, which then answers localhost: probe both.
     """
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", socket.SO_REUSEADDR), 1)
-        try:
-            s.bind((host, port))
-        except socket.gaierror:
-            return _row("WARN", f"port:{port}", f"cannot resolve host {host}")
-        except OSError:
-            return _row("WARN", f"port:{port}", f"in use on {host}:{port}")
+    for addr in (host, "127.0.0.1") if host == "0.0.0.0" else (host,):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", socket.SO_REUSEADDR), 1)
+            try:
+                s.bind((addr, port))
+            except socket.gaierror:
+                return _row("WARN", f"port:{port}", f"cannot resolve host {host}")
+            except OSError as exc:
+                if exc.errno == errno.EADDRINUSE:
+                    return _row("WARN", f"port:{port}", f"in use on {addr}:{port}")
+                if addr == host:  # macOS lets a user bind 0.0.0.0:80 but not 127.0.0.1:80
+                    return _row("WARN", f"port:{port}", f"cannot bind {addr}:{port} ({exc.strerror})")
     return _row("OK", f"port:{port}", f"free on {host}:{port}")
 
 

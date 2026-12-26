@@ -222,6 +222,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** an `@action` that Channel cannot serve stops the app at startup (#188). An id such as `my-box` is fine in HTML but not in an action name. Such an action worked in `app.dispatch(...)` and was missing live, without a message. The error names the action and what is wrong with its name. `App.boot(level=2)` and `level=3` raise attach errors too; they were only a note. The checkout dialog of the demo shops had such an id and now opens.
 
+- `build(..., channel_settings={"rate_limit_per_minute": 600, "max_cap_age": 1800})` and `use_channel(channel_settings=...)` set fields of ux-channel's `ChannelConfig` (#211). An app could not change its call limit or the life of its Caps. An unknown name, a wrong value, or a setting without a Channel raises.
+
 - `build(host="asgi")` with a live Channel answers actions (#194). The pages rendered, but there was no Channel endpoint and their buttons did nothing. A FastAPI app now carries the Channel, at the same path and with the same secret as `host="fastapi"`, and passes every other request on. **Breaking:** an `asgi_app` that cannot carry the Channel raises; it was dropped without a message. `use_channel()` without an app takes `UX_CHANNEL_SECRET` or `UX_BEHAVIOR_SECRET` too, with the production settings unless `DEBUG` is on; it used a random secret and the development settings. A WebSocket on a path without a route is closed (403) with `host="asgi"`; it was a 500.
 
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).

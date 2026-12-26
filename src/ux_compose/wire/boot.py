@@ -102,6 +102,7 @@ def attach_channel(
     config: Any = None,
     asgi_app: Any = None,
     secret: str | None = None,
+    channel_settings: dict[str, Any] | None = None,
 ) -> Any:
     """
     Attach Channel to the App / Behavior. Called only from App.use_channel().
@@ -144,6 +145,15 @@ def attach_channel(
     if asgi_app is not None and asgi_app.middleware_stack is not None:
         raise RuntimeError("use_channel must run before the ASGI app starts")
 
+    settings = channel_settings or {}
+    if settings:
+        from ux_behavior.wire import OWN_SETTINGS
+
+        if own := sorted(OWN_SETTINGS & settings.keys()):
+            raise TypeError(f"channel_settings= does not take {', '.join(own)}")
+        # Names only ChannelConfig has: attach() takes arguments of its own, such as region=.
+        ChannelConfig.development(**settings)
+
     # Already a Channel instance — bind only, never boot/attach as asgi
     if channel is not None:
         _bind_wire(behavior, channel)
@@ -152,7 +162,7 @@ def attach_channel(
 
     # Behavior.attach owns Channel.boot on real ASGI
     if asgi_app is not None:
-        attach_kwargs: dict[str, Any] = {}
+        attach_kwargs: dict[str, Any] = dict(settings)
         if secret is not None:
             attach_kwargs["secret"] = secret
         # Any attach failure must raise: a short secret, a REDIS_URL
@@ -174,9 +184,9 @@ def attach_channel(
         if secret and (problem := attach_secret_problem(secret=secret)):
             raise RuntimeError(problem)
         if secret and not debug_requests_dev():
-            config = ChannelConfig.production(secret, allow_memory_stores=True)
+            config = ChannelConfig.production(secret, allow_memory_stores=True, **settings)
         else:
-            config = ChannelConfig.development(secret=secret or "")
+            config = ChannelConfig.development(secret=secret or "", **settings)
     ch = Channel.boot(config=config)
     _bind_wire(behavior, ch)
     _bridge(behavior, ch)

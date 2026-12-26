@@ -255,7 +255,9 @@ the product path.
 
 A page needs Behavior, so `build()` has no level 0. Offline pages render, and
 `app.dispatch(...)` works. There is no Channel endpoint: a `control()` button
-is on the page and a click does nothing.
+is on the page and a click does nothing. `build()` logs one warning for each
+component in `routes/` with actions, and the page does not load `ux-channel.js`
+(a `wrap=` that returns a string is left as it is).
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
 `@asgi.get("/api/...")` returning a dict stays JSON.

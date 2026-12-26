@@ -24,6 +24,7 @@ and HTML wrap live elsewhere.
 from __future__ import annotations
 
 import ast
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,7 @@ from ux_compose.routing.core import (
 __all__ = ["BuildLockTimeout", "build", "BuildResult"]
 
 _UNSET = object()
+logger = logging.getLogger(__name__)
 
 
 def _rebind_detached_pages(app: Any, registry: dict, bundle: Any, records: list) -> None:
@@ -116,6 +118,42 @@ def _settings_openapi(package_dir: Path) -> bool | None:
                 if flag is not None:
                     return flag
     return None
+
+
+def _without_channel_script(wrap: Any) -> Any:
+    """The author's shell without the Channel client, for an app without a Channel.
+
+    The page is filtered, not the Document: a wrap keeps its own reference to
+    it, and another build may use the same Document with a Channel. A wrap that
+    returns a string is left as it is.
+    """
+    from ux_compose.live_client import CHANNEL_JS_URL
+
+    prefix = CHANNEL_JS_URL.rpartition("/")[0] + "/"
+
+    def shell(*args: Any) -> Any:
+        page = wrap(*args)
+        for part in (getattr(page, "head", None), getattr(page, "body", None)):
+            nodes = getattr(part, "children", None)
+            if isinstance(nodes, list):
+                nodes[:] = [n for n in nodes if not str((getattr(n, "attributes", None) or {}).get("src", "")).startswith(prefix)]
+        return page
+
+    return shell
+
+
+def _warn_actions_without_channel(bundle: Any) -> None:
+    """One warning per component whose actions no click can reach."""
+    from ux_compose.surfaces import _is_action
+
+    for surface in getattr(bundle, "surfaces", {}).values():
+        names = [n for n in dir(surface.cls) if not n.startswith("_") and _is_action(getattr(surface.cls, n, None))]
+        if names:
+            logger.warning(
+                "%s has live actions, but this app has no Channel, so a click on them does nothing: %s. "
+                "Build with level=2 or higher (and without live='null'), or remove the actions. (%s)",
+                surface.symbol, ", ".join(f"{surface.id}.{n}" for n in names), surface.source_file,
+            )
 
 
 class BuildResult(tuple):
@@ -312,6 +350,8 @@ def build(
         app.use_cek(mode=cek_mode)
         if auto_level or int(level) >= 3:
             app.use_motion()
+    elif callable(author_wrap):
+        author_wrap = _without_channel_script(author_wrap)
 
     # Same folder name imports one at a time. The lock is reentrant for
     # this thread and times out for another thread. It is not global, so
@@ -345,6 +385,9 @@ def build(
                     fail_closed=fail_closed,
                     bind_pages=False,
                 )
+
+                if not want_channel:
+                    _warn_actions_without_channel(bundle)
 
                 registry = dict(getattr(bundle, "unit_registry", {}) or {})
 

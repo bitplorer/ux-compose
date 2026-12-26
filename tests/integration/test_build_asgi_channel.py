@@ -1,6 +1,8 @@
 """``build(host="asgi")`` answers actions like the FastAPI host does (#194)."""
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
@@ -80,3 +82,27 @@ def test_a_headless_channel_takes_the_secret_from_the_environment(monkeypatch, n
     monkeypatch.setenv("DEBUG", debug)
     config = App.boot("shop", level=2)._channel.config
     assert (config.secret, config.environment) == (SECRET, environment)
+
+@pytest.mark.parametrize("debug", ["", "1"])
+def test_a_headless_channel_refuses_the_public_dev_secret(monkeypatch, debug):
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "dev-secret-key-32chars-minimum!!!!")
+    monkeypatch.setenv("DEBUG", debug)
+    with pytest.raises(RuntimeError, match="public dev secret"):
+        App.boot("shop", level=2)
+
+
+@pytest.mark.parametrize("live", ["auto", "null"])
+def test_a_websocket_without_a_route_is_closed(shop, live):
+    _app, asgi, _ = build(shop, name="shop", host="asgi", live=live)
+    sent = []
+
+    async def receive():
+        return {"type": "websocket.connect"}
+
+    async def send(message):
+        sent.append(message["type"])
+
+    scope = {"type": "websocket", "path": "/nowhere", "raw_path": b"/nowhere", "root_path": "", "scheme": "ws"}
+    asyncio.run(asgi({**scope, "query_string": b"", "headers": [], "subprotocols": []}, receive, send))
+    assert sent == ["websocket.close"]

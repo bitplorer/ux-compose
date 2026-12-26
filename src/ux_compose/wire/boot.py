@@ -165,11 +165,13 @@ def attach_channel(
             _bind_visitors(ch, asgi)
         return ch
 
-    # Headless: the same secret and the same DEBUG rule as Behavior.attach.
+    # Headless: the secret Behavior.attach would take. DEBUG decides the settings.
     if config is None:
-        from ux_behavior.wire import debug_requests_dev
+        from ux_behavior.wire import attach_secret_problem, debug_requests_dev
 
         secret = secret or os.environ.get("UX_CHANNEL_SECRET") or os.environ.get("UX_BEHAVIOR_SECRET")
+        if secret and (problem := attach_secret_problem(secret=secret)):
+            raise RuntimeError(problem)
         if secret and not debug_requests_dev():
             config = ChannelConfig.production(secret, allow_memory_stores=True)
         else:

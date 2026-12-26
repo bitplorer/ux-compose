@@ -238,6 +238,9 @@ class DirectoryASGI:
         await self._inner(scope, receive, send)
 
     async def _respond(self, scope: dict, receive: Callable, send: Callable) -> None:
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close"})  # before accept: the server answers 403
+            return
         if scope["type"] != "http":
             await send({"type": "http.response.start", "status": 404, "headers": []})
             await send({"type": "http.response.body", "body": b"", "more_body": False})

@@ -22,9 +22,10 @@ import base64
 import hashlib
 import hmac
 import secrets
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from http.cookies import CookieError, SimpleCookie
-from typing import Any, Callable, ContextManager, Mapping, Optional
+from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional
 
 COOKIE = "uxc_visitor"
 HOST_COOKIE = "__Host-" + COOKIE
@@ -120,6 +121,15 @@ class VisitorMiddleware:
         self.key = key
         self.reading = reading
 
+    @contextmanager
+    def _bound(self, subject: Optional[str]) -> Iterator[None]:
+        token = _subject.set(subject)
+        try:
+            with self.reading(subject) if self.reading is not None else nullcontext():
+                yield
+        finally:
+            _subject.reset(token)
+
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
@@ -135,25 +145,23 @@ class VisitorMiddleware:
                 attrs += "; Secure"
             set_cookie = attrs.encode("latin-1")
 
+        # uvicorn can start the next request of the connection with a copy of the
+        # context that its receive or send ran in, so neither runs as this visitor.
+        async def receive_as_nobody() -> dict:
+            with self._bound(None):
+                return await receive()
+
         async def send_with_cookie(message: dict) -> None:
             if set_cookie is not None and message["type"] == "http.response.start":
                 message = {
                     **message,
                     "headers": [*message.get("headers", []), (b"set-cookie", set_cookie)],
                 }
-            await send(message)
+            with self._bound(None):
+                await send(message)
 
-        token = _subject.set(subject)
-        try:
-            if self.reading is None:
-                await self.app(scope, receive, send_with_cookie)
-            else:
-                # Without a subject too: uvicorn can start this request in a copy
-                # of the context of the one before it, still reading as its visitor.
-                with self.reading(subject):
-                    await self.app(scope, receive, send_with_cookie)
-        finally:
-            _subject.reset(token)
+        with self._bound(subject):
+            await self.app(scope, receive_as_nobody, send_with_cookie)
 
 
 __all__ = [

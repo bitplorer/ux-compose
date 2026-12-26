@@ -699,9 +699,12 @@ README = dedent('''\
         level={level_repr_py},
         document=document,
         wrap={wrap_expr},
-        cek="require",   # product Cap Host via App.use_cek (skip if live=null)
+        cek="require",   # product Cap Host via App.use_cek (waits for a Channel)
     )
     ```
+
+    Without a Channel (`level=1` or `live="null"`) pages render, but a click on
+    a `control()` button does nothing. `build()` logs a warning for each component.
 
     Host is set **only** in `build(host=...)` — swap without rewriting page units.
 

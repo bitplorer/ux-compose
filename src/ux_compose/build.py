@@ -201,6 +201,11 @@ def build(
       FastAPI Swagger / ReDoc / ``/openapi.json``. Default off so
       ``routes/docs.py`` can own GET ``/docs``. ``True`` opts in.
       When omitted, ``settings.OPENAPI`` is honoured if present.
+      Raises where it cannot apply: ``True`` on ``host="asgi"``, or
+      another value than your own ``asgi_app`` has.
+
+    asgi_app:
+      Your own FastAPI app. Any other app raises.
 
     host:
       - ``"auto"`` — FastAPI if importable, else DirectoryASGI
@@ -273,6 +278,16 @@ def build(
     asgi, kind = host_open(
         name=name, host=host_l, asgi_app=asgi_app, openapi=openapi_flag
     )
+    if asgi_app is not None and (kind != KIND_FASTAPI or host_l == "asgi"):
+        raise ValueError(
+            "asgi_app must be a FastAPI app, with host='auto' or 'fastapi'. "
+            "For another ASGI app leave asgi_app out and mount the app that build() returns"
+        )
+    if (openapi is not _UNSET or openapi_flag) and openapi_flag != bool(getattr(asgi, "openapi_url", None)):
+        raise ValueError(
+            f"openapi={openapi_flag} has no effect here: host='asgi' has no OpenAPI, "
+            "and your own asgi_app sets it in FastAPI(openapi_url=...)"
+        )
 
     # Boot is L1. Channel/Motion attach below, after the process exists.
     app = App.boot(name, strict_caps=strict_caps, level=1)
@@ -288,11 +303,6 @@ def build(
     # A failure raises. Only live="null" and level 1 start without Channel.
     if want_channel:
         if kind != KIND_FASTAPI:
-            if asgi is not None:
-                raise ValueError(
-                    "this asgi_app cannot carry the Channel: pass a FastAPI app, "
-                    "leave asgi_app out, or build with live='null'"
-                )
             from ux_compose.routing.fastapi import create
 
             asgi = create(name)  # carries the Channel; host_bind puts the pages behind it

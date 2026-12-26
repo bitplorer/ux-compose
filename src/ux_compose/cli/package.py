@@ -72,7 +72,7 @@ if [ -d .venv ]; then
 fi
 # Channel refuses to boot without UX_CHANNEL_SECRET: say why in one line.
 python3 -c 'import sys; from ux_compose.doctor import secret_readiness; sys.exit(secret_readiness())'
-exec uvicorn {entry} --app-dir . --host "$HOST" --port "$PORT"
+exec uvicorn {entry} --app-dir . --reset-contextvars --host "$HOST" --port "$PORT"
 """
 
 README_RUN = """\

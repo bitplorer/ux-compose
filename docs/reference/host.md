@@ -508,6 +508,23 @@ sets the Channel `registry.auth_resolver` to the same subject. Call it
 before the app starts serving. A Cap minted outside a request (a test, a
 script) names no subject, as before.
 
+## Start uvicorn with `--reset-contextvars`
+
+`uxcompose serve` and every `uxcompose deploy` template pass it. Without it,
+an HTTP request can start with the `ContextVar` values of the request before
+it on the same connection: when it is pipelined, or when the one before it had
+a body over 64 KB. A proxy can put two visitors on one connection. `VisitorMiddleware` covers what runs
+inside it; the flag also covers your own middleware outside it.
+
+- A `ContextVar` your app sets while it is imported is not visible in HTTP
+  requests. Give it a `default=`, or use lifespan state (`request.state`).
+- `decimal.getcontext()` is such a `ContextVar`: a rounding mode or precision
+  set on it at import is lost in every HTTP request, without an error, and
+  prices can change (2.125 becomes 2.12 instead of 2.13). Set it on
+  `decimal.DefaultContext` instead, at import, before any thread starts.
+- uvicorn does not apply the flag to a WebSocket. Set your own `ContextVar`s
+  for each connection.
+
 ## Attach secret
 
 Outside dev, `Behavior.attach` requires `UX_CHANNEL_SECRET` (or

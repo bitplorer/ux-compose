@@ -523,7 +523,7 @@ def ui_command(py: str, bind: list[str], reload_dirs: list[str]) -> list[str]:
     There ``watchfiles`` (``--filter python``: ``*.py`` only, so CSS
     writes do not restart it) restarts a plain uvicorn instead.
     """
-    app = ["ux_compose.hmr:asgi_factory", "--factory", *bind]
+    app = ["ux_compose.hmr:asgi_factory", "--factory", "--reset-contextvars", *bind]
     if sys.platform == "win32":
         app[0] = "ux_compose.cli.serve_dev:ui_worker"
         return [
@@ -815,7 +815,7 @@ def run(
             target=_tunnel_worker, name="uxcompose-tunnel", daemon=True
         ).start()
 
-    channel_cmd = [py, "-m", "uvicorn", app_ref, *channel_bind]
+    channel_cmd = [py, "-m", "uvicorn", app_ref, "--reset-contextvars", *channel_bind]
     if sys.platform == "win32":
         channel_cmd[3:4] = ["ux_compose.cli.serve_dev:channel_worker", "--factory"]
     ui_cmd = ui_command(py, ui_bind, reload_dirs)
@@ -1005,6 +1005,7 @@ def run(
             port=port,
             factory=True,
             reload=False,
+            reset_contextvars=True,
         )
         return 0
     except _Stopped:

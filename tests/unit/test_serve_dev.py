@@ -172,7 +172,7 @@ def test_win32_ui_reloads_with_watchfiles_on_py_only(monkeypatch):
     assert "--reload" not in cmd and "--fd" not in cmd
     args = cmd[cmd.index("--args") + 1]
     # hmr:asgi_factory behind the worker identity check (worker_state)
-    assert args == "ux_compose.cli.serve_dev:ui_worker --factory --host 127.0.0.1 --port 5"
+    assert args == "ux_compose.cli.serve_dev:ui_worker --factory --reset-contextvars --host 127.0.0.1 --port 5"
     assert cmd[-3:] == ["uvicorn.main", ".", "routes"]
 
 
@@ -328,6 +328,30 @@ def test_serve_prints_a_url_a_browser_can_open(tmp_path, monkeypatch, capsys, ar
     out = capsys.readouterr().out
     assert url in out
     assert "0.0.0.0" not in out
+
+
+def test_serve_prod_resets_the_context_of_each_request(tmp_path, monkeypatch):
+    import uvicorn
+
+    from ux_compose.cli import serve
+
+    seen: dict = {}
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "s" * 32)
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(k))
+    assert serve.main(["prod"]) == 0
+    assert seen["reset_contextvars"] is True
+
+
+def test_serve_dev_resets_the_context_of_each_request(tmp_path, monkeypatch):
+    """Origin (asserted in _run_serve_dev) and both workers."""
+    from tests.unit.test_secret_readiness import _run_serve_dev
+
+    rc, spawned = _run_serve_dev(tmp_path, monkeypatch, lambda spawned: None)
+    assert rc == 0
+    assert len(spawned) == 2
+    for cmd, _env in spawned:
+        assert "--reset-contextvars" in " ".join(cmd)
 
 
 def test_pid_alive_sees_live_and_dead_processes():

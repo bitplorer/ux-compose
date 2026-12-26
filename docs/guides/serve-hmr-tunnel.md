@@ -27,7 +27,7 @@ tunnel.
 Need the origin extras once:
 
 ```bash
-pip install -e '.[serve]'    # from the clone; not on PyPI
+pip install -e ".[serve]"    # from the clone; not on PyPI
 ```
 
 Missing `httpx` / `starlette` / `websockets` → `serve dev` exits 1.

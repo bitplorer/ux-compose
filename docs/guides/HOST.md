@@ -171,7 +171,7 @@ Do not set `router.route_class = StreamingRoute`. That is leftover ux-dom.
 ```python
 build(PACKAGE, host="auto")      # FastAPI if installed
 build(PACKAGE, host="fastapi")   # fail closed if missing
-build(PACKAGE, host="asgi")      # DirectoryASGI: no FastAPI, Starlette serves the files
+build(PACKAGE, host="asgi")      # DirectoryASGI; FastAPI only carries the live Channel
 # any other host= → ValueError
 ```
 

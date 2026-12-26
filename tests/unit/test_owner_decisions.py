@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import logging
+import signal
 import sqlite3
+import subprocess
+import sys
 import threading
 import time
 import warnings
@@ -86,108 +89,99 @@ def test_apply_html_document_logs_and_keeps_the_fragment(caplog):
     assert "shell-broke" in caplog.text
 
 
-def _poke_by_signal(monkeypatch, mod, fake_kill) -> None:
-    """Drive restart_channel's SIGUSR1 path on any OS, with ``fake_kill`` as os.kill."""
-    monkeypatch.setattr(mod.os, "kill", fake_kill)
-    monkeypatch.setattr(mod.signal, "SIGUSR1", 10, raising=False)
-    monkeypatch.setattr(mod, "_pid_alive", lambda pid: fake_kill(pid, 0) is None)
-
-
-def test_restart_channel_times_out_without_a_clear_result(tmp_path: Path, monkeypatch):
+def _serve_dev_that(monkeypatch, tmp_path: Path, answers):
+    """A living pid whose origin runs ``answers(mod)`` once it has the request."""
     from ux_compose.cli import serve_restart as mod
 
     mod.pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
-    mod.clear_result_path(str(tmp_path)).write_text("ok\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "_pid_alive", lambda pid: True)
+    drop = mod._drop_clear_result
 
-    def fake_kill(pid, sig):
-        if sig == 0:
-            return None
-        return None
+    def then_answer(cwd):
+        out = drop(cwd)
+        threading.Thread(target=answers, args=(mod,), daemon=True).start()
+        return out
 
-    _poke_by_signal(monkeypatch, mod, fake_kill)
-    assert mod.restart_channel(cwd=str(tmp_path), timeout=0.2) == 1
+    monkeypatch.setattr(mod, "_drop_clear_result", then_answer)  # the last step before it waits
+    return mod
 
 
 def test_restart_channel_returns_nonzero_when_clear_fails(tmp_path: Path, monkeypatch):
-    from ux_compose.cli import serve_restart as mod
-
-    mod.pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
-
-    def fake_kill(pid, sig):
-        if sig == 0:
-            return None
-        token = mod.read_restart_request(str(tmp_path))
-        mod.write_clear_result(str(tmp_path), False, token)
-        return None
-
-    _poke_by_signal(monkeypatch, mod, fake_kill)
-    assert mod.restart_channel(cwd=str(tmp_path), timeout=1.0) == 1
+    cwd = str(tmp_path)
+    mod = _serve_dev_that(
+        monkeypatch, tmp_path, lambda m: m.write_clear_result(cwd, False, m.read_restart_request(cwd))
+    )
+    assert mod.restart_channel(cwd=cwd, timeout=10) == 1
 
 
 def test_restart_channel_returns_zero_only_after_clear_ok(tmp_path: Path, monkeypatch):
-    from ux_compose.cli import serve_restart as mod
-
-    mod.pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
-
-    def fake_kill(pid, sig):
-        if sig == 0:
-            return None
-        token = mod.read_restart_request(str(tmp_path))
-        mod.write_clear_result(str(tmp_path), True, token)
-        return None
-
-    _poke_by_signal(monkeypatch, mod, fake_kill)
-    assert mod.restart_channel(cwd=str(tmp_path), timeout=1.0) == 0
+    cwd = str(tmp_path)
+    mod = _serve_dev_that(
+        monkeypatch, tmp_path, lambda m: m.write_clear_result(cwd, True, m.read_restart_request(cwd))
+    )
+    assert mod.restart_channel(cwd=cwd, timeout=10) == 0
 
 
 def test_restart_channel_ignores_a_late_write_for_another_token(tmp_path: Path, monkeypatch):
-    from ux_compose.cli import serve_restart as mod
+    cwd = str(tmp_path)
 
-    mod.pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
+    def late(mod):
+        mod.clear_result_path(cwd).write_text("ok\n", encoding="utf-8")
+        time.sleep(0.1)
+        mod.write_clear_result(cwd, True, "ab" * 16)
 
-    def fake_kill(pid, sig):
-        if sig == 0:
-            return None
-
-        def late():
-            time.sleep(0.05)
-            mod.clear_result_path(str(tmp_path)).write_text("ok\n", encoding="utf-8")
-            time.sleep(0.05)
-            mod.clear_result_path(str(tmp_path)).write_text(
-                f"{'ab' * 16} ok\n", encoding="utf-8"
-            )
-
-        threading.Thread(target=late, daemon=True).start()
-        return None
-
-    _poke_by_signal(monkeypatch, mod, fake_kill)
-    assert mod.restart_channel(cwd=str(tmp_path), timeout=0.35) == 1
+    mod = _serve_dev_that(monkeypatch, tmp_path, late)
+    assert mod.restart_channel(cwd=cwd, timeout=0.5) == 1
 
 
 def test_restart_channel_accepts_its_token_after_a_foreign_write(tmp_path: Path, monkeypatch):
+    cwd = str(tmp_path)
+
+    def late(mod):
+        mod.write_clear_result(cwd, True, "ab" * 16)
+        time.sleep(0.1)
+        mod.write_clear_result(cwd, True, mod.read_restart_request(cwd))
+
+    mod = _serve_dev_that(monkeypatch, tmp_path, late)
+    assert mod.restart_channel(cwd=cwd, timeout=10) == 0
+
+
+def test_a_leftover_pid_file_does_not_hurt_a_stranger(tmp_path: Path, monkeypatch, capsys):
+    """After a killed serve dev its number can belong to any program. SIGUSR1 ended that one."""
     from ux_compose.cli import serve_restart as mod
 
-    mod.pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
-    seen: list[str] = []
+    # On Windows any signal number ends a process, so the test means the same there.
+    monkeypatch.setattr(signal, "SIGUSR1", getattr(signal, "SIGUSR1", 10), raising=False)
+    stranger = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    path = mod.pid_path(str(tmp_path))
+    path.write_text(str(stranger.pid), encoding="utf-8")
+    try:
+        assert mod.restart_channel(cwd=str(tmp_path), timeout=0.2) == 1
+    finally:
+        stranger.communicate(b"\n")
+    assert stranger.returncode == 0  # it ended by itself
+    err = capsys.readouterr().err
+    assert "no running serve dev answered" in err and path.name in err
+    assert path.exists()  # it may be the file of a serve dev that is only slow
 
-    def fake_kill(pid, sig):
-        if sig == 0:
-            return None
 
-        def late():
-            time.sleep(0.05)
-            mod.write_clear_result(str(tmp_path), True, "ab" * 16)
-            time.sleep(0.05)
-            token = mod.read_restart_request(str(tmp_path))
-            seen.append(token)
-            mod.write_clear_result(str(tmp_path), True, token)
+def test_a_damaged_restart_request_is_no_request(tmp_path: Path):
+    """An exception here would end origin's poll thread."""
+    from ux_compose.cli import serve_restart as mod
 
-        threading.Thread(target=late, daemon=True).start()
-        return None
+    mod.restart_request_path(str(tmp_path)).write_bytes(b"\xff\xfe")
+    assert mod.read_restart_request(str(tmp_path)) is None
 
-    _poke_by_signal(monkeypatch, mod, fake_kill)
-    assert mod.restart_channel(cwd=str(tmp_path), timeout=1.0) == 0
-    assert seen and seen[0] and seen[0] != "ab" * 16
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_the_restart_request_is_as_private_as_the_pid_file(tmp_path: Path):
+    from ux_compose.cli import serve_restart as mod
+
+    pid = mod.write_pid(str(tmp_path))
+    mod.write_restart_request(str(tmp_path), "ab" * 16)
+    request = mod.restart_request_path(str(tmp_path))
+    assert request.parent == pid.parent
+    assert (request.stat().st_mode, request.stat().st_uid) == (pid.stat().st_mode, pid.stat().st_uid)
 
 
 def test_clear_result_writes_use_a_distinct_tmp_name(tmp_path: Path, monkeypatch):

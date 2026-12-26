@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -169,6 +170,33 @@ def test_protected_actions_fail_closed_offline():
 )
 def test_the_button_of_a_page_unit_example_counts(package, path, action):
     """The page signs an action the app has, and its args survive the HTML."""
+    res = _press(ROOT / "examples" / package, path, action)
+    assert res.status_code == 200, res.text
+    assert "1</" in str(res.json()["ops"])
+
+
+CARTS = [
+    (doc, i, block)
+    for doc in ("README.md", "START_HERE.md", "docs/guides/SNIPPETS.md")
+    for i, block in enumerate(
+        re.findall(r"```python\n(.*?)```", (ROOT / doc).read_text(encoding="utf-8"), re.S)
+    )
+    if "class Cart(Component)" in block and "button(" in block
+]
+
+
+@pytest.mark.parametrize("block", [c[2] for c in CARTS], ids=[f"{d}-{i}" for d, i, _ in CARTS])
+def test_every_button_of_a_cart_in_the_docs_names_an_action(tmp_path, block):
+    page = tmp_path / "shop" / "routes" / "cart.py"
+    page.parent.mkdir(parents=True)
+    page.write_text(block.split("\napp = App.boot")[0], encoding="utf-8")
+    res = _press(tmp_path / "shop", "/cart", "cart.add", buttons=block.count("button(\""))
+    # The pinned ux-channel still refuses a number under "cart." (ux-channel #226).
+    # Ask for a 200 here once the pin has that fix.
+    assert (res.json().get("error") or {}).get("code") != "not_found", res.text
+
+
+def _press(package, path, action, buttons=1):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -178,14 +206,14 @@ def test_the_button_of_a_page_unit_example_counts(package, path, action):
     app = App.boot("Ex", level=1)
     app.use_channel(asgi_app=asgi)
     app.mount(
-        ROOT / "examples" / package,
+        package,
         asgi_app=asgi,
         base="routes",
         fail_closed=True,
         bind_pages=True,
     )
     client = TestClient(asgi, base_url="https://testserver")
-    intent = intent_from_control(client.get(path).text, action)
-    res = client.post("/ux-channel/action", json=intent, headers={"X-Channel": "1"})
-    assert res.status_code == 200, res.text
-    assert "1</" in str(res.json()["ops"])
+    html = client.get(path).text
+    assert html.count(f'data-channel-action="{action}"') == buttons, html
+    intent = intent_from_control(html, action)
+    return client.post("/ux-channel/action", json=intent, headers={"X-Channel": "1"})

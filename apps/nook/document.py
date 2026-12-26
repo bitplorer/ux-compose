@@ -15,7 +15,14 @@ from ux_dom.dom import link, meta, title
 
 from .settings import OUTPUT_CSS
 
-_plugins = (XElement(), Csp.auto(), Channel.optional())
+_plugins = (
+    XElement(),
+    Csp.auto(
+        style_hosts=("https://fonts.googleapis.com",),
+        font_src=("'self'", "data:", "https://fonts.gstatic.com"),
+    ),
+    Channel.optional(),
+)
 document = Document(
     head=[
         meta(charset="utf-8"),

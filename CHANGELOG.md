@@ -205,6 +205,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cross-OS leftovers of the CLI. `uxcompose build --package` reads its
+  import check as UTF-8 on every OS, so an app's error text is shown on
+  Windows instead of `exit 1`; the `import:` step does the same.
+  `--archive` retries a briefly locked `.tar.gz` like the folder.
+  `doctor --prod --port N` also warns about a listener on `127.0.0.1`,
+  which macOS hides from a `0.0.0.0` bind. `deploy --provider docker`
+  prints a PowerShell line on Windows, `README.RUN.txt` has the Windows
+  commands, and printed `pip install` hints use double quotes (cmd.exe
+  keeps single ones). macOS CI runs the whole unit suite. Printed `cd`
+  lines quote the path. `deploy` turns the folder name into a safe app
+  name (`My App` is `my-app`) and refuses an unsafe `--name`. A port the
+  user may not bind is "cannot bind", not "in use".
+- `uxcompose build --package` / `--archive` replace a bundle completely
+  or not at all: a bundle or archive locked by a running app is named in
+  one line instead of a `PermissionError` traceback, and the old bundle
+  and archive stay as they were. Both new ones are finished before the old
+  pair is touched, the next build undoes one that was killed, and a second
+  build into the same `--out` stops with one line. A leftover work folder
+  or temp archive no longer blocks a build or ships as app source.
+  A stray file there (`.DS_Store`) does not undo a finished build or block
+  the next one, and a link there is refused before anything moves. `--name`
+  may not end in a dot or `.tar.gz`.
+  A read-only source file no longer makes
+  the next build fail on Windows (the bundle's copy is owner-writable;
+  the source keeps its mode). `serve dev --tunnel cloudflare` reads
+  cloudflared's output as UTF-8.
 - `uxcompose serve dev` on Windows no longer leaves its workers running when origin is killed hard (Task Manager, a test timeout, a killed parent). Each run left four processes behind: the channel uvicorn, the ui watchfiles, and their children. Every worker, the Tailwind watch and the tunnel now sit in a Job Object that kills them when origin's handle closes, however origin ends. POSIX is unchanged: a SIGKILLed origin still leaves its workers.
 
 - `uxcompose serve dev` works on Windows. It crashed at once with `AssertionError: pass_fds not supported on Windows`. Same origin + ui + channel processes. On Windows each worker binds `--port` on 127.0.0.1 instead of an inherited `--fd`, `watchfiles` reloads the ui worker on `*.py` (uvicorn `--reload` there stops every process on the console), Ctrl-C ends each child tree with `taskkill /T /F`, and `serve restart-channel` pokes origin through its request token instead of SIGUSR1 (a read that overlaps the token write no longer stops it for the session). Origin routes only to a worker that proves this run's key, so a process that takes a worker port in the moment before uvicorn binds it gets no traffic; serve dev stops with one line instead. Channel never reloads on a ui edit. POSIX is unchanged. `watchfiles` is required for `serve dev` on Windows. CI runs a serve dev smoke test on Linux, macOS and Windows.

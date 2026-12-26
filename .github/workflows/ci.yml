@@ -47,22 +47,8 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" \
             -e ".[dev]"
           echo "$bin" >> "$GITHUB_PATH"
-      # Known macOS failures outside serve dev (not fixed by the portability PR #159).
       - name: Unit tests
-        run: |
-          skip=()
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            skip=(
-              "tests/unit/test_doctor_prod.py::test_port_in_use_warns_on_the_address_the_app_binds[127.0.0.1]"
-              "tests/unit/test_doctor_prod.py::test_port_in_use_warns_on_the_address_the_app_binds[127.0.0.2]"
-              tests/unit/test_doctor_prod.py::test_port_probes_the_given_host
-              tests/unit/test_doctor_prod.py::test_cli_port_warn_does_not_fail
-              tests/unit/test_tailwind_integrity.py::test_is_musl_detects_the_loader
-            )
-          fi
-          args=()
-          for t in "${skip[@]}"; do args+=(--deselect "$t"); done
-          python -m pytest tests/unit -q -rs -p no:randomly "${args[@]}"
+        run: python -m pytest tests/unit -q -rs -p no:randomly
       - name: serve dev smoke (create-app, GET, click, ui reload, restart-channel, stop)
         run: python -m pytest tests/integration/test_serve_dev_smoke.py -v -p no:randomly
 

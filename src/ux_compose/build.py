@@ -215,7 +215,6 @@ def build(
       - ``"require"`` — product Cap Host (cek-runtime via ``App.use_cek``).
         Default. Skipped when ``live="null"``.
         Cap Host ≠ HTTP Product host (ADR 0002).
-      - ``"adapt"`` — compare-only lab
       - ``"off"`` — only with ``live="null"``. A live Channel boots with the Cap Host, so ``build`` raises
 
     lock_timeout:

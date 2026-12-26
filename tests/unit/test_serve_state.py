@@ -73,6 +73,34 @@ def test_restart_clear_keeps_once_cap_use_so_a_replay_is_refused(tmp_path, monke
         store.close()
 
 
+def test_restart_clear_keeps_ticket_revokes(tmp_path, monkeypatch):
+    from ux_channel.devtools import ticket_revoke
+    from ux_channel.host.stores import FileStateStore
+
+    path = tmp_path / STATE_STORE_NAME
+    monkeypatch.setenv(STATE_STORE_ENV, str(path))
+    store = FileStateStore(str(path))
+    store.set("n", 1)
+    key = "ticket/revoked/0123abcd"
+    # The pinned ux-channel has no such store yet; once it has, this checks its real key.
+    revocations = getattr(ticket_revoke, "StateRevocationStore", None)
+    if revocations is not None:
+        revocations(store).revoke("0123abcd", ttl_s=600)
+        assert store.get(key) is not None
+    else:
+        store.set_if_absent(key, 1, ttl_s=600)
+    store.close()
+
+    assert clear_shared_state()
+
+    store = FileStateStore(str(path))
+    try:
+        assert store.get("n") is None
+        assert store.get(key) is not None
+    finally:
+        store.close()
+
+
 def test_prepare_does_not_export_file_store_when_redis_url_set(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")

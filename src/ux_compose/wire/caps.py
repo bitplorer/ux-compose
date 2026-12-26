@@ -373,25 +373,19 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     registry = getattr(channel, "registry", None)
     if registry is None:
         return registered
-    try:
-        names = list(behavior.actions())
-    except Exception:
-        names = []
-    for name in names:
+    for name in behavior.actions():
         get = getattr(registry, "get", None)
         if callable(get) and get(name) is not None:
             continue
 
-        handler = _bridge_handler(behavior, name)
         try:
-            channel.register(name, handler)
-            registered.append(name)
-        except Exception:
-            try:
-                registry.register(name, handler)
-                registered.append(name)
-            except Exception:
-                pass
+            registry.register(name, _bridge_handler(behavior, name))
+        except ValueError as exc:
+            raise ValueError(
+                f"@action {name!r} cannot be served: {exc}. The component id and the method name "
+                "may have ASCII letters, digits and _ (my_box, not my-box)"
+            ) from exc
+        registered.append(name)
     return registered
 
 

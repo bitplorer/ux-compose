@@ -237,11 +237,8 @@ class App:
             if self._behavior is not None and hasattr(self._behavior, "add"):
                 self._behavior.add(c)
         if self._channel is not None and self._behavior is not None:
-            try:
-                from ux_compose.wire.caps import bridge_actions
-                bridge_actions(self._behavior, self._channel)
-            except Exception as exc:
-                self._note("add.bridge_actions", "caps", exc)
+            from ux_compose.wire.caps import bridge_actions
+            bridge_actions(self._behavior, self._channel)
         return self
 
     def mount(self, package_dir, *, asgi_app=None, base: str = "routes", base_directory: str | None = None, fail_closed: bool = True, bind_pages: bool = True, on_surface=None, package_name=None, host: str | None = None):

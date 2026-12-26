@@ -231,6 +231,7 @@ def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
 def test_stop_ends_a_child_and_its_grandchild(tmp_path):
     """Teardown works on this OS (Windows has no killpg) and stops the whole tree,
     like the ui reloader and its worker, or the Tailwind watcher."""
+    from tests.integration.test_serve_dev_smoke import _held
     from ux_compose.cli.serve_dev import _spawn, _stop
 
     out = tmp_path / "grandchild.pid"
@@ -245,13 +246,14 @@ def test_stop_ends_a_child_and_its_grandchild(tmp_path):
             break
         time.sleep(0.05)
     grandchild = int(out.read_text())
-    _stop(child)
-    assert child.poll() is not None
-    for _ in range(100):
-        if not _pid_alive(grandchild):
-            break
-        time.sleep(0.05)
-    assert not _pid_alive(grandchild)
+    with _held(grandchild):
+        _stop(child)
+        assert child.poll() is not None
+        for _ in range(100):
+            if not _pid_alive(grandchild):
+                break
+            time.sleep(0.05)
+        assert not _pid_alive(grandchild)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Job Object + NtResumeProcess are Windows only")

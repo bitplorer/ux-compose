@@ -14,7 +14,8 @@ from typing import Any, Optional
 _OFF_ALIASES = ("off", "0", "false", "no")
 _OFF_REFUSE = (
     'use_cek(off) cannot leave Cap Host live (CekHostCapService / '
-    'kernel_ssot="cek-runtime"). Boot ChannelConfig(cek="off") instead.'
+    'kernel_ssot="cek-runtime"). Boot ChannelConfig(cek="off") instead, '
+    'or build(live="null") without a Channel.'
 )
 
 

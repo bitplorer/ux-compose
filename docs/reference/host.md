@@ -226,8 +226,11 @@ the product path.
 |---------|---------|------|
 | `auto` | FastAPI if importable, else DirectoryASGI | as `asgi` when FastAPI is missing |
 | `fastapi` | FastAPI | closed if FastAPI missing |
-| `asgi` | DirectoryASGI (no FastAPI; Starlette serves the files) | closed if Starlette missing |
+| `asgi` | DirectoryASGI (Starlette serves the files). With a live Channel, a FastAPI app carries it and passes every other request on | closed if Starlette is missing, or FastAPI with a live Channel |
 | other names | — | closed (`ValueError`) |
+
+Your own `asgi_app` must be a FastAPI app to carry the Channel. With any other
+app `build()` raises, unless `live="null"`.
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
 `@asgi.get("/api/...")` returning a dict stays JSON.

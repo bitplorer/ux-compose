@@ -206,7 +206,7 @@ def test_build_document_none_does_not_attach_live_client(tmp_path: Path):
         name="frag_inject",
     )
     app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=1, document=None
+        pkg, name="Demo", host="fastapi", live="auto", level=2, document=None
     )
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
@@ -270,7 +270,7 @@ def test_build_author_document_is_not_double_wrapped(tmp_path: Path):
         )
 
     app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=1, document=document
+        pkg, name="Demo", host="fastapi", live="auto", level=2, document=document
     )
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
@@ -303,7 +303,7 @@ def test_complete_document_fragment_path_is_not_double_wrapped(tmp_path: Path):
         name="frag_complete",
     )
     app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=1, document=None
+        pkg, name="Demo", host="fastapi", live="auto", level=2, document=None
     )
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
@@ -380,7 +380,7 @@ def test_document_page_ships_bridge_only_when_opted_in(tmp_path: Path, bridge: b
         XElement(), Csp.auto(), channel
     )
     _app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=1, document=document
+        pkg, name="Demo", host="fastapi", live="auto", level=2, document=document
     )
     r = asgi_get(asgi, "/hello")
     assert r.status_code == 200

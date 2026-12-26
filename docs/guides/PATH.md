@@ -65,7 +65,7 @@ Product CSS is `uxcompose build` (`ux_compose.tailwind` finds the CLI).
 python3.14 -m venv .venv && source .venv/bin/activate
 pip install -e ".[serve]"    # from this repo; pulls pinned hard-deps
 
-uxcompose create-app myapp --name Shop --level 1 --host auto
+uxcompose create-app myapp --name Shop --host auto
 cd myapp
 pip install -r requirements.txt
 ```
@@ -86,7 +86,7 @@ myapp/
     hello.py          # page unit: stem == class name; render() is a fragment
 ```
 
-`--level auto` attaches Channel/Motion after L1 boot when they import. Pin `--level 1` until Channel is intentional. `--host auto` prefers FastAPI if installed, else a pure ASGI adapter.
+`--level auto`, the default, attaches Channel and Motion. `--level 1` is offline until Channel is intentional: pages render and `app.dispatch(...)` works, but a click in the browser does nothing. `--host auto` prefers FastAPI if installed, else a pure ASGI adapter.
 
 Next:
 

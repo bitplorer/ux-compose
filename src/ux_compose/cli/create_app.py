@@ -11,7 +11,7 @@ def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="uxcompose create-app")
     p.add_argument("dest", help="Destination directory")
     p.add_argument("--name", default="myapp")
-    p.add_argument("--level", default="auto")
+    p.add_argument("--level", default="auto", choices=("auto", "1", "2", "3"))
     p.add_argument("--host", default="auto", choices=("auto", "fastapi", "asgi"))
     p.add_argument(
         "--brand",
@@ -19,7 +19,7 @@ def main(argv: list[str]) -> int:
         help="GET-only nav brand via brand_wrap (Document path; not inside render())",
     )
     args = p.parse_args(argv)
-    level: int | str = "auto" if str(args.level).lower() == "auto" else int(args.level)
+    level: int | str = "auto" if args.level == "auto" else int(args.level)
     try:
         root = create_app(
             args.dest, name=args.name, level=level, host=args.host, brand=args.brand

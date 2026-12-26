@@ -40,7 +40,7 @@ Python **≥ 3.14**. `pip install -e ".[serve]"` pulls the pinned specialist sta
 python3.14 -m venv .venv && source .venv/bin/activate
 pip install -e ".[serve]"    # from this repo
 
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 cd myapp
 uxcompose serve dev
 ```

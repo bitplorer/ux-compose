@@ -108,7 +108,7 @@ How-to: [docs/guides/serve-hmr-tunnel.md](docs/guides/serve-hmr-tunnel.md).
 ## CLI spine
 
 ```bash
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 uxcompose serve dev
 uxcompose build
 uxcompose deploy --provider docker

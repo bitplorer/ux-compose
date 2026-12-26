@@ -786,7 +786,7 @@ def create_app(
     """Create a progressive app with locked product path.
 
     host: ``auto`` | ``fastapi`` | ``asgi`` — gateway at composition root only.
-    level: ``auto`` or 0..3 attach level (complete install; hard-deps).
+    level: ``auto``, or 1 (offline), 2 (Channel), 3 (Channel and Motion).
     brand: optional GET-only nav label via ``brand_wrap`` (Document path).
       ``None`` keeps ``wrap=document``. Never embeds the brand bar in ``render()``.
     """
@@ -798,9 +798,6 @@ def create_app(
     if note:
         print(note, file=sys.stderr)
 
-    root = Path(dest)
-    root.mkdir(parents=True, exist_ok=True)
-
     host_l = (host or "auto").lower()
     if host_l not in ("auto", "fastapi", "asgi"):
         host_l = "auto"
@@ -810,10 +807,15 @@ def create_app(
         level_boot = '"auto"'
         level_repr_py = '"auto"'
     else:
-        lv = max(0, min(3, int(level)))
+        lv = int(level)
+        if lv not in (1, 2, 3):
+            raise ValueError(f"unknown level {level!r}: use auto|1|2|3")
         level_repr = str(lv)
         level_boot = str(lv)
         level_repr_py = str(lv)
+
+    root = Path(dest)
+    root.mkdir(parents=True, exist_ok=True)
 
     brand_label = str(brand).strip() if brand else ""
     if brand_label:

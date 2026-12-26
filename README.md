@@ -57,7 +57,7 @@ Specialists are hard dependencies; there are no per-specialist extras.
 Product path:
 
 ```bash
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 cd myapp
 pip install -r requirements.txt
 uxcompose serve dev

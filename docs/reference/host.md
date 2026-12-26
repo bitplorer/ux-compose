@@ -513,6 +513,37 @@ the middleware, such as the app's own 500 page. Call it before the app starts
 serving. A Cap minted outside a request (a test, a
 script) names no subject, as before.
 
+## Visitor address behind a proxy
+
+uvicorn takes the visitor's address from `X-Forwarded-For` only when the
+sender is in `FORWARDED_ALLOW_IPS` (or `--forwarded-allow-ips`): addresses and
+networks, separated by commas, `127.0.0.1,::1` by default. It reads the header
+from the right and stops at the first address that is not in the list. Never
+use `*`: then it takes the leftmost one, which a visitor can write itself.
+
+Without the address of the proxy in that list, all visitors count as one
+address in a limit per address. That is the safe side.
+
+| Where | What `uxcompose deploy` writes | The app sees |
+|---|---|---|
+| VPS, nginx or Caddy on the same host | nothing; the default fits | the visitor |
+| Docker | nothing | the visitor, once you name your proxy |
+| Fly | `172.16.0.0/16`, where Fly's proxy connects from | the visitor, once you add your app's addresses from `fly ips list` |
+| Render | `--no-proxy-headers`; Render sets `*` and publishes no addresses | the proxy, the same for all |
+| Railway | `--no-proxy-headers`; Railway publishes no addresses | the proxy, the same for all |
+
+- **nginx:** `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+  Caddy sends the header by itself.
+- **nginx or Caddy on the Docker host:** publish the port for that host only
+  and name the bridge, `docker run -p 127.0.0.1:8080:8080 -e
+  FORWARDED_ALLOW_IPS=172.17.0.1 ...`.
+- **A CDN in front:** do not list its networks. Its other customers can send
+  requests from them.
+- `--no-proxy-headers` also leaves `request.url.scheme` at `http`. The visitor
+  cookie reads `X-Forwarded-Proto` itself.
+- Outside the recipes, for example `uxcompose serve prod` or a bundle's
+  `run.sh` on Render, set `FORWARDED_ALLOW_IPS=127.0.0.1` yourself.
+
 ## Attach secret
 
 Outside dev, `Behavior.attach` requires `UX_CHANNEL_SECRET` (or

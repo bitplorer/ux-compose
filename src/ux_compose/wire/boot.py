@@ -139,18 +139,19 @@ def attach_channel(
         app.use_behavior()
         behavior = getattr(app, "_behavior", None)
 
+    if channel is not None and not _is_channel(channel):
+        raise TypeError(f"use_channel(channel=) needs a booted Channel, got {type(channel).__name__}")
+    if asgi_app is not None and not _is_asgi_app(asgi_app):
+        raise TypeError(f"use_channel(asgi_app=) needs a FastAPI app, got {type(asgi_app).__name__}")
+
     # Already a Channel instance — bind only, never boot/attach as asgi
-    if channel is not None and _is_channel(channel):
+    if channel is not None:
         _bind_wire(behavior, channel)
         _bridge(behavior, channel)
         return channel
 
-    asgi = asgi_app if _is_asgi_app(asgi_app) else None
-    if asgi is not None and _is_channel(asgi):
-        asgi = None  # refuse Channel-as-asgi
-
-    # Preferred path: Behavior.attach owns Channel.boot on real ASGI
-    if behavior is not None and hasattr(behavior, "attach") and asgi is not None:
+    # Behavior.attach owns Channel.boot on real ASGI
+    if asgi_app is not None:
         attach_kwargs: dict[str, Any] = {}
         if secret is not None:
             attach_kwargs["secret"] = secret
@@ -158,11 +159,11 @@ def attach_channel(
         # Channel.boot refuses, anything else. The default leaves the
         # process up with no Caps.
         behavior.strict_attach = True
-        behavior.attach(asgi, **attach_kwargs)
+        behavior.attach(asgi_app, **attach_kwargs)
         ch = getattr(behavior, "_wire", None)
         _bridge(behavior, ch)
         if ch is not None:
-            _bind_visitors(ch, asgi)
+            _bind_visitors(ch, asgi_app)
         return ch
 
     # Headless: the secret Behavior.attach would take. DEBUG decides the settings.

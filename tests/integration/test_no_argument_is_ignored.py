@@ -1,0 +1,229 @@
+"""Every argument of ``build()`` and ``use_channel()`` has an effect or raises (#198).
+
+A new argument fails ``test_every_argument_is_in_the_table`` until it has a row.
+"""
+from __future__ import annotations
+
+import inspect
+
+import pytest
+from fastapi import FastAPI
+from starlette.testclient import TestClient
+from ux_channel import Channel, ChannelConfig
+from ux_dom import Document
+from ux_dom.dom import title
+
+from ux_compose import App
+from ux_compose.build import build
+from ux_compose.routing.asgi import DirectoryASGI
+
+SECRET, OTHER = "k" * 48, "o" * 48
+HOSTS = ["asgi", "fastapi"]
+
+
+@pytest.fixture
+def shop(tmp_path, monkeypatch):
+    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UXCOMPOSE_STATE_STORE", "DEBUG"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", SECRET)
+    for folder, text in (("routes", "shop"), ("pages", "other")):
+        (tmp_path / "args_shop" / folder).mkdir(parents=True)
+        (tmp_path / "args_shop" / folder / "index.py").write_text(
+            f"class Index:\n    def render(self):\n        return '<p>{text}</p>'\n", encoding="utf-8"
+        )
+    return tmp_path / "args_shop"
+
+
+def get(result, path="/"):
+    return TestClient(result.asgi).get(path)
+
+
+def offline(shop, host, **arguments):
+    return build(shop, **{"host": host, "live": "null", **arguments})
+
+
+def shell(text):
+    return Document(head=[title(text)], body=[], ensure_csrf_token=False)
+
+
+def refused(match, call, error=ValueError):
+    with pytest.raises(error, match=match):
+        call()
+
+
+# --- build ---------------------------------------------------------------
+
+
+def b_package_dir(shop, host):
+    assert "<p>shop</p>" in get(offline(shop, host)).text
+
+
+def b_name(shop, host):
+    assert offline(shop, host, name="Corner").app.name == "Corner"
+
+
+def b_host(shop, host):
+    assert isinstance(offline(shop, host).asgi, DirectoryASGI if host == "asgi" else FastAPI)
+    refused("unknown host", lambda: offline(shop, "flask"))
+
+
+def b_live(shop, host):
+    assert offline(shop, host).app._channel is None
+    for live in ("auto", "channel"):
+        assert build(shop, host=host, live=live).app._channel is not None
+
+
+def b_level(shop, host):
+    for level in (1, 2, 3):  # with every live= value: test_build_level_live.py
+        assert int(build(shop, host=host, level=level).app.level) == level
+
+
+def b_base(shop, host):
+    assert "<p>other</p>" in get(offline(shop, host, base="pages")).text
+
+
+def b_fail_closed(shop, host):
+    (shop / "routes" / "broken.py").write_text("raise RuntimeError('broken page')\n", encoding="utf-8")
+    refused("broken page", lambda: offline(shop, host), Exception)
+    assert "<p>shop</p>" in get(offline(shop, host, fail_closed=False)).text
+
+
+def b_use_htmx(shop, host):
+    assert "vary" not in get(offline(shop, host)).headers
+    assert get(offline(shop, host, use_htmx=True)).headers["vary"] == "HX-Request"
+
+
+def b_asgi_app(shop, host):
+    async def own(scope, receive, send): ...
+
+    for live in ("auto", "null"):
+        refused("must be a FastAPI app", lambda: build(shop, host=host, live=live, asgi_app=own))
+    api = FastAPI()
+    if host == "asgi":
+        refused("with host='auto' or 'fastapi'", lambda: offline(shop, host, asgi_app=api))
+    else:
+        assert offline(shop, host, asgi_app=api).asgi is api
+
+
+def b_document(shop, host):
+    assert "Shell" in get(offline(shop, host, document=shell("Shell"))).text
+
+
+def b_wrap(shop, host):
+    assert "Shell" not in get(offline(shop, host, document=shell("Shell"), wrap=None)).text
+
+
+def b_cek(shop, host):
+    assert build(shop, host=host, cek="require").app._cek == "require"
+    refused("cannot leave Cap Host live", lambda: build(shop, host=host, cek="off"), RuntimeError)
+    refused("off or require", lambda: offline(shop, host, cek="other"))
+
+
+def b_openapi(shop, host):
+    if host == "asgi":
+        refused("openapi=True has no effect", lambda: offline(shop, host, openapi=True))
+        (shop / "settings.py").write_text("OPENAPI = True\n", encoding="utf-8")
+        refused("openapi=True has no effect", lambda: offline(shop, host))
+        return
+    assert get(offline(shop, host, openapi=True), "/openapi.json").status_code == 200
+    assert get(offline(shop, host, openapi=False), "/openapi.json").status_code == 404
+    refused("openapi=False has no effect", lambda: offline(shop, host, openapi=False, asgi_app=FastAPI()))
+    offline(shop, host, asgi_app=FastAPI())
+    offline(shop, host, openapi=False, asgi_app=FastAPI(openapi_url=None))
+
+
+def b_strict_caps(shop, host):
+    for strict in (True, False):
+        assert offline(shop, host, strict_caps=strict).app._behavior.strict_caps is strict
+
+
+def b_lock_timeout(shop, host):
+    refused("UX_COMPOSE_BUILD_LOCK_TIMEOUT", lambda: offline(shop, host, lock_timeout="nan"))
+
+
+# --- use_channel: host "asgi" means without an ASGI app --------------------
+
+
+def new():
+    return App.boot("args", strict_caps=False)
+
+
+def c_asgi_app(shop, host):
+    api = FastAPI()
+    new().use_channel(asgi_app=api)
+    with TestClient(api) as http:
+        assert http.get("/ux-channel/static/ux-channel.js").status_code == 200
+    refused("needs a FastAPI app, got object", lambda: new().use_channel(asgi_app=object()), TypeError)
+    channel = new().use_channel()._channel
+    refused("needs a FastAPI app, got Channel", lambda: new().use_channel(asgi_app=channel), TypeError)
+    refused("asgi_app already carries a Channel, from ", lambda: new().use_channel(asgi_app=api), RuntimeError)
+
+
+def c_config(shop, host):
+    config = ChannelConfig.development(secret=OTHER, path="/own")
+    if host == "fastapi":
+        refused("cannot use config=", lambda: new().use_channel(asgi_app=FastAPI(), config=config))
+        return
+    app = new().use_channel(config=config)
+    assert app._channel.config == config
+    refused("cannot use config=", lambda: app.use_channel(asgi_app=FastAPI()))
+
+
+def c_secret(shop, host):
+    app = new().use_channel(secret=OTHER, **({"asgi_app": FastAPI()} if host == "fastapi" else {}))
+    assert app._channel.config.secret == OTHER
+    if host == "asgi":  # headless first: the secret moves along
+        assert app.use_channel(asgi_app=FastAPI())._channel.config.secret == OTHER
+    refused("secret=. is empty", lambda: new().use_channel(secret=""))
+
+
+def c_channel(shop, host):
+    channel = Channel.boot(config=ChannelConfig.development(secret=OTHER))
+    if host == "fastapi":
+        refused("cannot use channel=", lambda: new().use_channel(asgi_app=FastAPI(), channel=channel))
+        return
+    assert new().use_channel(channel=channel)._channel is channel
+    refused("needs a booted Channel, got object", lambda: new().use_channel(channel=object()), TypeError)
+
+
+def _rows(prefix):
+    return {name[2:]: row for name, row in list(globals().items()) if name.startswith(prefix)}
+
+
+ROWS = {"build": (build, _rows("b_")), "use_channel": (App.use_channel, _rows("c_"))}
+
+
+@pytest.mark.parametrize("door", ROWS)
+def test_every_argument_is_in_the_table(door):
+    function, rows = ROWS[door]
+    parameters = inspect.signature(function).parameters
+    assert set(rows) == set(parameters) - {"self"}
+    assert not [p for p in parameters.values() if p.kind in (p.VAR_KEYWORD, p.VAR_POSITIONAL)]
+
+
+@pytest.mark.parametrize("host", HOSTS)
+@pytest.mark.parametrize(("door", "argument"), [(door, name) for door, (_f, rows) in ROWS.items() for name in rows])
+def test_the_argument_has_an_effect_or_raises(shop, door, argument, host):
+    ROWS[door][1][argument](shop, host)
+
+
+@pytest.mark.parametrize("carried", [False, True])
+def test_a_second_different_channel_names_both_places_and_no_secret(shop, carried):
+    asgi = {"asgi_app": FastAPI()} if carried else {}
+    app = new().use_channel(secret=SECRET, **asgi)
+    app.use_channel(**asgi).use_channel(secret=SECRET, **asgi).use_channel(config=app._channel.config, **asgi)
+    for arguments, named in (
+        ({"secret": OTHER}, "(secret)"),
+        ({"config": ChannelConfig.development(secret=OTHER, path="/own")}, "config.secret"),
+        ({"channel": Channel.boot(config=ChannelConfig.development(secret=OTHER))}, "(channel)"),
+    ):
+        with pytest.raises(RuntimeError, match="already has a Channel") as caught:
+            app.use_channel(**arguments, **asgi)
+        text = str(caught.value)
+        assert named in text and text.count("test_no_argument_is_ignored.py:") == 2
+        assert SECRET not in text and OTHER not in text
+
+
+def test_only_one_way_to_configure_the_channel(shop):
+    config = ChannelConfig.development()
+    refused("only one of config, secret", lambda: new().use_channel(config=config, secret=SECRET))

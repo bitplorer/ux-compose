@@ -6,11 +6,34 @@ fail loud (hard dependencies). Isolation: product never imports ``ux_channel``.
 """
 from __future__ import annotations
 
+import sys
 from typing import Any, Dict, List, Optional, Type
 
 from ux_compose.component import Component
 from ux_compose.attach_notes import AttachNotes, note, using
 from ux_compose.progressive import Level
+
+
+def _caller() -> str:
+    """``file:line`` of the code outside ux_compose that called in."""
+    frame = sys._getframe(1)
+    while frame.f_back and frame.f_globals.get("__name__", "").partition(".")[0] == "ux_compose":
+        frame = frame.f_back
+    return f"{frame.f_code.co_filename}:{frame.f_lineno}"
+
+
+def _differences(channel: Any, given: dict) -> list[str]:
+    """Names of what *given* asks for and *channel* does not have. Never a value."""
+    found = []
+    if "channel" in given and given["channel"] is not channel:
+        found.append("channel")
+    if "secret" in given and given["secret"] != channel.config.secret:
+        found.append("secret")
+    if "config" in given and given["config"] != channel.config:
+        fields = getattr(channel.config, "__dataclass_fields__", {})
+        found += ["config." + n for n in fields
+                  if getattr(given["config"], n, None) != getattr(channel.config, n)] or ["config"]
+    return found
 
 
 class App:
@@ -25,6 +48,8 @@ class App:
         self._behavior = None
         self._channel = None
         self._channel_asgi = None
+        self._channel_given: dict = {}
+        self._channel_place = "an earlier call"
         self._document = None
         self._author_document = None
         self._motion = False
@@ -92,19 +117,54 @@ class App:
             ) from exc
         return self
 
-    def use_channel(self, **config) -> "App":
-        asgi = config.get("asgi_app")
-        if self._channel is not None and asgi is None:
-            from ux_compose.wire.caps import register_live_channel
+    def use_channel(
+        self, *, asgi_app: Any = None, config: Any = None, secret: str | None = None, channel: Any = None
+    ) -> "App":
+        """Attach the Channel. Every argument is used, or the call raises.
 
-            register_live_channel(self._channel)
-            return self
-        if self._channel is not None and asgi is not None:
-            if getattr(self, "_channel_asgi", None) is asgi:
+        asgi_app: the FastAPI app that carries the Channel. None is headless.
+        secret:   instead of ``UX_CHANNEL_SECRET``
+        config:   a whole ``ChannelConfig``. Headless only
+        channel:  a Channel that is already booted. Headless only
+
+        Give at most one of the last three. A later call may repeat them or
+        leave them out. A headless Channel moves to the first ``asgi_app``.
+        """
+        asgi = asgi_app
+        given = {k: v for k, v in (("config", config), ("secret", secret), ("channel", channel)) if v is not None}
+        if len(given) > 1:
+            raise ValueError(f"use_channel() takes only one of {', '.join(given)}")
+        if secret == "":
+            raise ValueError("use_channel(secret=) is empty: leave it out to use UX_CHANNEL_SECRET")
+        place = _caller()
+        if self._channel is not None:
+            moves = asgi is not None and asgi is not self._channel_asgi
+            other = _differences(self._channel, given) if self._channel_given or not moves else []
+            if other:
+                raise RuntimeError(
+                    f"this App already has a Channel, from {self._channel_place}. "
+                    f"use_channel() at {place} asks for another one ({', '.join(other)})"
+                )
+            given = self._channel_given or given
+            if not moves:
                 from ux_compose.wire.caps import register_live_channel
 
                 register_live_channel(self._channel)
                 return self
+        if asgi is not None:
+            for name in ("config", "channel"):
+                if name in given:
+                    raise ValueError(
+                        f"use_channel(asgi_app=...) cannot use {name}=: there the Channel is configured by "
+                        "secret=, UX_CHANNEL_SECRET, REDIS_URL and DEBUG"
+                    )
+            carried = getattr(getattr(asgi, "state", None), "ux_compose_channel", None)
+            if carried is not None:
+                raise RuntimeError(
+                    f"this asgi_app already carries a Channel, from {carried}. "
+                    f"use_channel() at {place} would add a second one that gets no request"
+                )
+        if self._channel is not None:
             behavior = self._behavior
             if behavior is not None and getattr(behavior, "_wire", None) is not None:
                 behavior._wire = None
@@ -117,7 +177,7 @@ class App:
             from ux_compose.wire.boot import attach_channel
             from ux_compose.wire.caps import register_live_channel
 
-            ch = attach_channel(self, **config)
+            ch = attach_channel(self, asgi_app=asgi, **given)
             if ch is None:
                 raise RuntimeError(
                     "Channel attach returned no channel; refusing to continue without Caps"
@@ -128,6 +188,10 @@ class App:
                 check_cek(ch, self._cek)
             self._channel = ch
             self._channel_asgi = asgi
+            self._channel_given = given
+            self._channel_place = place
+            if asgi is not None:
+                asgi.state.ux_compose_channel = place
             self._level = max(self._level, Level.L2)
             register_live_channel(ch)
         except ImportError as exc:

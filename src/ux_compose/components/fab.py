@@ -1,6 +1,6 @@
 """Drop-in FAB — floating action with an optional speed-dial menu.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``actions`` (tuple[tuple[str, str], ...] — same type as ``ACTIONS``),
 ``shell`` (bool; ``False`` is the FAB/menu only, no demo kicker/title/lede card).
 Subclass may still override ``ACTIONS`` / ``on_run(key)``; instance attrs win.

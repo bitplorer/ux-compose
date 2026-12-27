@@ -348,7 +348,7 @@ def test_scaffold_hello_inc_intent_http_401_without_cap_200_with_minted(tmp_path
         name="inc401",
         host="fastapi",
         live="auto",
-        level=1,
+        level=2,
         document=document,
         wrap=document,
         cek="require",

@@ -16,6 +16,7 @@ not a second SSoT.
 """
 from __future__ import annotations
 
+import errno
 from dataclasses import dataclass
 from email.utils import formatdate
 from pathlib import Path
@@ -43,7 +44,7 @@ class _Static:
 class _StaticDirASGI:
     """Serve files under ``prefix`` from a directory. No FastAPI required.
 
-    Used when the host is ``DirectoryASGI`` (no ``.mount``). Path traversal
+    Used for a bare ASGI callable (no ``.mount``). Path traversal
     is rejected. Unknown paths fall through to ``inner``.
     """
 
@@ -163,8 +164,8 @@ class WebAssets:
     def mount_css(self, asgi: Any, *, url: str = CSS_URL_PREFIX) -> Any:
         """Attach compiler output at ``/css``.
 
-        FastAPI/Starlette (``asgi.mount``): mutates in place, returns ``asgi``.
-        Pure ASGI (``DirectoryASGI``): returns a wrapper that serves the
+        Both hosts (``asgi.mount``): mutates in place, returns ``asgi``.
+        Any other ASGI callable: returns a wrapper that serves the
         directory then falls through. ``asgi is None`` raises — silent skip
         was the leftover that 404'd stylesheets.
         """
@@ -182,9 +183,20 @@ class WebAssets:
                     "WebAssets.mount_css needs starlette/fastapi StaticFiles "
                     "to mount on this host."
                 ) from e
+
+            class CssFiles(StaticFiles):
+                def lookup_path(self, path: str) -> Any:
+                    try:
+                        return super().lookup_path(path)
+                    except OSError as e:
+                        # Windows: a name like "?" cannot exist. Starlette would answer 500.
+                        if e.errno != errno.EINVAL:
+                            raise
+                        return "", None
+
             asgi.mount(
                 url,
-                StaticFiles(directory=str(self.static.css), check_dir=False),
+                CssFiles(directory=str(self.static.css), check_dir=False),
                 name="css",
             )
             return asgi

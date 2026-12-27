@@ -320,7 +320,7 @@ Q13 also covers the verb-helper adoption. `test_cli_add.py::test_copy_keeps_kit_
 
 ### 9.5 Known limits
 - A `render(*args)` with no required params never reports missing data. This is by design.
-- `_ux_in_render` is per instance, so recursive `self.render()` calls inside `render` pass through without replay.
+- The outermost `render` runs on a copy of the instance, and `_ux_in_render` is set on that copy, so recursive `self.render()` calls inside `render` pass through without replay.
 
 
 ## Addendum (0.2.0, chore/remove-deprecations)

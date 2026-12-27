@@ -587,6 +587,17 @@ def scan_requirements(path: Path) -> RequirementsScan:
     return RequirementsScan(problem, unchecked, names)
 
 
+def cd_command(path: Path) -> str:
+    """The ``cd`` line to print: sh and PowerShell both take it, and neither expands the path."""
+    text = str(path)
+    if sys.platform != "win32":
+        return f"cd {shlex.quote(text)}"
+    cd = "cd -LiteralPath" if "[" in text else "cd"  # PowerShell: a plain cd reads [1] as a wildcard
+    if re.search("[$`\u2018-\u201e]", text):  # PowerShell also reads curly quotes as quotes
+        return f"{cd} '" + re.sub("(['\u2018-\u201b])", r"\1\1", text) + "'"
+    return f'{cd} "{text}"'
+
+
 class ComposeRefError(RuntimeError):
     """create-app cannot tell which ux-compose the requirements should pin."""
 
@@ -606,7 +617,7 @@ def _git(checkout: Path, *args: str) -> str | None:
 
 _SUPPORTED_INSTALLS = (
     "create-app supports two ux-compose installs: git at a commit "
-    f"(pip install 'ux-compose @ git+{COMPOSE_GIT}@<sha>') or an editable git "
+    f'(pip install "ux-compose @ git+{COMPOSE_GIT}@<sha>") or an editable git '
     "checkout (pip install -e <checkout>). Install one, then rerun."
 )
 
@@ -699,9 +710,12 @@ README = dedent('''\
         level={level_repr_py},
         document=document,
         wrap={wrap_expr},
-        cek="require",   # product Cap Host via App.use_cek (skip if live=null)
+        cek="require",   # product Cap Host via App.use_cek (waits for a Channel)
     )
     ```
+
+    Without a Channel (`level=1` or `live="null"`) pages render, but a click on
+    a `control()` button does nothing. `build()` logs a warning for each component.
 
     Host is set **only** in `build(host=...)` — swap without rewriting page units.
 
@@ -786,7 +800,7 @@ def create_app(
     """Create a progressive app with locked product path.
 
     host: ``auto`` | ``fastapi`` | ``asgi`` — gateway at composition root only.
-    level: ``auto`` or 0..3 attach level (complete install; hard-deps).
+    level: ``auto``, or 1 (offline), 2 (Channel), 3 (Channel and Motion).
     brand: optional GET-only nav label via ``brand_wrap`` (Document path).
       ``None`` keeps ``wrap=document``. Never embeds the brand bar in ``render()``.
     """
@@ -798,22 +812,24 @@ def create_app(
     if note:
         print(note, file=sys.stderr)
 
-    root = Path(dest)
-    root.mkdir(parents=True, exist_ok=True)
-
     host_l = (host or "auto").lower()
     if host_l not in ("auto", "fastapi", "asgi"):
-        host_l = "auto"
+        raise ValueError(f"unknown host {host!r}: use auto|fastapi|asgi")
 
     if isinstance(level, str) and level.lower() == "auto":
         level_repr = "auto"
         level_boot = '"auto"'
         level_repr_py = '"auto"'
     else:
-        lv = max(0, min(3, int(level)))
+        lv = int(level)
+        if lv not in (1, 2, 3):
+            raise ValueError(f"unknown level {level!r}: use auto|1|2|3")
         level_repr = str(lv)
         level_boot = str(lv)
         level_repr_py = str(lv)
+
+    root = Path(dest)
+    root.mkdir(parents=True, exist_ok=True)
 
     brand_label = str(brand).strip() if brand else ""
     if brand_label:

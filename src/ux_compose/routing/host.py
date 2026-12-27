@@ -23,6 +23,20 @@ KIND_FASTAPI = "fastapi"
 KIND_ASGI = "asgi"
 
 
+def check(host: str, asgi_app: Any = None) -> str:
+    """The normalized host. ValueError for an unknown one, or an app that cannot take the pages."""
+    want = (host or "auto").lower().strip()
+    if want not in ("auto", "fastapi", "asgi"):
+        raise ValueError("unknown host %r — use auto|fastapi|asgi" % host)
+    fastapi = hasattr(asgi_app, "include_router") and hasattr(asgi_app, "state")  # an APIRouter has no state
+    if asgi_app is not None and (want == "asgi" or not fastapi):
+        raise ValueError(
+            "asgi_app must be a FastAPI app, with host='auto' or 'fastapi'. "
+            "For another ASGI app leave asgi_app out and mount the app that build() returns"
+        )
+    return want
+
+
 def open(
     *,
     name: str = "App",
@@ -35,24 +49,17 @@ def open(
     host:
       auto     — FastAPI if importable, else DirectoryASGI
       fastapi  — fail closed if FastAPI missing
-      asgi     — DirectoryASGI (no Starlette)
-      other    — ValueError
+      asgi     — DirectoryASGI (Starlette serves the files); None here, bind() makes it
+      other    — ValueError, and so is an asgi_app that is no FastAPI app
 
     openapi:
       False (default) — FastAPI ``docs_url`` / ``redoc_url`` / ``openapi_url``
         are None so product pages can own ``/docs``.
       True — Swagger / ReDoc / OpenAPI JSON at the FastAPI defaults.
     """
-    want = (host or "auto").lower().strip()
-    if want not in ("auto", "fastapi", "asgi"):
-        raise ValueError(
-            "unknown host %r — use auto|fastapi|asgi" % (host or want)
-        )
-
+    want = check(host, asgi_app)
     if asgi_app is not None:
-        if hasattr(asgi_app, "include_router"):
-            return asgi_app, KIND_FASTAPI
-        return asgi_app, KIND_ASGI
+        return asgi_app, KIND_FASTAPI
 
     if want in ("auto", "fastapi"):
         try:
@@ -83,7 +90,7 @@ def bind(
 ) -> Any:
     """Attach Document runtimes + page routes. Returns the ASGI app.
 
-    ``document`` is mounted (CSP middleware, SafeStatic) on FastAPI.
+    ``document`` is mounted on both hosts: CSP middleware and SafeStatic.
     ``wrap`` is the HTML shell for page GET.
 
     ``build()`` passes the author Document as ``wrap`` and the (possibly
@@ -103,22 +110,28 @@ def bind(
     if not core.records:
         core.discover()
 
+    if kind != KIND_FASTAPI:
+        from ux_compose.routing.asgi import DirectoryASGI
+
+        if isinstance(asgi, DirectoryASGI):
+            if wrap is not None and getattr(asgi, "document", None) is None:
+                asgi.document = wrap
+            if partial is not None:
+                asgi.partial = partial
+        else:
+            pages = DirectoryASGI(core, document=wrap, partial=partial)
+            if hasattr(asgi, "include_router"):
+                asgi.router.default = pages  # after the Channel and every later route or mount
+            else:
+                asgi = pages
+
+    if document is not None and hasattr(document, "mount") and hasattr(asgi, "add_middleware"):
+        document.mount(asgi)
+        if mounted is not None:
+            mounted.append("document")
+
     if kind == KIND_FASTAPI:
-        if document is not None and hasattr(document, "mount") and hasattr(asgi, "add_middleware"):
-            document.mount(asgi)
-            if mounted is not None:
-                mounted.append("document")
         from ux_compose.routing import fastapi as http
 
         http.bind(asgi, core, document=wrap, resolve_unit=resolve_unit, partial=partial)
-        return asgi
-
-    from ux_compose.routing.asgi import DirectoryASGI
-
-    if isinstance(asgi, DirectoryASGI):
-        if wrap is not None and getattr(asgi, "document", None) is None:
-            asgi.document = wrap
-        if partial is not None:
-            asgi.partial = partial
-        return asgi
-    return DirectoryASGI(core, document=wrap, partial=partial)
+    return asgi

@@ -19,6 +19,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -32,6 +33,8 @@ from ux_compose.scaffold import create_app
 from tests.intent_from_control import intent_from_control
 
 WINDOWS = sys.platform == "win32"
+# Every wait ends on its signal or when serve dev exits: this only decides when a hang fails.
+HANG = 240
 
 
 def _free_port() -> int:
@@ -49,6 +52,23 @@ def _binds(port: int) -> bool:
         except OSError:
             return False
         return True
+
+
+@contextmanager
+def _held(pid: int):
+    """Keep the number `pid` for its process, also after that ends, so `_pid_alive`
+    never answers for a stranger. Windows gives a number away at once, but not
+    while a handle is open."""
+    if not WINDOWS:
+        yield
+        return
+    import _winapi
+
+    handle = _winapi.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    try:
+        yield
+    finally:
+        _winapi.CloseHandle(handle)
 
 
 def _wait(fn, timeout: float, what: str, log: Path, proc: subprocess.Popen):
@@ -103,7 +123,7 @@ def _stop(proc: subprocess.Popen) -> bool:
         return True
     try:
         os.kill(proc.pid, signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGINT)
-        proc.wait(timeout=30)
+        proc.wait(timeout=HANG)
         return True
     except (OSError, subprocess.TimeoutExpired):
         _kill_tree(proc)
@@ -121,8 +141,8 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
     root, port, log, env, proc = _start(tmp_path)
     base = f"http://127.0.0.1:{port}"
     try:
-        with httpx.Client(base_url=base, timeout=10) as client:
-            _wait(lambda: client.get("/").status_code == 200, 90, "GET / 200", log, proc)
+        with httpx.Client(base_url=base, timeout=HANG) as client:
+            _wait(lambda: client.get("/").status_code == 200, HANG, "GET / 200", log, proc)
             ports, channel_pid = _ports(log)
 
             def click() -> None:
@@ -146,7 +166,7 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             )
             _wait(
                 lambda: "+1 reloaded" in client.get("/hello").text,
-                60,
+                HANG,
                 "ui worker reload after a hello.py edit",
                 log,
                 proc,
@@ -157,31 +177,47 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             click()
 
             # restart-channel is the one explicit way to restart it.
-            done = subprocess.run(
-                [sys.executable, "-m", "ux_compose.cli", "serve", "restart-channel"],
-                cwd=root,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=60,
-            )
-            assert done.returncode == 0, done.stdout + done.stderr
-            _wait(
-                lambda: "channel worker restarted" in log.read_text(errors="replace"),
-                30,
-                "channel restart",
-                log,
-                proc,
-            )
-            assert not _pid_alive(channel_pid)
+            with _held(channel_pid):
+                done = subprocess.run(
+                    [sys.executable, "-m", "ux_compose.cli", "serve", "restart-channel"],
+                    cwd=root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=HANG,
+                )
+                assert done.returncode == 0, done.stdout + done.stderr
+                _wait(
+                    lambda: "channel worker restarted" in log.read_text(errors="replace"),
+                    HANG,
+                    "channel restart",
+                    log,
+                    proc,
+                )
+                assert not _pid_alive(channel_pid)
             click()
     finally:
         stopped = _stop(proc)
     assert stopped, f"serve dev did not stop\n{log.read_text(errors='replace')}"
-    deadline = time.time() + 10
+    deadline = time.time() + 60  # the workers are gone already or outlive it
     while time.time() < deadline and not all(_binds(p) for p in [port, *ports]):
         time.sleep(0.2)
     assert all(_binds(p) for p in [port, *ports]), log.read_text(errors="replace")
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows gives a pid away as soon as its last handle closes")
+def test_a_held_pid_is_not_given_away():
+    import _winapi
+
+    proc = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    with _held(proc.pid):
+        proc.kill()
+        proc.wait()
+        proc._handle.Close()  # as serve does with the old worker
+        # Raises when the number is free. A new process could have it then.
+        _winapi.CloseHandle(_winapi.OpenProcess(0x1000, False, proc.pid))
+        assert not _pid_alive(proc.pid)
+    proc.stdin.close()
 
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows Job Object; a SIGKILLed POSIX origin leaves its workers")
@@ -190,19 +226,20 @@ def test_a_hard_killed_origin_takes_its_workers_with_it(tmp_path):
     parent) runs no teardown. The workers must still go with it."""
     root, port, log, env, proc = _start(tmp_path)
     try:
-        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10) as client:
-            _wait(lambda: client.get("/").status_code == 200, 90, "GET / 200", log, proc)
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=HANG) as client:
+            _wait(lambda: client.get("/").status_code == 200, HANG, "GET / 200", log, proc)
         ports, channel_pid = _ports(log)
         pidfile = root / ".uxcompose-serve-dev.pid"
-        _wait(pidfile.is_file, 10, "origin pidfile", log, proc)
+        _wait(pidfile.is_file, HANG, "origin pidfile", log, proc)
         origin = int(pidfile.read_text(encoding="utf-8"))  # origin itself, not a venv launcher
-        subprocess.run(["taskkill", "/F", "/PID", str(origin)], capture_output=True, check=True)
-        deadline = time.time() + 10
-        while time.time() < deadline and (
-            _pid_alive(channel_pid) or not all(_binds(p) for p in ports)
-        ):
-            time.sleep(0.2)
-        assert not _pid_alive(channel_pid), "channel worker outlived origin"
+        with _held(channel_pid):
+            subprocess.run(["taskkill", "/F", "/PID", str(origin)], capture_output=True, check=True)
+            deadline = time.time() + 60  # the job object kills them at once
+            while time.time() < deadline and (
+                _pid_alive(channel_pid) or not all(_binds(p) for p in ports)
+            ):
+                time.sleep(0.2)
+            assert not _pid_alive(channel_pid), "channel worker outlived origin"
         assert all(_binds(p) for p in ports), "a worker still holds its port"
     finally:
         _stop(proc)

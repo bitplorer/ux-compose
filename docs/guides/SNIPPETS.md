@@ -40,7 +40,7 @@ Every block is meant to run (or to be the exact fragment you drop into a running
 Sole product lifecycle CLI is uxcompose. uxdom stays pure-dom (doctor / lint / profile / add).
 
 ```bash
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 cd myapp
 uxcompose serve dev
 uxcompose deploy --provider docker
@@ -133,7 +133,7 @@ print(result.ok, result.diagnostics)
 Sole product CLI is uxcompose. Isolation Law: product modules never import Channel at cold import.
 
 ```bash
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 cd myapp
 uxcompose serve dev
 uxcompose doctor .
@@ -231,7 +231,7 @@ app, asgi, bundle = build(
     live="auto",    # auto | channel | null
     level="auto",
     base="routes",
-    cek="require",  # product Cap Host; Channel.boot applies the adapter (skip if live=null)
+    cek="require",  # product Cap Host; Channel.boot applies the adapter (waits for a Channel)
 )
 print(app.name, app.level, bundle)
 ```
@@ -277,7 +277,7 @@ print(int(app.level), app.level.label)   # 1 offline interactive
 app.use_host("fastapi")                  # auto | fastapi | asgi
 # app.use_channel(asgi_app=api)          # Level 2 — Isolation-safe wire/ import
 # app.use_motion()                       # Level 3
-# app.use_cek()                          # product Cap; mode="adapt" is compare-only lab
+# app.use_cek()                          # product Cap (cek-runtime Host via Channel)
 
 assert Level.L1.value == 1
 ```

@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A request without a visitor (a write or a WebSocket with no valid cookie and
+  no login) reads the session defaults (#183). uvicorn can start it in a copy of
+  the context of the request before it on the same connection, and it then read
+  that visitor's values.
+- What runs outside `VisitorMiddleware`, such as an app's own handler for
+  unhandled exceptions (the 500 page), no longer sees the visitor of an earlier
+  request on the same connection (#189). Middleware outside it that calls
+  `current_subject()` while it passes a message on now gets `None`; use
+  `ux_compose.visitor.identity(scope)` for the logged-in user.
+- `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
+  nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
+  nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).
+  The FastAPI host is unchanged. The `attach_live_client` script tags carry
+  the nonce on both hosts; the policy blocked them before.
+- `host="asgi"` serves `/ux-dom/static/*` (`x_element.js` was a 404) through
+  the same `document.mount` call as FastAPI, and `/css/*` carries the policy.
+  `DirectoryASGI` has Starlette's `add_middleware`, `add_route` and `mount`,
+  so types, caching, HEAD and 405 match FastAPI. `WebAssets.mount_css` returns
+  that host itself, not a wrapper (#146).
+- **Breaking:** `host="asgi"` needs Starlette (a declared dependency) to serve
+  those files; without it `build()` raises. The docs promised it did not.
+- `GET /css/%3F` on Windows is a 404 with the policy on both hosts. It was a
+  500 without it on FastAPI.
+- A Cap for one `@action` runs that action and no other. Client data could
+  choose a different registered action behind `bridge_actions`, and it ran as
+  Cap-verified. The bridge now takes the name from the registration only
+  (#186).
 - Typed per-visitor kit strings are capped like the search queries, so a
   visitor cannot park a request-sized string in the session store: chat
   and limited-note text 500, form-layout values 500, tags-input draft and
@@ -18,6 +45,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tags input holds at most `MAX_TAGS` (20) tags. Newsletter, signup and
   login refuse an email over 254 characters, posted or stored, instead of
   accepting its first 254 (the store keeps 255 so a cut address is seen).
+- **Breaking:** slots passed to `render(...)` hold for that render only
+  (#176). They stayed on the one instance that serves every visitor, so a
+  kit page on a `[title].py` route showed one visitor's URL in the next
+  visitor's page. Every outermost `render` now runs on a copy of the instance,
+  with or without parameters, so what it sets on `self` ends with it, and two
+  renders at once no longer lose the stored constructor parameters. What to
+  change:
+  - `app.behavior.get("stepper").render(steps=...)` to set a widget up: write
+    `app.add(Stepper(steps=...))` or a subclass. Actions and morphs do not see
+    a slot passed to `render`.
+  - A value cached or counted on `self` in `render`, also in a
+    `RefState(shared=True)`: set it in an action or when the app starts.
+  - A list or dict changed in place (`self.rows.append(...)`) is still the
+    shared one, and a slot backed by a state field, such as `Avatar(name)`,
+    still writes that state (#177).
+- A slot given to the constructor is on the instance, so actions see it, also
+  before the first render. `render` no longer puts it back over what an action
+  has set: a dismissed `Toast(items=...)` row came back.
 - **Breaking:** `Chat.peer_done` (the house's reply into the shared room)
   needs the `chat.peer` Cap. It was public (`caps=()`), so any visitor
   could POST it through a host `/act` door and push the room's 100-row
@@ -44,9 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [host reference](docs/reference/host.md#visitor-identity).
 - A logged-in identity that starts with `anon:` is not accepted as the
   subject, so a login cannot take an anonymous visitor's state.
-- `uxcompose serve restart-channel` keeps once-Cap use records
-  (`cek/once/`) when it empties the shared sqlite bag, so a spent
-  once-Cap is still refused after the restart.
+- `uxcompose serve restart-channel` keeps ux-channel's records of used
+  once-Caps and nonces and of revoked tickets when it empties the shared
+  sqlite bag, so all three are still refused after the restart.
 - `host="asgi"` no longer decodes a page path a second time. `/%2561dmin`
   served `/admin` there and got past a middleware that compares
   `scope["path"]`; a path parameter `100%25` arrived as `100%`. FastAPI was
@@ -55,8 +100,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/admin/`, `/admin//` and `/team/1/edit%0A` served the page past the same
   guard. A trailing slash is now a 307 to the exact path, as on FastAPI; the
   others are a 404. `/item/%7Bid%7D` is no longer a 500 (#171).
-- An unknown websocket on `host="asgi"` is refused with a 403, as on FastAPI.
-  It was a 500 with a traceback (#171).
 - The `uxcompose serve dev` origin forwards the path as the browser sent it.
   `/a%2Fb`, `/100%25` and `/%2561` reached the worker decoded once too often.
   A redirect from a FastAPI page no longer sends the browser to the worker's port.
@@ -177,11 +220,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cross-OS leftovers of the CLI. `uxcompose build --package` reads its
+  import check as UTF-8 on every OS, so an app's error text is shown on
+  Windows instead of `exit 1`; the `import:` step does the same.
+  `--archive` retries a briefly locked `.tar.gz` like the folder.
+  `doctor --prod --port N` also warns about a listener on `127.0.0.1`,
+  which macOS hides from a `0.0.0.0` bind. `deploy --provider docker`
+  prints a PowerShell line on Windows, `README.RUN.txt` has the Windows
+  commands, and printed `pip install` hints use double quotes (cmd.exe
+  keeps single ones). macOS CI runs the whole unit suite. Printed `cd`
+  lines quote the path. `deploy` turns the folder name into a safe app
+  name (`My App` is `my-app`) and refuses an unsafe `--name`. A port the
+  user may not bind is "cannot bind", not "in use".
+- `uxcompose build --package` / `--archive` replace a bundle completely
+  or not at all: a bundle or archive locked by a running app is named in
+  one line instead of a `PermissionError` traceback, and the old bundle
+  and archive stay as they were. Both new ones are finished before the old
+  pair is touched, the next build undoes one that was killed, and a second
+  build into the same `--out` stops with one line. A leftover work folder
+  or temp archive no longer blocks a build or ships as app source.
+  A stray file there (`.DS_Store`) does not undo a finished build or block
+  the next one, and a link there is refused before anything moves. `--name`
+  may not end in a dot or `.tar.gz`.
+  A read-only source file no longer makes
+  the next build fail on Windows (the bundle's copy is owner-writable;
+  the source keeps its mode). `serve dev --tunnel cloudflare` reads
+  cloudflared's output as UTF-8.
 - `uxcompose serve dev` on Windows no longer leaves its workers running when origin is killed hard (Task Manager, a test timeout, a killed parent). Each run left four processes behind: the channel uvicorn, the ui watchfiles, and their children. Every worker, the Tailwind watch and the tunnel now sit in a Job Object that kills them when origin's handle closes, however origin ends. POSIX is unchanged: a SIGKILLed origin still leaves its workers.
 
 - `uxcompose serve dev` works on Windows. It crashed at once with `AssertionError: pass_fds not supported on Windows`. Same origin + ui + channel processes. On Windows each worker binds `--port` on 127.0.0.1 instead of an inherited `--fd`, `watchfiles` reloads the ui worker on `*.py` (uvicorn `--reload` there stops every process on the console), Ctrl-C ends each child tree with `taskkill /T /F`, and `serve restart-channel` pokes origin through its request token instead of SIGUSR1 (a read that overlaps the token write no longer stops it for the session). Origin routes only to a worker that proves this run's key, so a process that takes a worker port in the moment before uvicorn binds it gets no traffic; serve dev stops with one line instead. Channel never reloads on a ui edit. POSIX is unchanged. `watchfiles` is required for `serve dev` on Windows. CI runs a serve dev smoke test on Linux, macOS and Windows.
 
 - The serve dev origin keeps repeated headers apart. Two `Set-Cookie` headers became one broken header, and a repeated request header kept one value. WebSocket subprotocols now pass through to the worker. The serve banners print `http://127.0.0.1:PORT` instead of `0.0.0.0`, and keep the brackets of an IPv6 host.
+
+- `uxcompose build` no longer crashes with a `TimeoutExpired` traceback when the app takes over 30 seconds to import, as on a busy machine. The import step allows 120 seconds, like `--package`, and then fails with one line. A Tailwind compile that takes over 180 seconds is one line too, also in `--check`.
+
+- **Breaking:** `build(live="auto")` raises when Channel, the Cap Host or Motion cannot attach (#192). It started the app without them and said nothing. `live="null"` is the way to start without Channel; an unknown `live=` value raises `ValueError`. `cek="off"` with a Channel raises too; the Cap Host stayed on.
+
+- **Breaking:** `build(level=1)` attaches no Channel (#199), as the docs say. `live="auto"` attached it anyway, also in an app from `create-app --level 1`. `level=1` with `live="channel"` and `level=2` or `3` with `live="null"` raise `ValueError`. So does any level other than 1 to 3: `build` treated 0 as 1, and `create-app` refuses it too. The quickstarts leave `--level 1` out, so their app answers clicks.
+
+- **Breaking:** `cek=` is `require` or `off` (#196). `adapt` is gone and raises `ValueError`: the app said `adapt` while the Cap Host decided. `use_cek()` no longer changes a running Channel. It raises when the Channel was booted with another Cap service, and so does a `use_channel()` after `use_cek(mode="off")`. Pick the service with `ChannelConfig(cek=...)`.
+
+- **Breaking:** `app.mount(asgi_app=)` raises for an app that is no FastAPI app, for `host="asgi"` and for `bind_pages=False` (#204). The pages went nowhere, or `host=` was ignored. Gone: `base_directory=`, its second name for `base=`, and `package_name=` of `app.mount()`, `mount_surfaces()` and `scan_surfaces()`, which was dropped when no such package could be imported. `create_app(host=)` raises for an unknown host; it wrote `auto`.
+
+- Without a Channel (`level=1` or `live="null"`) the page no longer loads `ux-channel.js`, which nothing served (#202). `build()` logs one warning for each component in `routes/` with live actions, because a click on them does nothing there.
+
+- **Breaking:** `build()` and `use_channel()` use every argument or raise (#198). They accepted these and ignored them: `use_channel(asgi_app=, config=)`, any argument of a second `use_channel()`, an object that is no FastAPI app or no Channel; for `build()`, an `asgi_app` that is no FastAPI app, or with `host="asgi"`; `openapi=` with `host="asgi"` or your own app.
+
+- **Breaking:** an `@action` that Channel cannot serve stops the app at startup (#188). An id such as `my-box` is fine in HTML but not in an action name. Such an action worked in `app.dispatch(...)` and was missing live, without a message. The error names the action and what is wrong with its name. `App.boot(level=2)` and `level=3` raise attach errors too; they were only a note. The checkout dialog of the demo shops had such an id and now opens.
+
+- `build(host="asgi")` with a live Channel answers actions (#194). The pages rendered, but there was no Channel endpoint and their buttons did nothing. A FastAPI app now carries the Channel, at the same path and with the same secret as `host="fastapi"`, and passes every other request on. **Breaking:** an `asgi_app` that cannot carry the Channel raises; it was dropped without a message. `use_channel()` without an app takes `UX_CHANNEL_SECRET` or `UX_BEHAVIOR_SECRET` too, with the production settings unless `DEBUG` is on; it used a random secret and the development settings. A WebSocket on a path without a route is closed (403) with `host="asgi"`; it was a 500.
 
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).
 
@@ -454,6 +541,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `build()` does not pop a package out of `sys.modules` while another
   thread is importing a child of that package, so that import does not
   raise `KeyError`.
+- `make nook` builds `/css/output.css` before it serves; it was a 404 on a
+  clean checkout (#139). `apps/nook/README.md` gives the build command for
+  the other ways to run it.
+- `make nook` and `make pulseboard` start in a fresh shell: they default to
+  `DEBUG=1` and listen on 127.0.0.1 only. They exited with "attach() requires
+  UX_CHANNEL_SECRET". `make nook DEBUG=0` is production mode and still refuses
+  to start without a secret.
+- Nook's production CSP lists Google Fonts, as Pulseboard's does; browsers
+  blocked its stylesheet and fonts.
 
 ### Changed
 

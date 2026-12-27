@@ -18,14 +18,15 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 from typing import Any
 
 from ux_compose import visitor
 
 
 def _is_asgi_app(obj: Any) -> bool:
-    """True for FastAPI / Starlette (have include_router). Channel does not."""
-    return obj is not None and hasattr(obj, "include_router")
+    """True for a FastAPI app. A Channel, an APIRouter and a plain Starlette app are not."""
+    return hasattr(obj, "include_router") and hasattr(obj, "state")
 
 
 def _is_channel(obj: Any) -> bool:
@@ -48,12 +49,9 @@ def _bind_wire(behavior: Any, channel: Any) -> None:
 def _bridge(behavior: Any, channel: Any) -> None:
     if behavior is None or channel is None:
         return
-    try:
-        from ux_compose.wire.caps import bridge_actions
+    from ux_compose.wire.caps import bridge_actions
 
-        bridge_actions(behavior, channel)
-    except Exception:
-        pass
+    bridge_actions(behavior, channel)
 
 
 def visitor_key(channel: Any) -> bytes:
@@ -71,11 +69,11 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
     The Channel principal is the request's subject (``visitor.resolve``):
     the logged-in user, else the signed anonymous visitor. On a real ASGI
     app, ``VisitorMiddleware`` binds the same subject for page renders,
-    reads session state as that visitor (``reading_as``), and mints the
-    visitor cookie.
+    reads session state as that visitor (``reading_as``, or ``no_visitor``
+    without one), and mints the visitor cookie.
     """
     from ux_channel import Principal  # Isolation: only here
-    from ux_channel.host.ssr_state import reading_as
+    from ux_channel.host.ssr_state import no_visitor, reading_as
 
     key = visitor_key(channel)
 
@@ -83,16 +81,17 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
         subject = visitor.resolve(key, getattr(request, "scope", None) or {})
         return Principal(id=subject) if subject else None
 
+    def reading(subject: str | None) -> Any:
+        return reading_as(subject) if subject else no_visitor()
+
     channel.registry.auth_resolver = principal
     if asgi is not None:
         from starlette.middleware import Middleware
 
-        if asgi.middleware_stack is not None:
-            raise RuntimeError("use_channel must run before the ASGI app starts")
         # Innermost (add_middleware inserts outermost): it must see scope["user"]
         # from an AuthenticationMiddleware added before use_channel.
         asgi.user_middleware.append(
-            Middleware(visitor.VisitorMiddleware, key=key, reading=reading_as)
+            Middleware(visitor.VisitorMiddleware, key=key, reading=reading)
         )
 
 
@@ -113,8 +112,9 @@ def attach_channel(
       - If *channel* is already a Channel, bind it as _wire — never
         Channel.boot(channel) / Behavior.attach(channel).
       - Headless (no ASGI): Channel.boot(config=) for mint/submit tests.
-        ChannelConfig(secret=) and Channel.boot fail closed (no silent
-        cfg=None / ch=None).
+        Without config or secret it reads UX_CHANNEL_SECRET, then
+        UX_BEHAVIOR_SECRET; only without either is the secret random.
+        A refused secret raises (fail closed).
       - Compose door is Channel.boot (not ActionRegistry.from_config —
         that name is not a frozen wire import). Boot applies the same
         Cap adapter as from_config when cek != off. Do not assume
@@ -137,22 +137,21 @@ def attach_channel(
         app.use_behavior()
         behavior = getattr(app, "_behavior", None)
 
+    if channel is not None and not _is_channel(channel):
+        raise TypeError(f"use_channel(channel=) needs a booted Channel, got {type(channel).__name__}")
+    if asgi_app is not None and not _is_asgi_app(asgi_app):
+        raise TypeError(f"use_channel(asgi_app=) needs a FastAPI app, got {type(asgi_app).__name__}")
+    if asgi_app is not None and asgi_app.middleware_stack is not None:
+        raise RuntimeError("use_channel must run before the ASGI app starts")
+
     # Already a Channel instance — bind only, never boot/attach as asgi
-    if channel is not None and _is_channel(channel):
+    if channel is not None:
         _bind_wire(behavior, channel)
         _bridge(behavior, channel)
         return channel
 
-    asgi = asgi_app if _is_asgi_app(asgi_app) else None
-    if asgi is not None and _is_channel(asgi):
-        asgi = None  # refuse Channel-as-asgi
-
-    cfg = config
-    if cfg is None and secret is not None:
-        cfg = ChannelConfig(secret=secret)
-
-    # Preferred path: Behavior.attach owns Channel.boot on real ASGI
-    if behavior is not None and hasattr(behavior, "attach") and asgi is not None:
+    # Behavior.attach owns Channel.boot on real ASGI
+    if asgi_app is not None:
         attach_kwargs: dict[str, Any] = {}
         if secret is not None:
             attach_kwargs["secret"] = secret
@@ -160,18 +159,25 @@ def attach_channel(
         # Channel.boot refuses, anything else. The default leaves the
         # process up with no Caps.
         behavior.strict_attach = True
-        behavior.attach(asgi, **attach_kwargs)
+        behavior.attach(asgi_app, **attach_kwargs)
         ch = getattr(behavior, "_wire", None)
         _bridge(behavior, ch)
         if ch is not None:
-            _bind_visitors(ch, asgi)
+            _bind_visitors(ch, asgi_app)
         return ch
 
-    # Headless / fallback boot — fail closed (do not impersonate offline)
-    if cfg is not None:
-        ch = Channel.boot(config=cfg)
-    else:
-        ch = Channel.boot()
+    # Headless: the secret Behavior.attach would take. DEBUG decides the settings.
+    if config is None:
+        from ux_behavior.wire import attach_secret_problem, debug_requests_dev
+
+        secret = secret or os.environ.get("UX_CHANNEL_SECRET") or os.environ.get("UX_BEHAVIOR_SECRET")
+        if secret and (problem := attach_secret_problem(secret=secret)):
+            raise RuntimeError(problem)
+        if secret and not debug_requests_dev():
+            config = ChannelConfig.production(secret, allow_memory_stores=True)
+        else:
+            config = ChannelConfig.development(secret=secret or "")
+    ch = Channel.boot(config=config)
     _bind_wire(behavior, ch)
     _bridge(behavior, ch)
     _bind_visitors(ch, None)

@@ -85,7 +85,7 @@ def test_build_product_app_is_strict(tmp_path, monkeypatch):
     from document import document
     from ux_compose.build import build
 
-    app, _asgi, _bundle = build(dest, host="auto", live="off", document=document)
+    app, _asgi, _bundle = build(dest, host="auto", live="null", document=document)
     assert app.strict_caps is True
     app.add(_Vault)
     with pytest.raises(AuthorityError):
@@ -155,5 +155,5 @@ def test_build_accepts_strict_caps_opt_out(tmp_path, monkeypatch):
     from document import document
     from ux_compose.build import build
 
-    app, _a, _b = build(dest, host="auto", live="off", document=document, strict_caps=False)
+    app, _a, _b = build(dest, host="auto", live="null", document=document, strict_caps=False)
     assert app.strict_caps is False

@@ -2,15 +2,23 @@
 from __future__ import annotations
 
 import asyncio
+import errno
+import os
 import sys
 from pathlib import Path
+
+import pytest
+from ux_dom import Csp, Document
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose.assets import CSS_URL_PREFIX, OUTPUT_CSS_NAME, WebAssets
+from ux_compose.build import build
 from ux_compose.scaffold import create_app
 from ux_compose.tailwind import discover_css_io
+
+from tests.asgi_http import asgi_http
 
 
 def test_layout_paths(tmp_path):
@@ -127,3 +135,23 @@ def test_mount_css_rejects_traversal(tmp_path):
     )
     start = next(m for m in captured if m["type"] == "http.response.start")
     assert start["status"] == 404
+
+
+@pytest.mark.parametrize("host", ["fastapi", "asgi"])
+def test_css_name_the_os_rejects_is_404_with_the_policy(tmp_path, host, monkeypatch):
+    """Windows stat() answers EINVAL for a name with ``?``; the patch makes every OS do so."""
+    (tmp_path / "pkg" / "routes").mkdir(parents=True)
+    document = Document(head=[], body=[], ensure_csrf_token=False).use(Csp.prod())
+    asgi = build(tmp_path / "pkg", host=host, live="null", document=document).asgi
+    WebAssets(tmp_path / "assets").mount_css(asgi)
+    real = os.stat
+
+    def stat(path, *args, **kwargs):
+        if str(path).endswith("?"):
+            raise OSError(errno.EINVAL, "Invalid argument", str(path))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat)
+    status, headers, _ = asgi_http(asgi, "/css/?")
+    assert status == 404
+    assert "'nonce-" in headers["content-security-policy"]

@@ -33,6 +33,10 @@ def arrange_slots(
 ) -> bool:
     """Write documented render slots onto ``inst``. Return effective ``shell``.
 
+    Call it from ``render``: ``inst`` is then this render's copy, so the slots
+    end with the render. For slots that later morphs keep, use
+    ``app.add(Fab(actions=...))`` or a subclass.
+
     ``seams`` maps slot name → attribute (``actions`` → ``ACTIONS``).
     ``shell=None`` leaves ``self.shell`` as-is (default True).
     """

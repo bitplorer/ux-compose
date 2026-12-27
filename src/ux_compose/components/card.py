@@ -1,6 +1,6 @@
 """Drop-in card — titled region with an optional action.
 
-Host seam: render slots OR subclass.
+Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``title``, ``body``, ``action`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts. Act is public presence unless you add a Cap in the copy.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.

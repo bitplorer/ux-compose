@@ -99,9 +99,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Channel runs with its production settings: a POST needs the `X-Channel`
   header (`ux-channel.js` sends it), a Cap lasts 15 minutes instead of an hour,
   and one visitor can call one action 300 times a minute.
-- `uxcompose serve restart-channel` keeps once-Cap use records
-  (`cek/once/`) when it empties the shared sqlite bag, so a spent
-  once-Cap is still refused after the restart.
+- `uxcompose serve restart-channel` keeps ux-channel's records of used
+  once-Caps and nonces and of revoked tickets when it empties the shared
+  sqlite bag, so all three are still refused after the restart.
 
 ### Added
 

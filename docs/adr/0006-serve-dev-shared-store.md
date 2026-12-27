@@ -46,7 +46,9 @@ serve-dev accepted objects production Redis would stringify).
 - `src/ux_compose/wire/boot.py` — no `channel.state =` assignment.
 - Sister: `ux_channel.host.stores.FileStateStore` + boot env honor.
 - Restart-channel still means "empty the sqlite bag and respawn
-  Channel". It does not clear Redis.
+  Channel". It does not clear Redis. Channel's records of used Caps and
+  nonces and of revoked tickets stay: every row that expires, except
+  visitors' values.
 - Pin ux-channel to a SHA that includes `FileStateStore`, the
   #27 Cap / health honesty, Cuts 1–2 CLI/layout honesty, and Cut C
   empty Content-Type fail-closed

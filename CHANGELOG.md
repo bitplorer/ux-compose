@@ -93,8 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subject, so a login cannot take an anonymous visitor's state.
 - A new visitor cookie is not a new rate limit (#206). Channel counts anonymous
   visitors by client address, logged-in users by id. `submit_intent[_async]`
-  has the same limit, also without a visitor. Behind a proxy, uvicorn has to
-  trust it (`--forwarded-allow-ips`), or all anonymous visitors share one limit.
+  has the same limit, also without a visitor. Behind a proxy it needs the
+  visitor's address: see the entry on `uxcompose deploy` (#209).
 - **Breaking:** outside dev the channel secret needs 32 characters, not 16, and
   Channel runs with its production settings: a POST needs the `X-Channel`
   header (`ux-channel.js` sends it), a Cap lasts 15 minutes instead of an hour,
@@ -211,8 +211,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/blob/035d8d9/CHANGELOG.md) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/ca9c638/CHANGELOG.md).
-  - ux-channel @ `035d8d9`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
+- Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/blob/a64171a/CHANGELOG.md) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/ca9c638/CHANGELOG.md).
+  - ux-channel @ `a64171a`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
   - ux-behavior @ `ca9c638`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). **Security:** a Cap must name its action (#32).
   - ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `8873b6c` (#22: the player strips unsafe HTML from `html=` payloads).
 

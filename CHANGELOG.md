@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   those files; without it `build()` raises. The docs promised it did not.
 - `GET /css/%3F` on Windows is a 404 with the policy on both hosts. It was a
   500 without it on FastAPI.
+- `uxcompose serve restart-channel` no longer signals the process in the pid
+  file. After a killed `serve dev` that number can belong to another program,
+  and on Linux and macOS SIGUSR1 ended it. The command now asks through a
+  request file on every OS, as it did on Windows, and says so when no
+  `serve dev` answers. **Breaking:** SIGUSR1 to origin no longer restarts the
+  channel.
 - A Cap for one `@action` runs that action and no other. Client data could
   choose a different registered action behind `bridge_actions`, and it ran as
   Cap-verified. The bridge now takes the name from the registration only

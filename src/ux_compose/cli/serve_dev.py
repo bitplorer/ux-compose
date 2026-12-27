@@ -40,8 +40,9 @@ new process group, ``watchfiles`` reloads the ui (``ui_command``), and
 child is in a kill-on-close Job Object (``_children_job``), so a hard
 kill of origin ends the workers too. The
 port is free for a moment before a worker binds, so origin routes only
-to a worker that proves this run's key (``worker_state``). With
-no SIGUSR1, origin polls the restart-request file for a new token.
+to a worker that proves this run's key (``worker_state``).
+
+On every OS origin polls the restart-request file for a new token. The
 channel never reloads on any OS; only ``serve restart-channel`` restarts it.
 
 The WebSocket proxy ends when either side closes. The close code and
@@ -89,7 +90,7 @@ def note_shared_clear(cwd: str, token: str) -> bool:
 
 
 def claim_channel_restart(restarting: threading.Event, lock: threading.Lock) -> bool:
-    """Claim a restart. A signal that arrives during one is ignored."""
+    """Claim a restart. A request that arrives during one is ignored."""
     if not lock.acquire(blocking=False):
         return False
     try:
@@ -881,7 +882,7 @@ def run(
             spawn=spawn,
         )
 
-    def _on_restart_signal(signum, frame) -> None:
+    def _start_restart() -> None:
         if not claim_channel_restart(restarting, restart_lock):
             print(
                 "serve-dev: restart already in progress; ignoring this one",
@@ -905,13 +906,13 @@ def run(
             raise
 
     def _poll_restart_requests(seen: str | None) -> None:
-        """No SIGUSR1 (Windows): a new token in the request file is the poke."""
+        """A new token in the request file asks for a restart; ``seen`` is an old one."""
         while not stopping.is_set():
             time.sleep(0.2)
             token = read_restart_request(root)
             if token and token != seen:
                 seen = token
-                _on_restart_signal(None, None)
+                _start_restart()
 
     stop.install()
     try:
@@ -981,16 +982,12 @@ def run(
                 "(pip install watchfiles)",
                 file=sys.stderr,
             )
-        usr1 = getattr(signal, "SIGUSR1", None)
-        if usr1 is not None:
-            signal.signal(usr1, _on_restart_signal)
-        else:
-            threading.Thread(
-                target=_poll_restart_requests,
-                args=(read_restart_request(root),),  # a stale token is not a request
-                name="serve-dev-restart-poll",
-                daemon=True,
-            ).start()
+        threading.Thread(
+            target=_poll_restart_requests,
+            args=(read_restart_request(root),),  # a stale token is not a request
+            name="serve-dev-restart-poll",
+            daemon=True,
+        ).start()
         write_pid(root)
         pid_written = True
         threading.Thread(

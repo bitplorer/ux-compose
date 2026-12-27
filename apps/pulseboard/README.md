@@ -16,7 +16,7 @@ From the ux-compose repo:
 python3.14 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-PYTHONPATH=src:. uxcompose serve apps.pulseboard.server:app --host 0.0.0.0 --port 8080
+PYTHONPATH=src:. uxcompose serve dev apps.pulseboard.server:app --host 0.0.0.0 --port 8080
 ```
 
 Or the Makefile target:

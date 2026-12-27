@@ -1,7 +1,7 @@
 """Uvicorn target — Pulseboard live desk + action door.
 
 Serve:
-  PYTHONPATH=src:. uxcompose serve apps.pulseboard.server:app --host 0.0.0.0 --port 8080
+  PYTHONPATH=src:. uxcompose serve dev apps.pulseboard.server:app --host 0.0.0.0 --port 8080
   make pulseboard
 """
 from __future__ import annotations
@@ -239,4 +239,4 @@ if __name__ == "__main__":
     print("Pulseboard · Atelier Pulse")
     print("  Level:", int(UX.level), getattr(UX.level, "label", ""))
     print("  Board:", sorted(k for k in (BUNDLE.unit_registry or {}) if str(k).startswith("desk_")))
-    print("  Serve: PYTHONPATH=src:. uxcompose serve apps.pulseboard.server:app --host 0.0.0.0 --port 8080")
+    print("  Serve: PYTHONPATH=src:. uxcompose serve dev apps.pulseboard.server:app --host 0.0.0.0 --port 8080")

@@ -8,7 +8,7 @@
 - Brand bar via Document wrap; HX / morph stays fragment-only
 
 Serve:
-  PYTHONPATH=src:. uxcompose serve apps.pulse.server:app --host 0.0.0.0 --port 8080
+  PYTHONPATH=src:. uxcompose serve dev apps.pulse.server:app --host 0.0.0.0 --port 8080
 """
 from __future__ import annotations
 
@@ -373,6 +373,6 @@ if __name__ == "__main__":
     print("  Doctor surfaces:", report.surfaces)
     print("  Doctor routes:", report.routes)
     if asgi is not None:
-        print("  Serve: PYTHONPATH=src:. uxcompose serve apps.pulse.server:app --host 0.0.0.0 --port 8080")
+        print("  Serve: PYTHONPATH=src:. uxcompose serve dev apps.pulse.server:app --host 0.0.0.0 --port 8080")
     else:
         print("  Offline dispatch home.beat →", UX.dispatch("home.beat"))

@@ -114,7 +114,7 @@ if __name__ == "__main__":
     print("Doctor surfaces:", report.surfaces)
     print("Doctor routes:", report.routes)
     if asgi is not None:
-        print("Path: PYTHONPATH=src:. uxcompose serve apps.pulseboard.server:app --host 0.0.0.0 --port 8080")
+        print("Path: PYTHONPATH=src:. uxcompose serve dev apps.pulseboard.server:app --host 0.0.0.0 --port 8080")
 
 _app, asgi, _bundle = main()
 UX = _app

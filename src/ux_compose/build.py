@@ -218,6 +218,7 @@ def build(
     document: Any = None,
     wrap: Any = _UNSET,
     cek: str = "require",
+    channel_settings: dict[str, Any] | None = None,
     openapi: Any = _UNSET,
     strict_caps: bool = True,
     lock_timeout: Any = _UNSET,
@@ -266,6 +267,11 @@ def build(
         Cap Host ≠ HTTP Product host (ADR 0002).
       - ``"off"`` — only without a Channel. A live Channel boots with the Cap Host, so ``build`` raises
 
+    channel_settings:
+      Fields of ux-channel's ``ChannelConfig``, such as
+      ``{"rate_limit_per_minute": 600, "max_cap_age": 1800}``. An unknown
+      name raises, and so does any setting without a Channel.
+
     lock_timeout:
       Seconds to wait while another thread is importing this package name.
       Omitted reads ``UX_COMPOSE_BUILD_LOCK_TIMEOUT``, otherwise 60.
@@ -305,6 +311,8 @@ def build(
     if live_l == "null" and not auto_level and not offline_level:
         raise ValueError(f"level={level!r} needs a Channel, but live={live!r} has none: use level 1")
     want_channel = live_l != "null" and not offline_level
+    if channel_settings is not None and not want_channel:
+        raise ValueError(f"channel_settings= needs a Channel, but live={live!r} and level={level!r} have none")
     cek_mode = resolve_cek_mode(cek)
 
     if openapi is _UNSET:
@@ -339,7 +347,7 @@ def build(
             from ux_compose.routing.fastapi import create
 
             asgi = create(name)  # carries the Channel; host_bind puts the pages behind it
-        app.use_channel(asgi_app=asgi)
+        app.use_channel(asgi_app=asgi, channel_settings=channel_settings)
         # Product Cap Host: App door → Channel → CekHostCapService → cek-runtime.
         # Isolation: no ux_channel import here.
         app.use_cek(mode=cek_mode)

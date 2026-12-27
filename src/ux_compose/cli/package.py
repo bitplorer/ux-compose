@@ -85,7 +85,7 @@ if [ -d .venv ]; then
 fi
 # Channel refuses to boot without UX_CHANNEL_SECRET: say why in one line.
 python3 -c 'import sys; from ux_compose.doctor import secret_readiness; sys.exit(secret_readiness())'
-exec uvicorn {entry} --app-dir . --host "$HOST" --port "$PORT"
+exec uvicorn {entry} --app-dir . --reset-contextvars --host "$HOST" --port "$PORT"
 """
 
 README_RUN = """\
@@ -98,7 +98,7 @@ ux-compose runnable bundle: {name}
 run.sh needs a POSIX sh. In Windows PowerShell, instead of the last two lines:
 
   $env:UX_CHANNEL_SECRET = python -c 'import secrets; print(secrets.token_urlsafe(32))'
-  uvicorn {entry} --app-dir . --port 8080
+  uvicorn {entry} --app-dir . --reset-contextvars --port 8080
 
 run.sh uses the python3 and uvicorn on PATH (activating ./.venv when it
 exists): install requirements.txt into that environment. Keep a .venv in a

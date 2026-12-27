@@ -38,7 +38,7 @@ and again after you change classes:
 uxcompose build --skip-import --app apps/nook/app:asgi
 ```
 
-`python -m uvicorn apps.nook.server:app` also needs `DEBUG=1`, or your own `UX_CHANNEL_SECRET`,
+`python -m uvicorn apps.nook.server:app --reset-contextvars` also needs `DEBUG=1`, or your own `UX_CHANNEL_SECRET`,
 in the environment. Without either it refuses to start.
 
 Create-app path (page units under `routes/`, composition root `app.py`):

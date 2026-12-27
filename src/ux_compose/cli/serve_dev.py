@@ -229,7 +229,7 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         unsent = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
         if request.method not in ("GET", "HEAD") and not unsent:
             # Not a 503: ux-channel.js sends a POST again on 502, 503 and 504.
-            return Response(f"{why} The request may have run.", 500, media_type="text/plain")
+            return Response(f"The request may have run. {why}", 500, media_type="text/plain")
         retry = {"Retry-After": "1"}
         if request.method != "GET":
             return Response(f"{why} The request did not run.", 503, retry, "text/plain")

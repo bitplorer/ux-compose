@@ -170,6 +170,8 @@ def test_a_request_that_takes_too_long_is_not_reloaded(monkeypatch, method, stat
     with TestClient(make_origin_asgi(ui_url="http://ui", channel_url="http://ui")) as client:
         r = client.request(method, "/hello")
     assert r.status_code == status
+    # First: ux-channel.js shows only the start of the answer.
+    assert r.text.startswith("The request may have run. ") is (method == "POST")
     assert "within 15 s" in r.text and "refresh" not in r.text and "retry-after" not in r.headers
 
 

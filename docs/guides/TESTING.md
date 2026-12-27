@@ -15,7 +15,7 @@
 ```bash
 pip install -e ".[dev,serve]"
 
-PYTHONPATH=src:. uxcompose serve dev apps.pulse.server:app --host 0.0.0.0 --port 8080
+PYTHONPATH=src:. uxcompose serve dev apps.pulse.server:app --host 127.0.0.1 --port 8080
 #   uxcompose serve prod apps.pulse.server:app
 #   uxcompose serve dev apps.pulse.server:app --tunnel ngrok
 ```

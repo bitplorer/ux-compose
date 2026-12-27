@@ -126,6 +126,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The origin waits a few seconds for the worker, then sends a 503 page that
   reloads itself. It never sends a request twice: a POST that may already have
   run is a 500 that says so. A page that takes over 15 s is a 504 without a reload.
+- `uxcompose serve dev apps.pulse.server:app` starts from a folder without
+  `routes/`. It exited with 1, because `serve dev` watched `./routes` too. It
+  watches `.` with everything below it, so `routes/` is still covered.
 - `make shop`, `make studio` and `make pulse` serve on 127.0.0.1 in dev mode by
   default, as `make nook` does. They listened on every interface.
 

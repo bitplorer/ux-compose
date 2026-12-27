@@ -308,6 +308,17 @@ def test_the_tailwind_watch_starts_suspended_until_it_is_in_the_job(tmp_path, mo
     assert seen["joined"] == (watcher, True)
 
 
+def test_serve_dev_watches_only_folders_that_exist_by_default(tmp_path, monkeypatch):
+    """uvicorn and watchfiles stop for a missing one: an app in apps/x has no ./routes."""
+    from ux_compose.cli import serve, serve_dev
+
+    monkeypatch.chdir(tmp_path)
+    watched = []
+    monkeypatch.setattr(serve_dev, "run", lambda **kwargs: watched.append(kwargs["reload_dirs"]) or 0)
+    assert serve.main(["dev"]) == serve.main(["dev", "--reload-dir", "mine"]) == 0
+    assert watched == [["."], ["mine"]]
+
+
 @pytest.mark.parametrize(
     "args, url",
     [([], "http://127.0.0.1:8080"), (["--host", "::1"], "http://[::1]:8080"),

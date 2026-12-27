@@ -85,7 +85,7 @@ def main(argv: list[str]) -> int:
             action="append",
             default=None,
             dest="reload_dir",
-            help="uvicorn reload dir (repeatable; default . and routes)",
+            help="uvicorn reload dir (repeatable; default .)",
         )
         p.add_argument(
             "--tunnel",
@@ -117,7 +117,7 @@ def main(argv: list[str]) -> int:
     health_timeout = getattr(args, "health_timeout", 30.0)
     reload_dirs = list(getattr(args, "reload_dir", None) or [])
     if not reload_dirs:
-        reload_dirs = [".", "routes"]
+        reload_dirs = ["."]  # with every folder below it
 
     try:
         import uvicorn

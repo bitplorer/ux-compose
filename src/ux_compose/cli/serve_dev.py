@@ -230,7 +230,7 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         unsent = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
         if request.method not in ("GET", "HEAD") and not unsent:
             # Not a 503: ux-channel.js sends a POST again on 502, 503 and 504.
-            return Response(f"{why} The request may have run.", 500, media_type="text/plain")
+            return Response(f"The request may have run. {why}", 500, media_type="text/plain")
         retry = {"Retry-After": "1"}
         if request.method != "GET":
             return Response(f"{why} The request did not run.", 503, retry, "text/plain")
@@ -258,13 +258,14 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         except httpx.TransportError as exc:
             return no_answer(request, exc)
         resp = Response(content=r.content, status_code=r.status_code)
-        resp.raw_headers.extend(
-            (k.lower(), v) for k, v in r.headers.raw if k.lower().decode("latin-1") not in hop
-        )
-        # FastAPI redirects to an absolute URL, built from the worker's own host.
-        scheme, own, rest = r.headers.get("location", "").partition(f"://{r.url.netloc.decode()}/")
-        if own and scheme in ("http", "https"):
-            resp.headers["location"] = f"{request.url.scheme}://{request.url.netloc}/{rest}"
+        for k, v in r.headers.raw:
+            if k.lower() == b"location":
+                # FastAPI redirects to an absolute URL, built from the worker's own host.
+                scheme, own, rest = v.partition(b"://" + r.url.netloc)
+                if own and scheme in (b"http", b"https") and rest[:1] in (b"", b"/", b"?", b"#"):
+                    v = f"{request.url.scheme}://{request.url.netloc}".encode("latin-1") + rest
+            if k.lower().decode("latin-1") not in hop:
+                resp.raw_headers.append((k.lower(), v))
         return resp
 
     async def forward_ws(ws: WebSocket):

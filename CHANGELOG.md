@@ -124,13 +124,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/admin/`, `/admin//` and `/team/1/edit%0A` served the page past the same
   guard. A trailing slash is now a 307 to the exact path, as on FastAPI; the
   others are a 404. `/item/%7Bid%7D` is no longer a 500 (#171).
+  On `host="fastapi"` with Starlette before 1.11.1, `/admin%0A` still serves
+  `/admin` past such a guard: upgrade to `starlette>=1.11.1` (#173).
 - The `uxcompose serve dev` origin forwards the path as the browser sent it.
   `/a%2Fb`, `/100%25` and `/%2561` reached the worker decoded once too often.
-  A redirect from a FastAPI page no longer sends the browser to the worker's port.
+  A redirect from a FastAPI page no longer sends the browser to the worker's port,
+  also when it has no slash after the port, and keeps its bytes.
 - `uxcompose serve dev` no longer answers with a 500 while a worker restarts.
   The origin waits a few seconds for the worker, then sends a 503 page that
   reloads itself. It never sends a request twice: a POST that may already have
   run is a 500 that says so. A page that takes over 15 s is a 504 without a reload.
+- `uxcompose serve dev apps.pulse.server:app` starts from a folder without
+  `routes/`. It exited with 1, because `serve dev` watched `./routes` too. It
+  watches `.` with everything below it, so `routes/` is still covered.
+- `make shop`, `make studio` and `make pulse` serve on 127.0.0.1 in dev mode by
+  default, as `make nook` does. They listened on every interface.
 
 ### Added
 

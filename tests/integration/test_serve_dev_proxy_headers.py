@@ -7,6 +7,7 @@ has a comma), and a dict kept only one of two request headers.
 """
 from __future__ import annotations
 
+import asyncio
 import socket
 import sys
 import threading
@@ -35,6 +36,12 @@ async def worker(scope, receive, send):
     if scope["path"].startswith("/raw/"):
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": scope["raw_path"]})
+        return
+    if scope["path"] == "/redirect":
+        own = b"http://" + dict(scope["headers"])[b"host"]
+        location = scope["query_string"].replace(b"OWN", own).replace(b"EURO", "\u20ac".encode())
+        await send({"type": "http.response.start", "status": 302, "headers": [(b"location", location)]})
+        await send({"type": "http.response.body", "body": b""})
         return
     if scope["path"] == "/hop":
         # Report the hop-by-hop headers that reached us; reply chunked, with keep-alive.
@@ -163,6 +170,8 @@ def test_a_request_that_takes_too_long_is_not_reloaded(monkeypatch, method, stat
     with TestClient(make_origin_asgi(ui_url="http://ui", channel_url="http://ui")) as client:
         r = client.request(method, "/hello")
     assert r.status_code == status
+    # First: ux-channel.js shows only the start of the answer.
+    assert r.text.startswith("The request may have run. ") is (method == "POST")
     assert "within 15 s" in r.text and "refresh" not in r.text and "retry-after" not in r.headers
 
 
@@ -186,3 +195,28 @@ def test_a_request_the_worker_dropped_is_not_sent_again(method, status):
         with TestClient(make_origin_asgi(ui_url=url, channel_url=url)) as client:
             assert client.request(method, "/hello").status_code == status
     assert len(got) == 1
+
+
+@pytest.mark.parametrize(
+    ("sent", "location"),
+    [
+        ("OWN/a", b"http://testserver/a"),
+        ("OWN/EURO", "http://testserver/\u20ac".encode()),
+        ("OWN", b"http://testserver"),
+        ("OWN?q=1", b"http://testserver?q=1"),
+        ("/a?next=OWN/b", None),
+        ("OWN0/a", None),
+        ("OWN@other.example/", None),
+        ("http://other.example/EURO", "http://other.example/\u20ac".encode()),
+    ],
+)
+def test_a_redirect_to_the_worker_goes_to_the_origin(worker_url, sent, location):
+    origin = make_origin_asgi(ui_url=worker_url, channel_url=worker_url)
+
+    async def ask():  # not TestClient: that refuses a header that is not ASCII
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(origin), base_url="http://testserver") as client:
+            return await client.get(f"/redirect?{sent}")
+
+    r = asyncio.run(ask())
+    assert r.status_code == 302
+    assert dict(r.headers.raw)[b"location"] == (location or sent.replace("OWN", worker_url).encode())

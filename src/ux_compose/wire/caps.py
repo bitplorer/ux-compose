@@ -12,12 +12,15 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from annotationlib import Format
 from contextvars import ContextVar
+from inspect import Parameter, signature
+from types import MethodType
 from typing import Any, Mapping, Optional
 
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names
-from ux_compose.visitor import current_subject
+from ux_compose.visitor import _ANON, current_peer, current_subject
 
 _PROCESS_CHANNEL: Any = None
 _LIVE: ContextVar[Any] = ContextVar("ux_compose_live_channel", default=None)
@@ -164,18 +167,31 @@ def mint_cap(
     return mint(action, dict(args or {}), **kwargs)
 
 
-def _visitor_principal() -> dict:
-    """``principal=`` for an in-process dispatch: this request's visitor, if any.
+def principal_for(subject: Optional[str]) -> Any:
+    """The Channel principal of a visitor, or None without one.
+
+    An anonymous visitor is a ``guest``: every page opened without a cookie
+    gives a new id, so Channel must not give each id a rate limit of its own.
+    """
+    from ux_channel import Principal  # Isolation: only wire/
+
+    return Principal(id=subject, guest=subject.startswith(_ANON)) if subject else None
+
+
+def _visitor() -> dict:
+    """``principal=`` and ``client=`` for an in-process dispatch: this request's visitor.
 
     In-process there is no request for ``auth_resolver``; without this a Cap
     bound to the visitor (``mint_cap`` inside a request) would be refused.
+    ``client`` is always given: without it the call would have no rate limit.
     """
-    subject = current_subject()
-    if not subject:
-        return {}
-    from ux_channel import Principal  # Isolation: only wire/
+    from ux_channel.security.ratelimit import client_ip_from_scope  # Isolation: only wire/
 
-    return {"principal": Principal(id=subject)}
+    peer = current_peer()
+    return {
+        "principal": principal_for(current_subject()),
+        "client": client_ip_from_scope({"client": peer}) if peer else None,
+    }
 
 
 _HTML_OPS = frozenset({"morph", "swap"})
@@ -291,7 +307,7 @@ def submit_intent(
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        return registry.dispatch(intent, **_visitor_principal())
+        return registry.dispatch(intent, **_visitor())
     raise RuntimeError(
         "submit_intent() called from a running event loop; "
         "use await async_submit_intent(...) instead"
@@ -329,33 +345,32 @@ async def async_submit_intent(
         raise TypeError("channel has no registry")
     adisp = getattr(registry, "async_dispatch", None)
     if not callable(adisp):
-        return registry.dispatch(intent, **_visitor_principal())
-    return await adisp(intent, **_visitor_principal())
+        return registry.dispatch(intent, **_visitor())
+    return await adisp(intent, **_visitor())
 
 
 def _bridge_handler(behavior: Any, name: str) -> Any:
-    """The Channel handler for one action. The name is no parameter: Channel fills those from the client."""
+    """The Channel handler for one action. Channel reads the action's own signature: it converts the
+    arguments and fills ``principal`` and ``ctx`` when the action asks for them."""
+    component_id, method = name.rsplit(".", 1)
+    component = behavior.get(component_id)
+    action = MethodType(getattr(component, method).__func__, component)
+    sig = signature(action, annotation_format=Format.FORWARDREF)
+    # Not `*args` or `**args`: those are no parameter called `args`.
+    named = {p.name for p in sig.parameters.values() if p.kind not in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)}
 
-    def _handler(
-        ctx: Any = None,
-        *,
-        args: Any = None,
-        principal: Any = None,  # the visitor; Channel injects it, not caller data
-        **kw: Any,
-    ) -> list[dict]:
-        # Channel Intent is args=dict. dispatch_verified takes that payload.
-        payload: dict[str, Any] = {}
-        if isinstance(args, dict):
-            payload.update(args)
-        payload.update(kw)
-        if ctx is not None:
-            extra = getattr(ctx, "args", None)
-            if isinstance(extra, dict):
-                for key, value in extra.items():
-                    payload.setdefault(key, value)
-        raw = behavior.dispatch_verified(name, payload)
-        return ops_to_wire(raw)
+    def _handler(**kw: Any) -> list[dict]:
+        # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
+        for key in {"principal", "args"} - named:
+            kw.pop(key, None)
+        return ops_to_wire(behavior.dispatch_verified(name, kw))
 
+    params = list(sig.parameters.values())
+    if not any(param.kind is Parameter.VAR_KEYWORD for param in params):
+        # An unknown field reaches ux-behavior, which refuses it.
+        params.append(Parameter("_unknown", Parameter.VAR_KEYWORD))
+    _handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
+    _handler.__wrapped__ = action  # type: ignore[attr-defined]  # its module resolves the annotations
     return _handler
 
 

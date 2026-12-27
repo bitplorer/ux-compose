@@ -10,9 +10,7 @@ A11y (APG Slider): ``role=slider`` ``aria-valuemin/max/now`` labelledby.
 Label ``for`` ↔ range id.
 
 The value is this visitor's own input, kept as MorphState(int) under the
-session key ``{id}.value``. Channel refuses a bare number in session when
-the key has a risky segment (cart, order, price, total, stock, limit,
-score, ...: ux-channel ``RISKY_SEGMENTS``), so a subclass ``id`` must avoid them.
+session key ``{id}.value``.
 """
 
 from __future__ import annotations

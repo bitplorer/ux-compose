@@ -51,7 +51,7 @@ to channel.
 `serve_dev.run` binds a held loopback socket (`listen_loopback`) and
 passes uvicorn `--fd`. No probe-and-close port race.
 
-Windows has no `pass_fds`, `killpg`, SIGHUP or SIGUSR1. There:
+Windows has no `pass_fds`, `killpg` or SIGHUP. There:
 
 - each worker gets `--host 127.0.0.1 --port N` from a closed probe
   socket (`worker_bind`; a small bind race, noted in the code);
@@ -61,8 +61,7 @@ Windows has no `pass_fds`, `killpg`, SIGHUP or SIGUSR1. There:
 - children start in a new process group, and teardown is
   `taskkill /T /F` per child tree. Each child also starts suspended and
   joins a kill-on-close Job Object that only origin holds, so a
-  TerminateProcess on origin ends every worker as well;
-- `serve restart-channel` writes its token and origin polls for it.
+  TerminateProcess on origin ends every worker as well.
 
 Channel never reloads on any OS.
 
@@ -89,11 +88,13 @@ process. Channel still runs — it just shares the one process.
 ## `serve restart-channel` — one shot
 
 Not a fourth clock. The origin writes `.uxcompose-serve-dev.pid`.
-The command sends `SIGUSR1` (Windows: origin polls the request
-token). Origin respawns only the channel worker on the held `--fd`
-(Windows: the same port). Ui and origin stay up.
+The command writes a token into `.uxcompose-serve-dev.restart`, which
+origin polls. It sends no signal, so a leftover pidfile whose number
+belongs to another process by now hurts nobody. Origin respawns only
+the channel worker on the held `--fd` (Windows: the same port). Ui and
+origin stay up.
 
-Missing or stale pidfile → exit 1. Extra flags → exit 2.
+Missing or stale pidfile, or no answer → exit 1. Extra flags → exit 2.
 The next `*.py` save still leaves Channel up.
 
 ## Three clocks (`serve dev` only)
@@ -252,8 +253,8 @@ That path does not morph and does not reload.
 
 | File | Owns |
 |------|------|
-| `src/ux_compose/cli/serve_dev.py` | origin, `worker_for`, held sockets, supervisor, SIGUSR1, sibling CSS watch + tunnel |
-| `src/ux_compose/serve_restart.py` | pidfile + one-shot `SIGUSR1` |
+| `src/ux_compose/cli/serve_dev.py` | origin, `worker_for`, held sockets, supervisor, restart poll, sibling CSS watch + tunnel |
+| `src/ux_compose/cli/serve_restart.py` | pidfile + one-shot restart request |
 | `src/ux_compose/serve_state.py` | env / path / prepare / clear / drop. Not a store class |
 | `src/ux_compose/hmr.py` | client JS (`softReload` / `morphLive` / `hardReload`), HMR WS, HTML insert |
 | `src/ux_compose/cli/__init__.py` | argv dispatch. `cli/serve.py` owns `serve dev` / `serve prod` / `serve restart-channel` and the extras check |

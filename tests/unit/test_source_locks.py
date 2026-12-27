@@ -540,7 +540,8 @@ def test_catalog_scan_and_http_discover_are_two_walkers():
 def test_wire_imports_only_frozen_channel_paths():
     """Isolation Law: wire/ may import only Channel, ChannelConfig, Principal
     (the visitor as Channel caller), reading_as / no_visitor (page reads as that visitor),
-    Intent. ActionRegistry is not a compose door."""
+    client_ip_from_scope (whose rate limit a call counts for), Intent.
+    ActionRegistry is not a compose door."""
     import ast
 
     allowed = {
@@ -548,6 +549,7 @@ def test_wire_imports_only_frozen_channel_paths():
         ("ux_channel", ("Principal",)),
         ("ux_channel.host.ssr_state", ("no_visitor", "reading_as")),
         ("ux_channel.protocol.types", ("Intent",)),
+        ("ux_channel.security.ratelimit", ("client_ip_from_scope",)),
     }
     wire = SRC / "wire"
     for path in sorted(wire.rglob("*.py")):

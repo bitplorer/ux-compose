@@ -12,16 +12,16 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 UX_DOM_SHA = "d6004277d7a0f0c4a912dc01a585a193d512f59c"
-UX_CHANNEL_SHA = "ab47a490f932608083c773b15ebcb754815401a7"
-UX_BEHAVIOR_SHA = "efe73d4500ff174f3d342d3ad986711f27e46e67"
-UX_MOTION_SHA = "bf1ca5e87a56c4c833367e6d7dfbb21935d5118b"
+UX_CHANNEL_SHA = "a64171a8a50a9dd6c5c30131e009ace279e21303"
+UX_BEHAVIOR_SHA = "ca9c63893b5ea1d3daff079e1200beb8c37742e3"
+UX_MOTION_SHA = "8873b6c5150352fef80b0c4205e5376792caf0d8"
 
 
 def test_pyproject_requires_314_and_pins_specialists():
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'requires-python = ">=3.14"' in text
     assert UX_DOM_SHA in text
-    assert UX_CHANNEL_SHA in text
+    assert f"ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@{UX_CHANNEL_SHA}#" in text
     assert UX_BEHAVIOR_SHA in text
     assert UX_MOTION_SHA in text
     assert "cek-host>=0.2.0" in text
@@ -73,7 +73,7 @@ def test_pin_ssot_lockstep_makefile_scaffold_ci():
 
 def _specialist_pins(pyproject: str, dist: str) -> list[str]:
     return re.findall(
-        rf'"{dist} @ git\+https://github\.com/bitplorer/{dist}\.git@([0-9a-f]{{40}})', pyproject
+        rf'"{dist}(?:\[asgi\])? @ git\+https://github\.com/bitplorer/{dist}\.git@([0-9a-f]{{40}})', pyproject
     )
 
 

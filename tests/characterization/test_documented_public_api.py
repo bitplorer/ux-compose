@@ -68,7 +68,7 @@ class Cart(Component):
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
-            button("+ tee", **control("add", sku="tee")),
+            button("+ tee", **control("cart.add", sku="tee")),
             button("+ hat", **bind(self.add, sku="hat")),
             id=self.id,
         )
@@ -96,8 +96,8 @@ def test_level1_cart_dispatch_matches_start_here():
     assert any("Added tee" in str(_payload(op)) for op in ops)
 
     page = _html(inst.render())
-    assert 'data-ux-action="add"' in page
-    assert 'data-channel-action="add"' in page
+    assert page.count('data-ux-action="cart.add"') == 2
+    assert page.count('data-channel-action="cart.add"') == 2
     assert "Items: 1" in page
 
 

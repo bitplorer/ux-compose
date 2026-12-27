@@ -69,7 +69,7 @@ class Cart(Component):
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
-            button("+ tee", **control("add", sku="tee")),
+            button("+ tee", **control("cart.add", sku="tee")),
             id=self.id,
         )
 
@@ -88,7 +88,7 @@ print(int(app.level), app.level.label)
 
 <a id="co-bind"></a>
 
-Prefer bind / .ui. control(str) stays for progressive HTML you do not have a method object for.
+Prefer bind / .ui. control(str) stays for progressive HTML you do not have a method object for; it takes the full name, `<id>.<method>`.
 
 ```python
 from ux_compose import App, Component, MorphState, action, bind, control, notify, div, button
@@ -100,7 +100,7 @@ class Cart(Component):
     def render(self):
         return div(
             button("+ tee", **bind(self.add, sku="tee")),   # preferred
-            button("+ hat", **control("add", sku="hat")),   # stringly hatch
+            button("+ hat", **control("cart.add", sku="hat")),   # stringly hatch
             id=self.id,
         )
 

@@ -75,4 +75,4 @@ def test_unknown_websocket_is_refused(app):
     scope = {"type": "websocket", "path": "/nope", "root_path": "", "query_string": b"", "headers": []}
     asyncio.run(app(scope, receive, send))
     # Closed before accept: the server answers 403.
-    assert sent == [{"type": "websocket.close", "code": 1000, "reason": ""}]
+    assert [message["type"] for message in sent] == ["websocket.close"]

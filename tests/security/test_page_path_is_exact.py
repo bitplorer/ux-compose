@@ -69,7 +69,8 @@ def _raw(port: int, method: str, target: str) -> tuple[int, str, bytes]:
     return int(status.split()[1]), headers.get("location", ""), body
 
 
-@pytest.fixture(scope="module", params=["fastapi", "asgi"])
+# With a Channel, host="asgi" serves its pages behind a FastAPI app.
+@pytest.fixture(scope="module", params=["fastapi", "asgi", "asgi-channel"])
 def app(request, tmp_path_factory):
     """(app, paths its outermost middleware saw, host name)"""
     routes = tmp_path_factory.mktemp(request.param) / "exactapp" / "routes"
@@ -78,7 +79,11 @@ def app(request, tmp_path_factory):
         file.parent.mkdir(parents=True, exist_ok=True)
         source = f"class {name}:\n    def render(self, {args}):\n        return {{'path': {path}}}\n"
         file.write_text(source, encoding="utf-8")
-    inner = build(routes.parent, host=request.param, live="null").asgi
+    host, _, channel = request.param.partition("-")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("UX_CHANNEL_SECRET", "k" * 48)
+        patch.delenv("REDIS_URL", raising=False)
+        inner = build(routes.parent, host=host, live=channel or "null").asgi
     seen: list[str] = []
 
     async def middleware(scope, receive, send):

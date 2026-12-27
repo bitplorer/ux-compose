@@ -94,7 +94,7 @@ def _slug_for_action(name: str) -> Optional[str]:
     cid = (name or "").split(".", 1)[0]
     if cid.startswith("desk_"):
         return "pulseboard"
-    if cid in {"cart", "confirm-modal"}:
+    if cid in {"cart", "confirm_modal"}:
         return "shop"
     for row in PATTERNS:
         if getattr(row["component"], "id", "") == cid:
@@ -287,9 +287,9 @@ def _shop(*, flash: str = "") -> str:
     from ux_compose import aside, h1, p, section
 
     cart = _inst("cart")
-    modal = _inst("confirm-modal")
+    modal = _inst("confirm_modal")
     cart_tree = cart.render() if cart is not None else aside(id="cart")
-    modal_tree = modal.render() if modal is not None else div(id="confirm-modal", hidden=True)
+    modal_tree = modal.render() if modal is not None else div(id="confirm_modal", hidden=True)
     flash_nodes = [p(flash, className="status status-ok", role="status")] if flash else []
     stage = div(catalog_grid(), cart_tree, id="stage", className="layout")
     inner = (
@@ -342,7 +342,7 @@ def _fragment(slug: Optional[str]) -> str:
         return html_of(pulseboard_compose(room="overview", atelier=True, prefix="/pulseboard"))
     if slug == "shop":
         cart = _inst("cart")
-        modal = _inst("confirm-modal")
+        modal = _inst("confirm_modal")
         stage = div(
             catalog_grid(),
             cart.render() if cart is not None else "",
@@ -498,7 +498,7 @@ def build_asgi():
                 _collect_ops(
                     last_ops,
                     await _as_visitor(
-                        "confirm-modal.open_modal",
+                        "confirm_modal.open_modal",
                         title="Place this order",
                         body=f"{n} piece(s) · {total}. The host will mint a Cap for checkout.",
                     ),
@@ -522,7 +522,7 @@ def build_asgi():
                         _collect_ops(last_ops, await _as_visitor("liveorder.mark_refused", reason="no Cap"))
                 else:
                     if name == "cart.checkout":
-                        _collect_ops(last_ops, await _as_visitor("confirm-modal.close"))
+                        _collect_ops(last_ops, await _as_visitor("confirm_modal.close"))
                         flash = "Order placed."
                         slug = "shop"
             elif name in REFUSE:

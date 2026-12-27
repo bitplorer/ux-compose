@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from contextvars import ContextVar
 from typing import Any, Mapping, Optional
 
@@ -332,6 +333,32 @@ async def async_submit_intent(
     return await adisp(intent, **_visitor_principal())
 
 
+def _bridge_handler(behavior: Any, name: str) -> Any:
+    """The Channel handler for one action. The name is no parameter: Channel fills those from the client."""
+
+    def _handler(
+        ctx: Any = None,
+        *,
+        args: Any = None,
+        principal: Any = None,  # the visitor; Channel injects it, not caller data
+        **kw: Any,
+    ) -> list[dict]:
+        # Channel Intent is args=dict. dispatch_verified takes that payload.
+        payload: dict[str, Any] = {}
+        if isinstance(args, dict):
+            payload.update(args)
+        payload.update(kw)
+        if ctx is not None:
+            extra = getattr(ctx, "args", None)
+            if isinstance(extra, dict):
+                for key, value in extra.items():
+                    payload.setdefault(key, value)
+        raw = behavior.dispatch_verified(name, payload)
+        return ops_to_wire(raw)
+
+    return _handler
+
+
 def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     """Register product @action names on Channel so Caps mint against author names.
 
@@ -347,45 +374,21 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     registry = getattr(channel, "registry", None)
     if registry is None:
         return registered
-    try:
-        names = list(behavior.actions())
-    except Exception:
-        names = []
-    for name in names:
+    for name in behavior.actions():
         get = getattr(registry, "get", None)
         if callable(get) and get(name) is not None:
             continue
 
-        def _handler(
-            ctx: Any = None,
-            *,
-            _action: str = name,
-            args: Any = None,
-            principal: Any = None,  # the visitor; Channel injects it, not caller data
-            **kw: Any,
-        ) -> list[dict]:
-            # Channel Intent is args=dict. dispatch_verified takes that payload.
-            payload: dict[str, Any] = {}
-            if isinstance(args, dict):
-                payload.update(args)
-            payload.update(kw)
-            if ctx is not None:
-                extra = getattr(ctx, "args", None)
-                if isinstance(extra, dict):
-                    for key, value in extra.items():
-                        payload.setdefault(key, value)
-            raw = behavior.dispatch_verified(_action, payload)
-            return ops_to_wire(raw)
-
         try:
-            channel.register(name, _handler)
-            registered.append(name)
-        except Exception:
-            try:
-                registry.register(name, _handler)
-                registered.append(name)
-            except Exception:
-                pass
+            registry.register(name, _bridge_handler(behavior, name))
+        except ValueError as exc:
+            why = str(exc)
+            if bad := re.search(r"[^A-Za-z0-9_.]", name):
+                why = f"{bad[0]!r} is not allowed. Use ASCII letters, digits and _ (my_box, not my-box)"
+            elif name[:1].isdigit():
+                why = "the component id must not start with a digit (box_3d, not 3d_box)"
+            raise ValueError(f"@action {name!r} cannot be served: {why}") from exc
+        registered.append(name)
     return registered
 
 

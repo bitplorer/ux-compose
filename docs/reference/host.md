@@ -205,7 +205,7 @@ Gone: `Hello.get()`, `document.mount(asgi)` in `main()`, class HTTP verbs.
 | What happens on GET /hello? | `src/ux_compose/routing/fastapi.py` |
 | Process order? | `src/ux_compose/routing/host.py` |
 | Path / stem / JSON / stream / wrap? | `src/ux_compose/routing/core.py` |
-| No-Starlette degrade? | `src/ux_compose/routing/asgi.py` |
+| No-FastAPI degrade? | `src/ux_compose/routing/asgi.py` |
 | Orchestra (`wrap=` vs `document=`)? | `src/ux_compose/build.py`, `surfaces_host.py` |
 | Channel attach? | `src/ux_compose/wire/boot.py` only |
 | Scaffold? | `src/ux_compose/scaffold.py` |
@@ -226,10 +226,40 @@ the product path.
 
 | `host=` | Process | Fail |
 |---------|---------|------|
-| `auto` | FastAPI if importable, else DirectoryASGI | never |
+| `auto` | FastAPI if importable, else DirectoryASGI | as `asgi` when FastAPI is missing |
 | `fastapi` | FastAPI | closed if FastAPI missing |
-| `asgi` | DirectoryASGI (no Starlette) | never |
+| `asgi` | DirectoryASGI (Starlette serves the files). With a live Channel, a FastAPI app carries it and passes every other request on | closed if Starlette is missing, or FastAPI with a live Channel |
 | other names | — | closed (`ValueError`) |
+
+`build()` and `use_channel()` use every argument or raise:
+
+- Your own `asgi_app` must be a FastAPI app, with `host="auto"` or `"fastapi"`.
+  Another ASGI app can mount the app that `build()` returns.
+- `openapi=` must match your own `asgi_app`; `host="asgi"` has no OpenAPI.
+  `settings.OPENAPI = False` does not close the docs of your own app; its
+  `FastAPI(openapi_url=None)` does.
+- `use_channel(config=)` and `use_channel(channel=)` are headless. With an
+  `asgi_app`, `secret=` and the environment configure the Channel.
+- A second `use_channel()` with other values, or with another `asgi_app`, raises
+  and names both places; the first Channel stays. So does a second
+  App on an `asgi_app` that already carries a Channel.
+
+`cek="require"` with `live="null"` is the one exception: it waits for a Channel.
+
+`level=` and `live=` agree, or `build()` raises `ValueError`:
+
+| `level=` | `live="auto"` | `live="channel"` | `live="null"` |
+|----------|---------------|------------------|---------------|
+| `"auto"` | Channel, Motion | Channel, Motion | offline |
+| `1` | offline | raises | offline |
+| `2` | Channel | Channel | raises |
+| `3` | Channel, Motion | Channel, Motion | raises |
+
+A page needs Behavior, so `build()` has no level 0. Offline pages render, and
+`app.dispatch(...)` works. There is no Channel endpoint: a `control()` button
+is on the page and a click does nothing. `build()` logs one warning for each
+component in `routes/` with actions, and the page does not load `ux-channel.js`
+(a `wrap=` that returns a string is left as it is).
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
 `@asgi.get("/api/...")` returning a dict stays JSON.
@@ -257,9 +287,10 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
 - Document is SSoT: one `Document` in `document.py`. `build(document=)` attaches
   it. Dual-Document is a doctor fail.
 - `document.mount(asgi)` (CSP middleware, package static) runs in `host.bind`
-  on FastAPI only, using the (possibly synthesized) Document. Page GET wraps
-  **only** the author `document=` (`wrap=`). DirectoryASGI has no middleware;
-  doctor reports CSP middleware is not attached.
+  using the (possibly synthesized) Document. Page GET wraps **only** the
+  author `document=` (`wrap=`). Both hosts take the same call. DirectoryASGI
+  imports Starlette only to serve files (`/ux-dom/static/*`, `/css/*`); without
+  it, `build()` raises. The Document made when you pass none has package files too.
 - HTMX is opt-in (`build(use_htmx=True)` / `Document.use(Htmx())`, from
   `ux_compose.htmx`). With `use_htmx=True` a page GET with `HX-Request: true`
   that is not a history restore gets the fragment, not the Document shell.
@@ -347,10 +378,12 @@ folder is not served.
 
 ---
 
-## 9. CSP on FastAPI (two layers, one nonce)
+## 9. CSP on both hosts (two layers, one nonce)
 
-FastAPI has no CSP of its own. The product path installs ux-dom `Csp` because
-the process has `add_middleware`. DirectoryASGI does not.
+Neither host has a CSP of its own. `host.bind` mounts the Document's ux-dom
+`Csp`, which calls the host's `add_middleware`. FastAPI and DirectoryASGI both
+have one, so policy and mechanism are the same. Files sit behind it too:
+`/ux-dom/static/*` and `/css/*` carry the header on both hosts.
 
 | Layer | What | When | Owner |
 |-------|------|------|-------|
@@ -361,12 +394,12 @@ Same nonce. Middleware creates it (`ContextVar` + `scope["ux_dom_csp_nonce"]`).
 Serialize only reads it. Middleware does **not** overwrite a CSP header the
 response already set.
 
-| `render()` returns | Document wrap | Nonce stamp | CSP header (FastAPI) |
+| `render()` returns | Document wrap | Nonce stamp | CSP header |
 |--------------------|---------------|-------------|----------------------|
 | tag / HTML `str` | yes (author wrap) | yes (`HTMLResponse.render`) | yes |
 | `dict` | no | n/a | yes (process-wide) |
-| generator | no | no | yes |
-| ux-dom `StreamingResponse(tree)` | no | yes (stamp then chunks) | yes |
+| generator | no | tree chunks yes; `str` / `Markup` no | yes |
+| ux-dom `StreamingResponse(tree)` (FastAPI only) | no | yes (stamp then chunks) | yes |
 
 `Csp.auto()` picks `Csp.dev()` when `DEBUG` is truthy, else `Csp.prod()`.
 Authors attach once in `document.py`: `.use(XElement(), Csp.auto())`. They
@@ -503,8 +536,10 @@ Every request has a subject, and every page Cap is minted for it
   missing one. The client never chooses the id.
 
 `use_channel(asgi_app=...)` adds `ux_compose.visitor.VisitorMiddleware` and
-sets the Channel `registry.auth_resolver` to the same subject. Call it
-before the app starts serving. A Cap minted outside a request (a test, a
+sets the Channel `registry.auth_resolver` to the same subject. A request
+without a subject reads the session defaults, and so does what runs outside
+the middleware, such as the app's own 500 page. Call it before the app starts
+serving. A Cap minted outside a request (a test, a
 script) names no subject, as before.
 
 ## Attach secret

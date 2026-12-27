@@ -151,7 +151,7 @@ def test_level_labels_match_the_progressive_contract():
 
 def test_use_cek_rejects_unknown_mode_and_off_stays_offline():
     app = App.boot("Shop", level=1)
-    with pytest.raises(ValueError, match="off, adapt, or require"):
+    with pytest.raises(ValueError, match="off or require"):
         app.use_cek(mode="banana")
 
     off = App.boot("Shop", level=1)

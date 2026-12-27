@@ -1,6 +1,6 @@
 """CEK door — product default is require (cek-runtime Host via Channel).
 
-adapt is compare-only lab. Offline-shim does not run this module.
+Offline-shim does not run this module.
 """
 from __future__ import annotations
 
@@ -42,19 +42,16 @@ def _assert_off_is_honest(app) -> None:
     assert getattr(caps, "kernel_ssot", None) != "cek-runtime"
 
 
-def test_use_cek_and_attach_cek_default_mode_is_require():
+def test_use_cek_default_mode_is_require():
     from ux_compose.app import App
-    from ux_compose.wire.cek import attach_cek
 
     assert inspect.signature(App.use_cek).parameters["mode"].default == "require"
-    assert inspect.signature(attach_cek).parameters["mode"].default == "require"
 
 
 @needs_channel
 def test_use_cek_off_refuses_after_live_cap_host():
     """Post-boot off must refuse (or not lie): never _cek=='off' + CekHostCapService."""
     from ux_compose import App
-    from ux_compose.wire.cek import attach_cek
 
     app = App.boot("T", strict_caps=False).use_channel()
     if app._channel is None:
@@ -67,8 +64,6 @@ def test_use_cek_off_refuses_after_live_cap_host():
     if live:
         with pytest.raises(RuntimeError, match=r'ChannelConfig\(cek="off"\)'):
             app.use_cek(mode="off")
-        with pytest.raises(RuntimeError, match=r'ChannelConfig\(cek="off"\)'):
-            attach_cek(app._channel, mode="off")
         assert app._cek != "off"
         _assert_product_cap(_registry_caps(app))
         _assert_off_is_honest(app)
@@ -107,27 +102,60 @@ def test_use_cek_off_ok_when_channel_booted_off():
     assert type(_registry_caps(app)).__name__ != "CekHostCapService"
 
 
-@needs_channel
-def test_use_cek_adapt_is_lab_compare_only():
-    """adapt = compare-only lab; Channel CapService remains authority."""
+def _channel(host, booted):
+    """An App whose Channel booted with ``ChannelConfig(cek=booted)``."""
+    from fastapi import FastAPI
+    from ux_channel import Channel, ChannelConfig
     from ux_compose import App
 
     app = App.boot("T", strict_caps=False)
-    if HAS_CEK:
-        from ux_channel import ChannelConfig
+    config = ChannelConfig.development(cek=booted)
+    if host == "headless":
+        return app.use_channel(config=config)
+    app._channel = Channel.boot(FastAPI(), config=config)
+    return app
 
-        app.use_channel(config=ChannelConfig.development(cek="adapt"))
-        app.use_cek(mode="adapt")
-        assert app._cek == "adapt"
-        caps = _registry_caps(app)
-        assert type(caps).__name__ != "CekHostCapService"
-        lab = getattr(app._channel.registry, "_cek_caps", None)
-        assert lab is not None
-        _assert_product_cap(lab)
+
+@needs_channel
+@pytest.mark.parametrize("host", ["headless", "fastapi"])
+@pytest.mark.parametrize("mode", ["require", " REQUIRE ", None, "off", "0", "false", "no"])
+@pytest.mark.parametrize("booted", ["require", "off", "adapt"])
+def test_every_mode_matches_the_service_that_runs_or_raises(host, booted, mode):
+    app = _channel(host, booted)
+    caps = _registry_caps(app)
+    assert type(caps).__name__ == ("CekHostCapService" if booted == "require" else "CapService")
+    wanted = "require" if mode is None or "require" in mode.lower() else "off"
+    if (wanted == "require") is (booted == "require"):
+        app.use_cek(mode=mode)
+        assert app._cek == wanted
     else:
-        app.use_channel()
-        app.use_cek(mode="adapt")
-        assert app._cek in (None, "off")
+        with pytest.raises(RuntimeError, match="ChannelConfig"):
+            app.use_cek(mode=mode)
+        assert app._cek is None
+    assert _registry_caps(app) is caps
+    assert app._channel.config.cek == booted
+
+
+@needs_channel
+@pytest.mark.parametrize("asgi", [False, True])
+def test_a_channel_attached_after_off_is_checked(monkeypatch, asgi):
+    from fastapi import FastAPI
+    from ux_compose import App
+
+    monkeypatch.setenv("DEBUG", "1")
+    app = App.boot("T", strict_caps=False).use_cek(mode="off")
+    with pytest.raises(RuntimeError, match="cannot leave Cap Host live"):
+        app.use_channel(**({"asgi_app": FastAPI()} if asgi else {}))
+    assert app._channel is None
+
+
+@needs_channel
+def test_the_last_mode_named_before_the_channel_counts():
+    from ux_compose import App
+
+    app = App.boot("T", strict_caps=False).use_cek(mode="off").use_cek(mode="require")
+    assert app._cek == "require"
+    _assert_product_cap(_registry_caps(app))
 
 
 @needs_channel
@@ -135,7 +163,7 @@ def test_use_channel_boot_is_cek_runtime_not_classic_capservice():
     """Channel.boot (same machine as from_config) applies the adapter.
 
     Compose must not assume classic CapService when cek=require. A later
-    attach_cek / apply_host_adapter is idempotent, not a second machine.
+    use_cek does not make a second machine.
     """
     from ux_compose import App
 
@@ -188,10 +216,9 @@ def test_unknown_cek_mode_is_refused():
     from ux_compose import App
 
     app = App.boot("T", strict_caps=False).use_channel()
-    with pytest.raises(ValueError, match="off, adapt, or require"):
-        app.use_cek(mode="wat")
-    with pytest.raises(ValueError, match="off, adapt, or require"):
-        app.use_cek(mode="")
+    for mode in ("wat", "", "adapt"):
+        with pytest.raises(ValueError, match="off or require"):
+            app.use_cek(mode=mode)
 
 
 def test_cek_module_is_only_in_wire():

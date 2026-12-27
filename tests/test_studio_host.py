@@ -30,7 +30,7 @@ def test_slug_for_action_does_not_need_referer():
     assert _slug_for_action("motionbox.hop") == "motion-box"
     assert _slug_for_action("share.fly") == "share"
     assert _slug_for_action("cart.add") == "shop"
-    assert _slug_for_action("confirm-modal.open_modal") == "shop"
+    assert _slug_for_action("confirm_modal.open_modal") == "shop"
 
 
 def test_urlencoded_slug_does_not_reach_action():

@@ -17,10 +17,15 @@ from pathlib import Path
 import pytest
 
 from tests.asgi_http import asgi_get
+from tests.import_hold import time_import_waits
 
 pytestmark = pytest.mark.import_isolation
 
 _ENV = "UX_COMPOSE_BUILD_LOCK_TIMEOUT"
+# Every wait ends on its signal, so this only decides when a hang fails. It stays
+# below the default lock wait of 60 s, which must not pass for "no wait".
+# A thread that missed it gets one more second in ``finally``, not a second HANG.
+HANG = 50
 
 
 def _purge(name: str) -> None:
@@ -52,7 +57,7 @@ def _hold_foreign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, ga
             f"""\
             import {gate_name}
             {gate_name}.IN.set()
-            {gate_name}.RELEASE.wait(5)
+            {gate_name}.RELEASE.wait(120)
             VALUE = 'OTHER'
             """
         ),
@@ -86,6 +91,7 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
         monkeypatch.setenv(_ENV, env)
     gate_name = f"gate_{name}"
     folder, gate = _hold_foreign(tmp_path, monkeypatch, name, gate_name)
+    waits = time_import_waits(monkeypatch)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -95,31 +101,29 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
             out["loader"] = exc
 
     def caller() -> None:
-        started = time.perf_counter()
         try:
             built = build(folder, name="X", host="asgi", live="null", level=1)
             out["text"] = asgi_get(built[1], "/home").text
         except BaseException as exc:
             out["err"] = exc
-        out["elapsed"] = time.perf_counter() - started
 
     left = threading.Thread(target=loader, daemon=True)
     right = threading.Thread(target=caller, daemon=True)
     try:
         left.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         right.start()
-        right.join(1)
+        right.join(HANG)
         assert not right.is_alive()
         err = out.get("err")
         assert isinstance(err, BuildLockTimeout), out.get("text")
         assert err.timeout == 0.25
         assert "after 0.25s" in str(err)
-        assert float(out["elapsed"]) < 1
+        assert 0 < sum(waits) < 5, waits
         assert "text" not in out
     finally:
         gate.RELEASE.set()
-        left.join(1)
+        left.join(HANG)
         right.join(1)
         _purge(name)
         sys.modules.pop(gate_name, None)
@@ -177,17 +181,17 @@ def test_env_none_waits_past_a_tiny_default(tmp_path, monkeypatch):
     right = threading.Thread(target=caller, daemon=True)
     try:
         left.start()
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         right.start()
         time.sleep(0.7)
         assert right.is_alive(), out.get("err")
         gate.RELEASE.set()
-        right.join(2)
+        right.join(HANG)
         assert not right.is_alive()
         assert out.get("err") is None, out.get("err")
         assert out.get("text") == "OURS"
         assert float(out["elapsed"]) > 0.6
-        left.join(2)
+        left.join(HANG)
         assert out.get("loader") is None, out.get("loader")
     finally:
         gate.RELEASE.set()
@@ -226,9 +230,9 @@ def test_none_acquire_waits_past_half_a_second(tmp_path, monkeypatch):
     out: dict[str, object] = {}
 
     def holder() -> None:
-        assert lock.acquire(timeout=2)
+        assert lock.acquire(timeout=HANG)
         try:
-            release.wait(5)
+            release.wait(120)
         finally:
             lock.release()
 
@@ -245,7 +249,7 @@ def test_none_acquire_waits_past_half_a_second(tmp_path, monkeypatch):
     right = threading.Thread(target=waiter, daemon=True)
     try:
         left.start()
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + HANG
         while time.monotonic() < deadline and lock.owner() != left.ident:
             time.sleep(0.01)
         assert lock.owner() == left.ident
@@ -254,7 +258,7 @@ def test_none_acquire_waits_past_half_a_second(tmp_path, monkeypatch):
         assert right.is_alive(), out.get("err")
         assert "err" not in out
         release.set()
-        right.join(3)
+        right.join(HANG)
         assert not right.is_alive()
         assert not isinstance(out.get("err"), BuildLockTimeout)
         assert out.get("err") is None, out.get("err")
@@ -262,7 +266,7 @@ def test_none_acquire_waits_past_half_a_second(tmp_path, monkeypatch):
         assert float(out["elapsed"]) > 1
     finally:
         release.set()
-        left.join(1)
+        left.join(HANG)
         right.join(1)
         _purge(name)
 
@@ -296,7 +300,7 @@ def test_failed_reacquire_raises_and_serves_nothing(tmp_path, monkeypatch):
             f"""\
             import {gate_name}
             {gate_name}.IN.set()
-            {gate_name}.HELD.wait(5)
+            {gate_name}.HELD.wait(120)
             VALUE = 'OTHER'
             """
         ),
@@ -339,17 +343,17 @@ def test_failed_reacquire_raises_and_serves_nothing(tmp_path, monkeypatch):
             out["loader"] = exc
 
     def holder() -> None:
-        assert entered.wait(2)
+        assert entered.wait(HANG)
         while not stop.is_set():
             if lock.acquire(timeout=0.05):
                 gate.HELD.set()
-                stop.wait(3)
+                stop.wait(120)
                 if lock.depth_of_current() > 0:
                     lock.release()
                 return
 
     def caller() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         try:
             built = build(
                 folder, name="X", host="asgi", live="null", level=1, lock_timeout=0.4
@@ -365,20 +369,20 @@ def test_failed_reacquire_raises_and_serves_nothing(tmp_path, monkeypatch):
         left.start()
         mid.start()
         right.start()
-        right.join(2)
+        right.join(HANG)
         assert not right.is_alive()
         err = out.get("err")
         assert isinstance(err, BuildLockTimeout), out.get("text")
         assert err.timeout == 0.4
         assert "text" not in out
-        left.join(2)
+        left.join(HANG)
         assert out.get("loader") is None, out.get("loader")
     finally:
         stop.set()
         gate.HELD.set()
         gate.RELEASE.set()
         left.join(1)
-        mid.join(1)
+        mid.join(HANG)
         right.join(1)
         _purge(name)
         sys.modules.pop(gate_name, None)
@@ -409,7 +413,7 @@ def test_false_wait_raises_and_serves_nothing(tmp_path, monkeypatch):
             f"""\
             import {gate_name}
             {gate_name}.IN.set()
-            {gate_name}.OUT.wait(5)
+            {gate_name}.OUT.wait(120)
             VALUE = 'OTHER'
             """
         ),
@@ -432,7 +436,7 @@ def test_false_wait_raises_and_serves_nothing(tmp_path, monkeypatch):
 
     def _budget_over(names, lock, timeout):
         gate.OUT.set()
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + HANG
         while time.monotonic() < deadline and any(
             routing_core._other_thread_importing(item) for item in names
         ):
@@ -449,10 +453,10 @@ def test_false_wait_raises_and_serves_nothing(tmp_path, monkeypatch):
             out["loader"] = exc
 
     def caller() -> None:
-        assert gate.IN.wait(2)
+        assert gate.IN.wait(HANG)
         try:
             built = build(
-                folder, name="X", host="asgi", live="null", level=1, lock_timeout=2
+                folder, name="X", host="asgi", live="null", level=1, lock_timeout=HANG
             )
             out["text"] = asgi_get(built[1], "/home").text
         except BaseException as exc:
@@ -463,12 +467,12 @@ def test_false_wait_raises_and_serves_nothing(tmp_path, monkeypatch):
     try:
         left.start()
         right.start()
-        right.join(2)
-        left.join(2)
+        right.join(HANG)
+        left.join(HANG)
         assert not right.is_alive() and not left.is_alive()
         err = out.get("err")
         assert isinstance(err, BuildLockTimeout), out.get("text")
-        assert err.timeout == 2
+        assert err.timeout == HANG
         assert "text" not in out
         assert out.get("loader") is None, out.get("loader")
     finally:
@@ -529,7 +533,7 @@ def test_name_lock_waiter_conflicts_before_that_build_runs(tmp_path, monkeypatch
     importlib.invalidate_caches()
     gate = importlib.import_module(gate_name)
     lock = package_build_lock(name)
-    assert lock.acquire(timeout=1)
+    assert lock.acquire(timeout=HANG)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -542,8 +546,8 @@ def test_name_lock_waiter_conflicts_before_that_build_runs(tmp_path, monkeypatch
     left = threading.Thread(target=loader, daemon=True)
     try:
         left.start()
-        assert gate.IN.wait(2)
-        deadline = time.monotonic() + 2
+        assert gate.IN.wait(HANG)
+        deadline = time.monotonic() + HANG
         while time.monotonic() < deadline and not lock.waiters():
             time.sleep(0.01)
         assert lock.waiters()
@@ -565,6 +569,6 @@ def test_name_lock_waiter_conflicts_before_that_build_runs(tmp_path, monkeypatch
     finally:
         if lock.depth_of_current() > 0:
             lock.release()
-        left.join(2)
+        left.join(HANG)
         _purge(name)
         sys.modules.pop(gate_name, None)

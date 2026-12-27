@@ -120,13 +120,13 @@ host.open  →  App L1  →  Document  →  App.use_channel(asgi)  →  host.bin
       Response        → as-is
 
 Author `document=` is the wrap. A synthesized Document is mount-only
-(CSP / static on FastAPI). Payload type picks media type, not Accept.
+(CSP and package static, on both hosts). Payload type picks media type, not Accept.
 Trees stay buffered (CSP + `Content-Length`). `str` is HTML, never JSON,
 never a stream.
 
 Locked (full table in the spec):
 
-- FastAPI is the product process. DirectoryASGI is the no-Starlette degrade.
+- FastAPI is the product process. DirectoryASGI is the no-FastAPI degrade.
 - Page units have no HTTP verbs. One path law (`http_path`).
 - `App.boot("auto")` is Level 1. Channel binds after the process exists.
 - `host=` is `auto` | `fastapi` | `asgi`. No `StreamingRoute`. No HTML

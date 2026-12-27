@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import importlib
 import stat
 import sys
 from pathlib import Path
@@ -128,6 +127,21 @@ def test_no_minify_is_compared_as_built(built, capsys):
     assert main(["build", "--check", "--no-minify"]) == 0
 
 
+@pytest.mark.parametrize("args", [["build"], ["build", "--check"]], ids=["build", "check"])
+def test_a_tailwind_that_never_ends_is_one_line(app, capsys, monkeypatch, tmp_path, args):
+    import ux_compose.cli.product_build as product_build
+
+    css = app / CSS
+    css.parent.mkdir(parents=True, exist_ok=True)
+    css.write_text("/*old*/", encoding="utf-8")
+    (tmp_path / "bin" / "fake_tailwind.py").write_text(
+        "import threading\nthreading.Event().wait()\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(product_build, "TAILWIND_TIMEOUT", 0.5)
+    assert main(args) == 1
+    assert _rows(capsys.readouterr().out)["tailwind"] == "[FAIL] tailwind: env: did not finish within 0.5s"
+
+
 def test_missing_css_fails(app, capsys):
     before = _snapshot(app)
     assert main(["build", "--check"]) == 1
@@ -201,11 +215,16 @@ def test_check_refuses_flags_that_write_or_skip_its_checks(app, capsys, flag):
     assert f"--check cannot be combined with {flag.split('=')[0]}" in capsys.readouterr().err
 
 
-def test_check_fails_when_the_app_does_not_serve_the_library_js(built, capsys, monkeypatch):
-    # A root secrets.py shadows the stdlib module the static mount needs (#131): import OK, JS 404.
-    # The stdlib name check refuses it first; with that check off, the served-JS check is the backstop.
-    monkeypatch.setattr(importlib.import_module("ux_compose.doctor"), "stdlib_shadows", lambda root: None)
-    (built / "secrets.py").write_text("X = 1\n", encoding="utf-8")
+def test_check_fails_when_the_app_does_not_serve_the_library_js(built, capsys):
+    app_py = built / "app.py"
+    app_py.write_text(
+        app_py.read_text(encoding="utf-8")
+        + "\n_served = asgi\n\n\nasync def asgi(scope, receive, send):\n"
+        + "    if scope.get('path', '').startswith('/ux-dom/static/'):\n"
+        + "        scope = {**scope, 'path': '/missing'}\n"
+        + "    await _served(scope, receive, send)\n",
+        encoding="utf-8",
+    )
     assert main(["build", "--check"]) == 1
     check = _rows(capsys.readouterr().out)["package"]
     assert check.startswith(

@@ -24,6 +24,7 @@ and HTML wrap live elsewhere.
 from __future__ import annotations
 
 import ast
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,7 @@ from ux_compose.routing.core import (
 __all__ = ["BuildLockTimeout", "build", "BuildResult"]
 
 _UNSET = object()
+logger = logging.getLogger(__name__)
 
 
 def _rebind_detached_pages(app: Any, registry: dict, bundle: Any, records: list) -> None:
@@ -116,6 +118,42 @@ def _settings_openapi(package_dir: Path) -> bool | None:
                 if flag is not None:
                     return flag
     return None
+
+
+def _without_channel_script(wrap: Any) -> Any:
+    """The author's shell without the Channel client, for an app without a Channel.
+
+    The page is filtered, not the Document: a wrap keeps its own reference to
+    it, and another build may use the same Document with a Channel. A wrap that
+    returns a string is left as it is.
+    """
+    from ux_compose.live_client import CHANNEL_JS_URL
+
+    prefix = CHANNEL_JS_URL.rpartition("/")[0] + "/"
+
+    def shell(*args: Any) -> Any:
+        page = wrap(*args)
+        for part in (getattr(page, "head", None), getattr(page, "body", None)):
+            nodes = getattr(part, "children", None)
+            if isinstance(nodes, list):
+                nodes[:] = [n for n in nodes if not str((getattr(n, "attributes", None) or {}).get("src", "")).startswith(prefix)]
+        return page
+
+    return shell
+
+
+def _warn_actions_without_channel(bundle: Any) -> None:
+    """One warning per component whose actions no click can reach."""
+    from ux_compose.surfaces import _is_action
+
+    for surface in getattr(bundle, "surfaces", {}).values():
+        names = [n for n in dir(surface.cls) if not n.startswith("_") and _is_action(getattr(surface.cls, n, None))]
+        if names:
+            logger.warning(
+                "%s has live actions, but this app has no Channel, so a click on them does nothing: %s. "
+                "Build with level=2 or higher (and without live='null'), or remove the actions. (%s)",
+                surface.symbol, ", ".join(f"{surface.id}.{n}" for n in names), surface.source_file,
+            )
 
 
 class BuildResult(tuple):
@@ -201,23 +239,32 @@ def build(
       FastAPI Swagger / ReDoc / ``/openapi.json``. Default off so
       ``routes/docs.py`` can own GET ``/docs``. ``True`` opts in.
       When omitted, ``settings.OPENAPI`` is honoured if present.
+      Raises where it cannot apply: ``True`` on ``host="asgi"``, or
+      another value than your own ``asgi_app`` has.
+
+    asgi_app:
+      Your own FastAPI app. Any other app raises.
 
     host:
       - ``"auto"`` — FastAPI if importable, else DirectoryASGI
       - ``"fastapi"`` — FastAPI + page binder (preferred)
-      - ``"asgi"`` — DirectoryASGI (no FastAPI)
+      - ``"asgi"`` — DirectoryASGI. With a live Channel, a FastAPI app carries it and passes the rest on
 
     live:
-      - ``"auto"`` — Channel when ux_channel importable
-      - ``"channel"`` — prefer Channel
+      - ``"auto"`` — Channel, unless ``level`` is 1. ``build`` raises when it cannot attach
+      - ``"channel"`` — Channel
       - ``"null"`` — offline Behavior only
+
+    level:
+      - ``"auto"`` — Channel and Motion; offline with ``live="null"``
+      - ``1`` — no Channel. Raises with ``live="channel"``
+      - ``2`` — Channel, no Motion. ``3`` — both. Raises with ``live="null"``
 
     cek:
       - ``"require"`` — product Cap Host (cek-runtime via ``App.use_cek``).
-        Default. Skipped when ``live="null"`` or Channel did not attach.
+        Default. Skipped without a Channel.
         Cap Host ≠ HTTP Product host (ADR 0002).
-      - ``"adapt"`` — compare-only lab
-      - ``"off"`` — do not attach Cap Host (honest off; see ``App.use_cek``)
+      - ``"off"`` — only without a Channel. A live Channel boots with the Cap Host, so ``build`` raises
 
     lock_timeout:
       Seconds to wait while another thread is importing this package name.
@@ -241,18 +288,24 @@ def build(
     )
     from ux_compose.routing.host import KIND_FASTAPI, bind as host_bind
     from ux_compose.routing.host import open as host_open
+    from ux_compose.wire.cek import resolve_cek_mode
 
     package_dir = Path(package_dir).resolve()
     host_l = (host or "auto").lower()
     live_l = (live or "auto").lower()
 
-    want_channel = live_l in ("auto", "channel")
-    if live_l == "null":
-        want_channel = False
-
+    if live_l not in ("auto", "channel", "null"):
+        raise ValueError(f"unknown live {live!r}: use auto|channel|null")
     auto_level = isinstance(level, str) and str(level).lower() == "auto"
-    # Boot is L1. Channel/Motion attach below, after the process exists.
-    boot_level: int | str = 1 if auto_level else min(int(level), 1)
+    if not auto_level and int(level) not in (1, 2, 3):
+        raise ValueError(f"unknown level {level!r}: use auto|1|2|3")
+    offline_level = not auto_level and int(level) == 1
+    if offline_level and live_l == "channel":
+        raise ValueError(f"level={level!r} has no Channel, but live={live!r} asks for one: use level 2 or 3")
+    if live_l == "null" and not auto_level and not offline_level:
+        raise ValueError(f"level={level!r} needs a Channel, but live={live!r} has none: use level 1")
+    want_channel = live_l != "null" and not offline_level
+    cek_mode = resolve_cek_mode(cek)
 
     if openapi is _UNSET:
         settings_flag = _settings_openapi(package_dir)
@@ -263,8 +316,19 @@ def build(
     asgi, kind = host_open(
         name=name, host=host_l, asgi_app=asgi_app, openapi=openapi_flag
     )
+    if asgi_app is not None and (kind != KIND_FASTAPI or host_l == "asgi"):
+        raise ValueError(
+            "asgi_app must be a FastAPI app, with host='auto' or 'fastapi'. "
+            "For another ASGI app leave asgi_app out and mount the app that build() returns"
+        )
+    if (openapi is not _UNSET or openapi_flag) and openapi_flag != bool(getattr(asgi, "openapi_url", None)):
+        raise ValueError(
+            f"openapi={openapi_flag} has no effect here: host='asgi' has no OpenAPI, "
+            "and your own asgi_app sets it in FastAPI(openapi_url=...)"
+        )
 
-    app = App.boot(name, strict_caps=strict_caps, level=boot_level)
+    # Boot is L1. Channel/Motion attach below, after the process exists.
+    app = App.boot(name, strict_caps=strict_caps, level=1)
     author_document = document
     author_wrap = author_document if wrap is _UNSET else wrap
     document = _attach_document(app, author_document, use_htmx=use_htmx)
@@ -274,40 +338,20 @@ def build(
 
         partial = is_partial
 
-    if want_channel and kind == KIND_FASTAPI and asgi is not None:
-        # strict_attach lives on the wire attach. A failure raises there.
+    # A failure raises. Only live="null" and level 1 start without Channel.
+    if want_channel:
+        if kind != KIND_FASTAPI:
+            from ux_compose.routing.fastapi import create
+
+            asgi = create(name)  # carries the Channel; host_bind puts the pages behind it
         app.use_channel(asgi_app=asgi)
-    elif want_channel:
-        try:
-            app.use_channel()
-        except ImportError:
-            raise
-        except Exception:
-            if live_l == "channel":
-                raise
-
-    # Product Cap Host: App door → Channel → CekHostCapService → cek-runtime.
-    # Isolation: no ux_channel import here. Skip when live=null / no channel.
-    if live_l != "null" and getattr(app, "_channel", None) is not None:
-        cek_l = "require" if cek is None else str(cek).strip().lower()
-        try:
-            app.use_cek(mode=cek_l)
-        except ValueError:
-            raise
-        except Exception:
-            if live_l == "channel" and cek_l not in ("off", "0", "false", "no", "adapt"):
-                raise
-
-    pinned = None if auto_level else max(0, min(3, int(level)))
-    want_motion = live_l != "null" and (auto_level or (pinned is not None and pinned >= 3))
-    if want_motion:
-        try:
+        # Product Cap Host: App door → Channel → CekHostCapService → cek-runtime.
+        # Isolation: no ux_channel import here.
+        app.use_cek(mode=cek_mode)
+        if auto_level or int(level) >= 3:
             app.use_motion()
-        except ImportError:
-            raise
-        except Exception:
-            if pinned is not None and pinned >= 3:
-                raise
+    elif callable(author_wrap):
+        author_wrap = _without_channel_script(author_wrap)
 
     # Same folder name imports one at a time. The lock is reentrant for
     # this thread and times out for another thread. It is not global, so
@@ -341,6 +385,9 @@ def build(
                     fail_closed=fail_closed,
                     bind_pages=False,
                 )
+
+                if not want_channel:
+                    _warn_actions_without_channel(bundle)
 
                 registry = dict(getattr(bundle, "unit_registry", {}) or {})
 

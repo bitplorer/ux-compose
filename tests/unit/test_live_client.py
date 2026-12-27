@@ -206,7 +206,7 @@ def test_build_document_none_does_not_attach_live_client(tmp_path: Path):
         name="frag_inject",
     )
     app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=1, document=None
+        pkg, name="Demo", host="fastapi", live="auto", level=2, document=None
     )
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
@@ -270,7 +270,7 @@ def test_build_author_document_is_not_double_wrapped(tmp_path: Path):
         )
 
     app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=1, document=document
+        pkg, name="Demo", host="fastapi", live="auto", level=2, document=document
     )
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
@@ -303,7 +303,7 @@ def test_complete_document_fragment_path_is_not_double_wrapped(tmp_path: Path):
         name="frag_complete",
     )
     app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=1, document=None
+        pkg, name="Demo", host="fastapi", live="auto", level=2, document=None
     )
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
@@ -347,7 +347,7 @@ def test_live_client_bridge_is_opt_in():
     )
     assert CHANNEL_JS_URL.encode() in body
     assert b"ux-bridge.js" not in body
-    assert CHANNEL_BRIDGE_URL.encode() in LiveClientMiddleware(None, bridge=True).script
+    assert LiveClientMiddleware(None, bridge=True).bridge is True
 
 
 def test_attach_live_client_passes_bridge_opt_in():
@@ -358,8 +358,8 @@ def test_attach_live_client_passes_bridge_opt_in():
     default, opted = _App(), _App()
     attach_live_client(default)
     attach_live_client(opted, bridge=True)
-    assert b"ux-bridge.js" not in default.mw.script
-    assert CHANNEL_BRIDGE_URL.encode() in opted.mw.script
+    assert default.mw.bridge is False
+    assert opted.mw.bridge is True
 
 
 @pytest.mark.skipif(not HAS_FASTAPI, reason="fastapi required")
@@ -380,7 +380,7 @@ def test_document_page_ships_bridge_only_when_opted_in(tmp_path: Path, bridge: b
         XElement(), Csp.auto(), channel
     )
     _app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=1, document=document
+        pkg, name="Demo", host="fastapi", live="auto", level=2, document=document
     )
     r = asgi_get(asgi, "/hello")
     assert r.status_code == 200

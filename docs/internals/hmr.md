@@ -106,8 +106,8 @@ The next `*.py` save still leaves Channel up.
 
 `hmr.py` does not watch files and does not spawn Tailwind.
 HTML insert is `HmrClientMiddleware`, not `Document.use`.
-`assets.py` `_StaticDirASGI` answers HEAD and emits
-`ETag(mtime_ns-size)` + `Last-Modified`.
+`WebAssets.mount_css` answers HEAD with `ETag` + `Last-Modified`: Starlette
+`StaticFiles` on both hosts, `assets.py` `_StaticDirASGI` around any other callable.
 
 CSS writes are excluded from the ui reloader (`*.css`, `assets/*`).
 Install `watchfiles` or uvicorn may ignore those excludes.
@@ -134,7 +134,7 @@ The document stays alive because the client morphs instead of calling
 ## Fail-safe (not a second architecture)
 
 If `httpx`, `starlette`, or `websockets` are missing, `serve dev`
-prints `pip install -e '.[serve]'` (from the clone; not on PyPI) and exits 1.
+prints `pip install -e ".[serve]"` (from the clone; not on PyPI) and exits 1.
 
 It does **not** fall back to one uvicorn with reload.
 If a worker dies after bind, origin stops.

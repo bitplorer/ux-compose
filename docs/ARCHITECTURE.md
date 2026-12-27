@@ -30,7 +30,7 @@ Author  →  ux_compose (this package root)
 ## One product door
 
 ```text
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 uxcompose serve dev
 uxcompose build
 uxcompose serve prod
@@ -100,6 +100,12 @@ Library modules do not import `ux_compose.cli`.
 ### Why `arrange.py` is next to `component.py`
 
 `arrange_slots` / `wrap_in_card` are the host seam (`render(*, shell=, **slots)`).
+One instance serves every visitor, so each `render` runs on its own copy. Slots
+passed to `render`, and anything it sets on `self`, hold for that render only
+(not yet for a slot backed by a state field, #177). Slots that actions, morphs
+and every render should see go on the class or in
+`app.add(Fab(actions=..., shell=False))`. A visitor's own data that must
+survive a morph goes in `MorphState`.
 They are not a widget and not a `Kit` base (`Kit` is dead). Copies must keep:
 
 ```python
@@ -166,7 +172,8 @@ these ids. `components/command.py` owns local `{id}-scrim` / `{id}-panel` /
 ## Attach notes — missing specialist, visible step-down
 
 `use_channel` / `use_motion` fail loud when the hard-dep is missing
-(`ImportError`). Isolation: product never imports `ux_channel`.
+(`ImportError`). Any other attach error is raised too, also from
+`App.boot(level=2)`. Isolation: product never imports `ux_channel`.
 `App.boot("auto")` stays L1 (does not boot Channel).
 
 Attach notes still record non-import step-downs. Two Apps in one process

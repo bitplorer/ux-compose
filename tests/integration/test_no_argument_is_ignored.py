@@ -1,4 +1,4 @@
-"""Every argument of ``build()`` and ``use_channel()`` has an effect or raises (#198).
+"""Every argument of these public functions has an effect or raises (#198).
 
 A new argument fails ``test_every_argument_is_in_the_table`` until it has a row.
 """
@@ -16,6 +16,7 @@ from ux_dom.dom import title
 from ux_compose import App
 from ux_compose.build import build
 from ux_compose.routing.asgi import DirectoryASGI
+from ux_compose.scaffold import create_app
 from ux_compose.wire.caps import live_channel
 
 SECRET, OTHER = "k" * 48, "o" * 48
@@ -30,7 +31,7 @@ def shop(tmp_path, monkeypatch):
     for folder, text in (("routes", "shop"), ("pages", "other")):
         (tmp_path / "args_shop" / folder).mkdir(parents=True)
         (tmp_path / "args_shop" / folder / "index.py").write_text(
-            f"class Index:\n    def render(self):\n        return '<p>{text}</p>'\n", encoding="utf-8"
+            f"from ux_compose import Component\nclass Index(Component):\n    id = 'index'\n    def render(self):\n        return '<p>{text}</p>'\n", encoding="utf-8"
         )
     return tmp_path / "args_shop"
 
@@ -188,11 +189,90 @@ def c_channel(shop, host):
     refused("needs a booted Channel, got object", lambda: new().use_channel(channel=object()), TypeError)
 
 
+# --- App.mount -------------------------------------------------------------
+
+
+def mount(shop, **arguments):
+    return App.boot("args").mount(shop, **arguments)
+
+
+def m_package_dir(shop, host):
+    assert set(mount(shop).surfaces) == {"index"}
+
+
+def m_asgi_app(shop, host):
+    async def own(scope, receive, send): ...
+
+    for wrong in (own, APIRouter(), offline(shop, "asgi").asgi):
+        for folder in (shop, shop / "no_pages"):
+            refused("must be a FastAPI app", lambda: mount(folder, asgi_app=wrong, host=host))
+    api = FastAPI()
+    if host == "asgi":
+        refused("with host='auto' or 'fastapi'", lambda: mount(shop, asgi_app=api, host=host))
+        refused("with host='auto' or 'fastapi'", lambda: App.boot("args").use_host(host).mount(shop, asgi_app=api))
+    else:
+        mount(shop, asgi_app=api, host=host)
+        assert "<p>shop</p>" in TestClient(api).get("/").text
+
+
+def m_host(shop, host):  # each known host: m_asgi_app
+    for app in ({}, {"asgi_app": FastAPI()}):
+        refused("unknown host 'flask'", lambda: mount(shop, host="flask", **app))
+
+
+def m_bind_pages(shop, host):
+    assert set(mount(shop, bind_pages=False).surfaces) == {"index"}
+    refused("bind_pages=False", lambda: mount(shop, bind_pages=False, asgi_app=FastAPI()))
+
+
+def m_base(shop, host):
+    assert "pages" in mount(shop, base="pages").surfaces["index"].source_file
+
+
+def m_fail_closed(shop, host):
+    (shop / "routes" / "broken.py").write_text("raise RuntimeError('broken page')\n", encoding="utf-8")
+    refused("broken page", lambda: mount(shop), Exception)
+    assert set(mount(shop, fail_closed=False).surfaces) == {"index"}
+
+
+def m_on_surface(shop, host):
+    seen = []
+    mount(shop, on_surface=seen.append)
+    assert [s.id for s in seen] == ["index"]
+
+
+# --- create_app ------------------------------------------------------------
+
+
+def n_dest(shop, host):
+    assert (create_app(shop / "made") / "app.py").is_file()
+
+
+def n_name(shop, host):
+    assert "Corner" in (create_app(shop / "made", name="Corner") / "app.py").read_text(encoding="utf-8")
+
+
+def n_level(shop, host):
+    assert "level=2" in (create_app(shop / "made", level=2) / "app.py").read_text(encoding="utf-8")
+    refused("unknown level 4", lambda: create_app(shop / "four", level=4))
+
+
+def n_host(shop, host):
+    assert f'"{host}"' in (create_app(shop / "made", host=host) / "app.py").read_text(encoding="utf-8")
+    refused(r"unknown host 'flask': use auto\|fastapi\|asgi", lambda: create_app(shop / "flask", host="flask"))
+    assert not (shop / "flask").exists()
+
+
+def n_brand(shop, host):
+    assert "Acme" in (create_app(shop / "made", brand="Acme") / "app.py").read_text(encoding="utf-8")
+
+
 def _rows(prefix):
     return {name[2:]: row for name, row in list(globals().items()) if name.startswith(prefix)}
 
 
-ROWS = {"build": (build, _rows("b_")), "use_channel": (App.use_channel, _rows("c_"))}
+ROWS = {"build": (build, _rows("b_")), "use_channel": (App.use_channel, _rows("c_")),
+        "mount": (App.mount, _rows("m_")), "create_app": (create_app, _rows("n_"))}
 
 
 @pytest.mark.parametrize("door", ROWS)

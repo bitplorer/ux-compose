@@ -455,8 +455,9 @@ def test_wire_boot_names_package_door():
 
 def test_unknown_host_fail_closed_lock():
     host = _read("routing/host.py")
-    chunk = _fn(host, "open")
-    assert 'want == "starlette"' not in chunk
+    assert 'want == "starlette"' not in host
+    assert "check(host, asgi_app)" in _fn(host, "open")
+    chunk = _fn(host, "check")
     assert "unknown host" in chunk
     assert 'want not in ("auto", "fastapi", "asgi")' in chunk
     surfaces = _read("surfaces_host.py")

@@ -67,7 +67,7 @@ def _help() -> None:
     print("uxcompose — product lifecycle (composition + delivery)")
     print("")
     print("  uxcompose create-app <dest> [--name NAME] [--level auto|1|2|3] [--host auto|fastapi|asgi] [--brand LABEL]")
-    print("  uxcompose serve dev  [app:asgi] [--host 0.0.0.0] [--port 8080]")
+    print("  uxcompose serve dev  [app:asgi] [--host 127.0.0.1] [--port 8080]")
     print("                      [--reload-dir PATH ...] [--tunnel none|ngrok|cloudflare]")
     print("  uxcompose serve prod [app:asgi] [--host 0.0.0.0] [--port 8080]")
     print("  uxcompose serve restart-channel   # one-shot Channel RAM drop (running serve dev)")

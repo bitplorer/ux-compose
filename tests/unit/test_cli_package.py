@@ -779,7 +779,7 @@ def test_package_hint_is_one_command_per_line(app, capsys):
     hint = out[out.index("Run:\n") + 5 :]
     assert subprocess.run(["sh", "-n"], input=hint.encode(), check=False).returncode == 0
     readme = (app / "dist" / "demo" / "README.RUN.txt").read_text(encoding="utf-8")
-    assert "\n  uvicorn app:asgi --app-dir . --port 8080\n" in readme
+    assert "\n  uvicorn app:asgi --app-dir . --reset-contextvars --port 8080\n" in readme
 
 
 @pytest.mark.parametrize("folder", ["my app", "it's", "$(exit 3) `x`", "a 'b' $HOME", "“q” $x ‘y’", "a[1]", "$x [1]"])
@@ -935,7 +935,7 @@ def test_run_sh(app):
     for rel in GENERATED:  # LF on every OS: sh rejects "\r", and the archive is the same bytes everywhere
         assert b"\r" not in (run_sh.parent / rel).read_bytes(), rel
     text = run_sh.read_text(encoding="utf-8")
-    assert 'exec uvicorn app:asgi --app-dir . --host "$HOST" --port "$PORT"' in text
+    assert 'exec uvicorn app:asgi --app-dir . --reset-contextvars --host "$HOST" --port "$PORT"' in text
     assert "secret_readiness" in text
     assert "PYTHONPATH" not in text
     assert subprocess.run(["sh", "-n", str(run_sh)], check=False).returncode == 0

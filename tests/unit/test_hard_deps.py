@@ -68,7 +68,7 @@ def test_pin_ssot_lockstep_makefile_scaffold_ci():
     assert '-e ".[dev]"' in ci
     assert "25338a6" not in ci
     assert "76adc72" not in ci
-    assert "PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulse.server:app" in makefile
+    assert "PYTHONPATH=src:. $(PY314) -m uvicorn apps.pulse.server:app --reset-contextvars" in makefile
 
 
 def _specialist_pins(pyproject: str, dist: str) -> list[str]:

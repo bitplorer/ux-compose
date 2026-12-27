@@ -140,7 +140,7 @@ def test_http_hop_forwards_the_origin_scheme(origin, monkeypatch):
             seen.append(request.headers.get("x-forwarded-proto"))
             return httpx.Response(200, text="ok")
 
-        return real(transport=httpx.MockTransport(answer), **kwargs)
+        return real(**{**kwargs, "transport": httpx.MockTransport(answer)})
 
     monkeypatch.setattr(httpx, "AsyncClient", client)
     _state, port = origin

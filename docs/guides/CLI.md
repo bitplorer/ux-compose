@@ -95,6 +95,8 @@ Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
   never writes a value: render `generateValue: true`; fly `fly secrets set`;
   docker `docker run -e UX_CHANNEL_SECRET`; railway `railway variables
   --set`; vps `EnvironmentFile=/etc/<name>.env`; checklist step 3.
+- `uxcompose deploy` says which proxies uvicorn believes about a visitor's
+  address, see [host reference](../reference/host.md#visitor-address-behind-a-proxy).
 - The app name in those files is the folder name in lowercase, every other
   run of characters a dash: `my.app` and `My App` are both `my-app`.
   `--name` is taken as it is and must be a Docker name: lowercase letters

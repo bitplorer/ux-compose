@@ -87,7 +87,7 @@ def _build_worker(root: Path, *, name: str):
         name=name,
         host="fastapi",
         live="auto",
-        level=1,
+        level=2,
         document=document,
         wrap=document,
     )

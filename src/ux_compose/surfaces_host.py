@@ -39,15 +39,10 @@ def attach_page_router(
         sid = str(getattr(cls, "id", None) or cls.__name__.lower())
         return unit_registry.get(sid)
 
-    host = (host or "auto").lower().strip()
-
-    if host not in ("auto", "fastapi", "asgi"):
-        raise ValueError(
-            "unknown host %r — use auto|fastapi|asgi" % host
-        )
-
     from ux_compose.routing.core import DirectoryRoutes, RouterHooks
-    from ux_compose.routing.host import bind as host_bind, open as host_open
+    from ux_compose.routing.host import bind as host_bind, check, open as host_open
+
+    check(host, asgi_app)
 
     hooks = RouterHooks(resolve_unit=_resolve_unit)
     core = DirectoryRoutes(

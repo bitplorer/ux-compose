@@ -1,17 +1,17 @@
 """One-shot Channel restart for a running ``serve dev``.
 
 Not a clock. Not a sticky flag. ``uxcompose serve restart-channel``
-reads ``.uxcompose-serve-dev.pid``, writes a one-run token, and sends
-SIGUSR1 to the origin (Windows has none: the origin polls that token). The origin clears the sqlite bag, echoes that
-token into ``.uxcompose-serve-dev.clear``, and respawns only the channel
-worker. The command accepts only a result carrying its own token.
+writes a one-run token into ``.uxcompose-serve-dev.restart``, which the
+origin polls. The origin clears the sqlite bag, echoes that token into
+``.uxcompose-serve-dev.clear``, and respawns only the channel worker. The
+command accepts only a result carrying its own token. It sends no signal:
+the number in a leftover ``.uxcompose-serve-dev.pid`` can belong to a stranger.
 """
 from __future__ import annotations
 
 import os
 import re
 import secrets
-import signal
 import sys
 import time
 import uuid
@@ -64,10 +64,10 @@ def _atomic_write(path: Path, text: str) -> None:
 
 
 def _read(path: Path) -> str | None:
-    """File text, or None when missing or briefly locked by a Windows replace."""
+    """File text, or None when missing, damaged, or briefly locked by a Windows replace."""
     try:
         return path.read_text(encoding="utf-8").strip()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return None
 
 
@@ -159,13 +159,11 @@ def _pid_alive(pid: int) -> bool:
 
 
 def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S) -> int:
-    """Signal a running serve dev origin to respawn Channel. Fail closed.
+    """Ask a running serve dev origin to respawn Channel. Fail closed.
 
     Waits until the origin writes the sqlite-clear result, or until
     ``timeout`` seconds pass.
     """
-    # No SIGUSR1 (Windows): the origin polls the request file instead.
-    sig = getattr(signal, "SIGUSR1", None)
     path = pid_path(cwd)
     if not path.is_file():
         print(
@@ -189,6 +187,12 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
         except OSError:
             pass
         return 1
+    if not _drop_clear_result(cwd):
+        print(
+            "serve restart-channel: could not remove the previous sqlite result",
+            file=sys.stderr,
+        )
+        return 1
     token = secrets.token_hex(16)
     try:
         write_restart_request(cwd, token)
@@ -198,14 +202,6 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
             file=sys.stderr,
         )
         return 1
-    if not _drop_clear_result(cwd):
-        print(
-            "serve restart-channel: could not remove the previous sqlite result",
-            file=sys.stderr,
-        )
-        return 1
-    if sig is not None:
-        os.kill(pid, sig)
     deadline = time.monotonic() + timeout
     while True:
         status = matching_clear_status(cwd, token)
@@ -217,7 +213,8 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
             return 1
         if time.monotonic() >= deadline:
             print(
-                "serve restart-channel: timed out waiting for the sqlite clear",
+                f"serve restart-channel: no running serve dev answered within {timeout:g}s; "
+                f"{path.name} may be left over from one that was killed",
                 file=sys.stderr,
             )
             return 1

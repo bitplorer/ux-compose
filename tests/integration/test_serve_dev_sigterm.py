@@ -32,9 +32,10 @@ from websockets.sync.client import connect
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
+from ux_compose.cli.serve_restart import write_restart_request
 from ux_compose.scaffold import create_app
 
-# Module level, not a mark: the module names signal.SIGHUP / SIGUSR1 at
+# Module level, not a mark: the module names signal.SIGHUP at
 # import, which Windows lacks, so a mark would break collection there.
 if not Path("/proc/self/stat").is_file():
     pytest.skip("reads /proc (Linux)", allow_module_level=True)
@@ -230,7 +231,7 @@ def test_sigterm_during_channel_respawn_leaves_no_descendant(serve_dev):
         for pid, cmd in _alive(seen).items()
         if "uvicorn app:asgi" in cmd
     )
-    os.kill(proc.pid, signal.SIGUSR1)
+    write_restart_request(str(proc.app_root), "ab" * 16)
     deadline = time.time() + 10
     while _stat(channel) is not None and time.time() < deadline:
         time.sleep(0.005)

@@ -209,7 +209,6 @@ def scan_surfaces(
     package_dir: str | Path,
     *,
     base_directory: str = "routes",
-    package_name: Optional[str] = None,
     fail_closed: bool = False,
 ) -> list[Surface]:
     """Discover units under package_dir/base_directory (define-in-module only)."""
@@ -219,7 +218,7 @@ def scan_surfaces(
     if not base.exists():
         return []
 
-    pkg = package_name or root.name
+    pkg = root.name
     found: list[Surface] = []
 
     for file in sorted(base.rglob("*.py")):
@@ -325,18 +324,24 @@ def mount_surfaces(
     fail_closed: bool = True,
     bind_pages: bool = True,
     on_surface: Optional[Callable[[Surface], None]] = None,
-    package_name: Optional[str] = None,
     host: str = "auto",
 ) -> SurfaceBundle:
     """Scan → validate → Behavior.add → optional page router.
 
     Host bind is delegated to ``surfaces_host.attach_page_router``
     (``ux_compose.routing.DirectoryRoutes`` + ``host.bind``).
+
+    ``asgi_app`` is a FastAPI app that gets the pages. Any other app raises,
+    and so does ``bind_pages=False`` with an ``asgi_app``.
     """
+    from ux_compose.routing.host import check
+
+    check(host, asgi_app)
+    if asgi_app is not None and not bind_pages:
+        raise ValueError("bind_pages=False puts no page on asgi_app: leave one of the two out")
     surfaces = scan_surfaces(
         package_dir,
         base_directory=base_directory,
-        package_name=package_name,
         fail_closed=fail_closed,
     )
     errors = validate_surfaces(surfaces, fail=fail_closed)
@@ -410,7 +415,7 @@ def mount_surfaces(
                     }
                 )
 
-    if bind_pages and asgi_app is not None:
+    if asgi_app is not None:
         try:
             from ux_compose.surfaces_host import attach_page_router
 

@@ -22,18 +22,16 @@ classifiers = [
 ]
 dependencies = [
     "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@d6004277d7a0f0c4a912dc01a585a193d512f59c",
-    "ux-channel @ git+https://github.com/bitplorer/ux-channel.git@ab47a490f932608083c773b15ebcb754815401a7#subdirectory=python",
-    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@efe73d4500ff174f3d342d3ad986711f27e46e67",
-    "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@bf1ca5e87a56c4c833367e6d7dfbb21935d5118b",
+    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@a64171a8a50a9dd6c5c30131e009ace279e21303#subdirectory=python",
+    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@ca9c63893b5ea1d3daff079e1200beb8c37742e3",
+    "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@8873b6c5150352fef80b0c4205e5376792caf0d8",
     "cek-host>=0.2.0",
     "cek-surface>=0.2.0",
     # HTTP host stack: routing/fastapi.py, routing/asgi.py and `uxcompose serve`
     # import these directly. Declared so a plain install can serve.
     "fastapi>=0.115",
     "starlette>=0.40",
-    # 0.45: first release with --reset-contextvars, which `serve` and the
-    # deploy templates pass.
-    "uvicorn>=0.45",
+    "uvicorn>=0.48",  # networks in FORWARDED_ALLOW_IPS, safe with repeated headers
     # Dependency intake
     # name: opentelemetry-api (upper bound only; FastAPI already requires it)
     # version: <1.46

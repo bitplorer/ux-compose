@@ -226,8 +226,39 @@ the product path.
 |---------|---------|------|
 | `auto` | FastAPI if importable, else DirectoryASGI | as `asgi` when FastAPI is missing |
 | `fastapi` | FastAPI | closed if FastAPI missing |
-| `asgi` | DirectoryASGI (no FastAPI; Starlette serves the files) | closed if Starlette missing |
+| `asgi` | DirectoryASGI (Starlette serves the files). With a live Channel, a FastAPI app carries it and passes every other request on | closed if Starlette is missing, or FastAPI with a live Channel |
 | other names | — | closed (`ValueError`) |
+
+`build()` and `use_channel()` use every argument or raise:
+
+- Your own `asgi_app` must be a FastAPI app, with `host="auto"` or `"fastapi"`.
+  Another ASGI app can mount the app that `build()` returns. `app.mount()` has
+  the same rule, and raises for `bind_pages=False` with an `asgi_app`.
+- `openapi=` must match your own `asgi_app`; `host="asgi"` has no OpenAPI.
+  `settings.OPENAPI = False` does not close the docs of your own app; its
+  `FastAPI(openapi_url=None)` does.
+- `use_channel(config=)` and `use_channel(channel=)` are headless. With an
+  `asgi_app`, `secret=` and the environment configure the Channel.
+- A second `use_channel()` with other values, or with another `asgi_app`, raises
+  and names both places; the first Channel stays. So does a second
+  App on an `asgi_app` that already carries a Channel.
+
+`cek="require"` with `live="null"` is the one exception: it waits for a Channel.
+
+`level=` and `live=` agree, or `build()` raises `ValueError`:
+
+| `level=` | `live="auto"` | `live="channel"` | `live="null"` |
+|----------|---------------|------------------|---------------|
+| `"auto"` | Channel, Motion | Channel, Motion | offline |
+| `1` | offline | raises | offline |
+| `2` | Channel | Channel | raises |
+| `3` | Channel, Motion | Channel, Motion | raises |
+
+A page needs Behavior, so `build()` has no level 0. Offline pages render, and
+`app.dispatch(...)` works. There is no Channel endpoint: a `control()` button
+is on the page and a click does nothing. `build()` logs one warning for each
+component in `routes/` with actions, and the page does not load `ux-channel.js`
+(a `wrap=` that returns a string is left as it is).
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
 `@asgi.get("/api/...")` returning a dict stays JSON.
@@ -247,7 +278,7 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.
 - Channel prefers Redis when `REDIS_URL` is set. serve-dev will not export
-  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `ab47a49`
+  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `a64171a`
   (Python ≥3.14 tip; Cut C floor `985e58a`).
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.
@@ -494,6 +525,8 @@ Every request has a subject, and every page Cap is minted for it
   If the proxy does not set it, the cookie stays plain: no `Secure`, sent
   over plain http, and a sibling subdomain or an http page can plant one
   (session fixation).
+  The rate limit does need them, see
+  [Visitor address behind a proxy](#visitor-address-behind-a-proxy).
   `uxcompose serve dev` forwards its own scheme to both workers as
   `X-Forwarded-Proto`, so the page and the channel WebSocket read the same
   name, also through a `--tunnel` https URL.
@@ -527,10 +560,47 @@ inside it; the flag also covers your own middleware outside it.
 - uvicorn does not apply the flag to a WebSocket. Set your own `ContextVar`s
   for each connection.
 
+## Visitor address behind a proxy
+
+uvicorn takes the visitor's address from `X-Forwarded-For` only when the
+sender is in `FORWARDED_ALLOW_IPS` (or `--forwarded-allow-ips`): addresses and
+networks, separated by commas, `127.0.0.1,::1` by default. It reads the header
+from the right and stops at the first address that is not in the list. Never
+use `*`: then it takes the leftmost one, which a visitor can write itself.
+
+Without the address of the proxy in that list, all visitors count as one
+address in a limit per address: nobody can get around the limit, but one busy
+visitor can use it up for the others.
+
+Channel's rate limit counts visitors who are not signed in per address, and
+signed-in users per id. Jobs that call `submit_intent` outside a request share
+one limit.
+
+| Where | What `uxcompose deploy` writes | The app sees |
+|---|---|---|
+| VPS, nginx or Caddy on the same host | nothing; the default fits | the visitor |
+| Docker | nothing | the visitor, once you name your proxy |
+| Fly | `172.16.0.0/16`, where Fly's proxy connects from | the visitor, once you add your app's addresses from `fly ips list` |
+| Render | `--no-proxy-headers`; Render sets `*` and publishes no addresses | the proxy, the same for all |
+| Railway | `--no-proxy-headers`; Railway publishes no addresses | the proxy, the same for all |
+
+- **nginx:** `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+  Caddy sends the header by itself.
+- **nginx or Caddy on the Docker host:** publish the port for that host only
+  and name the bridge, `docker run -p 127.0.0.1:8080:8080 -e
+  FORWARDED_ALLOW_IPS=172.17.0.1 ...`. That is the gateway of Docker's default
+  bridge; `docker network inspect <network>` shows the one of another network.
+- **A CDN in front:** do not list its networks. Its other customers can send
+  requests from them.
+- `--no-proxy-headers` also leaves `request.url.scheme` at `http`. The visitor
+  cookie reads `X-Forwarded-Proto` itself.
+- Outside the recipes, for example `uxcompose serve prod` or a bundle's
+  `run.sh` on Render, set `FORWARDED_ALLOW_IPS=127.0.0.1` yourself.
+
 ## Attach secret
 
 Outside dev, `Behavior.attach` requires `UX_CHANNEL_SECRET` (or
-`UX_BEHAVIOR_SECRET`). A secret shorter than 16 characters, and any other
+`UX_BEHAVIOR_SECRET`). A secret shorter than 32 characters, and any other
 error `Channel.boot` raises, is an attach failure too. `wire/boot.py`
 sets `strict_attach=True` before `attach`, so the error propagates.
 `use_channel` raises when that call returns no channel. A `TypeError`

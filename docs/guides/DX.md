@@ -38,7 +38,7 @@ App folders are `ux_compose.WebAssets`. Product CSS compile is `uxcompose build`
 
 ```bash
 uxcompose doctor [path ...] [--no-fail]
-uxcompose create-app <dir> [--name NAME] [--level auto|0-3] [--host auto|fastapi|asgi]
+uxcompose create-app <dir> [--name NAME] [--level auto|1|2|3] [--host auto|fastapi|asgi]
 uxcompose serve dev  [app:asgi] [--host 0.0.0.0] [--port 8080] [--reload-dir PATH ...] [--tunnel ngrok|cloudflare]
 uxcompose serve prod [app:asgi] [--host 0.0.0.0] [--port 8080]
 uxcompose serve restart-channel

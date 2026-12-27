@@ -128,7 +128,6 @@ def test_restart_channel_helpers(tmp_path):
 def test_origin_keeps_channel_socket_for_restart():
     src = (ROOT / "src" / "ux_compose" / "cli" / "serve_dev.py").read_text(encoding="utf-8")
     assert "write_pid" in src
-    assert "SIGUSR1" in src
     assert "_respawn_channel" in src
     assert "channel_sock.close()" not in src.split("def run")[1].split("finally:")[0]
 
@@ -176,11 +175,9 @@ def test_win32_ui_reloads_with_watchfiles_on_py_only(monkeypatch):
     assert cmd[-3:] == ["uvicorn.main", ".", "routes"]
 
 
-def test_restart_channel_without_sigusr1_pokes_by_token(tmp_path, monkeypatch):
-    """Windows: no SIGUSR1, and os.kill would terminate origin. The token is the poke."""
+def test_restart_channel_asks_by_token(tmp_path, monkeypatch):
     from ux_compose.cli import serve_restart as mod
 
-    monkeypatch.delattr(mod.signal, "SIGUSR1", raising=False)
     monkeypatch.setattr(mod, "_pid_alive", lambda pid: True)
     monkeypatch.setattr(mod.os, "kill", lambda *a: pytest.fail("os.kill must not run"))
     pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")

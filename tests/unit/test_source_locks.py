@@ -40,7 +40,7 @@ def test_live_channel_swallows_importerror_only():
 def test_attach_channel_secret_and_boot_fail_closed():
     src = _read("wire/boot.py")
     chunk = _fn(src, "attach_channel")
-    assert "ChannelConfig(secret=secret)" in chunk
+    assert "ChannelConfig.production(secret, allow_memory_stores=True)" in chunk
     assert "cfg = None" not in chunk
     assert "ch = None" not in chunk
     assert "fail closed" in chunk
@@ -455,8 +455,9 @@ def test_wire_boot_names_package_door():
 
 def test_unknown_host_fail_closed_lock():
     host = _read("routing/host.py")
-    chunk = _fn(host, "open")
-    assert 'want == "starlette"' not in chunk
+    assert 'want == "starlette"' not in host
+    assert "check(host, asgi_app)" in _fn(host, "open")
+    chunk = _fn(host, "check")
     assert "unknown host" in chunk
     assert 'want not in ("auto", "fastapi", "asgi")' in chunk
     surfaces = _read("surfaces_host.py")
@@ -539,15 +540,16 @@ def test_catalog_scan_and_http_discover_are_two_walkers():
 def test_wire_imports_only_frozen_channel_paths():
     """Isolation Law: wire/ may import only Channel, ChannelConfig, Principal
     (the visitor as Channel caller), reading_as / no_visitor (page reads as that visitor),
-    apply_host_adapter, Intent. ActionRegistry is not a compose door."""
+    client_ip_from_scope (whose rate limit a call counts for), Intent.
+    ActionRegistry is not a compose door."""
     import ast
 
     allowed = {
         ("ux_channel", ("Channel", "ChannelConfig")),
         ("ux_channel", ("Principal",)),
         ("ux_channel.host.ssr_state", ("no_visitor", "reading_as")),
-        ("ux_channel.cek.host_adapter", ("apply_host_adapter",)),
         ("ux_channel.protocol.types", ("Intent",)),
+        ("ux_channel.security.ratelimit", ("client_ip_from_scope",)),
     }
     wire = SRC / "wire"
     for path in sorted(wire.rglob("*.py")):

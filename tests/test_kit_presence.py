@@ -427,3 +427,16 @@ def test_toast_push_intent_empty_args_401_sealed_args_200():
     assert ok.status_code == 200, ok.text[:500]
     body = ok.json()
     assert body.get("ok") is True or bool(body.get("ops"))
+
+
+def test_an_opened_dialog_is_open_on_that_visitors_next_page_load():
+    """An expired Cap is replaced from a new page load, so its button must be there (ux-channel #275)."""
+    from tests import visitor_flow
+
+    _app, asgi, _inst = visitor_flow.boot(Dialog)
+    cookie, html = visitor_flow.visit(asgi)
+    assert "dialog.confirm" not in html
+    assert visitor_flow.post(asgi, cookie, visitor_flow.browser_intent(html, "dialog.ask")).status_code == 200
+    page = visitor_flow.visit(asgi, cookie)[1]
+    assert visitor_flow.post(asgi, cookie, visitor_flow.browser_intent(page, "dialog.confirm")).status_code == 200
+    assert "dialog.confirm" not in visitor_flow.visit(asgi)[1]  # another visitor

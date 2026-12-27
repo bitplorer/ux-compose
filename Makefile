@@ -5,9 +5,9 @@ PY314 ?= /tmp/ux314venv/bin/python
 VENV  ?= /tmp/ux314venv
 
 # SSOT pins (keep in lockstep with pyproject.toml / scaffold REQUIREMENTS).
-UX_BEHAVIOR_SHA = efe73d4500ff174f3d342d3ad986711f27e46e67
-UX_MOTION_SHA = bf1ca5e87a56c4c833367e6d7dfbb21935d5118b
-UX_CHANNEL_SHA = ab47a490f932608083c773b15ebcb754815401a7
+UX_BEHAVIOR_SHA = ca9c63893b5ea1d3daff079e1200beb8c37742e3
+UX_MOTION_SHA = 8873b6c5150352fef80b0c4205e5376792caf0d8
+UX_CHANNEL_SHA = a64171a8a50a9dd6c5c30131e009ace279e21303
 UX_DOM_SHA = d6004277d7a0f0c4a912dc01a585a193d512f59c
 
 .PHONY: test test-matrix coverage test314 venv314 specialists examples doctor shop studio pulse pulseboard nook test-cto test-cto-fragment-law cek-repro-morph-shell
@@ -21,7 +21,7 @@ specialists: venv314
 	$(PY314) -m pip install \
 	  "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@$(UX_BEHAVIOR_SHA)" \
 	  "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@$(UX_MOTION_SHA)" \
-	  "ux-channel @ git+https://github.com/bitplorer/ux-channel.git@$(UX_CHANNEL_SHA)#subdirectory=python" \
+	  "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@$(UX_CHANNEL_SHA)#subdirectory=python" \
 	  "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@$(UX_DOM_SHA)" \
 	  "cek-host>=0.2.0" "cek-surface>=0.2.0" \
 	  fastapi uvicorn pytest pytest-cov httpx

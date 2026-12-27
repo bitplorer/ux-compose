@@ -57,7 +57,7 @@ Specialists are hard dependencies; there are no per-specialist extras.
 Product path:
 
 ```bash
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 cd myapp
 pip install -r requirements.txt
 uxcompose serve dev
@@ -153,13 +153,13 @@ Level 1 page units stay correct at L2/L3. Zero rewrite. Not an optional-package 
 - HMR / tunnel are delivery under `uxcompose serve dev`, not Document APIs
 - Frozen serve verbs: `dev` / `prod` / `restart-channel`. argv
   `development` / `production` / `restart_channel` fail closed
-- Cap door is `Channel.boot` (pin ux-channel @ `ab47a49`; Cut C floor `985e58a`)
+- Cap door is `Channel.boot` (pin ux-channel @ `a64171a`; Cut C floor `985e58a`)
 - Authors do not import `ux_channel` outside compose `wire/`
 - Do not reimplement specialists in this repo
 
 Full law: [docs/OWNERSHIP.md](docs/OWNERSHIP.md). Examples: [examples/README.md](examples/README.md).
 
-**Notes:** Product floor is Python ≥3.14 with the pinned specialist stack. Product Cap: `build(cek="require")` / `app.use_cek()` (default `require` — cek-runtime Host via Channel). Scaffold `requirements.txt` pins the running ux-compose commit; the specialists come with that commit's pins. `mode="adapt"` is compare-only lab. Headless `use_channel()` boots Channel without HTTP for mint/submit tests. `mint_cap(action, {}, once=True)` is single-use; default remains `once=False`. Isolation: product modules never import `ux_channel`.
+**Notes:** Product floor is Python ≥3.14 with the pinned specialist stack. Product Cap: `build(cek="require")` / `app.use_cek()` (default `require` — cek-runtime Host via Channel). Scaffold `requirements.txt` pins the running ux-compose commit; the specialists come with that commit's pins. Headless `use_channel()` boots Channel without HTTP for mint/submit tests. `mint_cap(action, {}, once=True)` is single-use; default remains `once=False`. Isolation: product modules never import `ux_channel`.
 
 ## Documentation
 

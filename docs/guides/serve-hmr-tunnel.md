@@ -51,11 +51,10 @@ serve prod
   serves output.css already on disk
 
 serve restart-channel
-  not a clock — one SIGUSR1 to the origin pidfile
-  (Windows: no SIGUSR1; origin polls the request token)
+  not a clock — one token in a request file that origin polls
   origin respawns only the channel worker on the same fd (Windows: port)
   next *.py save still leaves Channel up
-  missing / stale pidfile → exit 1, fail closed
+  missing / stale pidfile, or no answer → exit 1, fail closed
 ```
 
 Daily author path is `serve dev`. Check what the user will see
@@ -133,9 +132,7 @@ Windows differences, all inside `serve_dev.py`:
   `taskkill /T /F`. Every worker, the Tailwind watch and the tunnel sit
   in a Job Object that only origin holds, so killing origin itself
   (Task Manager, a test timeout) ends them too. On POSIX a SIGKILLed
-  origin still leaves its workers running;
-- `serve restart-channel` works: origin polls the request token
-  instead of waiting for SIGUSR1.
+  origin still leaves its workers running.
 
 ## Tunnel
 

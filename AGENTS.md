@@ -108,7 +108,7 @@ How-to: [docs/guides/serve-hmr-tunnel.md](docs/guides/serve-hmr-tunnel.md).
 ## CLI spine
 
 ```bash
-uxcompose create-app myapp --level 1
+uxcompose create-app myapp
 uxcompose serve dev
 uxcompose build
 uxcompose deploy --provider docker
@@ -143,7 +143,7 @@ Channel's `FileStateStore`. Channel prefers Redis when `REDIS_URL` is set
 channel — that would drop HMR for route edits.
 
 Cap door is `Channel.boot` (not `ActionRegistry.from_config` — that name
-is not a frozen wire import). Pin: ux-channel @ `ab47a49` (cek-host 0.2.0;
+is not a frozen wire import). Pin: ux-channel @ `a64171a` (cek-host 0.2.0;
 Cut C floor `985e58a`).
 
 ## Product host (Clock A)

@@ -343,8 +343,6 @@ def scan_render_chrome(paths: Iterable[str | Path]) -> list[str]:
     return diagnostics
 
 
-_CEK_SKIP = ("off", "0", "false", "no", "adapt")
-
 _FASTAPI_RESERVED_PATHS = frozenset({"/docs", "/redoc", "/openapi.json"})
 _FASTAPI_DOCS_TEACH = (
     "FastAPI reserves /docs, /redoc, and /openapi.json for Swagger when "
@@ -679,9 +677,7 @@ def scan_cek_host(app: Any) -> list[str]:
     channel = getattr(app, "_channel", None)
     if channel is None:
         return []
-    mode = getattr(app, "_cek", None)
-    mode_s = str(mode).strip().lower() if mode is not None else "require"
-    if mode_s in _CEK_SKIP:
+    if getattr(app, "_cek", None) == "off":
         return []
     caps = getattr(getattr(channel, "registry", None), "_caps", None)
     name = type(caps).__name__ if caps is not None else None
@@ -692,7 +688,7 @@ def scan_cek_host(app: Any) -> list[str]:
         "Cap Host identity violation: cek=require with live Channel but "
         f"registry._caps is {name!r} (kernel_ssot={ssot!r}); "
         "expected CekHostCapService / kernel_ssot='cek-runtime'. "
-        "Install ux-channel @ ab47a49 (floor 985e58a) and cek-host>=0.2.0."
+        "Install ux-channel @ a64171a (floor 985e58a) and cek-host>=0.2.0."
     ]
 
 

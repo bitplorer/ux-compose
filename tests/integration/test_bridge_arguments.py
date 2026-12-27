@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 import pytest
 
+from tests.visitor_flow import boot, browser_intent, post, visit
 from ux_channel import Principal
-from ux_compose import App, Component, MorphState, action
+from ux_compose import App, Component, MorphState, action, button, div
+from ux_compose.helpers import bind
 from ux_compose.wire.caps import submit_intent
 
 got: list = []
@@ -82,3 +85,43 @@ def test_a_nested_args_object_does_not_get_past_the_check(live):
 def test_ux_behavior_on_its_own_stays_strict(live):
     live.app.dispatch("shop.add", n="5")
     assert got == []
+
+
+class Loose(Component):
+    """Actions whose own signature has an ``args`` that takes what is left."""
+
+    id = "loose"
+
+    def render(self):
+        return div(button("a", **bind(self.star)), button("b", **bind(self.named)), id=self.id)
+
+    @action(caps=())
+    def star(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal=None, *args):
+        got.append((n, size, _admin, principal))
+
+    @action(caps=())
+    def named(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal=None, **args):
+        got.append((n, size, _admin, principal))
+
+
+INNER = {"n": "x", "size": "xl", "_admin": True, "principal": "someone"}
+
+
+@pytest.mark.parametrize("name", ["star", "named"])
+def test_an_action_with_args_of_its_own_is_checked_too(name):
+    got.clear()
+    app, asgi, _inst = boot(Loose)
+    cookie, html = visit(asgi)
+    intent = browser_intent(html, f"loose.{name}")
+
+    post(asgi, cookie, {**intent, "form": {"n": "2", "size": "m", "args": INNER}})
+    ((n, size, admin, caller),) = got
+    assert (n, size, admin) == (2, "m", False)
+    assert caller.id.startswith("anon:")
+
+    for wrong in ({"n": "x"}, {"size": "xl"}):
+        assert post(asgi, cookie, {**intent, "form": wrong}).status_code == 422
+    assert len(got) == 1
+
+    submit_intent(app._channel, f"loose.{name}", mint=True, args={"args": INNER})  # nobody is signed in
+    assert got[1:] == [(0, "s", False, None)]

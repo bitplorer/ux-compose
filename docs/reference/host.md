@@ -529,6 +529,7 @@ Every request has a subject, and every page Cap is minted for it
   visitors by client address, and without the flags they all have the
   proxy's address and share one limit. By default uvicorn trusts a proxy on
   `127.0.0.1` only.
+  Jobs that call `submit_intent` outside a request share one limit too.
   `uxcompose serve dev` forwards its own scheme to both workers as
   `X-Forwarded-Proto`, so the page and the channel WebSocket read the same
   name, also through a `--tunnel` https URL.

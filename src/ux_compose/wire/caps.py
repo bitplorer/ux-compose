@@ -356,10 +356,12 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
     component = behavior.get(component_id)
     action = MethodType(getattr(component, method).__func__, component)
     sig = signature(action, annotation_format=Format.FORWARDREF)
+    # Not `*args` or `**args`: those are no parameter called `args`.
+    named = {p.name for p in sig.parameters.values() if p.kind not in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)}
 
     def _handler(**kw: Any) -> list[dict]:
         # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
-        for key in {"principal", "args"} - sig.parameters.keys():
+        for key in {"principal", "args"} - named:
             kw.pop(key, None)
         return ops_to_wire(behavior.dispatch_verified(name, kw))
 

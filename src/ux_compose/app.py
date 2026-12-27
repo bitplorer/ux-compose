@@ -33,6 +33,9 @@ def _differences(channel: Any, given: dict) -> list[str]:
         fields = getattr(channel.config, "__dataclass_fields__", {})
         found += ["config." + n for n in fields
                   if getattr(given["config"], n, None) != getattr(channel.config, n)] or ["config"]
+    for name, value in given.get("channel_settings", {}).items():
+        if getattr(channel.config, name, None) != value:
+            found.append(f"channel_settings[{name}]")
     return found
 
 
@@ -118,7 +121,8 @@ class App:
         return self
 
     def use_channel(
-        self, *, asgi_app: Any = None, config: Any = None, secret: str | None = None, channel: Any = None
+        self, *, asgi_app: Any = None, config: Any = None, secret: str | None = None, channel: Any = None,
+        channel_settings: dict[str, Any] | None = None,
     ) -> "App":
         """Attach the Channel. Every argument is used, or the call raises.
 
@@ -127,8 +131,12 @@ class App:
         config:   a whole ``ChannelConfig``. Headless only
         channel:  a Channel that is already booted. Headless only
 
-        Give at most one of the last three. A later call may repeat them or
-        leave them out. A headless Channel moves to the first ``asgi_app``.
+        Give at most one of the last three.
+
+        channel_settings: ``ChannelConfig`` fields of the Channel made here, such as
+        ``{"rate_limit_per_minute": 600, "max_cap_age": 1800}``. Not with config or channel.
+
+        A later call may repeat all of them or leave them out. A headless Channel moves to the first ``asgi_app``.
         """
         asgi = asgi_app
         given = {k: v for k, v in (("config", config), ("secret", secret), ("channel", channel)) if v is not None}
@@ -136,6 +144,15 @@ class App:
             raise ValueError(f"use_channel() takes only one of {', '.join(given)}")
         if secret == "":
             raise ValueError("use_channel(secret=) is empty: leave it out to use UX_CHANNEL_SECRET")
+        if channel_settings is not None:
+            if not isinstance(channel_settings, dict):
+                raise TypeError(
+                    f"channel_settings= needs a dict of ChannelConfig fields, got {type(channel_settings).__name__}"
+                )
+            for name in ("config", "channel"):
+                if name in given:
+                    raise ValueError(f"channel_settings= cannot change {name}=, which has its own settings")
+            given["channel_settings"] = dict(channel_settings)
         place = _caller()
         if self._channel is not None:
             moves = asgi is not None and asgi is not self._channel_asgi
@@ -159,7 +176,7 @@ class App:
                     origin = "" if config is not None or channel is not None else f" from {self._channel_place}"
                     raise ValueError(
                         f"use_channel(asgi_app=...) cannot use {name}={origin}: there the Channel is configured by "
-                        "secret=, UX_CHANNEL_SECRET, REDIS_URL and DEBUG"
+                        "secret=, channel_settings=, UX_CHANNEL_SECRET, REDIS_URL and DEBUG"
                     )
             carried = getattr(getattr(asgi, "state", None), "ux_compose_channel", None)
             if carried is not None:

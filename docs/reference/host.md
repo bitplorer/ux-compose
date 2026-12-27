@@ -278,7 +278,7 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.
 - Channel prefers Redis when `REDIS_URL` is set. serve-dev will not export
-  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `ab47a49`
+  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `a64171a`
   (Python ≥3.14 tip; Cut C floor `985e58a`).
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.
@@ -525,6 +525,8 @@ Every request has a subject, and every page Cap is minted for it
   If the proxy does not set it, the cookie stays plain: no `Secure`, sent
   over plain http, and a sibling subdomain or an http page can plant one
   (session fixation).
+  The rate limit does need them, see
+  [Visitor address behind a proxy](#visitor-address-behind-a-proxy).
   `uxcompose serve dev` forwards its own scheme to both workers as
   `X-Forwarded-Proto`, so the page and the channel WebSocket read the same
   name, also through a `--tunnel` https URL.
@@ -553,6 +555,10 @@ Without the address of the proxy in that list, all visitors count as one
 address in a limit per address: nobody can get around the limit, but one busy
 visitor can use it up for the others.
 
+Channel's rate limit counts visitors who are not signed in per address, and
+signed-in users per id. Jobs that call `submit_intent` outside a request share
+one limit.
+
 | Where | What `uxcompose deploy` writes | The app sees |
 |---|---|---|
 | VPS, nginx or Caddy on the same host | nothing; the default fits | the visitor |
@@ -577,7 +583,7 @@ visitor can use it up for the others.
 ## Attach secret
 
 Outside dev, `Behavior.attach` requires `UX_CHANNEL_SECRET` (or
-`UX_BEHAVIOR_SECRET`). A secret shorter than 16 characters, and any other
+`UX_BEHAVIOR_SECRET`). A secret shorter than 32 characters, and any other
 error `Channel.boot` raises, is an attach failure too. `wire/boot.py`
 sets `strict_attach=True` before `attach`, so the error propagates.
 `use_channel` raises when that call returns no channel. A `TypeError`

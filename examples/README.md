@@ -27,9 +27,7 @@ card. Product shop lives at `/shop`.
 | Domain stock / money source | Host DB, never the client plane |
 | Protected verb | `@action(caps=("orders.place",))` + live `submit_intent` |
 
-Channel's session plane refuses a bare number or numeric string under a
-risky key (`{id}.{field}` with a segment such as `cart`, `order`, `price`,
-`total`), and a `Quantity` under any key. Other numbers are stored.
+Channel's session plane stores plain numbers and refuses a `Quantity`.
 
 ## Map
 

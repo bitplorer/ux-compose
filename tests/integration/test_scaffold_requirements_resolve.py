@@ -59,6 +59,6 @@ def test_scaffold_requirements_resolve(tmp_path, monkeypatch):
     resolved = out.read_text(encoding="utf-8")
     pyproject = _git("show", f"{ref}:pyproject.toml")
     for dist in SPECIALISTS:
-        pin = re.findall(rf"{dist} @ git\+https://github\.com/bitplorer/{dist}\.git@([0-9a-f]{{40}})", pyproject)
+        pin = re.findall(rf"{dist}(?:\[asgi\])? @ git\+https://github\.com/bitplorer/{dist}\.git@([0-9a-f]{{40}})", pyproject)
         assert len(pin) == 1, (dist, ref)
         assert f"{dist}.git@{pin[0]}" in resolved, (dist, pin[0], ref)

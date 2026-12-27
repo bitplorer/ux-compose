@@ -344,7 +344,7 @@ def _ui_md_cart():
     "load", [lambda: importlib.import_module("examples.cart").Cart, _ui_md_cart], ids=["examples-cart", "ui-md-cart"]
 )
 def test_the_taught_cart_runs_live_on_channel(load):
-    """The cart examples attach to Channel unchanged: no number under the risky ``cart`` key."""
+    """The cart examples run on Channel unchanged, each visitor with an own cart."""
     cart = load()
     app, asgi, _inst = visitor_flow.boot(cart, "LiveCart")
     alice, _ = visitor_flow.visit(asgi)

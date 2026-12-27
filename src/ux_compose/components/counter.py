@@ -23,8 +23,7 @@ class Counter(Component):
     """Increment is public. Reset is Cap-protected (Authority Clock).
 
     ``n`` and ``last`` are MorphState: session state, so each visitor sees
-    their own count. A plain count is not a risky quantity (Channel refuses
-    money-shaped keys such as ``price`` or ``total`` on the session plane).
+    their own count.
     """
 
     id = "counter"

@@ -13,9 +13,8 @@ control a product actually ships:
     autosave                 unsaved MorphState; draft MorphState
     limited note             length derived from MorphState text
 
-Channel's session plane refuses a bare number under a risky key
-(``cart``, ``order``, ``price``, ...) and any ``Quantity``. Money and stock
-live in a Host DB; session holds references (skus) and visitor input.
+Channel's session plane refuses a ``Quantity``. Money and stock live in a
+Host DB; session holds references (skus) and visitor input.
 
 Validation is public. The verb that *creates / charges / verifies identity*
 is Cap-protected.

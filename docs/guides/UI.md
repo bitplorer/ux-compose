@@ -16,6 +16,7 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | Kind | Field |
 |------|--------|
 | Open / value / query / named step / named band | `MorphState` (qualitative) |
+| A flag that decides whether a button or form is shown | `MorphState`: a page load paints it, so an open dialog goes on when its Caps expire |
 | A visitor's own data: typed text, picks, lists of ids, a cart as one sku per piece | `MorphState` (per visitor; shows on a page load, survives a reload and a restart) |
 | Errors, dialog copy, search hits, scratch | `RefState` (per visitor, process-local; a page load paints its seed) |
 | Money, stock, anything with authority | Host DB; session holds only references (skus, order ids) |
@@ -24,12 +25,9 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | One-shot message | `notify(...)` |
 | Protected verb | `@action(caps=("…",))` |
 
-Channel's session plane refuses two things: a bare number (or numeric
-string) under a risky key, and a `Quantity` under any key. The key is
-`{component.id}.{field}`; a segment such as `cart`, `order`, `price`,
-`total`, `stock`, `limit` or `score` makes it risky. So `slider.value = 40`
-is stored, while `cart.count = 3` is refused. Keep counts derived (count
-the skus) rather than stored.
+Channel's session plane stores a number under any key and refuses a
+`Quantity`. It cannot tell a price from a slider value, so money and stock
+stay in the Host DB, and a count stays derived (count the skus).
 
 Register and drive from the backend:
 
@@ -307,7 +305,7 @@ from ux_compose import (
 class Cart(Component):
     id = "cart"
     # One sku per piece, per visitor. Session holds references, never a
-    # number: Channel refuses `cart.count = 3` ("cart" is a risky key).
+    # quantity: the count is derived from them.
     lines = MorphState(())
     last_sku = RefState("")
     MAX_ITEMS = 99

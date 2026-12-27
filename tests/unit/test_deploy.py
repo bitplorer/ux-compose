@@ -109,7 +109,7 @@ def test_checklist_names_the_secret(tmp_path, monkeypatch):
     _app(tmp_path, monkeypatch)
     result = prepare_deploy("checklist")
     assert any(
-        "Set UX_CHANNEL_SECRET (≥16 chars, never commit it)" in step
+        "Set UX_CHANNEL_SECRET (≥32 chars, never commit it)" in step
         for step in result.instructions
     )
 

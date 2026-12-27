@@ -150,7 +150,12 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "clear_shared_state", lambda: True)
-    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: fake_origin(spawned))
+
+    def origin(*_a, **kwargs):
+        assert kwargs["reset_contextvars"] is True
+        fake_origin(spawned)
+
+    monkeypatch.setattr(uvicorn, "run", origin)
     try:
         rc = serve_dev.run(
             app_ref="app:asgi", host="127.0.0.1", port=_free_port(),

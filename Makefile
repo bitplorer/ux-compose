@@ -86,18 +86,18 @@ doctor:
 shop studio pulse nook pulseboard: export DEBUG ?= 1
 
 shop:
-	$(PY314) -m uvicorn apps.atelier_shop.server:app --host 127.0.0.1 --port 8080
+	$(PY314) -m uvicorn apps.atelier_shop.server:app --reset-contextvars --host 127.0.0.1 --port 8080
 
 studio:
-	$(PY314) -m uvicorn apps.atelier_studio.server:app --host 127.0.0.1 --port 8080
+	$(PY314) -m uvicorn apps.atelier_studio.server:app --reset-contextvars --host 127.0.0.1 --port 8080
 
 pulse:
-	$(PY314) -m uvicorn apps.pulse.server:app --host 127.0.0.1 --port 8080
+	$(PY314) -m uvicorn apps.pulse.server:app --reset-contextvars --host 127.0.0.1 --port 8080
 
 # output.css is not in the tree. --skip-import: apps.nook only imports from the repo root.
 nook:
 	$(PY314) -m ux_compose.cli build --skip-import --app apps/nook/app:asgi
-	$(PY314) -m uvicorn apps.nook.server:app --host 127.0.0.1 --port 8080
+	$(PY314) -m uvicorn apps.nook.server:app --reset-contextvars --host 127.0.0.1 --port 8080
 
 pulseboard:
-	$(PY314) -m uvicorn apps.pulseboard.server:app --host 127.0.0.1 --port 8080
+	$(PY314) -m uvicorn apps.pulseboard.server:app --reset-contextvars --host 127.0.0.1 --port 8080

@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose.cli.serve_state import (
-    ONCE_PREFIX,
     REDIS_URL_ENV,
     STATE_STORE_ENV,
     STATE_STORE_NAME,
@@ -36,8 +35,8 @@ def test_lifecycle_exports_env_and_clears_kv(tmp_path, monkeypatch):
     assert path.name == STATE_STORE_NAME
     assert os.environ[STATE_STORE_ENV] == str(path)
     conn = sqlite3.connect(str(path))
-    conn.execute("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT, ver INTEGER)")
-    conn.execute("INSERT INTO kv VALUES ('n', '1', 1)")
+    conn.execute("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT, ver INTEGER, exp REAL)")
+    conn.execute("INSERT INTO kv VALUES ('n', '1', 1, NULL)")
     conn.commit()
     conn.close()
     clear_shared_state()
@@ -54,7 +53,6 @@ def test_restart_clear_keeps_once_cap_use_so_a_replay_is_refused(tmp_path, monke
     from ux_channel.cek.runtime_host import StateStoreOnceBackend
     from ux_channel.host.stores import FileStateStore
 
-    assert ONCE_PREFIX == StateStoreOnceBackend.PREFIX
     path = tmp_path / STATE_STORE_NAME
     monkeypatch.setenv(STATE_STORE_ENV, str(path))
     store = FileStateStore(str(path))
@@ -69,6 +67,33 @@ def test_restart_clear_keeps_once_cap_use_so_a_replay_is_refused(tmp_path, monke
         assert store.get("n") is None
         with pytest.raises(OnceUsed):
             StateStoreOnceBackend(store, ttl_s=600).ensure_available("jti-1")
+    finally:
+        store.close()
+
+
+def test_restart_clear_keeps_every_use_record_and_no_visitor_value(tmp_path, monkeypatch):
+    """Today's ux-channel records used nonces and revoked tickets here too. They expire,
+    like a visitor's values, and the restarted channel must still refuse them."""
+    from tests.visitor_flow import boot, browser_post, visit
+    from ux_compose.components.counter import Counter
+
+    monkeypatch.delenv(REDIS_URL_ENV, raising=False)
+    monkeypatch.setenv(STATE_STORE_ENV, str(tmp_path / STATE_STORE_NAME))
+    app, asgi, _counter = boot(Counter)
+    store = app._channel.state
+    try:
+        cookie, _html = visit(asgi)
+        assert browser_post(asgi, cookie, "counter.inc").status_code == 200
+        assert 'class="num">1<' in visit(asgi, cookie)[1]
+        records = ["nonce/n1", "ticket/revoked/t1", "a-later-kind/x1"]
+        for key in records:
+            assert store.set_if_absent(key, 1, ttl_s=600)
+        store.set("draft", 1)
+
+        assert clear_shared_state()
+
+        assert [k for k in store.keys() if not k.startswith("cek/once/")] == records
+        assert 'class="num">0<' in visit(asgi, cookie)[1]
     finally:
         store.close()
 

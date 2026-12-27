@@ -101,10 +101,9 @@ Library modules do not import `ux_compose.cli`.
 
 `arrange_slots` / `wrap_in_card` are the host seam (`render(*, shell=, **slots)`).
 One instance serves every visitor, so each `render` runs on its own copy. Slots
-passed to `render`, and anything it sets on `self`, hold for that render only
-(not yet for a slot backed by a state field, #177). Slots that actions, morphs
-and every render should see go on the class or in
-`app.add(Fab(actions=..., shell=False))`. A visitor's own data that must
+passed to `render`, and plain attributes it sets on `self`, hold for that render
+only. Slots that actions, morphs and every render should see go on the class or
+in `app.add(Fab(actions=..., shell=False))`. A visitor's own data that must
 survive a morph goes in `MorphState`.
 They are not a widget and not a `Kit` base (`Kit` is dead). Copies must keep:
 

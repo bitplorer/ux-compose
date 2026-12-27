@@ -32,11 +32,17 @@ HOST_COOKIE = "__Host-" + COOKIE
 _ANON = "anon:"
 
 _subject: ContextVar[Optional[str]] = ContextVar("ux_compose_visitor_subject", default=None)
+_peer: ContextVar[Any] = ContextVar("ux_compose_visitor_peer", default=None)
 
 
 def current_subject() -> Optional[str]:
     """Subject bound for this request, or None outside one."""
     return _subject.get()
+
+
+def current_peer() -> Any:
+    """``scope["client"]`` of this request, or None outside one."""
+    return _peer.get()
 
 
 def _sign(key: bytes, visitor: str) -> str:
@@ -122,12 +128,14 @@ class VisitorMiddleware:
         self.reading = reading
 
     @contextmanager
-    def _bound(self, subject: Optional[str]) -> Iterator[None]:
+    def _bound(self, subject: Optional[str], peer: Any = None) -> Iterator[None]:
         token = _subject.set(subject)
+        peer_token = _peer.set(peer)
         try:
             with self.reading(subject) if self.reading is not None else nullcontext():
                 yield
         finally:
+            _peer.reset(peer_token)
             _subject.reset(token)
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
@@ -160,7 +168,7 @@ class VisitorMiddleware:
             with self._bound(None):
                 await send(message)
 
-        with self._bound(subject):
+        with self._bound(subject, scope.get("client")):
             await self.app(scope, receive_as_nobody, send_with_cookie)
 
 
@@ -169,6 +177,7 @@ __all__ = [
     "HOST_COOKIE",
     "VisitorMiddleware",
     "cookie_name",
+    "current_peer",
     "current_subject",
     "identity",
     "new_visitor",

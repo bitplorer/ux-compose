@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from ux_behavior.fields import MISSING, Field
+
 from ux_compose.dom import div, h2, p, span
 
 HEADING_KICKER = "text-xs font-medium uppercase tracking-widest text-stone-400"
@@ -24,6 +26,23 @@ def build_heading(kicker: Any, title: Any, lede: Any, *, owner: Any = None) -> t
     )
 
 
+class _RenderSlots:
+    """A render copy's behavior: these state fields read from the copy, not from the visitor."""
+
+    def __init__(self, behavior: Any, fields: set[str]) -> None:
+        self._real = behavior
+        self._fields = fields
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+    def ref_get(self, inst: Any, fld: Field) -> Any:
+        return MISSING if fld.name in self._fields else self._real.ref_get(inst, fld)
+
+    def plane_get(self, plane: str, inst: Any, fld: Field) -> Any:
+        return MISSING if fld.name in self._fields else self._real.plane_get(plane, inst, fld)
+
+
 def arrange_slots(
     inst: Any,
     *,
@@ -34,8 +53,10 @@ def arrange_slots(
     """Write documented render slots onto ``inst``. Return effective ``shell``.
 
     Call it from ``render``: ``inst`` is then this render's copy, so the slots
-    end with the render. For slots that later morphs keep, use
-    ``app.add(Fab(actions=...))`` or a subclass.
+    end with the render, and a slot backed by a state field writes no state. In an
+    action ``inst`` is shared: such a slot goes to the visitor's state, any other
+    slot to every visitor. For
+    slots that later morphs keep, use ``app.add(Fab(actions=...))`` or a subclass.
 
     ``seams`` maps slot name → attribute (``actions`` → ``ACTIONS``).
     ``shell=None`` leaves ``self.shell`` as-is (default True).
@@ -48,8 +69,16 @@ def arrange_slots(
         raise TypeError(
             f"{type(inst).__name__}.render() got unexpected slots: {', '.join(unknown)}"
         )
+    fields = {allowed[k] for k in slots if isinstance(getattr(type(inst), allowed[k], None), Field)}
+    behavior = getattr(inst, "_behavior", None)
+    # Only on a render's copy. In an action inst is shared, so the visitor's state must take it.
+    bypass = fields and behavior is not None and inst.__dict__.get("_ux_in_render")
+    if bypass:
+        inst._behavior = None  # unbound, a state field is a plain attribute of inst
     for key, value in slots.items():
         setattr(inst, allowed[key], value)
+    if bypass:
+        inst._behavior = _RenderSlots(behavior, fields)
     return bool(getattr(inst, "shell", True))
 
 

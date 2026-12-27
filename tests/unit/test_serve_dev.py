@@ -128,7 +128,6 @@ def test_restart_channel_helpers(tmp_path):
 def test_origin_keeps_channel_socket_for_restart():
     src = (ROOT / "src" / "ux_compose" / "cli" / "serve_dev.py").read_text(encoding="utf-8")
     assert "write_pid" in src
-    assert "SIGUSR1" in src
     assert "_respawn_channel" in src
     assert "channel_sock.close()" not in src.split("def run")[1].split("finally:")[0]
 
@@ -176,11 +175,9 @@ def test_win32_ui_reloads_with_watchfiles_on_py_only(monkeypatch):
     assert cmd[-3:] == ["uvicorn.main", ".", "routes"]
 
 
-def test_restart_channel_without_sigusr1_pokes_by_token(tmp_path, monkeypatch):
-    """Windows: no SIGUSR1, and os.kill would terminate origin. The token is the poke."""
+def test_restart_channel_asks_by_token(tmp_path, monkeypatch):
     from ux_compose.cli import serve_restart as mod
 
-    monkeypatch.delattr(mod.signal, "SIGUSR1", raising=False)
     monkeypatch.setattr(mod, "_pid_alive", lambda pid: True)
     monkeypatch.setattr(mod.os, "kill", lambda *a: pytest.fail("os.kill must not run"))
     pid_path(str(tmp_path)).write_text("4242", encoding="utf-8")
@@ -231,6 +228,7 @@ def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
 def test_stop_ends_a_child_and_its_grandchild(tmp_path):
     """Teardown works on this OS (Windows has no killpg) and stops the whole tree,
     like the ui reloader and its worker, or the Tailwind watcher."""
+    from tests.integration.test_serve_dev_smoke import _held
     from ux_compose.cli.serve_dev import _spawn, _stop
 
     out = tmp_path / "grandchild.pid"
@@ -245,13 +243,14 @@ def test_stop_ends_a_child_and_its_grandchild(tmp_path):
             break
         time.sleep(0.05)
     grandchild = int(out.read_text())
-    _stop(child)
-    assert child.poll() is not None
-    for _ in range(100):
-        if not _pid_alive(grandchild):
-            break
-        time.sleep(0.05)
-    assert not _pid_alive(grandchild)
+    with _held(grandchild):
+        _stop(child)
+        assert child.poll() is not None
+        for _ in range(100):
+            if not _pid_alive(grandchild):
+                break
+            time.sleep(0.05)
+        assert not _pid_alive(grandchild)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Job Object + NtResumeProcess are Windows only")

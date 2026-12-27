@@ -28,8 +28,8 @@ _MISSING = (
     "UX_BEHAVIOR_SECRET outside dev; the public dev secret is not accepted"
 )
 _SHORT = (
-    "Channel secret refused: ux_channel refuses the channel secret: capability "
-    "secret must be at least 16 characters (use secrets.token_urlsafe(32) in production)"
+    "Channel secret refused: ux_channel refuses the channel secret: ChannelConfig.production requires "
+    "secret length >= 32 and not a known weak placeholder. Generate with: secrets.token_urlsafe(48)"
 )
 
 
@@ -45,8 +45,8 @@ _SHORT = (
         ({"DEBUG": "on"}, None),
         ({"DEBUG": "false", "UX_CHANNEL_SECRET": SECRET}, None),
         ({"UX_BEHAVIOR_SECRET": SECRET}, None),
-        ({"UX_CHANNEL_SECRET": "x" * 15}, _SHORT),
-        ({"UX_CHANNEL_SECRET": "x" * 16}, None),
+        ({"UX_CHANNEL_SECRET": "x" * 31}, _SHORT),
+        ({"UX_CHANNEL_SECRET": "x" * 32}, None),
     ],
 )
 def test_secret_readiness_truth_table(env, line):
@@ -57,7 +57,7 @@ def test_secret_readiness_truth_table(env, line):
     "env",
     [
         {},
-        {"UX_CHANNEL_SECRET": "x" * 15},
+        {"UX_CHANNEL_SECRET": "x" * 31},
         {"UX_CHANNEL_SECRET": "dev-secret-key-32chars-minimum!!!!"},
         {"DEBUG": "1", "UX_CHANNEL_SECRET": "short"},
         {"DEBUG": "1", "REDIS_URL": "redis://127.0.0.1:1"},
@@ -122,8 +122,6 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
 
     ``exit_code(n)`` is what the n-th spawned worker's ``poll()`` returns (None: alive).
     """
-    import signal
-
     import uvicorn
 
     from ux_compose.cli import serve_dev
@@ -153,16 +151,12 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "clear_shared_state", lambda: True)
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: fake_origin(spawned))
-    usr1 = getattr(signal, "SIGUSR1", None)
-    old_usr1 = signal.getsignal(usr1) if usr1 is not None else None
     try:
         rc = serve_dev.run(
             app_ref="app:asgi", host="127.0.0.1", port=_free_port(),
             reload_dirs=["."], cwd=str(tmp_path), css_watch=css_watch,
         )
     finally:
-        if usr1 is not None:
-            signal.signal(usr1, old_usr1)
         # A restart thread outliving its test would call the next test's patched hooks.
         for t in threading.enumerate():
             if t.name in ("serve-dev-restart-channel", "serve-dev-restart-poll"):
@@ -177,15 +171,8 @@ def _wait_spawns(spawned, n: int) -> None:
 
 
 def _ask_restart(tmp_path) -> None:
-    """Ask for one channel restart, as `serve restart-channel` does:
-    SIGUSR1 on POSIX, a new request token on Windows."""
-    import signal
-
-    usr1 = getattr(signal, "SIGUSR1", None)
-    if usr1 is not None:
-        signal.getsignal(usr1)(usr1, None)
-    else:
-        write_restart_request(str(tmp_path), "ab" * 16)
+    """Ask for one channel restart, as `serve restart-channel` does: a new request token."""
+    write_restart_request(str(tmp_path), "ab" * 16)
 
 
 def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkeypatch):
@@ -355,11 +342,7 @@ def test_a_channel_restart_alone_does_not_stop_the_origin(monkeypatch):
 
 
 def test_a_stale_request_token_does_not_restart_the_channel(tmp_path, monkeypatch):
-    """The polled request file (no SIGUSR1) may hold a token from an earlier
-    session. Only a new token restarts the channel, which clears the sqlite bag."""
-    import signal
-
-    monkeypatch.delattr(signal, "SIGUSR1", raising=False)  # the Windows path, on every OS
+    """The polled request file may hold a token from an earlier session. Only a new token restarts the channel, which clears the sqlite bag."""
     write_restart_request(str(tmp_path), "ab" * 16)
 
     def fake_origin(spawned):

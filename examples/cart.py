@@ -35,7 +35,7 @@ class Cart(Component):
 
     id = "cart"
     # One sku per piece, per visitor. Session holds references, never a
-    # number: Channel refuses `cart.count = 3` ("cart" is a risky key).
+    # quantity: the count is derived from them.
     lines = MorphState(())
     last_sku = RefState("")
     MAX_ITEMS = 99

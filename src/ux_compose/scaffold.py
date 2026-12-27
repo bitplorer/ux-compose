@@ -741,7 +741,7 @@ README = dedent('''\
 
     `uxcompose serve dev` sets dev mode (`DEBUG=1`) and one channel secret
     for its workers. Unset `DEBUG` is prod: `uxcompose build`, `serve prod`
-    and deploys need `UX_CHANNEL_SECRET` (≥16 chars, never commit it), or
+    and deploys need `UX_CHANNEL_SECRET` (≥32 chars, never commit it), or
     `DEBUG=1` for a local build.
 
     `uxcompose build` finds and runs the Tailwind CLI (`ux_compose.tailwind`).

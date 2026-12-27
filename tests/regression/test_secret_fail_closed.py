@@ -47,7 +47,7 @@ def test_short_secret_fails_boot(app_root):
     assert proc.returncode != 0
     assert (
         "[ATTACH_SECRET_REQUIRED] ux_channel refuses the channel secret: "
-        "capability secret must be at least 16 characters"
+        "ChannelConfig.production requires secret length >= 32"
     ) in proc.stderr
 
 
@@ -58,5 +58,5 @@ def test_published_dev_secret_fails_boot(app_root):
 
 
 def test_prod_boots_with_a_secret(app_root):
-    proc = _boot(app_root, DEBUG="false", UX_CHANNEL_SECRET="regression-secret-0123456789")
+    proc = _boot(app_root, DEBUG="false", UX_CHANNEL_SECRET="regression-secret-0123456789abcdef")
     assert proc.returncode == 0, proc.stderr

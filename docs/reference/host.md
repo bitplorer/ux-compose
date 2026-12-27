@@ -250,8 +250,8 @@ the product path.
 
   It raises for an unknown name or a wrong value, with `config=` or `channel=`, and
   without a Channel. The secret, the path and the stores are no settings. It can also
-  switch a protection off: with `rate_limit_per_minute=0` no visitor has a call limit,
-  and with `require_cap=False` anyone can run every action.
+  switch a protection off: with `rate_limit_per_minute=0` only the limit per
+  address is left, and with `require_cap=False` anyone can run every action.
 - A second `use_channel()` with other values, or with another `asgi_app`, raises
   and names both places; the first Channel stays. So does a second
   App on an `asgi_app` that already carries a Channel.

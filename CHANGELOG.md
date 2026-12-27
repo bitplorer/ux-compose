@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no login) reads the session defaults (#183). uvicorn can start it in a copy of
   the context of the request before it on the same connection, and it then read
   that visitor's values.
+- What runs outside `VisitorMiddleware`, such as an app's own handler for
+  unhandled exceptions (the 500 page), no longer sees the visitor of an earlier
+  request on the same connection (#189). Middleware outside it that calls
+  `current_subject()` while it passes a message on now gets `None`; use
+  `ux_compose.visitor.identity(scope)` for the logged-in user.
 - `host="asgi"` sends the Document's `Content-Security-Policy` with a fresh
   nonce per request, on pages, streams, JSON, 404 and 500, and stamps that
   nonce on every `<script>` / `<style>` tree. It sent no policy before (#146).
@@ -53,11 +58,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A value cached or counted on `self` in `render`, also in a
     `RefState(shared=True)`: set it in an action or when the app starts.
   - A list or dict changed in place (`self.rows.append(...)`) is still the
-    shared one, and a slot backed by a state field, such as `Avatar(name)`,
-    still writes that state (#177).
+    shared one.
 - A slot given to the constructor is on the instance, so actions see it, also
   before the first render. `render` no longer puts it back over what an action
   has set: a dismissed `Toast(items=...)` row came back.
+- `render(title=...)` for a slot backed by a state field shows for that render
+  and writes no visitor state. On a live page GET it was a 500 for `Avatar`,
+  `UserMenu`, `Dialog`, `AlertDialog`, `Sheet`, `Toast` and `Countdown` (#177).
 - **Breaking:** `Chat.peer_done` (the house's reply into the shared room)
   needs the `chat.peer` Cap. It was public (`caps=()`), so any visitor
   could POST it through a host `/act` door and push the room's 100-row
@@ -84,9 +91,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [host reference](docs/reference/host.md#visitor-identity).
 - A logged-in identity that starts with `anon:` is not accepted as the
   subject, so a login cannot take an anonymous visitor's state.
-- `uxcompose serve restart-channel` keeps once-Cap use records
-  (`cek/once/`) when it empties the shared sqlite bag, so a spent
-  once-Cap is still refused after the restart.
+- A new visitor cookie is not a new rate limit (#206). Channel counts anonymous
+  visitors by client address, logged-in users by id. `submit_intent[_async]`
+  has the same limit, also without a visitor. Behind a proxy it needs the
+  visitor's address: see the entry on `uxcompose deploy` (#209).
+- **Breaking:** outside dev the channel secret needs 32 characters, not 16, and
+  Channel runs with its production settings: a POST needs the `X-Channel`
+  header (`ux-channel.js` sends it), a Cap lasts 15 minutes instead of an hour,
+  and one visitor can call one action 300 times a minute.
+- `uxcompose serve restart-channel` keeps ux-channel's records of used
+  once-Caps and nonces and of revoked tickets when it empties the shared
+  sqlite bag, so all three are still refused after the restart.
 
 ### Added
 
@@ -196,10 +211,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Sibling pins: ux-behavior @ `efe73d4` (#26: a page GET reads a fresh copy of a RefState seed; #27: `control(sub=)`, `DISPATCH_OPS_DROPPED` warning), ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `bf1ca5e` (#22: the player strips unsafe HTML from `html=` payloads), ux-channel @ `ab47a49` (#87 one Redis URL, #88 client ops scoped per dispatch, #89 once-Cap use recorded in the shared state store, #90 nested session quantity check and production boot refuses a Redis URL without the redis extra, #93 `dispatch_peer` binds its Cap to `principal=` or mints it `once=True`).
+- Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/blob/a64171a/CHANGELOG.md) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/ca9c638/CHANGELOG.md).
+  - ux-channel @ `a64171a`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
+  - ux-behavior @ `ca9c638`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). **Security:** a Cap must name its action (#32).
+  - ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `8873b6c` (#22: the player strips unsafe HTML from `html=` payloads).
 
 ### Fixed
 
+- `uxcompose deploy` says which proxies uvicorn believes about a visitor's address (#209). On Render the platform's default is everybody, so the address was not reliable; on Fly every visitor had the same one. Render and Railway publish no proxy addresses, so there all visitors count as one. For files you already have, run it again with `--force`. See [host reference](docs/reference/host.md#visitor-address-behind-a-proxy). uvicorn 0.48 is the minimum now.
+
+- Cross-OS leftovers of the CLI. `uxcompose build --package` reads its
+  import check as UTF-8 on every OS, so an app's error text is shown on
+  Windows instead of `exit 1`; the `import:` step does the same.
+  `--archive` retries a briefly locked `.tar.gz` like the folder.
+  `doctor --prod --port N` also warns about a listener on `127.0.0.1`,
+  which macOS hides from a `0.0.0.0` bind. `deploy --provider docker`
+  prints a PowerShell line on Windows, `README.RUN.txt` has the Windows
+  commands, and printed `pip install` hints use double quotes (cmd.exe
+  keeps single ones). macOS CI runs the whole unit suite. Printed `cd`
+  lines quote the path. `deploy` turns the folder name into a safe app
+  name (`My App` is `my-app`) and refuses an unsafe `--name`. A port the
+  user may not bind is "cannot bind", not "in use".
+- `uxcompose build --package` / `--archive` replace a bundle completely
+  or not at all: a bundle or archive locked by a running app is named in
+  one line instead of a `PermissionError` traceback, and the old bundle
+  and archive stay as they were. Both new ones are finished before the old
+  pair is touched, the next build undoes one that was killed, and a second
+  build into the same `--out` stops with one line. A leftover work folder
+  or temp archive no longer blocks a build or ships as app source.
+  A stray file there (`.DS_Store`) does not undo a finished build or block
+  the next one, and a link there is refused before anything moves. `--name`
+  may not end in a dot or `.tar.gz`.
+  A read-only source file no longer makes
+  the next build fail on Windows (the bundle's copy is owner-writable;
+  the source keeps its mode). `serve dev --tunnel cloudflare` reads
+  cloudflared's output as UTF-8.
 - `uxcompose serve dev` on Windows no longer leaves its workers running when origin is killed hard (Task Manager, a test timeout, a killed parent). Each run left four processes behind: the channel uvicorn, the ui watchfiles, and their children. Every worker, the Tailwind watch and the tunnel now sit in a Job Object that kills them when origin's handle closes, however origin ends. POSIX is unchanged: a SIGKILLed origin still leaves its workers.
 
 - `uxcompose serve dev` works on Windows. It crashed at once with `AssertionError: pass_fds not supported on Windows`. Same origin + ui + channel processes. On Windows each worker binds `--port` on 127.0.0.1 instead of an inherited `--fd`, `watchfiles` reloads the ui worker on `*.py` (uvicorn `--reload` there stops every process on the console), Ctrl-C ends each child tree with `taskkill /T /F`, and `serve restart-channel` pokes origin through its request token instead of SIGUSR1 (a read that overlaps the token write no longer stops it for the session). Origin routes only to a worker that proves this run's key, so a process that takes a worker port in the moment before uvicorn binds it gets no traffic; serve dev stops with one line instead. Channel never reloads on a ui edit. POSIX is unchanged. `watchfiles` is required for `serve dev` on Windows. CI runs a serve dev smoke test on Linux, macOS and Windows.
@@ -225,6 +271,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `build(..., channel_settings={"rate_limit_per_minute": 600, "max_cap_age": 1800})` and `use_channel(channel_settings=...)` set fields of ux-channel's `ChannelConfig` (#211). An app could not change its call limit or the life of its Caps. An unknown name, a wrong value, or a setting without a Channel raises.
 
 - `build(host="asgi")` with a live Channel answers actions (#194). The pages rendered, but there was no Channel endpoint and their buttons did nothing. A FastAPI app now carries the Channel, at the same path and with the same secret as `host="fastapi"`, and passes every other request on. **Breaking:** an `asgi_app` that cannot carry the Channel raises; it was dropped without a message. `use_channel()` without an app takes `UX_CHANNEL_SECRET` or `UX_BEHAVIOR_SECRET` too, with the production settings unless `DEBUG` is on; it used a random secret and the development settings. A WebSocket on a path without a route is closed (403) with `host="asgi"`; it was a 500.
+
+- An `@action` behind Channel gets the types it asks for, like an ux-channel action: a form's `"5"` is `5` for `n: int` (ux-channel #248). It was refused, with `ok: true` in the answer. A value that does not fit is a 422 that names the field, and a missing one is refused by Channel too. An action that declares `principal` gets the caller. `app.dispatch(...)` in the process stays strict. **Breaking:** an annotation that names nothing at runtime stops the app at startup, as in ux-channel.
 
 - `python app.py` in a fresh create-app no longer prints a `dispatch:` error on a live app. The demo ran `hello.inc` with no visitor, and per-visitor state refuses that. Live apps skip the demo; click in the browser (`uxcompose serve dev`).
 
@@ -497,6 +545,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `build()` does not pop a package out of `sys.modules` while another
   thread is importing a child of that package, so that import does not
   raise `KeyError`.
+- `make nook` builds `/css/output.css` before it serves; it was a 404 on a
+  clean checkout (#139). `apps/nook/README.md` gives the build command for
+  the other ways to run it.
+- `make nook` and `make pulseboard` start in a fresh shell: they default to
+  `DEBUG=1` and listen on 127.0.0.1 only. They exited with "attach() requires
+  UX_CHANNEL_SECRET". `make nook DEBUG=0` is production mode and still refuses
+  to start without a secret.
+- Nook's production CSP lists Google Fonts, as Pulseboard's does; browsers
+  blocked its stylesheet and fonts.
 
 ### Changed
 

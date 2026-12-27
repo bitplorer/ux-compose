@@ -72,14 +72,14 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
     reads session state as that visitor (``reading_as``, or ``no_visitor``
     without one), and mints the visitor cookie.
     """
-    from ux_channel import Principal  # Isolation: only here
     from ux_channel.host.ssr_state import no_visitor, reading_as
+
+    from ux_compose.wire.caps import principal_for
 
     key = visitor_key(channel)
 
     def principal(request: Any) -> Any:
-        subject = visitor.resolve(key, getattr(request, "scope", None) or {})
-        return Principal(id=subject) if subject else None
+        return principal_for(visitor.resolve(key, getattr(request, "scope", None) or {}))
 
     def reading(subject: str | None) -> Any:
         return reading_as(subject) if subject else no_visitor()

@@ -357,8 +357,8 @@ def test_clear_shared_state_returns_true_when_kv_is_cleared(tmp_path: Path, monk
 
     path = tmp_path / "bag.sqlite"
     conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT, ver INTEGER)")
-    conn.execute("INSERT INTO kv VALUES ('n', '1', 1)")
+    conn.execute("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT, ver INTEGER, exp REAL)")
+    conn.execute("INSERT INTO kv VALUES ('n', '1', 1, NULL)")
     conn.commit()
     conn.close()
     monkeypatch.setenv(STATE_STORE_ENV, str(path))

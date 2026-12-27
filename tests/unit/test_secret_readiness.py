@@ -28,8 +28,8 @@ _MISSING = (
     "UX_BEHAVIOR_SECRET outside dev; the public dev secret is not accepted"
 )
 _SHORT = (
-    "Channel secret refused: ux_channel refuses the channel secret: capability "
-    "secret must be at least 16 characters (use secrets.token_urlsafe(32) in production)"
+    "Channel secret refused: ux_channel refuses the channel secret: ChannelConfig.production requires "
+    "secret length >= 32 and not a known weak placeholder. Generate with: secrets.token_urlsafe(48)"
 )
 
 
@@ -45,8 +45,8 @@ _SHORT = (
         ({"DEBUG": "on"}, None),
         ({"DEBUG": "false", "UX_CHANNEL_SECRET": SECRET}, None),
         ({"UX_BEHAVIOR_SECRET": SECRET}, None),
-        ({"UX_CHANNEL_SECRET": "x" * 15}, _SHORT),
-        ({"UX_CHANNEL_SECRET": "x" * 16}, None),
+        ({"UX_CHANNEL_SECRET": "x" * 31}, _SHORT),
+        ({"UX_CHANNEL_SECRET": "x" * 32}, None),
     ],
 )
 def test_secret_readiness_truth_table(env, line):
@@ -57,7 +57,7 @@ def test_secret_readiness_truth_table(env, line):
     "env",
     [
         {},
-        {"UX_CHANNEL_SECRET": "x" * 15},
+        {"UX_CHANNEL_SECRET": "x" * 31},
         {"UX_CHANNEL_SECRET": "dev-secret-key-32chars-minimum!!!!"},
         {"DEBUG": "1", "UX_CHANNEL_SECRET": "short"},
         {"DEBUG": "1", "REDIS_URL": "redis://127.0.0.1:1"},

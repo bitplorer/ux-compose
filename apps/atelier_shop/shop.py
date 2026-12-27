@@ -133,7 +133,7 @@ class Cart(Component):
 
     id = "cart"
     # Session holds references, never a quantity: one sku per piece, so a count
-    # is derived and prices come from CATALOG. "cart" is a risky Channel key.
+    # is derived and prices come from CATALOG.
     dirty = MorphState("idle")
     notice = RefState("")
     lines = MorphState(())  # one sku per piece, per visitor

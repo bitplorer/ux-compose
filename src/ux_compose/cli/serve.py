@@ -141,7 +141,7 @@ def main(argv: list[str]) -> int:
             print(
                 "serve dev needs "
                 + ", ".join(missing)
-                + " — from the clone: pip install -e '.[serve]'",
+                + ' — from the clone: pip install -e ".[serve]"',
                 file=sys.stderr,
             )
             return 1

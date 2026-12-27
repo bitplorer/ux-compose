@@ -587,6 +587,17 @@ def scan_requirements(path: Path) -> RequirementsScan:
     return RequirementsScan(problem, unchecked, names)
 
 
+def cd_command(path: Path) -> str:
+    """The ``cd`` line to print: sh and PowerShell both take it, and neither expands the path."""
+    text = str(path)
+    if sys.platform != "win32":
+        return f"cd {shlex.quote(text)}"
+    cd = "cd -LiteralPath" if "[" in text else "cd"  # PowerShell: a plain cd reads [1] as a wildcard
+    if re.search("[$`\u2018-\u201e]", text):  # PowerShell also reads curly quotes as quotes
+        return f"{cd} '" + re.sub("(['\u2018-\u201b])", r"\1\1", text) + "'"
+    return f'{cd} "{text}"'
+
+
 class ComposeRefError(RuntimeError):
     """create-app cannot tell which ux-compose the requirements should pin."""
 
@@ -606,7 +617,7 @@ def _git(checkout: Path, *args: str) -> str | None:
 
 _SUPPORTED_INSTALLS = (
     "create-app supports two ux-compose installs: git at a commit "
-    f"(pip install 'ux-compose @ git+{COMPOSE_GIT}@<sha>') or an editable git "
+    f'(pip install "ux-compose @ git+{COMPOSE_GIT}@<sha>") or an editable git '
     "checkout (pip install -e <checkout>). Install one, then rerun."
 )
 
@@ -730,7 +741,7 @@ README = dedent('''\
 
     `uxcompose serve dev` sets dev mode (`DEBUG=1`) and one channel secret
     for its workers. Unset `DEBUG` is prod: `uxcompose build`, `serve prod`
-    and deploys need `UX_CHANNEL_SECRET` (≥16 chars, never commit it), or
+    and deploys need `UX_CHANNEL_SECRET` (≥32 chars, never commit it), or
     `DEBUG=1` for a local build.
 
     `uxcompose build` finds and runs the Tailwind CLI (`ux_compose.tailwind`).

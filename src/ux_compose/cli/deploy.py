@@ -6,6 +6,8 @@ Default ASGI entry: ``app:asgi`` (uxcompose create-app composition root).
 """
 from __future__ import annotations
 
+import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -79,7 +81,7 @@ COPY . .
 # Or compile in the image (uncomment; downloads the pinned, SHA256-verified CLI):
 # RUN uxcompose build --skip-import
 
-# Channel needs UX_CHANNEL_SECRET (>=16 chars) at run time. Never bake it in:
+# Channel needs UX_CHANNEL_SECRET (>=32 chars) at run time. Never bake it in:
 #   docker run -e UX_CHANNEL_SECRET ...
 EXPOSE 8080
 CMD ["sh", "-c", "uvicorn app:asgi --host 0.0.0.0 --port ${PORT:-8080}"]
@@ -101,6 +103,12 @@ primary_region = "iad"
 
 [build]
 
+[env]
+  # The proxies whose X-Forwarded-For uvicorn believes: Fly's proxy, which connects
+  # from 172.16.0.0/16. Add your app's own addresses (`fly ips list`): Fly puts
+  # them behind the visitor's. Until then all visitors count as one address.
+  FORWARDED_ALLOW_IPS = "172.16.0.0/16"
+
 [http_service]
   internal_port = 8080
   force_https = true
@@ -117,11 +125,12 @@ primary_region = "iad"
 _RENDER = """\
 services:
   - type: web
-    name: {app_name}
+    name: "{app_name}"
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app:asgi --host 0.0.0.0 --port $PORT
+    # Render sets FORWARDED_ALLOW_IPS=*, which would make uvicorn believe any sender.
+    startCommand: uvicorn app:asgi --host 0.0.0.0 --port $PORT --no-proxy-headers
     envVars:
       - key: UX_CHANNEL_SECRET
         generateValue: true
@@ -132,7 +141,7 @@ _RAILWAY = """\
   "$schema": "https://railway.app/railway.schema.json",
   "build": { "builder": "NIXPACKS" },
   "deploy": {
-    "startCommand": "uvicorn app:asgi --host 0.0.0.0 --port $PORT",
+    "startCommand": "uvicorn app:asgi --host 0.0.0.0 --port $PORT --no-proxy-headers",
     "restartPolicyType": "ON_FAILURE"
   }
 }
@@ -156,7 +165,7 @@ WantedBy=multi-user.target
 """
 
 
-_SECRET_STEP = "Set UX_CHANNEL_SECRET (≥16 chars, never commit it)"
+_SECRET_STEP = "Set UX_CHANNEL_SECRET (≥32 chars, never commit it)"
 _MAKE_SECRET = "$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 
 
@@ -168,7 +177,10 @@ def prepare_deploy(
     app_name: Optional[str] = None,
 ) -> DeployResult:
     root = _find_app_root(cwd)
-    name = app_name or root.name.replace("_", "-").lower()
+    # The name goes into shell commands, YAML, TOML and a systemd unit: only a docker-tag-shaped one may.
+    name = re.sub("[^a-z0-9]+", "-", root.name.lower()).strip("-") or "app" if app_name is None else app_name
+    if not re.fullmatch(r"[a-z0-9]+((\.|__?|-+)[a-z0-9]+)*", name):
+        raise ValueError(f"--name {name!r} must be lowercase letters and digits, with one of . _ __ or dashes between them")
     result = DeployResult(root=root, provider=provider)
 
     result.notes.append("uxcompose deploy prepares config only — does not upload.")
@@ -181,7 +193,7 @@ def prepare_deploy(
             "2. uxcompose doctor .",
             f"3. {_SECRET_STEP}",
             "4. uvicorn app:asgi --host 0.0.0.0 --port 8080",
-            "5. TLS reverse proxy in front",
+            "5. TLS reverse proxy in front; name it in FORWARDED_ALLOW_IPS unless it runs on the same host",
         ]
         return result
 
@@ -192,7 +204,8 @@ def prepare_deploy(
             result.files_written.append(".dockerignore")
         result.instructions = [
             f"docker build -t {name} .",
-            f"export UX_CHANNEL_SECRET={_MAKE_SECRET}",
+            # The one step typed into the developer's own shell: PowerShell has no `export`.
+            f"{'$env:' if sys.platform == 'win32' else 'export '}UX_CHANNEL_SECRET={_MAKE_SECRET}",
             f"docker run --rm -p 8080:8080 -e UX_CHANNEL_SECRET {name}",
         ]
     elif provider == "fly":
@@ -206,6 +219,8 @@ def prepare_deploy(
             f"fly apps create {name}",
             f"fly secrets set UX_CHANNEL_SECRET={_MAKE_SECRET}",
             "fly deploy",
+            "fly ips list",
+            "Add those addresses to FORWARDED_ALLOW_IPS in fly.toml, then: fly deploy",
         ]
     elif provider == "render":
         if _write(root / "render.yaml", _RENDER.format(app_name=name), force=force):
@@ -267,7 +282,6 @@ def format_deploy_result(result: DeployResult) -> str:
 
 def main(argv: list[str]) -> int:
     import argparse
-    import sys
 
     p = argparse.ArgumentParser(prog="uxcompose deploy")
     p.add_argument(
@@ -281,7 +295,7 @@ def main(argv: list[str]) -> int:
     args = p.parse_args(argv)
     try:
         result = prepare_deploy(args.provider, force=args.force, app_name=args.name)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         print(str(e), file=sys.stderr)
         return 1
     print(format_deploy_result(result))

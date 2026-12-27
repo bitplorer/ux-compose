@@ -286,38 +286,488 @@ def test_a_bundle_swapped_for_a_junction_mid_build_is_not_replaced(app, tmp_path
     assert (tmp_path / "real" / "demo" / "MANIFEST.json").is_file()
 
 
-def test_a_rename_that_stays_locked_raises_after_the_retries(app, monkeypatch):
+def _new_version(app: Path) -> None:
+    _write(app, {"routes/new.py": ""})
+
+
+def _assert_pair(out: Path) -> None:
+    """The folder and the archive are the same build, and nothing else is there."""
+    assert {p.name for p in out.iterdir()} == {"demo", "demo.tar.gz"}
+    with tarfile.open(out / "demo.tar.gz") as tf:
+        packed = {m.name: tf.extractfile(m).read() for m in tf.getmembers() if m.isfile()}
+    assert packed == {rel: data for rel, data in _snapshot(out).items() if rel != "demo.tar.gz"}
+
+
+# The renames of the swap, in order, by (source folder, name).
+_STEPS = [("dist", "demo"), ("dist", "demo.tar.gz"), ("new", "demo"), ("new", "demo.tar.gz")]
+
+
+@pytest.mark.parametrize("step", [*_STEPS, (".uxcompose-demo", "new")], ids="/".join)  # the last one commits
+def test_a_lock_that_stays_is_one_line_and_keeps_the_old_pair(app, capsys, monkeypatch, step):
+    """Windows refuses to move a bundle that is still running, or an archive a scanner holds."""
     import ux_compose.cli.package as package
 
-    calls = []
+    assert _package("--archive") == 0
+    out = app / "dist"
+    before = _snapshot(out)
+    _new_version(app)
+    real, calls = os.replace, []
 
     def locked(src, dst):
-        calls.append(src)
-        raise PermissionError(13, "The process cannot access the file", str(src))
+        src = Path(src)
+        if (src.parent.name, src.name) == step and len(calls) < 5:
+            calls.append(src)
+            raise PermissionError(13, "in use", str(src))
+        return real(src, dst)
 
-    monkeypatch.setattr(package.os, "rename", locked)
+    monkeypatch.setattr(package.os, "replace", locked)
     monkeypatch.setattr(package.time, "sleep", lambda s: None)
-    with pytest.raises(PermissionError):
-        _package()
+    capsys.readouterr()
+    assert _package("--archive") == 1
+    assert f"[FAIL] package: {calls[0]} is locked (in use); the old bundle may still be running" in capsys.readouterr().out
     assert len(calls) == 5
+    assert _snapshot(out) == before
+    _assert_pair(out)
 
 
-def test_a_briefly_locked_rename_is_retried(app, monkeypatch):
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_ctrl_c_at_any_rename_keeps_the_old_pair(app, monkeypatch, when):
+    import ux_compose.cli.package as package
+
+    assert _package("--archive") == 0
+    out = app / "dist"
+    before = _snapshot(out)
+    _new_version(app)
+    real = os.replace
+    for at in range(1, len(_STEPS) + 1):
+        calls = []
+
+        def interrupted(src, dst):
+            calls.append(src)
+            if len(calls) == at and when == "before":
+                raise KeyboardInterrupt
+            real(src, dst)
+            if len(calls) == at:
+                raise KeyboardInterrupt
+
+        monkeypatch.setattr(package.os, "replace", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            _package("--archive")
+        assert _snapshot(out) == before, at
+        _assert_pair(out)
+
+
+_KILLED = """
+import os, sys
+import ux_compose.cli.package as package
+from ux_compose.cli import main
+
+package._smoke_import = lambda bundle, entry: None
+real, left = os.replace, [int(sys.argv[1])]
+
+def replace(src, dst):
+    if not left[0]:
+        os._exit(9)
+    real(src, dst)
+    left[0] -= 1
+    if not left[0]:
+        os._exit(9)
+
+if left[0]:
+    package.os.replace = replace
+else:  # while the archive is being compressed
+    package.tarfile.TarFile.addfile = lambda *a, **kw: os._exit(9)
+main(["build", "--skip-tailwind", "--archive"])
+"""
+
+
+@pytest.mark.parametrize("renames", range(len(_STEPS) + 1))
+def test_the_next_build_undoes_a_killed_one(app, capsys, renames):
+    """A real process, killed after that many renames (0: while compressing). No cleanup of its own runs."""
+    assert _package("--archive") == 0
+    out = app / "dist"
+    before = _snapshot(out)
+    _new_version(app)
+    killed = subprocess.run([sys.executable, "-c", _KILLED, str(renames)], cwd=app, check=False, capture_output=True, text=True)
+    assert killed.returncode == 9, killed.stderr
+    if not renames:  # nothing live was touched
+        assert {rel: data for rel, data in _snapshot(out).items() if not rel.startswith(".uxcompose-")} == before
+    # The next build is refused before its swap, so what is left is the recovery alone.
+    requirements = (app / "requirements.txt").read_bytes()
+    (app / "requirements.txt").unlink()
+    assert _package("--archive") == 1
+    assert "requirements.txt missing" in capsys.readouterr().out
+    assert _snapshot(out) == before
+    _assert_pair(out)
+    (app / "requirements.txt").write_bytes(requirements)
+    assert _package("--archive") == 0
+    _assert_pair(out)
+    assert (out / "demo" / "routes" / "new.py").is_file()
+
+
+def test_a_blocked_restore_says_where_the_old_bundle_is(app, capsys, monkeypatch):
+    """The new archive cannot go in, and then the new folder cannot come out."""
+    import ux_compose.cli.package as package
+
+    assert _package("--archive") == 0
+    out = app / "dist"
+    before = _snapshot(out)
+    _new_version(app)
+    real, live = os.replace, []
+
+    def locked(src, dst):
+        if Path(dst) == out / "demo.tar.gz" or (live and Path(src) == out / "demo"):
+            raise PermissionError(13, "in use", str(src))
+        real(src, dst)
+        if Path(dst) == out / "demo":
+            live.append(dst)
+
+    capsys.readouterr()
+    with monkeypatch.context() as patched:
+        patched.setattr(package.os, "replace", locked)
+        patched.setattr(package.time, "sleep", lambda s: None)
+        assert _package("--archive") == 1
+    said = capsys.readouterr().out
+    old = out / ".uxcompose-demo" / "old"
+    assert "demo.tar.gz is locked (in use)" in said
+    assert f"The previous bundle is kept in {old}; the next build puts it back" in said
+    assert _snapshot(old) == before
+    (app / "requirements.txt").rename(app / "aside.txt")
+    assert _package("--archive") == 1  # refused, after the recovery
+    assert _snapshot(out) == before
+    (app / "aside.txt").rename(app / "requirements.txt")
+    assert _package("--archive") == 0
+    _assert_pair(out)
+
+
+class _Killed(BaseException):
+    """Nothing in the package code catches it, so nothing cleans up after it."""
+
+
+def _pair(at: Path, version: str, archive: bool) -> None:
+    (at / "demo").mkdir(parents=True)
+    (at / "demo" / "a.txt").write_text(version, encoding="utf-8")
+    if archive:
+        (at / "demo.tar.gz").write_text(version, encoding="utf-8")
+
+
+@pytest.mark.parametrize("stray", [False, True], ids=["clean", "stray"])
+@pytest.mark.parametrize(("had", "makes"), [("pair", True), ("pair", False), ("folder", True), ("nothing", True)])
+def test_a_kill_at_any_file_operation_ends_with_a_whole_pair(tmp_path, monkeypatch, had, makes, stray):
+    """Swap, killed before every file operation; then its recovery, killed before every one; then a recovery that ends."""
+    import ux_compose.cli.package as package
+
+    left = [0]
+    folders: list[Path] = []
+
+    def counted(real):
+        def call(*args, **kwargs):
+            if not left[0]:
+                raise _Killed
+            left[0] -= 1
+            done = real(*args, **kwargs)
+            if stray:  # Finder writes one into any folder, at any time
+                for folder in folders:
+                    if folder.is_dir():
+                        (folder / ".DS_Store").write_bytes(b"x")
+            return done
+
+        return call
+
+    def killed(step, at: int) -> bool:
+        with monkeypatch.context() as patched:
+            for op in ("replace", "mkdir", "unlink", "rmdir"):
+                patched.setattr(os, op, counted(getattr(os, op)))
+            left[0] = at
+            try:
+                step()
+            except _Killed:
+                return True
+        return False
+
+    def run(kills: tuple[int, int]) -> tuple[bool, bool]:
+        out = tmp_path / "-".join(map(str, kills))
+        out.mkdir()
+        if had != "nothing":
+            _pair(out, "old", had == "pair")
+        work = out / ".uxcompose-demo"
+        _pair(work / "new", "new", makes)
+        folders[:] = [work / part for part in ("new", "old", "done", "undone")]
+        cut = killed(lambda: package._swap(out, "demo"), kills[0])
+        cut_again = killed(lambda: package._settle(out, "demo"), kills[1])
+        package._settle(out, "demo")
+        found = {p.relative_to(out).as_posix(): p.read_text(encoding="utf-8") for p in out.rglob("*") if p.is_file()}
+        old = {"nothing": {}, "folder": {"demo/a.txt": "old"}, "pair": {"demo/a.txt": "old", "demo.tar.gz": "old"}}[had]
+        new = {"demo/a.txt": "new", **({"demo.tar.gz": "new"} if makes else {})}
+        assert found == (old if cut else new), kills
+        assert not work.exists(), kills
+        return cut, cut_again
+
+    first = 0
+    while True:
+        second = 0
+        while (ended := run((first, second)))[1]:
+            second += 1
+        if not ended[0]:
+            break
+        first += 1
+    assert first >= 4  # it did kill the swap
+
+
+def test_a_stray_file_does_not_undo_a_finished_build(app, monkeypatch):
+    """macOS writes .DS_Store into any folder: the commit was an rmdir, which that file blocks."""
+    import ux_compose.cli.package as package
+
+    assert _package("--archive") == 0
+    _new_version(app)
+    out, real = app / "dist", os.replace
+
+    def replace(src, dst):
+        real(src, dst)
+        if Path(dst) == out / "demo.tar.gz":  # the last rename before the commit
+            (Path(src).parent / ".DS_Store").write_bytes(b"x")
+
+    monkeypatch.setattr(package.os, "replace", replace)
+    assert _package("--archive") == 0
+    _assert_pair(out)
+    assert (out / "demo" / "routes" / "new.py").is_file()
+
+
+def test_a_stray_file_does_not_block_the_undo_or_later_builds(app, capsys, monkeypatch):
+    import ux_compose.cli.package as package
+
+    assert _package("--archive") == 0
+    out = app / "dist"
+    before = _snapshot(out)
+    _new_version(app)
+    real = os.replace
+
+    def replace(src, dst):
+        if Path(src) == out / ".uxcompose-demo" / "new" / "demo.tar.gz":
+            (out / ".uxcompose-demo" / "old" / ".DS_Store").write_bytes(b"x")
+            raise PermissionError(13, "in use", str(src))
+        real(src, dst)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(package.os, "replace", replace)
+        patched.setattr(package.time, "sleep", lambda s: None)
+        assert _package("--archive") == 1
+    assert "demo.tar.gz is locked (in use)" in capsys.readouterr().out
+    assert _snapshot(out) == before
+    assert _package("--archive") == 0
+    _assert_pair(out)
+
+
+@pytest.mark.parametrize("kind", [pytest.param("symlink", marks=needs_symlinks), pytest.param("junction", marks=windows_only)])
+@pytest.mark.parametrize("planted", ["new", "old", "old/demo", "undone"])
+def test_a_link_planted_in_the_work_folder_moves_nothing(app, tmp_path, capsys, kind, planted):
+    """A cloned repo can carry dist/.uxcompose-demo/ with a link: the undo moved folders through it."""
+    assert _package() == 0
+    out, elsewhere = app / "dist", tmp_path / "elsewhere"
+    _write(elsewhere, {"demo/mine.txt": "mine"})
+    work = out / ".uxcompose-demo"
+    for part in ("new", "old"):
+        if part != planted:
+            (work / part).mkdir(parents=True)
+    link = work / planted
+    if kind == "junction":
+        _junction(link, elsewhere)
+    else:
+        link.symlink_to(elsewhere, target_is_directory=True)
+    before, theirs = _tree(out / "demo"), _tree(elsewhere)
+    capsys.readouterr()
+    assert _package() == 1
+    assert f"[FAIL] package: {link} is a link, which uxcompose never makes; delete it" in capsys.readouterr().out
+    assert _tree(out / "demo") == before
+    assert _tree(elsewhere) == theirs == {"demo/mine.txt"}
+
+
+@needs_symlinks
+def test_an_archive_link_without_its_target_moves_with_its_bundle(tmp_path):
+    import ux_compose.cli.package as package
+
+    _pair(tmp_path, "old", False)
+    live, work = tmp_path / "demo.tar.gz", tmp_path / ".uxcompose-demo"
+    live.symlink_to(tmp_path / "gone.tar.gz")
+    _pair(work / "new", "new", False)
+    package._swap(tmp_path, "demo")
+    assert not live.is_symlink()  # it belonged to the replaced bundle
+    (work / "done").rename(work / "new")  # as if killed right before the commit
+    package._settle(tmp_path, "demo")
+    assert live.is_symlink()
+    assert (tmp_path / "demo" / "a.txt").read_text(encoding="utf-8") == "old"
+
+
+@needs_symlinks
+def test_a_live_archive_that_is_a_link_is_put_back(app, tmp_path, monkeypatch):
+    """The owner may link the archive elsewhere: the undo moves the link itself, so it is not refused."""
+    import ux_compose.cli.package as package
+
+    assert _package("--archive") == 0
+    live, real = app / "dist" / "demo.tar.gz", os.replace
+    live.replace(tmp_path / "kept.tar.gz")
+    live.symlink_to(tmp_path / "kept.tar.gz")
+
+    def replace(src, dst):
+        if Path(src).parent.name == "new":
+            raise PermissionError(13, "in use", str(src))
+        real(src, dst)
+
+    monkeypatch.setattr(package.os, "replace", replace)
+    monkeypatch.setattr(package.time, "sleep", lambda s: None)
+    assert _package("--archive") == 1
+    assert live.is_symlink() and live.is_file()
+    assert (app / "dist" / "demo" / "MANIFEST.json").is_file()
+
+
+def test_a_leftover_temp_archive_does_not_block_a_build(app):
+    assert _package("--archive") == 0
+    (app / "dist" / ".uxcompose-f0r_e4gj").write_bytes(b"half an archive")
+    assert _package("--archive") == 0
+
+
+def test_a_work_folder_name_under_routes_is_still_checked(app, capsys):
+    """routes/ is served whatever the folder is called; no build writes its work folder there."""
+    bad = app / "routes" / ".uxcompose-x" / "page.py"
+    bad.parent.mkdir()
+    bad.write_text("import ux_channel\n", encoding="utf-8")
+    assert main(["doctor", "."]) == 1
+    assert "page.py" in capsys.readouterr().out
+    assert _package() == 1
+
+
+def test_a_leftover_work_folder_is_not_app_source(app, capsys):
+    """Neither for doctor nor for a bundle written to another --out."""
+    _write(app, {"dist/.uxcompose-dead/new/demo/document.py": (app / "document.py").read_text(encoding="utf-8")})
+    assert _package("--out", "dist2") == 0
+    assert "dist/.uxcompose-dead/" in _excluded(capsys.readouterr().out)
+    assert _tree(app / "dist2" / "demo") == SOURCE | GENERATED
+
+
+def test_a_lock_file_that_cannot_be_opened_is_not_another_build(app, capsys):
+    """Waiting does not help, so the message does not say to wait."""
+    (app / "dist" / ".uxcompose-.lock").mkdir(parents=True)
+    assert _package() == 1
+    said = capsys.readouterr().out
+    assert f"[FAIL] package: cannot open the lock file {app / 'dist' / '.uxcompose-.lock'} (" in said
+    assert "another uxcompose build" not in said
+
+
+def test_a_disk_without_locks_is_not_another_build(app, capsys, monkeypatch):
+    import errno
+
+    def refuse(*args):
+        raise OSError(errno.ENOLCK, "No locks available")
+
+    if sys.platform == "win32":
+        import msvcrt
+
+        monkeypatch.setattr(msvcrt, "locking", refuse)
+    else:
+        import fcntl
+
+        monkeypatch.setattr(fcntl, "flock", refuse)
+    assert _package() == 1
+    said = capsys.readouterr().out
+    assert f"[FAIL] package: cannot lock {app / 'dist'} (No locks available)\n" in said
+
+
+@pytest.mark.parametrize("name", ["x.tar.gz", "X.TAR.GZ", "demo.", "demo.."])
+def test_a_name_that_is_another_file_is_refused(app, capsys, name):
+    """x.tar.gz is the archive of x, and Windows writes demo. as demo."""
+    assert _package("--name", name) == 1
+    assert f"[FAIL] package: --name {name!r} must be one plain path segment" in capsys.readouterr().out
+    assert not (app / "dist").exists()
+
+
+def test_a_bundle_folder_named_like_the_archive_is_kept(app, capsys):
+    """An earlier version could write a bundle folder called x.tar.gz."""
+    assert _package("--name", "x") == 0
+    kept = app / "dist" / "x.tar.gz"
+    (app / "dist" / "x").rename(kept)
+    capsys.readouterr()
+    assert _package("--archive", "--name", "x") == 1
+    assert "x.tar.gz is a folder, not the archive of x" in capsys.readouterr().out
+    assert (kept / "MANIFEST.json").is_file()
+
+
+def test_a_second_build_into_the_same_out_is_refused(app, capsys, monkeypatch):
+    """Otherwise the first to fail could put back an older bundle over the one the other just finished."""
+    import ux_compose.cli.package as package
+
+    real, second = package._check_staged, []
+
+    def meanwhile(staged, entry, warnings):
+        if not second:
+            second.append(None)
+            second[:] = _package("--archive"), _package("--archive")
+        return real(staged, entry, warnings)
+
+    monkeypatch.setattr(package, "_check_staged", meanwhile)
+    assert _package("--archive") == 0
+    assert second == [1, 1]
+    said = capsys.readouterr().out
+    assert f"[FAIL] package: cannot lock {app / 'dist'} (" in said
+    assert "another uxcompose build is writing there" in said
+    assert said.count("another uxcompose build") == 2
+    _assert_pair(app / "dist")
+    assert _package("--archive") == 0  # released
+
+
+@windows_only
+def test_a_running_bundle_is_not_replaced(app, capsys):
+    """The real lock: a process whose cwd is the old bundle."""
+    assert _package() == 0
+    before = _snapshot(app / "dist")
+    proc = subprocess.Popen([sys.executable, "-c", "input()"], cwd=app / "dist" / "demo", stdin=subprocess.PIPE)
+    try:
+        assert _package() == 1
+    finally:
+        proc.communicate(b"\n")
+    assert f"{app / 'dist' / 'demo'} is locked (" in capsys.readouterr().out
+    assert _snapshot(app / "dist") == before
+    assert _package() == 0
+
+
+def test_a_read_only_source_file_does_not_block_the_next_build(app):
+    """Windows cannot delete a read-only file: the bundle's copy is writable, the source keeps its mode."""
+    source = app / "settings.py"
+    source.chmod(0o444)
+    mode = source.stat().st_mode
+    for _ in range(2):
+        assert _package() == 0
+        assert (app / "dist" / "demo" / "settings.py").stat().st_mode & 0o200
+    assert source.stat().st_mode == mode
+    assert [p.name for p in (app / "dist").iterdir()] == ["demo"]
+
+
+def test_an_old_bundle_that_cannot_be_deleted_is_a_warning(app, capsys, monkeypatch):
+    import ux_compose.cli.package as package
+
+    assert _package() == 0
+    monkeypatch.setattr(package.shutil, "rmtree", lambda path, ignore_errors: None)
+    assert _package() == 0
+    assert "WARNING: could not delete the replaced bundle" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("locked", ["demo", "demo.tar.gz"])
+def test_a_briefly_locked_rename_is_retried(app, monkeypatch, locked):
     """Windows: a scanner or indexer holding a fresh file makes the rename raise PermissionError for a moment."""
     import ux_compose.cli.package as package
 
-    real, calls = os.rename, []
+    real, calls = os.replace, []
 
     def flaky(src, dst):
-        calls.append(src)
-        if len(calls) == 1:
-            raise PermissionError(13, "The process cannot access the file", str(src))
+        if Path(dst).name == locked:
+            calls.append(src)
+            if len(calls) == 1:
+                raise PermissionError(13, "The process cannot access the file", str(src))
         return real(src, dst)
 
-    monkeypatch.setattr(package.os, "rename", flaky)
-    assert _package() == 0
+    monkeypatch.setattr(package.os, "replace", flaky)
+    assert _package("--archive") == 0
     assert len(calls) == 2
-    assert (app / "dist" / "demo" / "run.sh").is_file()
+    assert {p.name for p in (app / "dist").iterdir()} == {"demo", "demo.tar.gz"}
 
 
 def test_package_hint_is_one_command_per_line(app, capsys):
@@ -325,7 +775,28 @@ def test_package_hint_is_one_command_per_line(app, capsys):
     out = capsys.readouterr().out
     assert "&&" not in out and "UX_CHANNEL_SECRET=" not in out
     assert "  pip install -r requirements.txt\n" in out
-    assert out.rstrip().endswith("  ./run.sh")
+    assert out.rstrip().endswith("  ./run.sh   # Windows: see README.RUN.txt")
+    hint = out[out.index("Run:\n") + 5 :]
+    assert subprocess.run(["sh", "-n"], input=hint.encode(), check=False).returncode == 0
+    readme = (app / "dist" / "demo" / "README.RUN.txt").read_text(encoding="utf-8")
+    assert "\n  uvicorn app:asgi --app-dir . --port 8080\n" in readme
+
+
+@pytest.mark.parametrize("folder", ["my app", "it's", "$(exit 3) `x`", "a 'b' $HOME", "“q” $x ‘y’", "a[1]", "$x [1]"])
+def test_a_printed_path_is_pasteable_and_never_expands(tmp_path, folder):
+    from ux_compose.scaffold import cd_command
+
+    (tmp_path / folder).mkdir()
+    (tmp_path / folder / "here.txt").write_text("found", encoding="utf-8")
+    cd = f"{cd_command(tmp_path / folder)}\n"
+    shells = [["sh", "-c", cd + "cat here.txt"]]
+    if sys.platform == "win32":
+        if "'" in folder and "$" in folder or "‘" in folder or "[" in folder:
+            shells = []  # written for PowerShell: sh has no doubled quote and no -LiteralPath
+        shells.append(["powershell", "-NoProfile", "-Command", cd + "Get-Content here.txt"])
+    for argv in shells:
+        proc = subprocess.run(argv, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert proc.stdout.strip() == "found", (argv, proc.stderr)
 
 
 def _write(root: Path, files: dict[str, str]) -> None:
@@ -374,6 +845,16 @@ def test_refuses_a_bundle_that_cannot_import_alone(app, capsys):
     assert "[FAIL] package: import app:asgi from the bundle alone failed: FileNotFoundError: " in out
     assert f"No such file or directory: {str(Path('lib/data.yaml'))!r}" in out  # the bundle copy's path is cut
     assert not (app / "dist").exists()
+
+
+@pytest.mark.real_smoke_import
+def test_import_failure_reason_survives_undecodable_output(app, capsys):
+    """Bytes the locale cannot decode killed the pipe reader, and the app's reason with it."""
+    (app / "settings.py").write_text(
+        "import os\nos.write(2, bytes([0x81, 0xFF, 10]))\nraise RuntimeError('café →')\n", encoding="utf-8"
+    )
+    assert _package() == 1
+    assert "from the bundle alone failed: RuntimeError: café →" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

@@ -61,7 +61,7 @@ See `docs/OWNERSHIP.md`.
 `uxcompose serve dev` is origin + ui + channel, clocks on.
 `uxcompose serve prod` is one process, clocks off, disk CSS.
 `uxcompose serve restart-channel` drops Channel RAM once in a running `serve dev`.
-Missing origin extras fail closed (`pip install -e '.[serve]'` from the clone; not on PyPI).
+Missing origin extras fail closed (`pip install -e ".[serve]"` from the clone; not on PyPI).
 There is no `--one-process` / `--hmr` / `--css-watch` flag.
 `uxcompose serve` without a mode exits 2. `uxcompose build` is the
 one-shot minify. Deploy runs raw uvicorn, not `serve`.
@@ -74,7 +74,7 @@ live in `cli/serve_dev.py` (sibling Tailwind `--watch` + tunnel). No `serve/` /
 Dev is ux-behavior's `debug_requests_dev()`: `DEBUG` in `1` / `true` /
 `yes` / `on`. Unset `DEBUG` is prod, in the scaffold's `settings.py` too.
 Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
-`UX_BEHAVIOR_SECRET`, ≥16 chars).
+`UX_BEHAVIOR_SECRET`, ≥32 chars).
 
 - `uxcompose serve dev` is dev by verb. Its ui and channel workers get
   `DEBUG=1` and one secret for the session. Without a secret in the env it
@@ -82,10 +82,10 @@ Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
   Cap minted by ui is accepted by channel. An env secret always wins.
 - `uxcompose build`, `uxcompose serve prod` and `uxcompose doctor --prod`
   print one line, no traceback, when attach would refuse the secret: it is
-  missing outside dev, shorter than 16 characters, the published dev
+  missing outside dev, shorter than 32 characters, the published dev
   secret, or absent while `REDIS_URL` is set. The line is `Channel secret
   refused: <reason>`. build exits 1, serve prod exits 2. When dev mode
-  would be accepted (the secret is only missing), build adds "— for a
+  would be accepted (no secret, or one of 16 to 31 characters), build adds "— for a
   local build, set DEBUG=1 or set UX_CHANNEL_SECRET"; doctor `--prod`
   adds "— set UX_CHANNEL_SECRET on the host" instead.
   `ux_compose.doctor.secret_readiness(env)` is that check; it calls
@@ -95,6 +95,13 @@ Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
   never writes a value: render `generateValue: true`; fly `fly secrets set`;
   docker `docker run -e UX_CHANNEL_SECRET`; railway `railway variables
   --set`; vps `EnvironmentFile=/etc/<name>.env`; checklist step 3.
+- `uxcompose deploy` says which proxies uvicorn believes about a visitor's
+  address, see [host reference](../reference/host.md#visitor-address-behind-a-proxy).
+- The app name in those files is the folder name in lowercase, every other
+  run of characters a dash: `my.app` and `My App` are both `my-app`.
+  `--name` is taken as it is and must be a Docker name: lowercase letters
+  and digits, with one `.`, one or two `_`, or dashes between them.
+  Uppercase, `a..b` and `a.-b` are refused.
 
 ### App module names that shadow the standard library
 
@@ -138,12 +145,12 @@ uxcompose doctor --prod --port 8080    # also warn if 0.0.0.0:8080 cannot be bou
 | `stdlib` | FAIL: a top-level app module or package shadows a standard library module (above); only printed then |
 | `dep:uvicorn`, `dep:fastapi` | FAIL: not importable in the interpreter running `uxcompose` |
 | `requirements` | FAIL: `requirements.txt` missing, or `ux_compose.scaffold.scan_requirements` finds a problem. It reads the file the way pip does: `\` continuations are joined, comments are stripped, option lines (`--index-url`, `-f`, `--hash=…`, …) are skipped, `-e` lines count as requirements, and local `-r` includes are followed relative to the including file (an include cycle — a file in its own include stack — fails, as in pip; a file reached twice through two includes, a diamond, is read once). A `-c` constraints file is not read, but a missing one FAILs, as in pip. It FAILs on a line that is not a requirement, a distribution listed twice, no ux-compose line, or a specialist (ux-dom, ux-channel, ux-behavior, ux-motion) pinned beside ux-compose. Lines pip installs as one distribution are one line: markers that no interpreter satisfies together (`foo; python_version<'3.13'` and `foo; python_version>='3.13'`, or `sys_platform=='win32'` and `sys_platform=='linux'`), or the same pin and marker with different extras (`uvicorn` and `uvicorn[standard]`). Markers that can both hold (`foo; python_version>='3.13'` and `foo; sys_platform=='linux'`) are two lines. Overlap is evaluated with `packaging.markers` on CPython and PyPy 3.8–3.16 × linux/darwin/win32 × their common machines; a marker true on none of those (an exotic machine) overlaps nothing. Every requirement, in every form, is named by what it installs, and a specialist (ux-dom, ux-channel, ux-behavior, ux-motion; any case, `-`/`_`/`.`) FAILs as a pin whatever its form, marker or extras: the declared name (`name`, `name @ url`, `#egg=name`); else a wheel filename (URL, `file://` or local path; query and `#sha256` ignored); else a `github.com/bitplorer/<repo>` URL (git+https, git+ssh, `/archive/`, `/tarball/`, `/zipball/`, codeload); else an sdist filename (`name-1.0.tar.gz`/`.zip`, not a GitHub archive ref); else a local checkout's `pyproject.toml` `[project].name`, or its folder name when that is a specialist (`-e ./vendor/ux-dom`). Another owner's repo (a fork) and `bitplorer/<other>` do not FAIL. Markers split as pip splits them, so `name @ url;marker` (no space) is `name`. WARN: a remote `-r`/`-c https://…` file, which doctor does not fetch, and any URL that names no distribution (a fork's VCS URL without `#egg=`, an archive whose filename is not `name-version`; pip learns the name only by building it), naming its text: write `name @ url` to have it checked. Any other local path (`-e .`) is the app's own code and is not reported |
-| `secret` | FAIL: `secret_readiness()` returns a "Channel secret refused" line (ux-behavior's `attach_secret_problem`: missing outside dev, under 16 characters, the published dev secret, or `REDIS_URL` without one). The row adds "— set UX_CHANNEL_SECRET on the host"; it never suggests `DEBUG=1`, which the `DEBUG` row FAILs |
+| `secret` | FAIL: `secret_readiness()` returns a "Channel secret refused" line (ux-behavior's `attach_secret_problem`: missing outside dev, under 32 characters, the published dev secret, or `REDIS_URL` without one). The row adds "— set UX_CHANNEL_SECRET on the host"; it never suggests `DEBUG=1`, which the `DEBUG` row FAILs |
 | `DEBUG` | FAIL: `DEBUG` is dev (`debug_requests_dev`: `1` / `true` / `yes` / `on`) |
 | `.env` | WARN: present ("do not ship; set secrets on the host"). FAIL: present, a `Dockerfile` exists, and `.dockerignore` does not exclude `.env` the way Docker reads it (`*`, `?`, `[…]`, `**`, `!` re-include, last match wins, leading `/` dropped, `#` comments). A pattern with `\` before a letter or digit FAILs as "cannot be checked" |
 | `deploy:render` | FAIL: `render.yaml` exists and does not declare `UX_CHANNEL_SECRET` |
 | `deploy:vps` | FAIL: a `deploy/*.service` unit has neither `EnvironmentFile=` nor `Environment=UX_CHANNEL_SECRET=` |
-| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds; "cannot resolve host H" when `--host` does not resolve |
+| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds (Windows: `SO_EXCLUSIVEADDRUSE`). The default also probes `127.0.0.1`, since macOS binds `0.0.0.0` beside a listener there. Only "address in use" is reported as in use; any other refusal of `--host` is "cannot bind" with its reason; "cannot resolve host H" when `--host` does not resolve |
 
 `--port` without `--prod` and `--host` without `--port` exit 2. `doctor` without `--prod` prints the
 same report and exit code as before.
@@ -161,7 +168,8 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
 ```
 
 - `--out DIR` (default `<app root>/dist`), `--name NAME` (default the app
-  directory name; one plain path segment). `--archive` implies `--package`.
+  directory name; one plain path segment, not ending in a dot or `.tar.gz`).
+  `--archive` implies `--package`.
 - `--out` safety, checked on the resolved path (symlinks followed) before
   anything is written or deleted: it is refused when it is the app
   directory or one of its parents (`.`, `..`, `/`, `~` for an app under
@@ -176,9 +184,24 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   uxcompose, …`. That line is printed even when an earlier step failed,
   and `doctor` notes a changed bundle inside the app (it is scanned as
   source, so its `document.py` is a dual-Document risk). The bundle
-  is assembled in a temp dir inside `--out` and renamed into place; a
+  is assembled in a work folder inside `--out` and renamed into place; a
   refused bundle leaves nothing behind, and `--package` alone removes that
-  bundle's older archive.
+  bundle's older archive. When the old bundle or archive is locked (on
+  Windows, one that is still running), the build FAILs naming it and both
+  stay as they were. Bundled files are owner-writable even when the source
+  is read-only.
+- The folder and the archive are finished in `<out>/.uxcompose-<name>/`
+  before the old pair is touched. If the build is killed, the next build of
+  that name puts the old pair back first (it is in
+  `.uxcompose-<name>/old/` until then) and removes that folder.
+  A link there is refused before anything moves. `doctor` and later bundles
+  skip `.uxcompose-*` folders, except inside `routes/`, `components/`,
+  `assets/` and `deploy/`, where no build writes one.
+- One build at a time per `--out`: a second one FAILs at once with
+  "another uxcompose build is writing there" (on Windows, from the third on,
+  "may be writing there"). The OS drops the lock when a
+  build ends or is killed. A lock file that cannot be opened, or a disk
+  without locks, FAILs with that reason.
 - Allowlist (regular files only): every `*.py` under the app root, so
   `lib/`, nested and relative-import packages ship; root
   `requirements.txt`, `README.md` and existing deploy files
@@ -197,7 +220,7 @@ pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
   venv or bundle, by the bundle or by `doctor`, so planting `pyvenv.cfg`
   and `bin/python` there hides nothing.
 - Refused (FAIL, nothing written), each listed:
-  - any symlink in the walked tree, whatever it points at;
+  - any symlink or NTFS junction in the walked tree, whatever it points at;
   - a key-shaped file inside an allowed directory: by name (`.env`,
     `.env.*`, `*.env`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`,
     `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`,

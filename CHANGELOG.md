@@ -89,9 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [host reference](docs/reference/host.md#visitor-identity).
 - A logged-in identity that starts with `anon:` is not accepted as the
   subject, so a login cannot take an anonymous visitor's state.
-- `uxcompose serve restart-channel` keeps once-Cap use records
-  (`cek/once/`) when it empties the shared sqlite bag, so a spent
-  once-Cap is still refused after the restart.
+- `uxcompose serve restart-channel` keeps ux-channel's records of used
+  once-Caps and nonces and of revoked tickets when it empties the shared
+  sqlite bag, so all three are still refused after the restart.
 - `host="asgi"` no longer decodes a page path a second time. `/%2561dmin`
   served `/admin` there and got past a middleware that compares
   `scope["path"]`; a path parameter `100%25` arrived as `100%`. FastAPI was
@@ -255,6 +255,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `build(level=1)` attaches no Channel (#199), as the docs say. `live="auto"` attached it anyway, also in an app from `create-app --level 1`. `level=1` with `live="channel"` and `level=2` or `3` with `live="null"` raise `ValueError`. So does any level other than 1 to 3: `build` treated 0 as 1, and `create-app` refuses it too. The quickstarts leave `--level 1` out, so their app answers clicks.
 
 - **Breaking:** `cek=` is `require` or `off` (#196). `adapt` is gone and raises `ValueError`: the app said `adapt` while the Cap Host decided. `use_cek()` no longer changes a running Channel. It raises when the Channel was booted with another Cap service, and so does a `use_channel()` after `use_cek(mode="off")`. Pick the service with `ChannelConfig(cek=...)`.
+
+- **Breaking:** `app.mount(asgi_app=)` raises for an app that is no FastAPI app, for `host="asgi"` and for `bind_pages=False` (#204). The pages went nowhere, or `host=` was ignored. Gone: `base_directory=`, its second name for `base=`, and `package_name=` of `app.mount()`, `mount_surfaces()` and `scan_surfaces()`, which was dropped when no such package could be imported. `create_app(host=)` raises for an unknown host; it wrote `auto`.
 
 - Without a Channel (`level=1` or `live="null"`) the page no longer loads `ux-channel.js`, which nothing served (#202). `build()` logs one warning for each component in `routes/` with live actions, because a click on them does nothing there.
 

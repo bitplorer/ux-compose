@@ -32,7 +32,7 @@ _SERVE_MODES = {
 def _serve_help() -> None:
     print("uxcompose serve needs a mode — clocks are not flags")
     print("")
-    print("  uxcompose serve dev  [app:asgi] [--host 0.0.0.0] [--port 8080]")
+    print("  uxcompose serve dev  [app:asgi] [--host 127.0.0.1] [--port 8080]")
     print("                      [--reload-dir PATH ...] [--tunnel none|ngrok|cloudflare]")
     print("  uxcompose serve prod [app:asgi] [--host 0.0.0.0] [--port 8080]")
     print("  uxcompose serve restart-channel")
@@ -77,7 +77,8 @@ def main(argv: list[str]) -> int:
 
     p = argparse.ArgumentParser(prog=f"uxcompose serve {mode}", add_help=True)
     p.add_argument("app", nargs="?", default="app:asgi")
-    p.add_argument("--host", default="0.0.0.0")
+    # Dev mode shows errors and trace pages: only this machine, unless asked.
+    p.add_argument("--host", default="127.0.0.1" if mode == "dev" else "0.0.0.0")
     p.add_argument("--port", type=int, default=8080)
     if mode == "dev":
         p.add_argument(

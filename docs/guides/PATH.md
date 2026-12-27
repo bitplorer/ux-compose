@@ -193,7 +193,7 @@ to opt in.
 
 ```bash
 uxcompose serve dev
-# origin + ui + channel on --host 0.0.0.0 --port 8080
+# origin + ui + channel on --host 127.0.0.1 --port 8080
 ```
 
 Process reload is the ui worker. Browser HMR is the live-reload client.

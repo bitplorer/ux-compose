@@ -175,6 +175,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A page takes a component like a tag: `div(Tasks())` shows it with the state of
+  the visitor who loads the page (#224). `Tasks().render()` in a page does the same; it
+  showed the start values, so a visitor's data looked deleted after a reload. A
+  component that the app does not know, the same one twice, or arguments that its
+  next update would lose raise with the line to write.
+  [Guide](docs/guides/UI.md#several-components-on-one-page)
 - Forms work when `ux-channel.js` did not load: `post_form(...)`, `act(...)` and all kit
   forms post to Channel with the Cap of the page. A refused form comes back on its page
   with the message, the error at its field and the typed text. See `HOST.md`, "Forms".

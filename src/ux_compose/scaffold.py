@@ -622,6 +622,9 @@ _SUPPORTED_INSTALLS = (
 )
 
 
+_WITH_SERVE = "ux-compose[serve]"  # `uxcompose serve dev` needs the extra
+
+
 def compose_requirement() -> tuple[str, str | None]:
     """The requirement line for the running ux-compose, and a note to print.
 
@@ -652,7 +655,7 @@ def compose_requirement() -> tuple[str, str | None]:
     url = info.get("url", "")
     vcs = info.get("vcs_info") or {}
     if vcs.get("commit_id"):
-        line = f"ux-compose @ {vcs['vcs']}+{url}@{vcs['commit_id']}"
+        line = f"{_WITH_SERVE} @ {vcs['vcs']}+{url}@{vcs['commit_id']}"
         if info.get("subdirectory"):
             line += f"#subdirectory={info['subdirectory']}"
         return line, None
@@ -675,13 +678,25 @@ def compose_requirement() -> tuple[str, str | None]:
                     "requirements.txt will not resolve anywhere until you push it.\n"
                     + note
                 )
-            return f"ux-compose @ git+{COMPOSE_GIT}@{sha}", note
+            return f"{_WITH_SERVE} @ git+{COMPOSE_GIT}@{sha}", note
     if "archive_info" in info and not url.startswith("file:"):
-        return f"ux-compose @ {url}", None
+        return f"{_WITH_SERVE} @ {url}", None
     raise ComposeRefError(
         f"create-app: ux-compose was installed from {url} with no commit, so "
         "requirements.txt has nothing to pin. " + _SUPPORTED_INSTALLS
     )
+
+
+GITIGNORE = dedent('''\
+    # secrets
+    .env
+
+    # `uxcompose serve dev`: pid, shared state
+    .uxcompose-serve-dev.*
+
+    .venv/
+    __pycache__/
+''')
 
 
 README = dedent('''\
@@ -868,6 +883,9 @@ def create_app(
     (root / "requirements.txt").write_text(
         REQUIREMENTS.format(compose=compose), encoding="utf-8"
     )
+
+    if not (root / ".gitignore").exists():
+        (root / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
 
     routes = root / "routes"
     routes.mkdir(exist_ok=True)

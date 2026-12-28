@@ -37,7 +37,8 @@ There is no second `ux.*` namespace on this package.
 Python **≥ 3.14**. `pip install -e ".[serve]"` pulls the pinned specialist stack.
 
 ```bash
-python3.14 -m venv .venv && source .venv/bin/activate
+python3.14 -m venv .venv      # Windows: python -m venv .venv
+source .venv/bin/activate     # Windows (PowerShell): .venv\Scripts\Activate.ps1
 pip install -e ".[serve]"    # from this repo
 
 uxcompose create-app myapp
@@ -78,10 +79,9 @@ app, asgi, bundle = build(
     Path(__file__).parent,
     host="auto",
     live="auto",
-    level=1,
+    level="auto",   # 1 has no Channel: clicks would do nothing
     document=document,
 )
-app.dispatch("hello.inc")
 ```
 
 Product path is `uxcompose create-app` then `build()` — not `App.mount`.

@@ -313,6 +313,8 @@ def build(
     want_channel = live_l != "null" and not offline_level
     if channel_settings is not None and not want_channel:
         raise ValueError(f"channel_settings= needs a Channel, but live={live!r} and level={level!r} have none")
+    if base != "routes" and not (package_dir / base).is_dir():
+        raise ValueError(f"build(base={base!r}): there is no folder {package_dir / base}")
     cek_mode = resolve_cek_mode(cek)
 
     if openapi is _UNSET:

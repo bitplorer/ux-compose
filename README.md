@@ -48,7 +48,8 @@ ux-channel, ux-behavior, ux-motion, cek-host, cek-surface). Missing
 specialists fail loud — there is no optional L1 / Document-absent floor.
 
 ```bash
-python3.14 -m venv .venv && source .venv/bin/activate
+python3.14 -m venv .venv      # Windows: python -m venv .venv
+source .venv/bin/activate     # Windows (PowerShell): .venv\Scripts\Activate.ps1
 pip install -e ".[serve]"    # from this repo
 ```
 

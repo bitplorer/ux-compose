@@ -56,7 +56,7 @@ class Site:
         self.more = threading.Event()  # the event stream sends its second event
         self.gone = threading.Event()  # the event stream has lost its reader
         app = FastAPI()
-        config = ChannelConfig.production("k" * 48, allow_memory_stores=True)
+        config = ChannelConfig.production("only-for-tests-0123456789-abcdefghijklmnop", allow_memory_stores=True)
         self.channel = Channel.boot(app, config=config)
         self.channel.registry.register("Ping", lambda: None)
 

@@ -259,6 +259,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Every button of the example apps sends its click once, to a route that exists
+  (#222). In the Atelier studio they did nothing (404), and in Pulseboard each
+  click ran its action twice. `pulseboard.js` now only applies the theme.
+- The kit `Slider` sends its value on `change`, so the arrow keys work too
+  (#222).
 - `uxcompose deploy` says which proxies uvicorn believes about a visitor's address (#209). On Render the platform's default is everybody, so the address was not reliable; on Fly every visitor had the same one. Render and Railway publish no proxy addresses, so there all visitors count as one. For files you already have, run it again with `--force`. See [host reference](docs/reference/host.md#visitor-address-behind-a-proxy). uvicorn 0.48 is the minimum now.
 
 - Cross-OS leftovers of the CLI. `uxcompose build --package` reads its

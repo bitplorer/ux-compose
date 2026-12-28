@@ -89,7 +89,7 @@ def test_pins_agree_in_all_four_places(tmp_path):
     compose = [ln for ln in req.splitlines() if ln.startswith("ux-compose")]
     assert len(compose) == 1, req
     pinned = re.fullmatch(
-        r"ux-compose @ git\+https://github\.com/bitplorer/ux-compose\.git@([0-9a-f]{40})",
+        r"ux-compose\[serve\] @ git\+https://github\.com/bitplorer/ux-compose\.git@([0-9a-f]{40})",
         compose[0],
     )
     assert pinned, compose

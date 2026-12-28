@@ -229,7 +229,7 @@ def test_sigterm_during_channel_respawn_leaves_no_descendant(serve_dev):
     channel = next(
         pid
         for pid, cmd in _alive(seen).items()
-        if "uvicorn app:asgi" in cmd
+        if "serve_dev:channel_worker" in cmd
     )
     write_restart_request(str(proc.app_root), "ab" * 16)
     deadline = time.time() + 10

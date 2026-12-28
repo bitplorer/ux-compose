@@ -290,6 +290,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - ux-behavior @ `fd1484a`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). `@action(once=True)`: each Cap for the action works one time (#41). **Breaking:** `dispatch()` raises `ValidationError` for arguments that do not fit, and an action can raise it with a message and fields; the visitor gets a failed Result with both, no morph to an `…-error` id that no page had (#43). **Breaking:** `RefState(shared=True)` lives in the Channel's state store, so every worker and `serve dev`'s page show one value and a restart keeps it; it takes text, numbers, lists and dicts, and a change in place is lost (#44). **Security:** a Cap must name its action (#32).
   - ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `8873b6c` (#22: the player strips unsafe HTML from `html=` payloads).
 - `use_channel()` again with the same `channel_settings=` is no longer refused when ux-channel spells a value its own way, such as `{"cek": " Require "}`.
+- `uxcompose serve dev` gives your actions new code. After a save an action ran
+  its old code, and nothing said so. Now a new Channel worker takes over when
+  nothing is open, and the stored state stays. A call, a stream or an action
+  that is open is not ended: the terminal and the page say that clicks still
+  run the old code. Code that does not start leaves the old worker up, and the
+  page shows the error with its file and line.
+- `uxcompose serve restart-channel` keeps the stored state; `--fresh` clears
+  it. It reports success only when the new worker answers, and says why when it
+  does not start. It reported success before the worker was up.
+- The bar "waiting for ui worker" also appears when the page's code has an
+  error. The page waited for it only after the worker was back.
 
 ### Fixed
 

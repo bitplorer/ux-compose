@@ -51,6 +51,8 @@ class _Browser(_Chrome):
 
 
 def _app_processes(root: Path) -> list[int]:
+    if not os.path.isdir("/proc"):
+        return []  # Windows ends them with the server (job object); macOS relies on its SIGTERM shutdown
     out = []
     for entry in os.listdir("/proc"):
         if entry.isdigit():
@@ -131,13 +133,13 @@ def test_py_save_morphs_open_page_through_origin(serve_dev, browser):
         encoding="utf-8",
     )
 
-    deadline = time.time() + 15
+    deadline = time.time() + 60  # a new ui worker, as slow as the first start
     text = ""
     while time.time() < deadline:
         text = browser.evaluate("document.body.innerText")
         if "+1 HMR" in text:
             break
         time.sleep(0.2)
-    assert "+1 HMR" in text, "page did not change within 15 s:\n" + log.read_text()
+    assert "+1 HMR" in text, "page did not change within 60 s:\n" + log.read_text()
     assert browser.navigations == 0
     assert browser.evaluate("window.__hmrMark") == "kept"

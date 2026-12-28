@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts import chrome_floor
+
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "chrome_floor.py"
 _CI = _ROOT / ".github" / "workflows" / "ci.yml"
@@ -69,3 +71,35 @@ def test_chrome_floor_rejects_old_broken_and_missing(tmp_path: Path):
         assert result.returncode != 0, name
     missing = _run(tmp_path / "chrome-missing")
     assert missing.returncode != 0
+
+
+def test_chrome_is_found_on_path_first(monkeypatch):
+    monkeypatch.setattr(chrome_floor.shutil, "which", lambda name: f"/bin/{name}")
+    assert chrome_floor.find_chrome() == "/bin/google-chrome"
+
+
+@pytest.mark.parametrize("variable", ["ProgramFiles", "ProgramFiles(x86)", "LocalAppData"])
+def test_chrome_is_found_where_windows_installs_it(monkeypatch, tmp_path: Path, variable):
+    monkeypatch.setattr(chrome_floor.shutil, "which", lambda name: None)
+    monkeypatch.setattr(chrome_floor.sys, "platform", "win32")
+    for name in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData"):
+        monkeypatch.setenv(name, str(tmp_path / "empty"))
+    monkeypatch.setenv(variable, str(tmp_path))
+    assert chrome_floor.find_chrome() is None
+    binary = tmp_path / "Google" / "Chrome" / "Application" / "chrome.exe"
+    binary.parent.mkdir(parents=True)
+    binary.touch()
+    assert chrome_floor.find_chrome() == str(binary)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the version inside an .exe file")
+def test_windows_version_comes_from_the_file(tmp_path: Path):
+    # Asked with --version, python.exe says "Python 3...": the floor script must not start it.
+    old = _run(Path(sys.executable))
+    assert old.returncode != 0
+    assert "Python" not in old.stdout
+    assert "Chrome 3 is below 155" in old.stderr
+    without = tmp_path / "it's no [chrome].exe"
+    without.touch()
+    assert "no major number" in _run(without).stderr
+    assert _run(tmp_path / "missing.exe").returncode != 0

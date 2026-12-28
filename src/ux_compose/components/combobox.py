@@ -23,7 +23,7 @@ from ux_compose import (
     update_with,
     button,
     div,
-    form,
+    post_form,
     h2,
     input_,
     label,
@@ -153,7 +153,7 @@ class Combobox(Component):
         return wrap_in_card(self,
             p(chosen, className=self.class_lede),
             div(
-                form(
+                post_form(
                     label("Filter pieces", html_for=field_id, className=self.class_kicker),
                     input_(
                         type="search",
@@ -176,7 +176,6 @@ class Combobox(Component):
                         **bind(self.type_query),
                     ),
                     id=f"{self.id}-form",
-                    method="post",
                     className=self.class_form,
                 ),
                 listing,

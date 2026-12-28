@@ -14,7 +14,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -44,13 +44,9 @@ class Autosave(Component):
                 "Unsaved changes." if self.unsaved else f"Saved · {self.saved}.",
                 className="muted",
             ),
-            form(
+            post_form(
                 field("text", str(self.draft or ""), placeholder="Draft"),
                 button("Type", type="submit", className="btn-secondary", **control("autosave.type")),
-                method="post",
-                action="/act/autosave.type",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 

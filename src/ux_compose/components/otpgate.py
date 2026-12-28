@@ -14,7 +14,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -40,13 +40,9 @@ class OtpGate(Component):
                 h2("OTP gate", className="widget-title"),
             ),
             p("Stand-in code for the studio: 2468. Live Host would SMS it.", className="lede"),
-            form(
+            post_form(
                 field("code", "", placeholder="4 digits", kind="text"),
                 button("Verify (Cap)", type="submit", className="btn-primary", **control("otpgate.verify")),
-                method="post",
-                action="/act/otpgate.verify",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 

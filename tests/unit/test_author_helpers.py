@@ -19,7 +19,7 @@ def test_mark_dirty_flips_qualitative_dirty():
 def test_act_string_fallback_has_action_and_hidden():
     html = act("cart.add", "+ tee", sku="tee")
     text = html if isinstance(html, str) else str(html)
-    assert "/act/cart.add" in text
+    assert 'data-channel-action="cart.add"' in text and 'method="post"' in text
     assert "tee" in text
 
 

@@ -24,7 +24,7 @@ from ux_compose import (
     update_with,
     button,
     div,
-    form,
+    post_form,
     h2,
     input_,
     label,
@@ -146,7 +146,7 @@ class FilterBar(Component):
                 f"{len(hits)} match" + ("" if len(hits) == 1 else "es") + ".",
                 className=self.class_lede,
             ),
-            form(
+            post_form(
                 label("Filter pieces", className=self.class_label, html_for=fid),
                 input_(
                     type="search",
@@ -167,7 +167,6 @@ class FilterBar(Component):
                 ),
                 className="flex flex-col gap-2",
                 role="search",
-                method="post",
             ),
             body,
             id=self.id,

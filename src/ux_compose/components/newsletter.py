@@ -22,7 +22,7 @@ from ux_compose import (
     notify,
     update_with,
     button,
-    form,
+    post_form,
     input_,
     label,
     span,
@@ -76,7 +76,7 @@ class Newsletter(Component):
         err = str(self.error or "")
         err_id = f"{fid}-err"
         return wrap_in_card(self,
-            form(
+            post_form(
                 label("Email", className=self.class_label, html_for=fid),
                 input_(
                     type="email",
@@ -92,7 +92,6 @@ class Newsletter(Component):
                 ),
                 span(err, id=err_id, className=self.class_hint_err, role="alert") if err else span("", className="sr-only"),
                 button("Join", type="submit", className=self.class_btn, **bind(self.subscribe)),
-                method="post",
                 className="flex flex-col gap-2",
             ),
             id=self.id,

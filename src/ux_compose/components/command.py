@@ -25,7 +25,7 @@ from ux_compose import (
     update_with,
     button,
     div,
-    form,
+    post_form,
     h2,
     input_,
     label,
@@ -180,7 +180,7 @@ class Command(Component):
                 div(
                     span("Jump", className=self.class_kicker),
                     h2("Command palette", id=title_id, className=self.class_title),
-                    form(
+                    post_form(
                         label("Filter commands", html_for=f"{self.id}-q", className=self.class_sr),
                         input_(
                             type="search",
@@ -204,7 +204,6 @@ class Command(Component):
                             **bind(self.type_query),
                         ),
                         id="command-form",
-                        method="post",
                         className=self.class_form,
                     ),
                     listing,

@@ -34,7 +34,7 @@ from ux_compose import (
     div,
     span,
     button,
-    form,
+    post_form,
     input_,
     label,
     p,
@@ -285,7 +285,7 @@ class Login(Component):
             show_pw,
         ))
 
-        form_tree = form(
+        form_tree = post_form(
             *fields,
             button(
                 submit_label,
@@ -294,7 +294,6 @@ class Login(Component):
                 **bind(self.submit),
             ),
             id=f"{self.id}-form",
-            method="post",
             className=self.class_form,
         )
         active_mode = "signup" if is_signup else "login"

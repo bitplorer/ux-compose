@@ -29,7 +29,7 @@ from ux_compose import (
     update_with,
     button,
     div,
-    form,
+    post_form,
     input_,
     label,
     span,
@@ -122,10 +122,9 @@ class FormLayout(Component):
                 )
             )
         return wrap_in_card(self,
-            form(
+            post_form(
                 *fields,
                 button("Save", type="submit", className=self.class_submit, **bind(self.submit)),
-                method="post",
                 className=self.class_form,
             ),
             id=self.id,

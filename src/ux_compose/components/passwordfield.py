@@ -13,7 +13,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
     input_,
@@ -39,9 +39,9 @@ class PasswordField(Component):
                 h2("Password", className="widget-title"),
             ),
             p(face, className="lede"),
-            form(
+            post_form(
                 input_(
-                    type="text",
+                    type="password",
                     name="secret",
                     value="",
                     placeholder="Passphrase",
@@ -49,10 +49,6 @@ class PasswordField(Component):
                     autocomplete="off",
                 ),
                 button("Hold", type="submit", className="btn-secondary", **control("password.set")),
-                method="post",
-                action="/act/password.set",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 

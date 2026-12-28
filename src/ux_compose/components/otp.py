@@ -20,7 +20,7 @@ from ux_compose import (
     update_with,
     button,
     div,
-    form,
+    post_form,
     h2,
     input_,
     label,
@@ -118,7 +118,7 @@ class Otp(Component):
             )
         err = str(self.err or "")
         return wrap_in_card(self,
-            form(
+            post_form(
                 label("One-time code", className=self.class_label, html_for="otp-code"),
                 input_(
                     type="text",
@@ -145,7 +145,6 @@ class Otp(Component):
                     **bind(self.verify),
                 ),
                 id="otp-form",
-                method="post",
                 className=self.class_form,
             ),
             id=self.id,

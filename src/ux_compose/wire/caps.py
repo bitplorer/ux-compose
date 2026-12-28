@@ -20,7 +20,7 @@ from typing import Any, Mapping, Optional
 
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names
-from ux_compose.visitor import _ANON, current_peer, current_subject
+from ux_compose.visitor import _ANON, current_page, current_peer, current_subject
 
 _PROCESS_CHANNEL: Any = None
 _LIVE: ContextVar[Any] = ContextVar("ux_compose_live_channel", default=None)
@@ -71,8 +71,17 @@ def _as_attr_map(result: Any) -> dict[str, str]:
     return {}
 
 
+def _signed_page() -> dict[str, str]:
+    """What a Cap says about its page: where a form that the browser posts itself goes back to."""
+    page = current_page()
+    if page is None:
+        return {}
+    page.has_caps = True
+    return {"page": page.address} if page.address else {}
+
+
 def _call_control(
-    control_fn: Any, action: str, args: Mapping[str, Any], bind: Mapping[str, str]
+    control_fn: Any, action: str, args: Mapping[str, Any], bind: Mapping[str, Any]
 ) -> Any:
     payload = dict(args)
     try:
@@ -96,7 +105,8 @@ def control_attrs(channel: Any, action: str, /, **args: Any) -> dict[str, str]:
     visitor can spend it. Outside a request the Cap names no subject.
     """
     subject = current_subject()
-    bind = {"sub": subject} if subject else {}
+    bind: dict[str, Any] = {"sub": subject} if subject else {}
+    page = _signed_page()
     _require_control_arg_names(args)
     if channel is None:
         raise RuntimeError(
@@ -107,13 +117,15 @@ def control_attrs(channel: Any, action: str, /, **args: Any) -> dict[str, str]:
     control_fn = getattr(channel, "control", None)
     if callable(control_fn):
         try:
-            raw = _as_attr_map(_call_control(control_fn, str(action), args, bind))
+            with_page = {**bind, "cap_extra": page} if page else bind
+            raw = _as_attr_map(_call_control(control_fn, str(action), args, with_page))
         except Exception:
             raw = {}
     if not _cap_token(raw):
         mint_fn = getattr(channel, "mint", None)
         if callable(mint_fn):
-            token = str(mint_fn(str(action), dict(args), **bind) or "").strip()
+            with_page = {**bind, "extra": page} if page else bind
+            token = str(mint_fn(str(action), dict(args), **with_page) or "").strip()
             if token:
                 raw.setdefault("data-channel-action", str(action))
                 raw["data-channel-cap"] = token
@@ -156,6 +168,8 @@ def mint_cap(
     subject = current_subject()
     if subject and "sub" not in kwargs:
         kwargs["sub"] = subject
+    if page := _signed_page():
+        kwargs["extra"] = {**page, **(kwargs.get("extra") or {})}
     if channel is None:
         raise RuntimeError(
             "mint_cap requires a live Channel. Call App.use_channel() first "
@@ -381,8 +395,11 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     ``dispatch_verified(name, payload)``. Trust is that one call. A task
     started while the action runs does not inherit it. A bool does not
     grant trust. Attaching Channel does not skip the check by itself
-    (ux-behavior >=0.4.0).
+    (ux-behavior >=0.4.0). ``@action(once=True)`` becomes Channel's policy: every
+    Cap for the action works one time.
     """
+    from ux_channel.devtools.enterprise import ActionPolicy  # Isolation: only wire/
+
     registered: list[str] = []
     if behavior is None or channel is None:
         return registered
@@ -394,8 +411,10 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
         if callable(get) and get(name) is not None:
             continue
 
+        component_id, method = name.rsplit(".", 1)
+        once = getattr(getattr(behavior.get(component_id), method), "_ux_behavior_once", False)
         try:
-            registry.register(name, _bridge_handler(behavior, name))
+            registry.register(name, _bridge_handler(behavior, name), policy=ActionPolicy(once=once))
         except ValueError as exc:
             why = str(exc)
             if bad := re.search(r"[^A-Za-z0-9_.]", name):

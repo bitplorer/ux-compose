@@ -33,6 +33,7 @@ from ux_compose.author import (
     optional_fade,
     optional_plan,
     optional_slide,
+    post_form,
     status,
 )
 from ux_compose.attach_notes import AttachNote, attach_notes
@@ -119,6 +120,7 @@ __all__ = [
     "optional_plan",
     "optional_fade",
     "optional_slide",
+    "post_form",
     "AttachNote",
     "attach_notes",
     "Level",

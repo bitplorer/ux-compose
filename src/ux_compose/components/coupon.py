@@ -14,7 +14,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -51,13 +51,9 @@ class Coupon(Component):
                 h2("Coupon", className="widget-title"),
             ),
             p("Try HOUSE10 or LINEN. Checking is public. Redeeming spends authority.", className="lede"),
-            form(
+            post_form(
                 field("code", str(self.code or ""), placeholder="Code"),
                 button("Check", type="submit", className="btn-secondary", **control("coupon.check")),
-                method="post",
-                action="/act/coupon.check",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 

@@ -16,10 +16,12 @@ is the include_router soft-fail. This module never does that.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import os
 from typing import Any
+from urllib.parse import unquote
 
 from ux_compose import visitor
 
@@ -174,6 +176,7 @@ def attach_channel(
         _bridge(behavior, ch)
         if ch is not None:
             _bind_visitors(ch, asgi_app)
+            _bind_form_page(ch, asgi_app)
         return ch
 
     # Headless: the secret Behavior.attach would take. DEBUG decides the settings.
@@ -192,6 +195,63 @@ def attach_channel(
     _bridge(behavior, ch)
     _bind_visitors(ch, None)
     return ch
+
+
+def _bind_form_page(channel: Any, asgi: Any) -> None:
+    """After a refused form without ``ux-channel.js``: read its page again and show the refusal on it.
+
+    The page is a GET of the same visitor through the whole app, so its own access check runs
+    again. A redirect or an error of the page is the answer. If the page does not show the form,
+    Channel's short page has the message.
+    """
+    from starlette.responses import Response
+
+    async def form_page(request: Any, page: str, result: Any, typed: dict[str, Any]) -> Any:
+        posted = await request.form()  # Starlette keeps it from the first read
+        refused = visitor.Refused(
+            action=str(posted.get("_ux_action") or ""),
+            args=str(posted.get("_ux_args") or ""),
+            message=str(result.error.message),
+            fields=result.error.fields or {},
+            typed=typed,
+            running=result.error.code == "unavailable",
+        )
+        path, _, query = page.partition("?")
+        scope = {
+            **request.scope,
+            "method": "GET",
+            "path": unquote(path),
+            "raw_path": path.encode(),
+            "query_string": query.encode(),
+            "headers": [h for h in request.scope["headers"] if h[0] not in (b"content-type", b"content-length")],
+            visitor.REFUSED: refused,
+        }
+        status, headers, body = 500, [], bytearray()
+        asked = False
+
+        async def receive() -> dict[str, Any]:
+            nonlocal asked
+            if asked:
+                await asyncio.Event().wait()  # no disconnect; the app cancels this
+            asked = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message: Any) -> None:
+            nonlocal status, headers
+            if message["type"] == "http.response.start":
+                status, headers = message["status"], message.get("headers", [])
+            elif message["type"] == "http.response.body":
+                body.extend(message.get("body", b""))
+
+        # shortcut: waits for the whole page; an app whose page never ends registers its own form_page.
+        await asgi(scope, receive, send)
+        if status < 300 and not refused.shown:
+            return None
+        response = Response(bytes(body), status)
+        response.raw_headers += [h for h in headers if h[0].lower() != b"content-length"]
+        return response
+
+    channel.form_page(form_page)
 
 
 def _as_runtime(obj: Any) -> Any:

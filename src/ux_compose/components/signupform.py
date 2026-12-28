@@ -15,7 +15,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -37,7 +37,7 @@ class SignupForm(Component):
                 h2("Sign up", className="widget-title"),
             ),
             p("Validate publicly. Create the account under a Cap.", className="lede"),
-            form(
+            post_form(
                 field("email", str(self.email or ""), placeholder="you@atelier.test"),
                 button(
                     "Submit",
@@ -45,10 +45,6 @@ class SignupForm(Component):
                     className="btn-primary",
                     **control("signup.submit"),
                 ),
-                method="post",
-                action="/act/signup.submit",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 

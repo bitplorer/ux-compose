@@ -48,6 +48,8 @@ def _forms():
     for folder in ("src/ux_compose", "apps", "examples"):
         for path in sorted((_ROOT / folder).rglob("*.py")):
             for call in _calls(ast.parse(path.read_text(encoding="utf-8")), "form"):
+                if not (call.args or call.keywords):  # await request.form()
+                    continue
                 name = path.relative_to(_ROOT).as_posix()
                 yield pytest.param(name, call, id=f"{name}:{call.lineno}")
 

@@ -93,9 +93,10 @@ def test_a_refused_value_and_once_reach_the_channel(live):
     refused = live("pay", {"n": 0})
     assert (refused.error.code, refused.error.message) == ("validation", "Check the amount")
     assert refused.error.fields == {"n": ["Must be 1 or more"]}
-    cap = live.app.mint_cap("shop.pay", {"n": 2})
-    twice = [submit_intent(live.app._channel, "shop.pay", cap=cap, args={"n": 2}).ok for _ in range(2)]
-    assert twice == [True, False] and got == [2]
+    for cap in (live.app.mint_cap("shop.pay", {"n": 2}), live.app.control("shop.pay", n=2)["data-channel-cap"]):
+        got.clear()
+        twice = [submit_intent(live.app._channel, "shop.pay", cap=cap, args={"n": 2}).ok for _ in range(2)]
+        assert twice == [True, False] and got == [2]
 
 
 def test_ux_behavior_on_its_own_stays_strict(live):

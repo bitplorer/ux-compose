@@ -159,7 +159,10 @@ def test_short_secret_reported_by_doctor_and_build_and_refused_at_boot(app, monk
     from ux_compose.cli import main as cli_main
 
     assert len(SHORT_15) == 15
-    reason = "The secret can be guessed. Production needs 32 or more random characters"
+    reason = (
+        "The secret can be guessed. Production needs 32 or more random characters: "
+        'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+    )
     monkeypatch.setenv("UX_CHANNEL_SECRET", SHORT_15)
     monkeypatch.chdir(app)
 
@@ -177,15 +180,14 @@ def test_short_secret_reported_by_doctor_and_build_and_refused_at_boot(app, monk
     assert main(["--prod"]) == 1
     doctor_out = capsys.readouterr().out
     assert (
-        f"[FAIL] secret: Channel secret refused: ux_channel refuses the channel secret: {reason}. "
-        "Generate with: secrets.token_urlsafe(48) — set UX_CHANNEL_SECRET on the host\n"
+        f"[FAIL] secret: Channel secret refused: ux_channel refuses the channel secret: {reason}"
+        " — set UX_CHANNEL_SECRET on the host\n"
     ) in doctor_out
 
     assert cli_main(["build", "--skip-tailwind"]) == 1
     out = capsys.readouterr().out
     assert (
-        f"[FAIL] import:app:asgi: Channel secret refused: ux_channel refuses the channel secret: {reason}. "
-        "Generate with: secrets.token_urlsafe(48)\n"
+        f"[FAIL] import:app:asgi: Channel secret refused: ux_channel refuses the channel secret: {reason}\n"
     ) in out  # DEBUG=1 would not help a short secret, so build gives no local-build advice
     assert "Traceback" not in out
 

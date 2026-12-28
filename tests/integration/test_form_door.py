@@ -279,7 +279,7 @@ def test_production_without_redis_warns_about_used_once_caps(monkeypatch, caplog
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.delenv("DEBUG", raising=False)
     with pytest.warns(UserWarning, match="allow_memory_stores"):
-        App.boot("Prod").use_channel(asgi_app=FastAPI(), secret="s3cret-" * 8)
+        App.boot("Prod").use_channel(asgi_app=FastAPI(), secret="only-for-tests-0123456789-abcdefghijklmnop")
     assert "accepts a used once-Cap" in caplog.text
 
 

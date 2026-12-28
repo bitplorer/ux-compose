@@ -86,7 +86,7 @@ def test_a_wrong_password_an_unknown_address_and_a_taken_one(site):
 def users(site, monkeypatch):
     import users
 
-    monkeypatch.setattr(users, "current_peer", lambda: (users.address, 5000))
+    monkeypatch.setattr("ux_compose.visitor.current_peer", lambda: (users.address, 5000))
     users.address = "192.0.2.1"
     users.add(**ANN)
     return users
@@ -122,13 +122,32 @@ def test_a_right_password_starts_the_count_anew(users):
         assert users.check(**ANN) == 1
 
 
-def test_every_refusal_hashes_once(users, monkeypatch):
+def test_one_ipv6_network_is_one_address(users):
+    for n in range(10):
+        users.address = f"2001:db8::{n + 1:x}"
+        _wrong(users, 1)
+    assert users.check(**ANN) is None
+
+
+@pytest.fixture
+def hashed(users, monkeypatch):
     hashed, real = [], users._hash
     monkeypatch.setattr(users, "_hash", lambda *a: hashed.append(1) or real(*a))
-    _wrong(users, 10)
-    _wrong(users, 1, "bob@example.test")
-    users.check(**ANN)
-    assert len(hashed) == 12
+    return hashed
+
+
+def test_a_refusal_hashes_once_whether_the_email_exists_or_not(users, hashed):
+    for email in (ANN["email"], "bob@example.test"):
+        _wrong(users, 10, email)
+        assert len(hashed) == 10
+        _wrong(users, 5, email)  # over the limit
+        assert len(hashed) == 10
+        hashed.clear()
+
+
+def test_sign_ups_have_a_limit_too(users, hashed):
+    made = [users.add(f"user{n}@example.test", "correct horse 1") for n in range(20)]
+    assert len(hashed) == len([user for user in made if user]) == 9  # Ann was the first of ten
 
 
 def test_the_table_does_not_hold_the_password(site, tmp_path):

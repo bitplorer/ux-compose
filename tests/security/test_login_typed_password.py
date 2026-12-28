@@ -123,6 +123,14 @@ def login_origin(request):
 class _Chrome:
     def __init__(self):
         self.profile = tempfile.mkdtemp(prefix="ux-login-")
+        # After a sign-in Chrome looks the password up in known breaches. Its warning
+        # blocks the tab: no key or click arrives any more.
+        prefs = Path(self.profile, "Default", "Preferences")
+        prefs.parent.mkdir()
+        prefs.write_text(json.dumps({
+            "credentials_enable_service": False,
+            "profile": {"password_manager_leak_detection": False},
+        }))
         self.proc = subprocess.Popen(
             [
                 _chrome_bin(),

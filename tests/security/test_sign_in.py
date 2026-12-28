@@ -27,7 +27,7 @@ from ux_compose import (
 )
 from ux_compose.components.login import Login
 from ux_compose.helpers import bind, update_with
-from ux_compose.visitor import SignIns, _load, current_subject
+from ux_compose.visitor import SignIns, _load, current_address, current_subject
 
 GOOD = {"email": "ada@example.test", "password": "correct horse 1"}
 
@@ -231,6 +231,29 @@ def test_tickets_and_connections_of_the_subject_end(desk, monkeypatch):
     assert ended == seen
 
 
+def test_a_sign_out_that_fails_halfway_can_be_finished(desk, monkeypatch):
+    app, asgi, _inst = desk
+    sign_ins = next(m.kwargs["sign_ins"] for m in asgi.user_middleware if "sign_ins" in m.kwargs)
+    tickets = []
+
+    @asgi.get("/ticket")
+    def ticket():
+        tickets.append(app._channel.sign_push("room", sub=current_subject()))
+
+    cookie, _ = visit(asgi)
+    signed_in = _click(asgi, cookie, "enter")
+    asgi_get(asgi, "/ticket", headers={"cookie": signed_in})
+    revoked = app._channel.registry.revocations.is_revoked
+    for name in ("revoke", "forget"):
+        with monkeypatch.context() as away:
+            away.setattr(sign_ins, name, _broken)
+            r = browser_post(asgi, signed_in, "desk.leave")
+            assert not r.json()["ok"] and "set-cookie" not in r.headers
+    _click(asgi, signed_in, "leave")
+    assert "user=None" in visit(asgi, signed_in)[1]
+    assert revoked(tickets[0])
+
+
 def test_a_second_sign_in_ends_the_first(desk):
     _app, asgi, _inst = desk
     cookie, _ = visit(asgi)
@@ -298,6 +321,13 @@ def test_a_page_of_a_signed_in_user_is_not_kept_by_the_browser(desk):
     signed_in = _click(asgi, cookie, "enter")
     assert asgi_get(asgi, "/bill", headers={"cookie": signed_in}).headers["cache-control"] == "no-store"
     assert asgi_get(asgi, "/", headers={"cookie": signed_in}).headers["cache-control"] == "private, no-store"
+
+
+def test_only_a_page_gives_a_new_visitor_its_cookie(desk):
+    """The answer for a picture or a 404 may come late and replace the cookie of a newer page."""
+    _app, asgi, _inst = desk
+    assert "set-cookie" in asgi_get(asgi, "/").headers
+    assert "set-cookie" not in asgi_get(asgi, "/favicon.ico").headers
 
 
 # --- the store ------------------------------------------------------------------
@@ -453,6 +483,28 @@ def test_a_hosts_own_sign_in_keeps_the_say(desk, caplog):
     assert "user=ann" in page
     assert not _post_with(asgi, page, "desk.leave", **{"x-user": "ann"}).json()["ok"]
     assert "AuthenticationMiddleware" in caplog.text
+
+
+def test_beside_a_hosts_sign_in_nobody_signs_in_here(desk):
+    """Also while the host has nobody, and with a cookie from before the host had its own."""
+    _app, asgi, _inst = desk
+    cookie, _ = visit(asgi)
+    signed_in = _click(asgi, cookie, "enter")
+    asgi.middleware_stack = None  # built at the first request
+    asgi.add_middleware(AuthenticationMiddleware, backend=_Header())
+    assert "user=None" in visit(asgi, signed_in)[1]
+    cookie, _ = visit(asgi)
+    r = browser_post(asgi, cookie, "desk.enter")
+    assert not r.json()["ok"] and "set-cookie" not in r.headers
+
+
+@pytest.mark.parametrize("peer, address", [
+    (("192.0.2.1", 5000), "192.0.2.1"), (("2001:db8::1:2", 5000), "2001:db8::/64"),
+    (("::ffff:192.0.2.1", 5000), "192.0.2.1"), (("testclient", 1), "testclient"), (None, ""),
+])
+def test_the_address_to_count_by(monkeypatch, peer, address):
+    monkeypatch.setattr("ux_compose.visitor.current_peer", lambda: peer)
+    assert current_address() == address
 
 
 @pytest.mark.parametrize("to, goes", [

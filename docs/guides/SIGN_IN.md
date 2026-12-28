@@ -25,10 +25,12 @@ import secrets
 import sqlite3
 import time
 from contextlib import closing
+from threading import Semaphore
 
-from ux_compose.visitor import current_peer
+from ux_compose.visitor import current_address
 
 DB = "users.db"
+hashing = Semaphore(4)  # each hash needs 64 MB
 
 
 def run(sql, *values):
@@ -37,16 +39,28 @@ def run(sql, *values):
 
 
 run("create table if not exists users(id integer primary key, email text unique, salt blob, hash blob)")
-run("create table if not exists tries(email text, address text, at real)")
+run("create table if not exists tries(what text, address text, at real)")
 
 
 def _hash(password, salt):
     # Slow on purpose (64 MB, a few tenths of a second on a server): a stolen table is hard to guess.
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**16, r=8, p=2, maxmem=2**27)
+    with hashing:
+        return hashlib.scrypt(password.encode(), salt=salt, n=2**16, r=8, p=2, maxmem=2**27)
+
+
+def _too_many(what):
+    """Count this try. True after 10 for ``what``, or 100 in all, from one address in 15 minutes."""
+    address, now = current_address(), time.time()
+    run("delete from tries where at < ?", now - 15 * 60)
+    run("insert into tries values(?, ?, ?)", what, address, now)
+    same, every = run("select sum(what = ?), count(*) from tries where address = ?", what, address)[0]
+    return same > 10 or every > 100
 
 
 def add(email, password):
-    """The id of the new user, or None if the address is taken."""
+    """The id of the new user, or None: the email is taken, or too many tries."""
+    if _too_many("sign up"):
+        return None
     salt = secrets.token_bytes(16)
     try:
         return run(
@@ -59,26 +73,23 @@ def add(email, password):
 
 def check(email, password):
     """The user's id, or None: a wrong password, an unknown email or too many tries."""
-    email, address = email.lower(), (current_peer() or ("",))[0]
-    # Written down before the slow hash, so that many tries at once count too.
-    run("delete from tries where at < ?", time.time() - 15 * 60)
-    run("insert into tries values(?, ?, ?)", email, address, time.time())
-    here, everyone = run("select sum(email = ?), count(*) from tries where address = ?", email, address)[0]
+    email = email.lower()
+    if _too_many(email):  # counted before the slow hash, so many tries at once count too
+        return None
     rows = run("select id, salt, hash from users where email = ?", email)
     # The same work and the same answer in every case, so nobody learns which emails exist.
     user_id, salt, known = rows[0] if rows else (None, b"nobody", b"")
-    right = hmac.compare_digest(_hash(password, salt), known)
-    if not right or here > 10 or everyone > 100:
+    if not hmac.compare_digest(_hash(password, salt), known):
         return None
-    run("delete from tries where email = ? and address = ?", email, address)
+    run("delete from tries where what = ? and address = ?", email, current_address())
     return user_id
 ```
 
 Never store or log the password itself. Any other store works the same way.
 
-`check` allows ten tries for one account from one network address, and a hundred
-from that address over all accounts. Both run out after 15 minutes. It never locks
-the account itself: then anybody could lock out a user whose email they know.
+One network address has ten tries for one account, ten sign-ups, and a hundred tries
+in all, within 15 minutes. After that nothing is hashed for it, whether the email
+exists or not. The account itself is never locked: then anybody could lock out a user whose email they know.
 Behind a proxy all visitors share one address, and one of them can use up the
 tries of all, until you
 [trust the proxy](../reference/host.md#visitor-address-behind-a-proxy).
@@ -157,7 +168,9 @@ from the browser.
   and `RefState` start empty, so nothing passes from one user to the next. Keep
   what belongs to a user in your database.
 - **After a sign-out** its open connections close, and its buttons and tickets
-  stop working. Another tab notices at its next click, which is refused; loading
+  stop working. A ticket that you sign yourself ends too if it names the visitor:
+  `ch.sign_push("room", sub=current_subject())`, from `ux_compose.visitor`. One
+  without `sub`, or with the user's id there, works until it runs out. Another tab notices at its next click, which is refused; loading
   the page again helps.
 - **A sign-in ends** 30 days after it began (`sign_in(user.id, days=1)` changes
   that), and earlier after a week without a visit (`session_ttl_s` in
@@ -176,5 +189,5 @@ script, a test without a request or a WebSocket they raise.
 
 If the host already signs users in with Starlette's `AuthenticationMiddleware`,
 `current_user()` gives its `scope["user"].identity`. `sign_in` and `sign_out` then
-raise, because only one place can decide. See
+always raise, because only one place can decide. See
 [Visitor identity](../reference/host.md#visitor-identity).

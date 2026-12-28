@@ -527,7 +527,8 @@ Every request has a subject, and every page Cap is minted for it
   with `anon:` or `in:` is not accepted: those namespaces belong to the server,
   so the request falls back to the cookie visitor.
 - **Anonymous:** `anon:<random>`, minted by the server on a `GET` or
-  `HEAD` response. Any other request (a `POST`, a WebSocket) without a
+  `HEAD`; the cookie goes out with HTML, Caps, or an answer that read
+  `current_subject()`, not with a picture or a plain 404. Any other request (a `POST`, a WebSocket) without a
   valid cookie gets no visitor and no cookie, so its per-visitor writes
   are refused with a 401. A cross-site form therefore cannot plant a
   session. The browser's page `GET` always comes first and sets the

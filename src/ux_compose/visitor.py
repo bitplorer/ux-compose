@@ -32,6 +32,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import secrets
@@ -62,11 +63,13 @@ class Visit:
     subject: Optional[str] = None
     user: Optional[UserId] = None
     peer: Any = None
-    # The host's AuthenticationMiddleware names the user, so it owns the sign-in.
+    # The host has an AuthenticationMiddleware, so it owns the sign-in.
     by_host: bool = False
     # How ``sign_in`` reaches the server's records; None where no cookie can be set.
     sign_ins: Optional["SignIns"] = None
     cookie: Optional[tuple[str, Optional[int]]] = None  # (value, max age) to send
+    fresh: str = ""  # the cookie value of a visitor minted for this request
+    asked: bool = False  # the app read the subject, so the visitor must keep it
     answered: bool = False
 
 
@@ -124,13 +127,31 @@ def _address(scope: Mapping[str, Any]) -> Optional[str]:
 def current_subject() -> Optional[str]:
     """Subject bound for this request, or None outside one."""
     visit = _visit.get()
-    return visit.subject if visit is not None else None
+    if visit is None:
+        return None
+    visit.asked = True
+    return visit.subject
 
 
 def current_peer() -> Any:
     """``scope["client"]`` of this request, or None outside one."""
     visit = _visit.get()
     return visit.peer if visit is not None else None
+
+
+def current_address() -> str:
+    """Where this request comes from, to count tries: an IPv4 address or an IPv6 /64, else "".
+
+    One home or server has a whole /64, so a single IPv6 address counts nothing.
+    """
+    peer = current_peer()
+    try:
+        ip = ipaddress.ip_address(peer[0])
+    except (TypeError, ValueError):
+        return str(peer[0]) if peer else ""
+    if ip.version == 4:
+        return str(ip)
+    return str(ip.ipv4_mapped or ipaddress.ip_network((int(ip), 64), strict=False))
 
 
 def current_user() -> Optional[UserId]:
@@ -172,7 +193,7 @@ def _changeable(call: str) -> tuple[Visit, "SignIns"]:
     visit = _visit.get()
     if visit is not None and visit.by_host:
         raise RuntimeError(
-            f"{call}() cannot change a user that your AuthenticationMiddleware signs in: do it there, or remove it"
+            f"{call}() does not work beside your AuthenticationMiddleware: sign in and out there, or remove it"
         )
     if visit is None or visit.sign_ins is None:
         raise RuntimeError(f"{call}() needs the visitor's request: call it in an @action that a page runs")
@@ -184,12 +205,11 @@ def _changeable(call: str) -> tuple[Visit, "SignIns"]:
 def _end(visit: Visit, sign_ins: "SignIns") -> None:
     if visit.user is None:
         return
-    old = visit.subject
-    sign_ins.forget(old)
-    # From here on the visitor is out, also if ending the connections fails below.
+    # In this order: if one fails, the visitor is still signed in and the next click ends everything.
+    sign_ins.revoke(visit.subject)
+    sign_ins.forget(visit.subject)
     visit.subject, value = new_visitor(sign_ins.key)
     visit.user, visit.cookie = None, (value, None)
-    sign_ins.revoke(old)
 
 
 def _load(to: str) -> Any:
@@ -311,9 +331,12 @@ def resolve(key: bytes, scope: Mapping[str, Any], sign_ins: Optional[SignIns] = 
     peer = scope.get("client")
     if host_user := identity(scope):
         return Visit(host_user, host_user, peer, by_host=True)
+    by_host = scope.get("user") is not None
     subject = verify(key, _cookie(scope))
     if subject is None or subject.startswith(_ANON):
-        return Visit(subject, None, peer)
+        return Visit(subject, None, peer, by_host)
+    if by_host:  # a sign-in from before the host had its own
+        return Visit(peer=peer, by_host=True)
     user = sign_ins.user(subject) if sign_ins is not None else None
     return Visit(subject if user is not None else None, user, peer)
 
@@ -334,10 +357,13 @@ def _unavailable(scope: Mapping[str, Any]) -> list[dict]:
     ]
 
 
+def _is_html(headers: list[tuple[bytes, bytes]]) -> bool:
+    return any(k.lower() == b"content-type" and v.startswith(b"text/html") for k, v in headers)
+
+
 def _is_html_stream(headers: list[tuple[bytes, bytes]]) -> bool:
     """HTML that is painted after its headers went out: it may mint a Cap later."""
-    names = {k.lower(): v for k, v in headers}
-    return b"content-length" not in names and names.get(b"content-type", b"").startswith(b"text/html")
+    return _is_html(headers) and b"content-length" not in {k.lower() for k, _ in headers}
 
 
 class VisitorMiddleware:
@@ -398,8 +424,7 @@ class VisitorMiddleware:
             visit = Visit(peer=scope.get("client"))
         # Mint only on a page read: a cross-site POST must not plant a session.
         if visit.subject is None and http and scope.get("method") in ("GET", "HEAD"):
-            visit.subject, value = new_visitor(self.key)
-            visit.cookie = (value, None)
+            visit.subject, visit.fresh = new_visitor(self.key)
         if http:
             visit.sign_ins = self.sign_ins
         page = Page(_address(scope), refused=scope.get(REFUSED)) if http else None
@@ -415,6 +440,9 @@ class VisitorMiddleware:
                 headers = list(message.get("headers", []))
                 if not again:
                     visit.answered = True
+                    if visit.fresh and visit.cookie is None and (visit.asked or page.has_caps or _is_html(headers)):
+                        # Not with a picture or a 404: its answer could replace the cookie of a later page.
+                        visit.cookie = (visit.fresh, None)
                     headers += _cookie_header(scope, visit)
                 message = {**message, "headers": _uncached(headers, visit, page)}
             with self._bound(None):
@@ -439,12 +467,10 @@ def _cookie_header(scope: Mapping[str, Any], visit: Visit) -> list[tuple[bytes, 
 
 
 def _uncached(headers: list, visit: Visit, page: Optional[Page]) -> list:
-    given = {k.lower(): v for k, v in headers}
     if page is not None and (page.has_caps or _is_html_stream(headers)):
         # A shared cache would hand the Caps of one visitor to another.
         return [h for h in headers if h[0].lower() != b"cache-control"] + [(b"cache-control", b"private, no-store")]
-    html = given.get(b"content-type", b"").startswith(b"text/html")
-    if visit.user is not None and html and b"cache-control" not in given:
+    if visit.user is not None and _is_html(headers) and b"cache-control" not in {k.lower() for k, _ in headers}:
         # After a sign-out the Back button must not show the page again.
         return [*headers, (b"cache-control", b"no-store")]
     return headers
@@ -460,6 +486,7 @@ __all__ = [
     "Visit",
     "VisitorMiddleware",
     "cookie_name",
+    "current_address",
     "current_page",
     "current_peer",
     "current_subject",

@@ -141,3 +141,23 @@ def test_py_save_morphs_open_page_through_origin(serve_dev, browser):
     assert "+1 HMR" in text, "page did not change within 15 s:\n" + log.read_text()
     assert browser.navigations == 0
     assert browser.evaluate("window.__hmrMark") == "kept"
+
+
+def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):
+    root, port, log = serve_dev
+    browser.goto(f"http://127.0.0.1:{port}/hello")
+    bar = "(document.getElementById('uxcompose-hmr-fail') || {}).textContent || ''"
+
+    def wait_for(text: str) -> None:
+        deadline = time.time() + 30
+        while (shown := browser.evaluate(bar)) != text and not (text and text in shown):
+            assert time.time() < deadline, f"bar shows {shown!r}, not {text!r}:\n{log.read_text()}"
+            time.sleep(0.2)
+
+    hello = root / "routes" / "hello.py"
+    good = hello.read_text(encoding="utf-8")
+    time.sleep(0.5)  # let the sockets open
+    hello.write_text(good + "\nnope\n", encoding="utf-8")
+    wait_for("name 'nope' is not defined")
+    hello.write_text(good, encoding="utf-8")
+    wait_for("")

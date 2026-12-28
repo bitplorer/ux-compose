@@ -8,7 +8,9 @@ Two clocks in this module, both on:
   browser HMR      WebSocket at ``/__uxcompose/hmr``
                    reconnect after worker death → health → morph page units
                    location.reload() only if morph fails
-                   banner if the ui worker stays down; keep polling
+                   bar if the ui worker stays down; keep polling
+                   ``/__uxcompose/note`` (origin): old code still runs,
+                   or new code does not start
                    live-reload client inserted into HTML (dev middleware)
 
 CSS is not a file watcher here. ``uxcompose serve`` may start a sibling
@@ -49,8 +51,17 @@ CLIENT_JS = r"""
     location.reload();
   }
 
-  function showFail(msg) {
+  // The bar shows what origin says, else that the ui worker is away.
+  var note = "";
+  var away = "";
+  var awayTimer = null;
+  function showBar() {
+    var msg = note || away;
     var el = document.getElementById("uxcompose-hmr-fail");
+    if (!msg) {
+      if (el) el.parentNode.removeChild(el);
+      return;
+    }
     if (!el) {
       el = document.createElement("div");
       el.id = "uxcompose-hmr-fail";
@@ -61,9 +72,32 @@ CLIENT_JS = r"""
     el.textContent = msg;
   }
 
-  function hideFail() {
-    var el = document.getElementById("uxcompose-hmr-fail");
-    if (el && el.parentNode) el.parentNode.removeChild(el);
+  // From the moment the ui worker is gone: with an error in the code it never comes back.
+  function workerAway() {
+    if (awayTimer) return;
+    awayTimer = setTimeout(function () {
+      away = "uxcompose: waiting for ui worker. If this stays, the code has an error: look at the terminal.";
+      showBar();
+    }, 3000);
+  }
+
+  function workerBack() {
+    clearTimeout(awayTimer);
+    awayTimer = null;
+    away = "";
+    showBar();
+  }
+
+  function watchNote(isReconnect) {
+    var ws;
+    var opened = isReconnect;
+    try { ws = new WebSocket(new URL("/__uxcompose/note", wsUrl()).toString()); }
+    catch (e) { return; }
+    ws.onopen = function () { opened = true; note = ""; showBar(); };
+    ws.onmessage = function (ev) { note = String(ev.data); showBar(); };
+    ws.onclose = function () {  // never opened: this page does not come through serve dev
+      if (opened) setTimeout(function () { watchNote(true); }, 1000);
+    };
   }
 
   function snapshotUi() {
@@ -131,18 +165,15 @@ CLIENT_JS = r"""
   }
 
   function waitUntilWorkerServes(onReady) {
-    var n = 0;
     var tick = function () {
       fetch(location.href, { cache: "no-store", credentials: "same-origin" })
         .then(function (r) {
-          if (r.ok) { hideFail(); onReady(); }
+          if (r.ok) { workerBack(); onReady(); }
           else retry();
         })
         .catch(retry);
     };
     var retry = function () {
-      n += 1;
-      if (n === 20) showFail("uxcompose: waiting for ui worker");
       setTimeout(tick, 100);
     };
     tick();
@@ -162,6 +193,7 @@ CLIENT_JS = r"""
     };
     ws.onclose = function (ev) {
       if (ev.code === 1000) return;
+      workerAway();
       setTimeout(function () { connect(true); }, 400);
     };
     ws.onerror = function () {
@@ -211,6 +243,7 @@ CLIENT_JS = r"""
     try { if (current) current.close(1000); } catch (e) {}
   });
   connect(false);
+  watchNote(false);
   watchCss();
 })();
 """

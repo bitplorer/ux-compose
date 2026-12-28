@@ -7,7 +7,7 @@ would ignore the sqlite path.
 
 This module never imports ``ux_channel``. Origin prepares a cwd file
 when Redis is unset, exports the env both workers inherit, clears the
-bag on ``serve restart-channel``, and unlinks WAL sidecars on shutdown.
+bag on ``serve restart-channel --fresh``, and unlinks WAL sidecars on shutdown.
 """
 from __future__ import annotations
 

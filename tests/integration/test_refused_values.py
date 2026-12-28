@@ -21,6 +21,7 @@ from ux_compose.components.newsletter import Newsletter
 from ux_compose.components.otp import Otp
 from ux_compose.components.otpgate import OtpGate
 from ux_compose.components.signupform import SignupForm
+from ux_compose.wire.caps import live_channel, submit_intent
 
 # component, action, what the visitor types, {field: error}, what no answer may hold
 KITS = [
@@ -113,6 +114,30 @@ def test_the_audit_log_names_the_failure_and_no_typed_value():
     (record,) = registry.audit_log.list()
     assert (record.action, record.detail["status"]) == ("one.buy", "failed")
     assert "987654" not in repr(record)
+
+
+class Nested(Component):
+    id = "nested"
+
+    def render(self):
+        return div(post_form(input_(name="note"), button("Go", type="submit", **bind(self.go))), id=self.id)
+
+    @action(caps=())
+    def ping(self):
+        return None
+
+    @action(caps=())
+    def go(self, note: str = ""):
+        submit_intent(live_channel(), "nested.ping", mint=True)
+        raise ValidationError("No", fields={"note": "Too short."})
+
+
+def test_an_action_that_sends_another_one_still_shows_its_own_form():
+    _app, asgi, _inst = visitor_flow.boot(Nested, "Nested")
+    cookie, page = visitor_flow.visit(asgi)
+    refused = visitor_flow.post(asgi, cookie, visitor_flow.browser_intent(page, "nested.go", typed={"note": "zz-typed"})).json()
+    html = refused["ops"][0]["html"]
+    assert "Too short." in html and 'value="zz-typed"' in html
 
 
 class Two(Component):

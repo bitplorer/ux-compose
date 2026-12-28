@@ -398,11 +398,11 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
 
     def _handler(**kw: Any) -> list[dict]:
         kw = _posted(kw)
+        intent = _INTENT.get()  # now: the action may send another one
         try:
             return ops_to_wire(behavior.dispatch_verified(name, kw))
         except ValidationError as exc:
             fields = {field: [text] for field, text in exc.fields.items()}
-            intent = _INTENT.get()
             with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
                 ops = ops_to_wire(update_with(component))
             raise ActionError("validation", exc.message, ops_list=ops, fields=fields) from exc

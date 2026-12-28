@@ -85,6 +85,8 @@ def test_the_reason_names_the_line_of_the_app(tmp_path, monkeypatch):
 
     assert reason("a = 1\nb = nope\n") == "NameError: name 'nope' is not defined (page.py, line 2)"
     assert reason("a = 1\ndef f(:\n") == "SyntaxError: invalid syntax (page.py, line 2)"
+    wrapped = "try:\n    nope\nexcept NameError as e:\n    raise RuntimeError('scan failed') from e\n"
+    assert reason(wrapped) == "NameError: name 'nope' is not defined (page.py, line 2)"
 
 
 class _Worker:

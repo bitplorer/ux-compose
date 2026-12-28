@@ -13,7 +13,7 @@ cd myapp
 uxcompose serve dev                 # origin + ui + channel + CSS watch
 uxcompose serve dev --tunnel ngrok
 uxcompose serve prod                # clocks off; build first
-uxcompose serve restart-channel     # one-shot Channel RAM drop
+uxcompose serve restart-channel     # a new Channel worker now; --fresh clears its state
 uxcompose build                     # one-shot minify
 uxcompose deploy --provider docker  # raw uvicorn, not serve
 uxcompose doctor .
@@ -38,7 +38,7 @@ There is no fallback flag.
 ```text
 serve dev
   browser → origin
-              /ux-channel*     → channel (no reload)
+              /ux-channel*     → channel (new code when nothing is open)
               everything else  → ui (reload on *.py)
   sibling Tailwind --watch writes output.css
   client HEAD-polls /css/output.css and swaps the sheet
@@ -52,8 +52,9 @@ serve prod
 
 serve restart-channel
   not a clock — one token in a request file that origin polls
-  origin respawns only the channel worker on the same fd (Windows: port)
-  next *.py save still leaves Channel up
+  origin replaces only the channel worker on the same fd (Windows: port)
+  exit 0 only when the new worker answers
+  new code does not start → exit 1 with the reason, the old worker stays
   missing / stale pidfile, or no answer → exit 1, fail closed
 ```
 
@@ -86,22 +87,33 @@ A user tab navigation is not a save — that path does nothing.
 CSS save is a different clock: stylesheet swap, no morph, no reload.
 Full diagram: [../internals/hmr.md](../internals/hmr.md).
 
-## When Channel RAM is stale
+## What a `.py` save does to your actions
 
-Default: a `.py` save does **not** restart Channel. MorphState stays
-(Channel `FileStateStore` on the serve-dev sqlite path when
-`REDIS_URL` is unset, not channel-process RAM alone). `REDIS_URL`
-wins inside Channel — serve-dev will not export both.
+The page and the actions run in two processes. The page reloads at once. The
+Channel, which runs the actions, gets the new code like this:
 
-If that bag is wrong — stuck session, bad morph cache — drop it once:
+| At the save | What happens |
+|---|---|
+| Nothing is open | A new Channel worker takes over. Clicks wait for it. |
+| A call, a stream or a socket is open, or an action still runs | It is not ended. The terminal and the page say `The code changed. Clicks still run the old code`. The new worker comes when all is closed, or when you run `uxcompose serve restart-channel`. |
+| The new code does not start | The old worker goes on. The terminal and the page show the error with its file and line. |
+
+What counts is the content of the `.py` files that the app has loaded, and new
+`.py` files beside them. Many saves in a row are one restart. `serve prod` never
+does this.
+
+The stored state stays: what your visitors typed and clicked, used
+once-Caps and revoked tickets. If you changed the fields of a component, a
+stored value that no longer fits counts as not there. Variables of your
+modules start anew, and so do rate limits.
+
+To start with an empty state:
 
 ```bash
-uxcompose serve restart-channel
+uxcompose serve restart-channel --fresh
 ```
 
-It is an action, not a flag. Do not add `--reload-channel` to `serve dev`.
-The next save still leaves Channel up. No running `serve dev` in this
-directory → exit 1.
+With `REDIS_URL` the state is in Redis, and `--fresh` does not clear it.
 
 ## Rules
 
@@ -112,7 +124,7 @@ directory → exit 1.
 - `uxcompose build` is one-shot minify — no `--watch`.
 - HMR is `HmrClientMiddleware`, not `Document.use`.
 - Do not add a flag that couples Channel to the ui worker.
-- Channel RAM drop is `serve restart-channel`, not a sticky clock.
+- A save never ends an open call, stream or action.
 - Do not make `location.reload()` the happy path again.
   Soft morph first; hard reload is the fallback only.
 
@@ -122,12 +134,12 @@ directory → exit 1.
 Windows differences, all inside `serve_dev.py`:
 
 - workers bind `--port N` on 127.0.0.1, not an inherited `--fd`. The
-  port is free for a moment first (and the channel's on each
-  `restart-channel`), so origin only routes to a worker that proves
+  port is free for a moment first (and the channel's each time its
+  worker is replaced), so origin only routes to a worker that proves
   this run's key; if another process took the port, `serve dev` stops
   with one line saying so;
 - `watchfiles` (part of `[serve]`, required on Windows) reloads the ui
-  worker on `*.py`; channel still never reloads;
+  worker on `*.py`;
 - Ctrl-C or Ctrl-Break stops origin, which ends each child tree with
   `taskkill /T /F`. Every worker, the Tailwind watch and the tunnel sit
   in a Job Object that only origin holds, so killing origin itself

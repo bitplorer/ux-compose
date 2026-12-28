@@ -222,7 +222,7 @@ HMR and tunnel are **delivery features of `serve`**. They are not Document APIs.
 
 ```bash
 uxcompose serve dev
-# origin + ui (reload *.py) + channel (stable)
+# origin + ui (reload *.py) + channel (new code when nothing is open)
 # WebSocket /__uxcompose/hmr — ui death → morph [id]; hard reload on fail
 # sibling Tailwind --watch + HEAD /css/output.css
 
@@ -231,7 +231,7 @@ uxcompose serve prod
 ```
 
 Clocks live on `serve dev`. There is no `--hmr` / `--no-reload` / `--css-watch`.
-`uxcompose serve restart-channel` drops Channel RAM once; it is not a clock.
+`uxcompose serve restart-channel` replaces the Channel once; it is not a clock.
 `attach_hmr` runs inside the ui worker via `asgi_factory`.
 
 Optional client tag for shells that skip `attach_hmr`:

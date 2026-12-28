@@ -20,7 +20,7 @@ ui + channel cannot lose increments.
 **Compose owns delivery lifecycle only.** When `REDIS_URL` is unset,
 `uxcompose serve dev` prepares `.uxcompose-serve-dev.state`, exports
 `UXCOMPOSE_STATE_STORE`, clears that sqlite bag on
-`serve restart-channel`, and unlinks WAL sidecars on shutdown. It
+`serve restart-channel --fresh`, and unlinks WAL sidecars on shutdown. It
 does not export both envs. `src/ux_compose/serve_state.py` never
 imports `ux_channel` and does not define a store class. Doctor
 `scan_store_clone` / `scan_store_precedence` fail closed if a store
@@ -45,8 +45,8 @@ serve-dev accepted objects production Redis would stringify).
 - `src/ux_compose/serve_state.py` — env, path, prepare / clear / drop.
 - `src/ux_compose/wire/boot.py` — no `channel.state =` assignment.
 - Sister: `ux_channel.host.stores.FileStateStore` + boot env honor.
-- Restart-channel still means "empty the sqlite bag and respawn
-  Channel". It does not clear Redis. Channel's records of used Caps and
+- `restart-channel` keeps the sqlite bag; `--fresh` empties it. It does
+  not clear Redis. Channel's records of used Caps and
   nonces and of revoked tickets stay: every row that expires, except
   visitors' values.
 - Pin ux-channel to a SHA that includes `FileStateStore`, the

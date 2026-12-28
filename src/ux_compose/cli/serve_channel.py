@@ -19,6 +19,7 @@ import functools
 import hashlib
 import hmac
 import json
+import logging
 import os
 import socket
 import sys
@@ -108,6 +109,8 @@ def changes(loaded: dict[str, str | None], roots: Iterable[str]) -> dict[str, st
 
 def why_not(exc: BaseException, code: LoadedCode) -> str:
     """One line for the page: the error, and the last line of the app it came from."""
+    while exc.__cause__ is not None:  # build() wraps the author's error in one of its own
+        exc = exc.__cause__
     where = None
     text = str(exc)
     if isinstance(exc, SyntaxError) and exc.filename:
@@ -122,7 +125,7 @@ def why_not(exc: BaseException, code: LoadedCode) -> str:
             where = os.path.relpath(where[0]), where[1]
         except ValueError:  # Windows: another drive
             pass
-        line += f" ({where[0]}, line {where[1]})"
+        line += f" ({Path(where[0]).as_posix()}, line {where[1]})"
     return line
 
 
@@ -138,6 +141,8 @@ def load_worker(load: Callable[[], Any]) -> Any:
         _tell_origin(why_not(exc, code))
         raise SystemExit(1) from None
     _tell_origin("")
+    # Origin asks several times a second: that is not the author's traffic.
+    logging.getLogger("uvicorn.access").addFilter(lambda record: LOADED_PATH not in str(record.args))
     running = 0
 
     async def worker(scope, receive, send):

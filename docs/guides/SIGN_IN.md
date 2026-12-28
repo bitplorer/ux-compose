@@ -39,7 +39,7 @@ run("create table if not exists failed(email text, at real)")
 
 
 def _hash(password, salt):
-    # About 0.3 seconds and 64 MB, so that a stolen table is slow to guess.
+    # Slow on purpose (64 MB, a few tenths of a second on a server): a stolen table is hard to guess.
     return hashlib.scrypt(password.encode(), salt=salt, n=2**16, r=8, p=2, maxmem=2**27)
 
 

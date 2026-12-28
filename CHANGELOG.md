@@ -159,7 +159,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `sign_in(user_id)`, `sign_out()` and `current_user()`: who is signed in, for the
   page, the action, the buttons and the tickets at once. [Guide](docs/guides/SIGN_IN.md)
-  with a users table, password hashing and a lock after ten wrong passwords.
+  with a users table, password hashing and a limit on wrong passwords.
 - `go(href)` of ux-behavior reaches the browser: an action can return it to load
   another page.
 - Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a

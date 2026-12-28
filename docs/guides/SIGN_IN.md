@@ -26,6 +26,8 @@ import sqlite3
 import time
 from contextlib import closing
 
+from ux_compose.visitor import current_peer
+
 DB = "users.db"
 
 
@@ -35,7 +37,7 @@ def run(sql, *values):
 
 
 run("create table if not exists users(id integer primary key, email text unique, salt blob, hash blob)")
-run("create table if not exists failed(email text, at real)")
+run("create table if not exists tries(email text, address text, at real)")
 
 
 def _hash(password, salt):
@@ -56,21 +58,30 @@ def add(email, password):
 
 
 def check(email, password):
-    """The user's id, or None. Ten wrong passwords in 15 minutes lock the address for that time."""
-    email = email.lower()
-    run("delete from failed where at < ?", time.time() - 15 * 60)
-    if run("select count(*) from failed where email = ?", email)[0][0] >= 10:
-        return None
+    """The user's id, or None: a wrong password, an unknown email or too many tries."""
+    email, address = email.lower(), (current_peer() or ("",))[0]
+    # Written down before the slow hash, so that many tries at once count too.
+    run("delete from tries where at < ?", time.time() - 15 * 60)
+    run("insert into tries values(?, ?, ?)", email, address, time.time())
+    here, everyone = run("select sum(email = ?), count(*) from tries where address = ?", email, address)[0]
     rows = run("select id, salt, hash from users where email = ?", email)
-    # An unknown address takes as long as a wrong password, so nobody can tell which it was.
+    # The same work and the same answer in every case, so nobody learns which emails exist.
     user_id, salt, known = rows[0] if rows else (None, b"nobody", b"")
-    if hmac.compare_digest(_hash(password, salt), known):
-        return user_id
-    run("insert into failed values(?, ?)", email, time.time())
-    return None
+    right = hmac.compare_digest(_hash(password, salt), known)
+    if not right or here > 10 or everyone > 100:
+        return None
+    run("delete from tries where email = ? and address = ?", email, address)
+    return user_id
 ```
 
 Never store or log the password itself. Any other store works the same way.
+
+`check` allows ten tries for one account from one network address, and a hundred
+from that address over all accounts. Both run out after 15 minutes. It never locks
+the account itself: then anybody could lock out a user whose email they know.
+Behind a proxy all visitors share one address, and one of them can use up the
+tries of all, until you
+[trust the proxy](../reference/host.md#visitor-address-behind-a-proxy).
 
 ## 2. The login page
 
@@ -95,8 +106,9 @@ class Login(LoginCard):
 Until you write `authenticate`, the card refuses everyone. When somebody is
 signed in it shows a "Sign out" button.
 
-This lets anybody create an account with any address. If the address matters,
-send a link to it first.
+Signing up with an email that has an account is refused, so a visitor can find out
+that it exists. To hide that, and to know that the email is theirs, send a link to
+it before you create the account.
 
 ## 3. A page for signed-in users only
 

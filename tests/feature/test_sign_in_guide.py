@@ -84,17 +84,53 @@ def test_a_wrong_password_an_unknown_address_and_a_taken_one(site):
     assert site.get("/desk").status_code == 303
 
 
-def test_ten_wrong_passwords_lock_the_address_for_a_while(site, monkeypatch):
+@pytest.fixture
+def users(site, monkeypatch):
     import users
 
+    monkeypatch.setattr(users, "current_peer", lambda: (users.address, 5000))
+    users.address = "192.0.2.1"
     users.add(**ANN)
-    for _ in range(10):
-        assert users.check(ANN["email"], "wrong") is None
+    return users
+
+
+def _wrong(users, times, email=ANN["email"]):
+    for _ in range(times):
+        assert users.check(email, "wrong") is None
+
+
+def test_ten_wrong_passwords_stop_one_address_not_the_user(users, monkeypatch):
+    _wrong(users, 10)
     assert users.check(**ANN) is None
+    users.address = "192.0.2.2"
+    assert users.check(**ANN) == 1  # Ann, from her own network
+    users.address = "192.0.2.1"
     now = users.time.time
     monkeypatch.setattr(users.time, "time", lambda: now() + 16 * 60)
     assert users.check(**ANN) == 1
 
+
+def test_an_address_cannot_try_account_after_account(users):
+    for n in range(100):
+        _wrong(users, 1, f"user{n}@example.test")
+    assert users.check(**ANN) is None
+    users.address = "192.0.2.2"
+    assert users.check(**ANN) == 1
+
+
+def test_a_right_password_starts_the_count_anew(users):
+    for _ in range(3):
+        _wrong(users, 9)
+        assert users.check(**ANN) == 1
+
+
+def test_every_refusal_hashes_once(users, monkeypatch):
+    hashed, real = [], users._hash
+    monkeypatch.setattr(users, "_hash", lambda *a: hashed.append(1) or real(*a))
+    _wrong(users, 10)
+    _wrong(users, 1, "bob@example.test")
+    users.check(**ANN)
+    assert len(hashed) == 12
 
 def test_the_table_does_not_hold_the_password(site, tmp_path):
     _sign_up(site)

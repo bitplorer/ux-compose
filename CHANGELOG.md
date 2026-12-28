@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Breaking:** the kit Login signs a visitor in for the whole app, and out
+  again. Before, it only remembered on the server that this visitor had filled
+  it in: the app did not know the user, and "Sign out" left the visitor's id,
+  buttons and open connections as they were. `Login.authenticate` now refuses
+  everyone until you write it, `Accept` takes the user's id, and `authed` is gone.
 - What a visitor types into a kit form no longer ends up in the page address,
   the browser history or the access log. Chat, Combobox, Command, FilterBar,
   FormLayout, Login, Newsletter, Otp, SearchBar and TagsInput now have
@@ -152,6 +157,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `sign_in(user_id)`, `sign_out()` and `current_user()`: who is signed in, for the
+  page, the action, the buttons and the tickets at once. [Guide](docs/guides/SIGN_IN.md)
+  with a users table, password hashing and a lock after ten wrong passwords.
+- `go(href)` of ux-behavior reaches the browser: an action can return it to load
+  another page.
 - Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a
   session-plane `MorphState` belongs to the verified Cap subject.
   `VisitorMiddleware` reads it as the request's visitor (`reading_as`), so

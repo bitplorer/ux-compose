@@ -8,6 +8,7 @@
 | [PATH.md](PATH.md) | Scaffold → build → serve → HMR → Tailwind → composition → control flow → motion → live |
 | [HOST.md](HOST.md) | Return HTML / JSON / stream from `render()` |
 | [TAILWIND.md](TAILWIND.md) | Production CSS: minify, `/css/output.css`, deploy |
+| [SIGN_IN.md](SIGN_IN.md) | Sign visitors in and out, with a users table and password hashing |
 | [UI.md](UI.md) | Pick-and-use Components (toggle, tabs, modal, cart, …) |
 | [SNIPPETS.md](SNIPPETS.md) | Public-API cookbook |
 | [CLI.md](CLI.md) | Product vs pure-dom CLI |

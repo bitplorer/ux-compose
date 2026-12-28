@@ -510,19 +510,28 @@ the same result shape, never a 500. There is no separate status for this key.
 Every request has a subject, and every page Cap is minted for it
 (`sub=`), so a Cap runs only for the visitor whose page it was painted on.
 
-- **Logged in:** `scope["user"].identity` when `scope["user"].is_authenticated`
-  (Starlette `AuthenticationMiddleware`, the identity port). Add it before
+- **Signed in** with `sign_in(user_id)` ([how-to](../guides/SIGN_IN.md)): `in:<hash>`.
+  The cookie holds a random secret and the subject is its hash, so a Cap, a
+  ticket or a log line cannot open the sign-in. The Channel's state store keeps
+  who it is, under `sign-in/<subject>`; the store is asked once per request. The
+  Channel principal carries the user as its `user_id` claim, which an audit
+  record names. `sign_out()` deletes the record and calls
+  `ch.revoke_subject(subject, for_good=True)`. HTML pages of a signed-in visitor
+  go out with `Cache-Control: no-store`, unless they set their own.
+- **Logged in by the host:** `scope["user"].identity` when `scope["user"].is_authenticated`
+  (Starlette `AuthenticationMiddleware`, the identity port). It wins over the
+  cookie. Add it before
   or after `use_channel`: compose's `VisitorMiddleware` is installed
   innermost, so it always sees `scope["user"]`. An identity that starts
-  with `anon:` is not accepted: that namespace belongs to the server's
-  anonymous visitors, so the request falls back to the cookie visitor.
+  with `anon:` or `in:` is not accepted: those namespaces belong to the server,
+  so the request falls back to the cookie visitor.
 - **Anonymous:** `anon:<random>`, minted by the server on a `GET` or
   `HEAD` response. Any other request (a `POST`, a WebSocket) without a
   valid cookie gets no visitor and no cookie, so its per-visitor writes
   are refused with a 401. A cross-site form therefore cannot plant a
   session. The browser's page `GET` always comes first and sets the
   cookie. The cookie is `HttpOnly; SameSite=Lax; Path=/`, no `Domain`,
-  no `Max-Age` (the visitor lasts for the browser session). The scheme
+  no `Max-Age` (the visitor lasts for the browser session; a sign-in has one). The scheme
   picks the name. A request is https when the ASGI scheme is `https`
   (`wss` for a WebSocket) or the first `X-Forwarded-Proto` value is
   `https`:

@@ -20,8 +20,8 @@ Measured by posting each rendered control exactly as `fireControl` does (`tests/
 |-----|--------|---------------|------|-----|
 | FormLayout | `set_field` `components/formlayout.py:136` | `name`, `email`, `note` | no | the named field |
 | FormLayout | `submit` `components/formlayout.py:148` | `name`, `email`, `note` | no | yes |
-| Login | `set_field` `components/login.py:427` | `email`, `password`, `name` | no | `email` or `name`; never `password` |
-| Login | `submit` `components/login.py:446` | `email`, `password`, `name` | `email` | `email` |
+| Login | `set_field` `components/login.py:436` | `email`, `password`, `name` | no | `email` or `name`; never `password` |
+| Login | `submit` `components/login.py:455` | `email`, `password`, `name` | `email` | `email` |
 | Newsletter | `set_field` `components/newsletter.py:104` | `email` | no | yes |
 | Newsletter | `subscribe` `components/newsletter.py:112` | `email` | yes | yes |
 | Otp | `set_field` `components/otp.py:156` | `code` | no | no (discarded) |

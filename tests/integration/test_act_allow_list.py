@@ -14,6 +14,11 @@ from tests import visitor_flow
 from ux_compose import Component, MorphState, action
 from ux_compose.visitor import HOST_COOKIE
 
+# What a browser sends with a form, also an empty one, from a page of the same site.
+FORM = {"content-type": "application/x-www-form-urlencoded"}
+OWN = {**FORM, "origin": "http://testserver"}
+OWN_TLS = {**FORM, "origin": "https://testserver"}
+
 
 class Vault(Component):
     id = "vault"
@@ -65,7 +70,7 @@ def _per_visitor(ux, asgi, path):
     counts = {}
     for name, clicks in (("alice", 2), ("bob", 1)):
         # https: the jar sends the Secure __Host- cookie back. The page GET mints it.
-        browser = TestClient(asgi, base_url="https://testserver")
+        browser = TestClient(asgi, base_url="https://testserver", headers=OWN_TLS)
         assert browser.get("/").status_code == 200
         for _ in range(clicks):
             r = browser.post(f"{path}/tally.bump", data={})
@@ -82,7 +87,7 @@ def _per_visitor(ux, asgi, path):
 
 def _check(ux, asgi, path):
     ux.add(Vault)
-    c = TestClient(asgi)
+    c = TestClient(asgi, headers=OWN)
     inst = ux.behavior.get("vault")
     c.post(f"{path}/vault.wipe", data={})
     assert inst.wiped is False, "capped action ran from an anonymous POST"
@@ -122,7 +127,7 @@ def test_pulseboard_close_quarter_suffix_does_not_auto_mint():
     ux, asgi, _ = main()
     asgi = attach_doors(asgi, ux)
     ux.add(Vault)
-    TestClient(asgi).post("/act/vault.close_quarter", data={})
+    TestClient(asgi, headers=OWN).post("/act/vault.close_quarter", data={})
     assert ux.behavior.get("vault").wiped is False
 
 
@@ -132,7 +137,7 @@ def test_pulse_checkout_suffix_does_not_auto_mint():
 
     ux, asgi, _ = build()
     ux.add(Vault)
-    TestClient(asgi).post("/action/vault.checkout", data={})
+    TestClient(asgi, headers=OWN).post("/action/vault.checkout", data={})
     assert ux.behavior.get("vault").wiped is False
 
 
@@ -169,12 +174,49 @@ def test_pulse_action_runs_public_action_as_its_visitor():
     _per_visitor(ux, asgi, "/action")
 
 
+def _doors():
+    from apps.atelier_shop import server as shop
+    from apps.atelier_studio import server as studio
+    from apps.pulse import server as pulse
+    from apps.pulseboard import server as board
+
+    return {
+        "shop": (shop.UX, shop.asgi, "/act"),
+        "studio": (studio.UX, studio.asgi, "/act"),
+        "pulse": (pulse.UX, pulse.asgi, "/action"),
+        "pulseboard act": (board.UX, board.app, "/act"),
+        "pulseboard action": (board.UX, board.app, "/action"),
+    }
+
+
+@pytest.mark.parametrize("door", ["shop", "studio", "pulse", "pulseboard act", "pulseboard action"])
+def test_a_door_refuses_another_site(door):
+    """The visitor's cookie is there, the page that posts is not ours: nothing runs."""
+    ux, asgi, path = _doors()[door]
+    ux.add(Vault)
+    inst = ux.behavior.get("vault")
+    inst.peeks = 0
+    browser = TestClient(asgi, base_url="https://testserver")
+    assert browser.get("/").status_code == 200
+    for other in (
+        {**FORM, "origin": "https://other.example"},
+        {**FORM, "origin": "https://shop.testserver"},
+        {**FORM, "origin": "https://testserver:8443", "sec-fetch-site": "same-site"},
+        {**FORM, "origin": "null"},
+        FORM,
+    ):
+        assert browser.post(f"{path}/vault.peek", content="", headers=other).status_code == 403, other
+    assert inst.peeks == 0
+    assert browser.post(f"{path}/vault.peek", content="", headers=OWN_TLS).status_code == 200
+    assert inst.peeks == 1
+
+
 def test_cookieless_post_mints_no_visitor_and_writes_nothing():
-    """A cross-site form POST must not plant an anonymous session (CSRF swap)."""
+    """A POST without a cookie must not plant an anonymous session (CSRF swap)."""
     from apps.atelier_studio import server
 
     server.UX.add(Tally)
-    browser = TestClient(server.asgi, base_url="https://testserver")
+    browser = TestClient(server.asgi, base_url="https://testserver", headers=OWN_TLS)
     r = browser.post("/act/tally.sign", data={"name": "attacker"})
     assert "set-cookie" not in r.headers, r.headers
     assert not browser.cookies
@@ -188,7 +230,7 @@ def test_studio_act_refuses_the_house_chat_reply():
 
     chat = server.UX.behavior.get("chat")
     before = tuple(chat.lines)
-    browser = TestClient(server.asgi, base_url="https://testserver")
+    browser = TestClient(server.asgi, base_url="https://testserver", headers=OWN_TLS)
     assert browser.get("/").status_code == 200
     for _ in range(3):
         browser.post("/act/chat.peer_done", data={})

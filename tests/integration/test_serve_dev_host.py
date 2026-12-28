@@ -127,12 +127,25 @@ def _click(site, host, origin):
     return _ask(site, "POST", "/ux-channel/action", host, json=body, headers={"origin": origin, "x-channel": "1"})
 
 
-# Not [::1]: ux-channel refuses every Origin there, because it reads "[" as the host.
-@pytest.mark.parametrize("name", [n for n in NAMES if n != "[::1]"])
+@pytest.mark.parametrize("name", NAMES)
 def test_a_click_works_under_each_name(site, name):
     host = f"{name}:{site.port}"
     assert _click(site, host, f"http://{host}").status_code == 200
     assert _click(site, host, "http://shop.example").status_code == 403
+
+
+@pytest.mark.parametrize("name", ["127.0.0.1", "localhost", "shop.localhost", "[::1]"])
+def test_a_form_from_another_port_is_refused(site, name):
+    """The browser names the port only in ``Origin`` and says ``same-site``, on plain http for these names."""
+    host = f"{name}:{site.port}"
+
+    def post(origin, fetch_site):
+        form = {"action": "Ping", "cap": site.channel.registry.mint("Ping", {})}
+        headers = {"origin": origin, "sec-fetch-site": fetch_site}
+        return _ask(site, "POST", "/ux-channel/action", host, data=form, headers=headers).status_code
+
+    assert post(f"http://{host}", "same-origin") == 200
+    assert post(f"http://{name}:1", "same-site") == 403
 
 
 @pytest.mark.parametrize("name", NAMES)

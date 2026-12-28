@@ -38,7 +38,7 @@ from ux_dom import Document, XElement
 from apps.atelier_shop.shop import Cart, ConfirmModal, catalog_grid
 
 try:
-    from fastapi import FastAPI, Request
+    from fastapi import Depends, FastAPI, Request
     from fastapi.responses import FileResponse, HTMLResponse, Response
     HAS_FASTAPI = True
 except ImportError:  # pragma: no cover
@@ -358,7 +358,7 @@ def build_asgi():
             raise RuntimeError(f"{name} refused: {getattr(result, 'error', None)}")
         return result
 
-    @asgi.post("/act/{action}")
+    @asgi.post("/act/{action}", dependencies=[Depends(UX.csrf_guard)])
     async def act(action: str, request: Request):
         raw = await request.body()
         ctype = request.headers.get("content-type") or ""

@@ -61,7 +61,11 @@ def test_pulseboard_kpi_action_morphs():
         "/action/desk_kpis.tick_up",
         method="POST",
         body=b"",
-        headers={"hx-request": "true", "content-type": "application/x-www-form-urlencoded"},
+        headers={
+            "hx-request": "true",
+            "content-type": "application/x-www-form-urlencoded",
+            "origin": "http://test",  # asgi_http's Host: the page's own origin
+        },
     )
     assert status == 200
     text = body.decode("utf-8", "replace")

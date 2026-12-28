@@ -20,7 +20,7 @@ from apps.pulseboard.document import document
 from apps.pulseboard.registry import live
 
 try:
-    from fastapi import Request
+    from fastapi import Depends, Request
     from fastapi.responses import HTMLResponse, JSONResponse
     HAS_FASTAPI = True
 except ImportError:  # pragma: no cover
@@ -220,11 +220,11 @@ def attach_doors(asgi, ux=UX):
         _ = flash
         return _html_response(apply_html_document(WRAP, inner))
 
-    @asgi.post("/action/{name:path}")
+    @asgi.post("/action/{name:path}", dependencies=[Depends(ux.csrf_guard)])
     async def action_door(name: str, request: Request):
         return await _run_action(name, request)
 
-    @asgi.post("/act/{name:path}")
+    @asgi.post("/act/{name:path}", dependencies=[Depends(ux.csrf_guard)])
     async def act_door(name: str, request: Request):
         return await _run_action(name, request)
 

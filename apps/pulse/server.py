@@ -43,7 +43,7 @@ PACKAGE = Path(__file__).resolve().parent
 STATIC = PACKAGE / "static"
 
 try:
-    from fastapi import Request
+    from fastapi import Depends, Request
     from fastapi.responses import HTMLResponse, JSONResponse
     from fastapi.staticfiles import StaticFiles
     HAS_FASTAPI = True
@@ -279,7 +279,7 @@ def build():
         tree = _render_surface(app, "home")
         return _html_response(apply_html_document(wrap, tree))
 
-    @asgi.post("/action/{name:path}")
+    @asgi.post("/action/{name:path}", dependencies=[Depends(app.csrf_guard)])
     async def action_door(name: str, request: Request):
         args = await _parse_action_args(request)
         action_name = name

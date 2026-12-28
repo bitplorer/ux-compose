@@ -138,6 +138,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interface. Dev mode shows error texts and trace pages, and anyone on the same
   Wi-Fi could open them. For a phone or a container, add `--host 0.0.0.0`.
   `serve prod` still listens on every interface.
+- `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
+  `dependencies=[Depends(app.csrf_guard)]`. Put it on every POST route that acts
+  for the visitor; a route without it has no such check. The example in
+  `HOST.md` and the `/act` and `/action` doors of the four example apps have it
+  now, and answer 403 to a post from another site.
 - A page opened as `http://localhost:8080` or by the machine's network address
   works through `uxcompose serve dev` (#218). Channel refused every click there:
   the origin did not pass the browser's `Host` on. It does now, for HTTP and

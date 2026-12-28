@@ -367,6 +367,18 @@ class App:
         self.use_behavior()
         return self._behavior
 
+    @property
+    def csrf_guard(self):
+        """Channel's cross-site check, for a POST route of your own.
+
+        ``@asgi.post("/save", dependencies=[Depends(app.csrf_guard)])`` answers
+        403 to a request that another site may have sent. It is no login.
+        Raises without a Channel, and attaches none.
+        """
+        if self._channel is None:
+            raise RuntimeError("csrf_guard needs a Channel: call use_channel(asgi_app=...) before the route is made")
+        return self._channel.csrf_guard
+
     def doctor(self, paths=None, *, fail: bool = False):
         from ux_compose.doctor import doctor
         return doctor(paths, fail=fail, app=self)

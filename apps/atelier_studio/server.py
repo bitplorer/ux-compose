@@ -39,7 +39,7 @@ from ux_compose.htmx import Htmx
 from ux_dom import Document, XElement
 
 try:
-    from fastapi import FastAPI, Request
+    from fastapi import Depends, FastAPI, Request
     from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
     HAS_FASTAPI = True
 except ImportError:  # pragma: no cover
@@ -469,7 +469,7 @@ def build_asgi():
             raise RuntimeError(f"{name} refused: {getattr(result, 'error', None)}")
         return result
 
-    @asgi.post("/act/{action}")
+    @asgi.post("/act/{action}", dependencies=[Depends(UX.csrf_guard)])
     async def act(action: str, request: Request):
         raw_b = await request.body()
         ctype = request.headers.get("content-type") or ""

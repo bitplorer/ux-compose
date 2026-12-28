@@ -108,13 +108,15 @@ Page units stay `render()`. Extra endpoints are ordinary FastAPI routes on the
 same process `build()` returned.
 
 ```python
+from fastapi import Depends
+
 app, asgi, bundle = build(PACKAGE, document=document)
 
 @asgi.get("/api/health")
 def health():
     return {"ok": True}
 
-@asgi.post("/act/{name}")
+@asgi.post("/act/{name}", dependencies=[Depends(app.csrf_guard)])
 async def act(name: str, sku: str = ""):
     if name not in PUBLIC_ACTIONS:      # your allow-list: never fall through to capped actions
         return {"ok": False}
@@ -122,6 +124,11 @@ async def act(name: str, sku: str = ""):
     result = await app.submit_intent_async(name, mint=True, once=True, args={"sku": sku})
     return {"ok": bool(getattr(result, "ok", False))}
 ```
+
+`app.csrf_guard` answers 403 to a POST that another site may have sent. Put it
+on every POST route that acts for the visitor. A `<form>` on your own page
+passes; `fetch` with JSON sends `X-Channel: 1`. It is no login, and it needs a
+Channel.
 
 A bare `app.dispatch` has no visitor, so it cannot write per-visitor
 (session) state. Keep it for tests and scripts.

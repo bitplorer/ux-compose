@@ -43,7 +43,7 @@ def test_scaffold_requirements_resolve(tmp_path, monkeypatch):
     uv = shutil.which("uv")
     assert uv, "uv is required: this test resolves requirements.txt over the network"
     ref = fetchable_ref()
-    line = f"ux-compose @ git+{scaffold.COMPOSE_GIT}@{ref}"
+    line = f"ux-compose[serve] @ git+{scaffold.COMPOSE_GIT}@{ref}"
     monkeypatch.setattr(scaffold, "compose_requirement", lambda: (line, None))
     root = scaffold.create_app(tmp_path / "demo", name="demo")
     assert (root / "requirements.txt").read_text(encoding="utf-8").splitlines()[0] == line

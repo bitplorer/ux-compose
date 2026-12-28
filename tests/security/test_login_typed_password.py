@@ -7,15 +7,12 @@ The server still paints ``value=""``. ``data-ux-keep-value`` asks
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
-from pathlib import Path
 
 import pytest
 import uvicorn
@@ -23,38 +20,13 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from websockets.sync.client import connect
 
+from tests.chrome import chrome_bin
 from ux_compose import App
 from ux_compose.components.login import Login
 from ux_compose.wire.caps import register_live_channel
 
 _EMAIL = "you@atelier.test"
 _PASSWORD = "password12"
-
-
-def _chrome_bin() -> str:
-    """Real Chrome at major 155 or newer.
-
-    ``scripts/chrome_floor.py`` is the same check CI runs. A missing
-    browser fails the test. ``UX_KEEP_VALUE_REQUIRE_BROWSER=1`` only
-    changes that failure message. The tests fail either way. They do
-    not skip.
-    """
-    found = shutil.which("google-chrome") or shutil.which("google-chrome-stable")
-    if not found:
-        required = os.environ.get("UX_KEEP_VALUE_REQUIRE_BROWSER") == "1"
-        prefix = "UX_KEEP_VALUE_REQUIRE_BROWSER=1 and " if required else ""
-        pytest.fail(f"{prefix}Chrome is not on PATH")
-    script = Path(__file__).resolve().parents[2] / "scripts" / "chrome_floor.py"
-    result = subprocess.run(
-        [sys.executable, str(script), found],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "Chrome is below 155").strip()
-        pytest.fail(detail)
-    return found
 
 
 def _free_port() -> int:
@@ -118,7 +90,7 @@ class _Chrome:
         self.profile = tempfile.mkdtemp(prefix="ux-login-")
         self.proc = subprocess.Popen(
             [
-                _chrome_bin(),
+                chrome_bin(),
                 "--headless=new",
                 "--disable-gpu",
                 "--no-sandbox",

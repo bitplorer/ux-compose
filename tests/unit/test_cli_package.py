@@ -132,6 +132,7 @@ def test_file_set_is_an_allowlist_and_lists_every_exclusion(app, capsys):
     assert set(_excluded(out)) == {
         ".env",
         ".env.local",
+        ".gitignore",
         ".netrc",
         "id_rsa",
         "notes.txt",

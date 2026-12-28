@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 uvicorn = pytest.importorskip("uvicorn")
 
 from ux_compose.cli import serve_dev
-from ux_compose.cli.serve_dev import _ask_worker, _with_identity
+from ux_compose.cli.serve_dev import worker_state, _with_identity
 
 KEY = "ab" * 16
 
@@ -68,16 +68,16 @@ def serve():
 def test_our_worker_proves_itself(serve, monkeypatch):
     monkeypatch.setenv(serve_dev.WORKER_KEY_ENV, KEY)
     port = serve(_with_identity(page))
-    assert _ask_worker(port, KEY) == "ours"
+    assert worker_state(port, KEY) == "ours"
 
 
 def test_a_squatter_answering_every_path_is_foreign(serve):
-    assert _ask_worker(serve(page), KEY) == "foreign"
+    assert worker_state(serve(page), KEY) == "foreign"
 
 
 def test_a_worker_with_another_key_is_foreign(serve, monkeypatch):
     monkeypatch.setenv(serve_dev.WORKER_KEY_ENV, "cd" * 16)
-    assert _ask_worker(serve(_with_identity(page)), KEY) == "foreign"
+    assert worker_state(serve(_with_identity(page)), KEY) == "foreign"
 
 
 def test_a_squatter_relaying_the_probe_to_our_worker_is_foreign(serve, monkeypatch):
@@ -98,12 +98,12 @@ def test_a_squatter_relaying_the_probe_to_our_worker_is_foreign(serve, monkeypat
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": body})
 
-    assert _ask_worker(real, KEY) == "ours"
-    assert _ask_worker(serve(relay), KEY) == "foreign"
+    assert worker_state(real, KEY) == "ours"
+    assert worker_state(serve(relay), KEY) == "foreign"
 
 
 def test_nothing_listening_is_not_yet(serve):
-    assert _ask_worker(_free_port(), KEY) == "closed"
+    assert worker_state(_free_port(), KEY) == "closed"
 
 
 def test_the_identity_path_does_not_hide_the_app(serve, monkeypatch):

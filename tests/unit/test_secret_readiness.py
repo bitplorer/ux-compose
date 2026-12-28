@@ -1,6 +1,7 @@
 """A refused channel secret is one clear line, and serve dev shares one secret."""
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -14,6 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import pytest
 
+from ux_compose.cli.serve_channel import STANDBY_ENV
 from ux_compose.cli.serve_dev import dev_session_env
 from ux_compose.cli.serve_restart import write_restart_request
 from ux_compose.doctor import secret_readiness
@@ -142,8 +144,13 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
             return self.returncode
 
     def fake_spawn(cmd, *, cwd, extra_env=None, pass_fds=()):
-        spawned.append((cmd, dict(extra_env or {})))
-        return _Proc(len(spawned))
+        env = dict(extra_env or {})
+        spawned.append((cmd, env))
+        proc = _Proc(len(spawned))
+        if STANDBY_ENV in env and proc.returncode is None:  # it has loaded the app
+            with socket.create_connection(("127.0.0.1", int(env[STANDBY_ENV])), timeout=5) as line:
+                line.sendall(json.dumps({"key": env[serve_dev.WORKER_KEY_ENV], "error": "", "files": {}}).encode() + b"\n")
+        return proc
 
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)
     monkeypatch.setattr(serve_dev, "_stop", lambda *procs: None)
@@ -152,6 +159,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "clear_shared_state", lambda: True)
+    monkeypatch.setattr(serve_dev, "_ask_loaded", lambda port: None)
 
     def origin(*_a, **kwargs):
         assert kwargs["reset_contextvars"] is True
@@ -166,7 +174,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     finally:
         # A restart thread outliving its test would call the next test's patched hooks.
         for t in threading.enumerate():
-            if t.name in ("serve-dev-restart-channel", "serve-dev-restart-poll"):
+            if t.name == "serve-dev-channel":
                 t.join(timeout=10)
     return rc, spawned
 
@@ -193,7 +201,7 @@ def test_origin_answers_for_the_tunnel_and_the_names_the_developer_gave(tmp_path
     monkeypatch.setattr(tunnel, "wait_for_health", lambda *a, **k: "/")
     monkeypatch.setattr(tunnel, "start_tunnel", lambda *a, **k: handle)
     answered = []
-    monkeypatch.setattr(serve_dev, "make_origin_asgi", lambda *, hosts: answered.append(hosts))
+    monkeypatch.setattr(serve_dev, "make_origin_asgi", lambda *, hosts, gate: answered.append(hosts))
 
     def fake_origin(spawned):
         deadline = time.monotonic() + 5
@@ -237,19 +245,20 @@ def _jumping_clock(monkeypatch) -> None:
 
 
 def _restart_done(monkeypatch):
-    """An Event set when serve_dev releases a channel restart (after its last print)."""
+    """An Event set when serve_dev has answered a restart request (after its last print)."""
     import threading
 
     from ux_compose.cli import serve_dev
 
     done = threading.Event()
-    release = serve_dev.release_channel_restart
+    write = serve_dev.write_restart_result
 
-    def released(*args):
-        release(*args)
-        done.set()
+    def written(cwd, token, status):
+        write(cwd, token, status)
+        if status != "started":
+            done.set()
 
-    monkeypatch.setattr(serve_dev, "release_channel_restart", released)
+    monkeypatch.setattr(serve_dev, "write_restart_result", written)
     return done
 
 
@@ -310,7 +319,7 @@ def test_a_channel_that_dies_during_its_restart_ends_the_wait(tmp_path, monkeypa
     )
     err = capsys.readouterr().err
     assert rc == 0, err
-    assert "serve-dev: channel worker exited 3 on restart" in err
+    assert "It ended with exit code 3" in err
 
 
 def _watch(monkeypatch, ui_poll, restarting: bool) -> list:
@@ -372,7 +381,7 @@ def test_a_channel_restart_alone_does_not_stop_the_origin(monkeypatch):
 
 
 def test_a_stale_request_token_does_not_restart_the_channel(tmp_path, monkeypatch):
-    """The polled request file may hold a token from an earlier session. Only a new token restarts the channel, which clears the sqlite bag."""
+    """The polled request file may hold a token from an earlier session. Only a new token restarts the channel."""
     write_restart_request(str(tmp_path), "ab" * 16)
 
     def fake_origin(spawned):

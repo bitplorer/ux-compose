@@ -45,8 +45,8 @@ def test_client_morphs_on_reconnect():
 
 
 def test_client_keeps_polling_and_shows_wait_banner():
-    assert "function showFail" in CLIENT_JS
-    assert "function hideFail" in CLIENT_JS
+    assert "function workerAway" in CLIENT_JS
+    assert "function workerBack" in CLIENT_JS
     assert "waiting for ui worker" in CLIENT_JS
     assert "uxcompose-hmr-fail" in CLIENT_JS
     assert "if (n > 80) return;" not in CLIENT_JS

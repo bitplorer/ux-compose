@@ -252,6 +252,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `uxcompose serve dev` gives your actions new code. After a save an action ran
+  its old code, and nothing said so. Now a new Channel worker takes over when
+  nothing is open, and the stored state stays. A call, a stream or an action
+  that is open is not ended: the terminal and the page say that clicks still
+  run the old code. Code that does not start leaves the old worker up, and the
+  page shows the error with its file and line.
+- `uxcompose serve restart-channel` keeps the stored state; `--fresh` clears
+  it. It reports success only when the new worker answers, and says why when it
+  does not start. It reported success before the worker was up.
+- The bar "waiting for ui worker" also appears when the page's code has an
+  error. The page waited for it only after the worker was back.
 - Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/blob/a64171a/CHANGELOG.md) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/ca9c638/CHANGELOG.md).
   - ux-channel @ `a64171a`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
   - ux-behavior @ `ca9c638`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). **Security:** a Cap must name its action (#32).

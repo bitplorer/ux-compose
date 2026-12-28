@@ -10,10 +10,10 @@ from typing import Any
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
+    act,
     control,
     div,
     span,
@@ -25,8 +25,7 @@ from ux_compose import (
     article,
     ul,
     li,
-    form,
-    input_,
+    post_form,
     button,
     svg,
     path,
@@ -38,6 +37,8 @@ try:
     from ux_compose import scene, rise, fade
 except Exception:
     scene = rise = fade = None
+
+from ux_compose.visitor import current_subject
 
 
 CATALOG: list[dict[str, Any]] = [
@@ -135,8 +136,9 @@ class Cart(Component):
     # Session holds references, never a quantity: one sku per piece, so a count
     # is derived and prices come from CATALOG.
     dirty = MorphState("idle")
-    notice = RefState("")
-    lines = MorphState(())  # one sku per piece, per visitor
+    notice = MorphState("")  # a page read shows it too, so a form without the script has it
+    lines = MorphState(())  # one sku per piece, per visitor: nobody orders another's bag
+    reviewing = MorphState(False)
     MAX_ITEMS = 99
 
     def _rows(self) -> list[tuple[str, int]]:
@@ -178,14 +180,9 @@ class Cart(Component):
                         span(prod["name"], className="bag-line-name"),
                         span(f"× {qty} · {_money(prod['price'])}", className="bag-line-meta"),
                         span(_money(line_total), className="bag-line-sum"),
-                        form(
-                            input_(type="hidden", name="sku", value=sku),
+                        post_form(
                             button("Remove", type="submit", className="text-btn", **control("cart.remove", sku=sku)),
                             className="inline",
-                            method="post",
-                            action="/act/cart.remove",
-                            data_ux="1",
-                            data_target="#cart",
                         ),
                         className="bag-line",
                         id=f"bag-{sku}",
@@ -200,20 +197,39 @@ class Cart(Component):
                 )
             )
             kids.append(
-                form(
+                post_form(
                     button(
                         "Review order",
                         type="submit",
                         className="btn-primary",
                         **control("cart.open_checkout"),
                     ),
-                    method="post",
-                    action="/act/cart.open_checkout",
-                    data_ux="1",
-                    data_target="#stage",
                 )
             )
+            if self.reviewing:
+                kids.append(self._review(count))
         return aside(*kids, id="cart", className="bag", data_count=str(count))
+
+    def _review(self, count: int):
+        return div(
+            div(className="modal-scrim"),
+            div(
+                p("Order", className="kicker"),
+                h2("Place this order", id="confirm-title"),
+                p(f"{count} piece(s) · {_money(self.subtotal())}", className="modal-copy"),
+                div(
+                    act("cart.close_checkout", "Keep looking", kind="ghost"),
+                    act("cart.checkout", "Place order", kind="primary"),
+                    className="modal-actions",
+                ),
+                className="modal-panel",
+            ),
+            className="modal",
+            data_open="1",
+            role="dialog",
+            aria_modal="true",
+            aria_labelledby="confirm-title",
+        )
 
     @action(caps=())
     def add(self, sku: str = "linen-01"):
@@ -244,10 +260,28 @@ class Cart(Component):
         if not self._rows():
             self.notice = "Bag is empty"
             return update_with(self, extra_ops=[notify("Bag is empty")])
+        self.reviewing = True
         return update_with(self)
 
-    @action(caps=("orders.place",))
+    @action(caps=())
+    def close_checkout(self):
+        self.reviewing = False
+        return update_with(self)
+
+    def may_order(self) -> bool:
+        """Who may place an order. This shop has no login, so every visitor may.
+
+        The Cap only says that the page offered the button to this visitor. Ask your
+        own login here: a role can be gone since the page was painted.
+        """
+        return current_subject() is not None
+
+    @action(caps=("orders.place",), once=True)
     def checkout(self):
+        self.reviewing = False
+        if not self.may_order():
+            self.notice = "You may not place orders"
+            return update_with(self)
         if not self._rows():
             self.notice = "Bag is empty"
             return update_with(self, extra_ops=[notify("Bag is empty")])
@@ -264,71 +298,6 @@ class Cart(Component):
         return update_with(self, plan, extra_ops=[notify("Order placed")])
 
 
-class ConfirmModal(Component):
-    id = "confirm_modal"
-    open = MorphState(False)
-    title = RefState("Place this order")
-    body = RefState("")
-
-    def render(self):
-        if not self.open:
-            return div(id=self.id, className="modal", hidden=True, data_open="0")
-        return div(
-            div(className="modal-scrim"),
-            div(
-                p("Order", className="kicker"),
-                h2(str(self.title), id="confirm-title"),
-                p(str(self.body), className="modal-copy"),
-                div(
-                    form(
-                        button(
-                            "Keep looking",
-                            type="submit",
-                            className="btn-ghost",
-                            **control("confirm_modal.close"),
-                        ),
-                        method="post",
-                        action="/act/confirm_modal.close",
-                        data_ux="1",
-                        data_target="#stage",
-                    ),
-                    form(
-                        button(
-                            "Place order",
-                            type="submit",
-                            className="btn-primary",
-                            **control("cart.checkout"),
-                        ),
-                        method="post",
-                        action="/act/cart.checkout",
-                        data_ux="1",
-                        data_target="#stage",
-                    ),
-                    className="modal-actions",
-                ),
-                className="modal-panel",
-            ),
-            id=self.id,
-            className="modal",
-            data_open="1",
-            role="dialog",
-            aria_modal="true",
-            aria_labelledby="confirm-title",
-        )
-
-    @action(caps=())
-    def open_modal(self, title: str = "Place this order", body: str = ""):
-        self.open = True
-        self.title = title
-        self.body = body
-        return update_with(self)
-
-    @action(caps=())
-    def close(self):
-        self.open = False
-        return update_with(self)
-
-
 def catalog_grid():
     cards = []
     for prod in CATALOG:
@@ -341,18 +310,13 @@ def catalog_grid():
                     className="card-head",
                 ),
                 p(prod["line"], className="card-line"),
-                form(
-                    input_(type="hidden", name="sku", value=prod["sku"]),
+                post_form(
                     button(
                         "Add to bag",
                         type="submit",
                         className="btn-secondary",
                         **control("cart.add", sku=prod["sku"]),
                     ),
-                    method="post",
-                    action="/act/cart.add",
-                    data_ux="1",
-                    data_target="#cart",
                 ),
                 className=f"card tone-{prod['tone']}",
                 id=f"item-{prod['sku']}",

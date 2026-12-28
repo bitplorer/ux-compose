@@ -152,9 +152,11 @@ one-time code, card data or a file).
   visitor through the whole app, so your login and access checks run again, and a
   redirect or an error of the page is what the visitor gets. A page that counts its
   views counts that one too.
+- The page after a success is a new page read. What it should say ("Order placed") goes
+  into `MorphState`: a page read shows `RefState` as it was declared.
 - **A Cap is not a permission check.** It says that this page offered this action to
   this visitor. Check role and ownership in the action as well: both can change while
-  the page is open.
+  the page is open. `may_order()` in `apps/atelier_shop/shop.py` is such a check.
 - The visitor can read what the form holds, the bound values too. They cannot change them.
 - `@action(once=True)` is for what must happen one time, such as placing an order: a
   second click gets the first answer. Several workers need `REDIS_URL` for that; without

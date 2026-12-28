@@ -6,11 +6,8 @@ One Document owns the HTML shell.
 """
 from __future__ import annotations
 
-import json
-import re
 from pathlib import Path
-from typing import Any, Optional
-from urllib.parse import parse_qs
+from typing import Any
 
 from ux_compose import (
     App,
@@ -40,132 +37,16 @@ from ux_compose.live_client import CHANNEL_JS_URL
 from ux_dom import Document, XElement
 
 try:
-    from fastapi import FastAPI, Request
-    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+    from fastapi import FastAPI
+    from fastapi.responses import FileResponse, HTMLResponse, Response
     HAS_FASTAPI = True
 except ImportError:  # pragma: no cover
     HAS_FASTAPI = False
     FastAPI = None  # type: ignore
 
 
-_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _STATIC = Path(__file__).resolve().parent / "static"
 _IDIOMORPH = _STATIC / "idiomorph.min.js"
-
-# Live Cap: these names go through submit_intent, not Host-internal dispatch.
-MINT = {
-    "liveorder.place_minted", "cart.checkout", "checkout.place", "desk_close.close_quarter",
-    # Gated in 0.2.0 (server state / user content): host mints the Cap.
-    "stock.sell", "stock.restock", "signup.submit", "comments.post", "chat.send",
-}
-REFUSE = {
-    "liveorder.place",
-    "confirm.confirm",
-    "demomodal.confirm",
-    "signup.create_account",
-    "wizard.place",
-    "table.bulk_archive",
-    "counter.reset",
-    "otpgate.verify",
-    "coupon.redeem",
-    "comments.moderate",
-    "stepper.finish",
-    "settings.wipe",
-    "desk_close.wipe",
-}
-# Host routing keys — never forwarded into @action kwargs.
-HOST_KEYS = {"action", "submit", "slug", "target"}
-
-
-def _clean_args(args: dict[str, Any]) -> dict[str, Any]:
-    clean: dict[str, Any] = {}
-    for k, v in (args or {}).items():
-        if not isinstance(k, str) or not _IDENT.match(k):
-            continue
-        if k in HOST_KEYS:
-            continue
-        if isinstance(v, (list, tuple)):
-            v = v[0] if v else ""
-        clean[k] = v
-    return clean
-
-
-def _slug_for_action(name: str) -> Optional[str]:
-    """Map ``component.verb`` to a catalog slug without relying on Referer."""
-    cid = (name or "").split(".", 1)[0]
-    if cid.startswith("desk_"):
-        return "pulseboard"
-    if cid in {"cart", "confirm_modal"}:
-        return "shop"
-    for row in PATTERNS:
-        if getattr(row["component"], "id", "") == cid:
-            return row["slug"]
-        for cls in row.get("companions") or ():
-            if getattr(cls, "id", "") == cid:
-                return row["slug"]
-    return None
-
-
-def _parse_multipart(ctype: str, raw: bytes) -> dict[str, Any]:
-    m = re.search(r"boundary=([^;]+)", ctype or "", re.I)
-    if not m:
-        return {}
-    boundary = m.group(1).strip().strip('"')
-    if not boundary:
-        return {}
-    sep = b"--" + boundary.encode("ascii", "replace")
-    out: dict[str, Any] = {}
-    for part in raw.split(sep):
-        part = part.lstrip(b"\r\n")
-        if not part or part == b"--" or part.startswith(b"--"):
-            continue
-        header, sep2, body_p = part.partition(b"\r\n\r\n")
-        if not sep2:
-            header, sep2, body_p = part.partition(b"\n\n")
-        if not sep2:
-            continue
-        hm = re.search(br'name="([^"]+)"', header)
-        if not hm:
-            continue
-        name = hm.group(1).decode("utf-8", "replace")
-        if body_p.endswith(b"--"):
-            body_p = body_p[:-2]
-        body_p = body_p.rstrip(b"\r\n")
-        out[name] = body_p.decode("utf-8", "replace")
-    return out
-
-
-def _sniff_multipart(raw: bytes) -> dict[str, Any]:
-    if not raw.startswith(b"--"):
-        return {}
-    first = raw.split(b"\r\n", 1)[0].split(b"\n", 1)[0]
-    if first.endswith(b"--") or len(first) < 4:
-        return {}
-    boundary = first[2:].decode("ascii", "replace")
-    return _parse_multipart(f"multipart/form-data; boundary={boundary}", raw)
-
-
-def _parse_action_args(ctype: str, raw: bytes) -> dict[str, Any]:
-    original = ctype or ""
-    kind = original.lower()
-    raw = raw or b""
-    args: dict[str, Any] = {}
-    if "application/json" in kind:
-        try:
-            body_j = json.loads(raw.decode("utf-8") or "{}")
-            if isinstance(body_j, dict):
-                args = dict(body_j)
-        except Exception:
-            args = {}
-    elif "multipart/form-data" in kind:
-        args = _parse_multipart(original, raw)
-    else:
-        parsed = parse_qs(raw.decode("utf-8", errors="replace"), keep_blank_values=True)
-        args = {k: (v[0] if v else "") for k, v in parsed.items()}
-        if args and not any(_IDENT.match(k) for k in args):
-            args = _sniff_multipart(raw) or args
-    return _clean_args(args)
-
 
 def _document():
     return Document(
@@ -235,6 +116,7 @@ def _wrap_get(*main_kids: Any, flash: str = ""):
         *main_kids,
         foot(),
         toast_host(),
+        script(src=CHANNEL_JS_URL),
     )
 
 
@@ -265,38 +147,28 @@ def _pattern_widget(slug: str):
     return row, widget
 
 
-def _pattern(slug: str, *, flash: str = ""):
+def _pattern(slug: str):
     row, widget = _pattern_widget(slug)
     if row is None or widget is None:
         return _index(flash="Unknown pattern")
     parts = pattern_page(row, widget)
-    return _wrap_get(div(*parts, className="wrap"), script(src=CHANNEL_JS_URL), flash=flash)
+    return _wrap_get(div(*parts, className="wrap"))
 
 
-def _pulseboard(*, room: str = "overview", flash: str = ""):
+def _pulseboard(*, room: str = "overview"):
     stage = pulseboard_compose(room=room, atelier=True, prefix="/pulseboard")
-    flash_nodes = []
-    if flash:
-        from ux_compose import p as p_tag
-
-        flash_nodes = [p_tag(flash, className="status status-ok", role="status")]
     return DOCUMENT(
         stage,
-        *flash_nodes,
         script(src=CHANNEL_JS_URL),
         script(src="/pulseboard/static/pulseboard.js"),
     )
 
 
-def _shop(*, flash: str = "") -> str:
-    from ux_compose import aside, h1, p, section
+def _shop() -> str:
+    from ux_compose import h1, p, section
 
     cart = _inst("cart")
-    modal = _inst("confirm_modal")
-    cart_tree = cart.render() if cart is not None else aside(id="cart")
-    modal_tree = modal.render() if modal is not None else div(id="confirm_modal", hidden=True)
-    flash_nodes = [p(flash, className="status status-ok", role="status")] if flash else []
-    stage = div(catalog_grid(), cart_tree, id="stage", className="layout")
+    stage = div(catalog_grid(), cart.render(), id="stage", className="layout")
     inner = (
         section(
             p("Product app", className="kicker"),
@@ -308,77 +180,9 @@ def _shop(*, flash: str = "") -> str:
             ),
             className="hero",
         ),
-        *flash_nodes,
         stage,
     )
-    return _wrap_get(div(*inner, className="wrap"), modal_tree, flash="")
-
-
-def _wants_fragment(request: Optional[Any]) -> bool:
-    if request is None:
-        return False
-    hx = request.headers.get("hx-request") or request.headers.get("HX-Request")
-    return str(hx).lower() in {"1", "true", "yes"}
-
-
-def _wants_ops(request: Optional[Any]) -> bool:
-    if request is None:
-        return False
-    if str(request.headers.get("x-ux-ops") or "").lower() in {"1", "true", "yes"}:
-        return True
-    accept = (request.headers.get("accept") or "").lower()
-    return "application/json" in accept and "text/html" not in accept
-
-
-def _collect_ops(bucket: list, result: Any) -> None:
-    if result is None:
-        return
-    if isinstance(result, (list, tuple)):
-        bucket.extend(result)
-        return
-    extra = getattr(result, "ops", None)
-    if extra:
-        bucket.extend(extra)
-
-
-def _fragment(slug: Optional[str]) -> str:
-    """Stage-only HTML for JSON fallback / HTMX. Never the full document."""
-    if slug == "pulseboard":
-        return html_of(pulseboard_compose(room="overview", atelier=True, prefix="/pulseboard"))
-    if slug == "shop":
-        cart = _inst("cart")
-        modal = _inst("confirm_modal")
-        stage = div(
-            catalog_grid(),
-            cart.render() if cart is not None else "",
-            id="stage",
-            className="layout",
-        )
-        return html_of(stage) + html_of(modal.render() if modal is not None else "")
-    if slug:
-        row, widget = _pattern_widget(slug)
-        if widget is None:
-            return ""
-        return html_of(div(widget, id="stage", className="stage"))
-    return ""
-
-
-def _is_public_action(ux, name: str) -> bool:
-    """Allow-list for the /act fall-through: only @action(caps=()) dispatches.
-
-    Capped names must go through the Channel (MINT / REFUSE). Anything else,
-    including unknown names, is refused, so a missed name cannot become an
-    anonymous HTTP bypass.
-    """
-    try:
-        cid, meth = str(name).rsplit(".", 1)
-        inst = ux.behavior.get(cid)
-    except (ValueError, KeyError):
-        return False
-    fn = getattr(inst, meth, None)
-    if not callable(fn) or not getattr(fn, "_ux_behavior_action", False):
-        return False
-    return not tuple(getattr(fn, "_ux_behavior_caps", ()) or ())
+    return _wrap_get(div(*inner, className="wrap"))
 
 
 def build_asgi():
@@ -466,112 +270,6 @@ def build_asgi():
         if not css.is_file():
             return Response(status_code=404)
         return FileResponse(css, media_type="text/css")
-
-    async def _as_visitor(name: str, /, **args):  # positional-only: a form field may be called "name"
-        """Run *name* as this request's visitor: a once Cap bound to them."""
-        result = await UX.submit_intent_async(name, mint=True, once=True, args=args)
-        if not getattr(result, "ok", False):
-            raise RuntimeError(f"{name} refused: {getattr(result, 'error', None)}")
-        return result
-
-    @asgi.post("/act/{action}")
-    async def act(action: str, request: Request):
-        raw_b = await request.body()
-        ctype = request.headers.get("content-type") or ""
-        args = _parse_action_args(ctype, raw_b)
-        referer = request.headers.get("referer") or ""
-        slug = None
-        if "/pulseboard" in referer:
-            slug = "pulseboard"
-        elif "/shop" in referer:
-            slug = "shop"
-        else:
-            m = re.search(r"/p/([A-Za-z0-9_-]+)", referer)
-            if m:
-                slug = m.group(1)
-        if not slug:
-            slug = _slug_for_action(action)
-        flash = ""
-        name = action
-        last_ops: list[Any] = []
-        try:
-            if name == "cart.open_checkout":
-                _collect_ops(last_ops, await _as_visitor("cart.open_checkout"))
-                cart = _inst("cart")
-                total = cart.subtotal() if cart is not None else 0
-                n = sum(q for _, q in cart._rows()) if cart is not None else 0
-                _collect_ops(
-                    last_ops,
-                    await _as_visitor(
-                        "confirm_modal.open_modal",
-                        title="Place this order",
-                        body=f"{n} piece(s) · {total}. The host will mint a Cap for checkout.",
-                    ),
-                )
-                slug = "shop"
-            elif name in MINT:
-                intent_name = "liveorder.place" if name == "liveorder.place_minted" else name
-                once = intent_name in {
-                    "liveorder.place",
-                    "cart.checkout",
-                    "checkout.place",
-                }
-                result = await UX.submit_intent_async(
-                    intent_name, mint=True, once=once, args=args
-                )
-                _collect_ops(last_ops, result)
-                ok = bool(getattr(result, "ok", False))
-                if not ok:
-                    flash = "Refused — no Cap."
-                    if intent_name == "liveorder.place":
-                        _collect_ops(last_ops, await _as_visitor("liveorder.mark_refused", reason="no Cap"))
-                else:
-                    if name == "cart.checkout":
-                        _collect_ops(last_ops, await _as_visitor("confirm_modal.close"))
-                        flash = "Order placed."
-                        slug = "shop"
-            elif name in REFUSE:
-                result = await UX.submit_intent_async(name, mint=False, args=args)
-                _collect_ops(last_ops, result)
-                ok = bool(getattr(result, "ok", False))
-                flash = "Placed." if ok else "Refused — no Cap."
-                if not ok and name == "liveorder.place":
-                    _collect_ops(last_ops, await _as_visitor("liveorder.mark_refused", reason="no Cap"))
-                if not ok and name == "desk_close.wipe":
-                    _collect_ops(last_ops, await _as_visitor("desk_close.mark_refused", reason="no Cap"))
-            elif _is_public_action(UX, name):
-                _collect_ops(last_ops, await _as_visitor(name, **args))
-            else:
-                flash = "Refused — not a public action."
-
-        except Exception as exc:
-            flash = str(exc)
-        if _wants_ops(request):
-            from ux_compose.wire.caps import ops_to_wire
-
-            return JSONResponse(
-                {
-                    "ok": True,
-                    "ops": ops_to_wire(last_ops),
-                    "flash": flash,
-                    "slug": slug,
-                    "html": _fragment(slug),
-                }
-            )
-        if _wants_fragment(request):
-            return HTMLResponse(_fragment(slug))
-        if slug == "pulseboard":
-            room = "overview"
-            if "/pipeline" in referer:
-                room = "pipeline"
-            elif "/signals" in referer:
-                room = "signals"
-            return _html_response(_pulseboard(room=room, flash=flash))
-        if slug == "shop":
-            return _html_response(_shop(flash=flash))
-        if slug:
-            return _html_response(_pattern(slug, flash=flash))
-        return _html_response(_index(flash=flash))
 
     @asgi.get("/doctor")
     def doctor_endpoint():

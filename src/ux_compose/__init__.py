@@ -36,6 +36,7 @@ from ux_compose.author import (
     status,
 )
 from ux_compose.attach_notes import AttachNote, attach_notes
+from ux_compose.visitor import current_user, sign_in, sign_out
 
 from ux_motion import scene, fade, rise, slide  # type: ignore
 
@@ -109,6 +110,9 @@ __all__ = [
     "action",
     "bind",
     "control",
+    "current_user",
+    "sign_in",
+    "sign_out",
     "notify",
     "update_with",
     "morph_play",

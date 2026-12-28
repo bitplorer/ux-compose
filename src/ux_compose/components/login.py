@@ -4,7 +4,10 @@ Show/Hide and tab switches attach live form values onto MorphState *before*
 the morph, so email and name paint with ``value=``. The password is never
 stored: ``submit`` authenticates with the posted value and drops it.
 
-MorphState: ``mode``, ``show_password``, ``submitting``, ``authed``, ``error_dirty``.
+Who is signed in is not kept here: ``submit`` calls ``sign_in`` and ``logout``
+calls ``sign_out``, and the card shows what ``current_user()`` says.
+
+MorphState: ``mode``, ``show_password``, ``submitting``, ``error_dirty``.
 MorphState (per visitor): ``email``, ``name``. RefState: field/form errors.
 Caps: ``auth.login`` / ``auth.signup`` on ``submit``. Reveal and mode are public.
 A11y: label ``html_for`` ↔ control ``id``; ``aria-invalid`` + ``aria-describedby``
@@ -20,6 +23,7 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 from __future__ import annotations
 
+import logging
 from typing import NamedTuple
 
 from ux_compose.component import Component
@@ -29,7 +33,10 @@ from ux_compose import (
     RefState,
     action,
     bind,
+    current_user,
     notify,
+    sign_in,
+    sign_out,
     update_with,
     div,
     span,
@@ -43,12 +50,16 @@ from ux_compose import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 class AuthDecision(NamedTuple):
     """Return value of ``Login.authenticate``."""
 
     ok: bool
     message: str = ""
     blocked: bool = False
+    user_id: str | int = ""
 
 
 def _email_ok(value: str) -> bool:
@@ -66,17 +77,17 @@ def _password_ok(value: str, *, signup: bool) -> bool:
 
 
 class Login(Component):
-    """Sign-in / sign-up card. Copy, ``app.add(Login)``, or subclass.
+    """Sign-in / sign-up card. Copy or subclass, and write ``authenticate()``.
 
     Chrome and values are MorphState. Field errors are RefState. Submit
     spends ``auth.login`` / ``auth.signup``. Reveal and mode switches are
     public — they attach typed values, then morph.
 
-    Demo stand-in: any valid email/password signs in; ``@blocked.test``
-    fails closed. Override ``authenticate()`` in the product.
+    Until ``authenticate()`` is written nobody can sign in.
     """
 
     id = "login"
+    after = ""  # the path to load after a sign-in; "" is this page again
     _SEAMS = {}
 
     class_card = (
@@ -148,7 +159,6 @@ class Login(Component):
     mode = MorphState("login")
     show_password = MorphState(False)
     submitting = MorphState(False)
-    authed = MorphState(False)
     error_dirty = MorphState("idle")
 
     email = MorphState("", validate=lambda e: str(e)[:255])  # raw, unstripped: length 255 iff cut (RFC 5321 max is 254); submit refuses it
@@ -159,42 +169,40 @@ class Login(Component):
     err_form = RefState("")
 
     @staticmethod
-    def Accept(message: str = "") -> AuthDecision:
-        return AuthDecision(True, message)
+    def Accept(user_id: str | int) -> AuthDecision:
+        """``user_id`` is what ``current_user()`` gives from now on."""
+        return AuthDecision(True, user_id=user_id)
 
     @staticmethod
     def Reject(message: str, *, blocked: bool = False) -> AuthDecision:
         return AuthDecision(False, message, blocked)
 
     def authenticate(self, *, email: str, password: str, name: str, signup: bool) -> AuthDecision:
-        """Host seam. Validation has already passed.
+        """Write this one: look the user up, check the password, ``Accept`` the user's id.
 
-        Demo: ``you@blocked.test`` is refused. Everything else that passed
-        field checks is accepted. Replace with a real authenticator.
+        The form of the values has been checked already. The sign-in guide
+        (docs/guides/SIGN_IN.md) has a whole example.
         """
-        if email.lower().endswith("@blocked.test"):
-            return self.Reject(
-                "This account is not allowed to sign in.",
-                blocked=True,
-            )
-        return self.Accept("Account created" if signup else "Signed in")
+        logger.warning("%s.authenticate() is not written, so nobody can sign in", type(self).__name__)
+        return self.Reject("Signing in is not set up yet.")
+
+    def greeting(self, user_id: str | int) -> str:
+        """The line under "You're in". Show the name here, once you can look it up."""
+        return "You are signed in."
 
     def render(self, *, shell=None, **slots):
         arrange_slots(self, seams=getattr(self, '_SEAMS', {}), shell=shell, **slots)
-        if bool(self.authed):
-            return self._render_success()
+        user = current_user()
+        if user is not None:
+            return self._render_success(user)
         return self._render_card()
 
-    def _render_success(self):
-        email = str(self.email or "")
+    def _render_success(self, user):
         return wrap_in_card(self,
             div(
                 span("In", className=self.class_mark),
                 h1("You're in", className=self.class_title + " mt-4"),
-                p(
-                    f"Signed in as {email}" if email else "Session started.",
-                    className=self.class_lede,
-                ),
+                p(self.greeting(user), className=self.class_lede),
                 button(
                     "Sign out",
                     type="button",
@@ -490,15 +498,8 @@ class Login(Component):
                 extra_ops=[notify("Sign-in blocked" if decision.blocked else decision.message)],
             )
 
-        self.authed = True
-        self.show_password = False
-        msg = decision.message or ("Account created" if is_signup else "Signed in")
-        return update_with(self, extra_ops=[notify(msg)])
+        return sign_in(decision.user_id, to=self.after)
 
     @action(caps=("auth.logout",))
     def logout(self):
-        self.authed = False
-        self._clear_errors()
-        self.mode = "login"
-        self.show_password = False
-        return update_with(self, extra_ops=[notify("Signed out")])
+        return sign_out()

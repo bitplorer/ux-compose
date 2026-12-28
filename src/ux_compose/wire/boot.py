@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+from functools import partial
 from typing import Any
 
 from ux_compose import visitor
@@ -67,10 +68,11 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
     """Caps run only for the visitor they were minted for.
 
     The Channel principal is the request's subject (``visitor.resolve``):
-    the logged-in user, else the signed anonymous visitor. On a real ASGI
-    app, ``VisitorMiddleware`` binds the same subject for page renders,
-    reads session state as that visitor (``reading_as``, or ``no_visitor``
-    without one), and mints the visitor cookie.
+    the host's logged-in user, else the sign-in or the anonymous visitor of the
+    signed cookie. On a real ASGI app, ``VisitorMiddleware`` finds it once per
+    request, reads session state as that visitor (``reading_as``, or
+    ``no_visitor`` without one), and sets the cookie. ``sign_in`` keeps its
+    records in the Channel's state store.
     """
     from ux_channel.host.ssr_state import no_visitor, reading_as
 
@@ -79,7 +81,9 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
     key = visitor_key(channel)
 
     def principal(request: Any) -> Any:
-        return principal_for(visitor.resolve(key, getattr(request, "scope", None) or {}))
+        scope = getattr(request, "scope", None) or {}
+        visit = scope.get(visitor.SCOPE_KEY) or visitor.resolve(key, scope)
+        return principal_for(visit.subject, visit.user)
 
     def reading(subject: str | None) -> Any:
         return reading_as(subject) if subject else no_visitor()
@@ -90,8 +94,14 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
 
         # Innermost (add_middleware inserts outermost): it must see scope["user"]
         # from an AuthenticationMiddleware added before use_channel.
+        sign_ins = visitor.SignIns(
+            key,
+            channel.state,
+            partial(channel.revoke_subject, for_good=True),
+            channel.config.session_ttl_s,
+        )
         asgi.user_middleware.append(
-            Middleware(visitor.VisitorMiddleware, key=key, reading=reading)
+            Middleware(visitor.VisitorMiddleware, key=key, reading=reading, sign_ins=sign_ins)
         )
 
 

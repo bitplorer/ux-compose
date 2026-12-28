@@ -1,11 +1,18 @@
-"""Visitor identity: who a page's Caps are minted for.
+"""Visitor identity: who a page's Caps are minted for, and who is signed in.
 
-Every visitor gets a subject. A logged-in user is ``scope["user"].identity``
-(Starlette ``AuthenticationMiddleware``, the identity port). Anyone else is
-an anonymous visitor ``anon:<random>`` that the server mints and signs into
-an HttpOnly cookie. The client never chooses it: a GET or HEAD with a
-missing, malformed or forged cookie gets a new visitor. Any other request
-without a valid cookie has no subject, so per-visitor writes fail closed.
+Every visitor gets a subject. Without a sign-in it is an anonymous visitor
+``anon:<random>`` that the server mints and signs into an HttpOnly cookie. The
+client never chooses it: a GET or HEAD with a missing, malformed or forged
+cookie gets a new visitor. Any other request without a valid cookie has no
+subject, so per-visitor writes fail closed.
+
+``sign_in(user_id)`` in an action keeps a record on the server and gives the
+browser a new cookie with a random secret. The subject is ``in:`` and the hash
+of that secret: a Cap, a ticket or a log line names the sign-in and cannot open
+it. ``sign_out()`` removes the record and ends everything the subject could do.
+
+A host with its own sign-in uses Starlette's ``AuthenticationMiddleware`` (the
+identity port): then ``scope["user"].identity`` is the subject and the user.
 
 ``VisitorMiddleware`` binds the subject for the request so ``wire.caps``
 mints each page Cap with ``sub=<subject>``, and sets the cookie on the
@@ -18,31 +25,171 @@ No ``ux_channel`` import here; the signing key is derived in ``wire/``.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
+import json
+import logging
 import secrets
+import time
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
+from dataclasses import dataclass
 from http.cookies import CookieError, SimpleCookie
-from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional
+from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional, Union
+
+logger = logging.getLogger(__name__)
 
 COOKIE = "uxc_visitor"
 HOST_COOKIE = "__Host-" + COOKIE
+SCOPE_KEY = "ux_compose.visit"
 _ANON = "anon:"
+_IN = "in:"
+_DAY = 24 * 3600
 
-_subject: ContextVar[Optional[str]] = ContextVar("ux_compose_visitor_subject", default=None)
-_peer: ContextVar[Any] = ContextVar("ux_compose_visitor_peer", default=None)
+UserId = Union[str, int]
+
+
+@dataclass
+class Visit:
+    """Who one request is from. ``sign_in`` and ``sign_out`` change it."""
+
+    subject: Optional[str] = None
+    user: Optional[UserId] = None
+    peer: Any = None
+    # The host's AuthenticationMiddleware names the user, so it owns the sign-in.
+    by_host: bool = False
+    # How ``sign_in`` reaches the server's records; None where no cookie can be set.
+    sign_ins: Optional["SignIns"] = None
+    cookie: Optional[tuple[str, Optional[int]]] = None  # (value, max age) to send
+    answered: bool = False
+
+
+_visit: ContextVar[Optional[Visit]] = ContextVar("ux_compose_visit", default=None)
 
 
 def current_subject() -> Optional[str]:
     """Subject bound for this request, or None outside one."""
-    return _subject.get()
+    visit = _visit.get()
+    return visit.subject if visit is not None else None
 
 
 def current_peer() -> Any:
     """``scope["client"]`` of this request, or None outside one."""
-    return _peer.get()
+    visit = _visit.get()
+    return visit.peer if visit is not None else None
+
+
+def current_user() -> Optional[UserId]:
+    """The user who is signed in, as ``sign_in`` got it, or None. In a page and in an action."""
+    visit = _visit.get()
+    return visit.user if visit is not None else None
+
+
+def sign_in(user_id: UserId, *, to: str = "", days: float = 30) -> Any:
+    """Sign the visitor in as ``user_id``, in an action, after you checked the password.
+
+    ``return sign_in(user.id)`` loads the page again, or the path ``to``. The
+    visitor gets a new id, so its stored state starts empty. The sign-in ends
+    after ``days``, or earlier after ``session_ttl_s`` (a channel setting, a week)
+    without a visit.
+    """
+    if isinstance(user_id, bool) or not isinstance(user_id, (str, int)) or user_id == "":
+        raise TypeError(f"sign_in needs the user's id, a text or a number, got {type(user_id).__name__}")
+    if not days > 0:
+        raise ValueError("sign_in: days must be more than 0")
+    visit, sign_ins = _changeable("sign_in")
+    _end(visit, sign_ins)
+    visit.subject, value = sign_ins.open(user_id, days * _DAY)
+    visit.user, visit.cookie = user_id, (value, int(days * _DAY))
+    return _load(to)
+
+
+def sign_out(*, to: str = "") -> Any:
+    """Sign the visitor out, in an action: ``return sign_out()``.
+
+    Its open connections close, and its Caps and tickets stop working. Without a
+    sign-in it only loads the page.
+    """
+    _end(*_changeable("sign_out"))
+    return _load(to)
+
+
+def _changeable(call: str) -> tuple[Visit, "SignIns"]:
+    visit = _visit.get()
+    if visit is not None and visit.by_host:
+        raise RuntimeError(
+            f"{call}() cannot change a user that your AuthenticationMiddleware signs in: do it there, or remove it"
+        )
+    if visit is None or visit.sign_ins is None:
+        raise RuntimeError(f"{call}() needs the visitor's request: call it in an @action that a page runs")
+    if visit.answered:
+        raise RuntimeError(f"{call}() came after the answer was sent, so the browser cannot get its new cookie")
+    return visit, visit.sign_ins
+
+
+def _end(visit: Visit, sign_ins: "SignIns") -> None:
+    if visit.user is None:
+        return
+    old = visit.subject
+    sign_ins.forget(old)
+    # From here on the visitor is out, also if ending the connections fails below.
+    visit.subject, value = new_visitor(sign_ins.key)
+    visit.user, visit.cookie = None, (value, None)
+    sign_ins.revoke(old)
+
+
+def _load(to: str) -> Any:
+    """Load ``to``, or this page again. ``to`` may come from the address, so only a path of this site counts."""
+    from ux_behavior.ops import Op
+
+    ok = to.startswith("/") and to.isprintable() and not to.startswith("//") and "\\" not in to
+    return Op("nav", "push", {"href": to if ok else "/" if to else ""})
+
+
+class SignIns:
+    """The server's records of who is signed in, in the Channel's state store."""
+
+    def __init__(self, key: bytes, store: Any, revoke: Callable[[str], None], idle_s: float) -> None:
+        self.key, self.store, self.revoke = key, store, revoke
+        self.idle_s = idle_s  # 0: only the end counts
+
+    @staticmethod
+    def _slot(subject: str) -> str:
+        return "sign-in/" + subject
+
+    def _ttl(self, record: Any) -> float:
+        left = max(record["end"] - time.time(), 1) if record else 1
+        return min(left, self.idle_s) if self.idle_s else left
+
+    def open(self, user: UserId, longest_s: float) -> tuple[str, str]:
+        """``(subject, cookie value)`` of a new sign-in."""
+        name = _IN + secrets.token_urlsafe(32)
+        subject = _subject_of(name)
+        now = time.time()
+        record = {"user": user, "end": now + longest_s, "seen": now}
+        self.store.set(self._slot(subject), record, ttl_s=self._ttl(record))
+        return subject, f"{name}.{_sign(self.key, name)}"
+
+    def user(self, subject: str) -> Optional[UserId]:
+        """Who this sign-in is, or None when it has ended. Counts as a visit."""
+        record = self.store.get(self._slot(subject))
+        now = time.time()
+        if not record or record["end"] <= now:
+            return None
+        # A write for every request would be too many: a tenth of the time is exact enough.
+        if self.idle_s and now - record["seen"] > self.idle_s / 10:
+            # change(), not set(): a sign-out that comes first must stay.
+            self.store.change(self._slot(subject), lambda r: r and {**r, "seen": now}, ttl_s=self._ttl)
+        return record["user"]
+
+    def forget(self, subject: str) -> None:
+        self.store.delete(self._slot(subject))
+
+
+def _subject_of(name: str) -> str:
+    return _IN + hashlib.sha256(name.encode("ascii")).hexdigest()
 
 
 def _sign(key: bytes, visitor: str) -> str:
@@ -57,12 +204,17 @@ def new_visitor(key: bytes) -> tuple[str, str]:
 
 
 def verify(key: bytes, value: Optional[str]) -> Optional[str]:
-    """The visitor a cookie value names, or None unless its signature holds."""
+    """The subject a cookie value names, or None unless its signature holds.
+
+    An ``in:`` subject may have ended: ``SignIns.user`` knows.
+    """
     visitor, sep, mac = (value or "").rpartition(".")
     # compare_digest raises TypeError on non-ASCII str: a forged cookie must not 500.
-    if not sep or not visitor.startswith(_ANON) or not (visitor + mac).isascii():
+    if not sep or not visitor.startswith((_ANON, _IN)) or not (visitor + mac).isascii():
         return None
-    return visitor if hmac.compare_digest(mac, _sign(key, visitor)) else None
+    if not hmac.compare_digest(mac, _sign(key, visitor)):
+        return None
+    return _subject_of(visitor) if visitor.startswith(_IN) else visitor
 
 
 def _header(scope: Mapping[str, Any], name: bytes) -> list[str]:
@@ -97,14 +249,37 @@ def identity(scope: Mapping[str, Any]) -> Optional[str]:
     user = scope.get("user")
     if user is not None and getattr(user, "is_authenticated", False):
         subject = str(user.identity)
-        # anon: is the server-minted namespace; a login must not claim a visitor's state.
-        return None if subject.startswith(_ANON) else subject
+        # anon: and in: are minted here; a host's login must not claim a visitor's state.
+        return None if subject.startswith((_ANON, _IN)) else subject
     return None
 
 
-def resolve(key: bytes, scope: Mapping[str, Any]) -> Optional[str]:
-    """Subject for a request: the logged-in user, else a verified visitor."""
-    return identity(scope) or verify(key, _cookie(scope))
+def resolve(key: bytes, scope: Mapping[str, Any], sign_ins: Optional[SignIns] = None) -> Visit:
+    """Who a request is from. Reads the store for a signed-in visitor, so not on the event loop."""
+    peer = scope.get("client")
+    if host_user := identity(scope):
+        return Visit(host_user, host_user, peer, by_host=True)
+    subject = verify(key, _cookie(scope))
+    if subject is None or subject.startswith(_ANON):
+        return Visit(subject, None, peer)
+    user = sign_ins.user(subject) if sign_ins is not None else None
+    return Visit(subject if user is not None else None, user, peer)
+
+
+def _unavailable(scope: Mapping[str, Any]) -> list[dict]:
+    """The answer while nobody can tell who is signed in. No cookie: the visitor's own stays."""
+    text = "Please try again in a moment."
+    if b"ux-channel" in b"".join(v for k, v in scope.get("headers") or () if k.lower() == b"accept"):
+        kind = "application/ux-channel+json"
+        error = {"code": "unavailable", "message": text, "retryable": True}
+        body = json.dumps({"ok": False, "ops": [], "error": error}).encode()
+    else:
+        kind, body = "text/plain; charset=utf-8", text.encode()
+    headers = [("content-type", kind), ("retry-after", "5"), ("cache-control", "no-store"), ("content-length", str(len(body)))]
+    return [
+        {"type": "http.response.start", "status": 503, "headers": [(k.encode(), v.encode()) for k, v in headers]},
+        {"type": "http.response.body", "body": body},
+    ]
 
 
 class VisitorMiddleware:
@@ -122,36 +297,46 @@ class VisitorMiddleware:
         *,
         key: bytes,
         reading: Optional[Callable[[Optional[str]], ContextManager[Any]]] = None,
+        sign_ins: Optional[SignIns] = None,
     ) -> None:
         self.app = app
         self.key = key
         self.reading = reading
+        self.sign_ins = sign_ins
 
     @contextmanager
-    def _bound(self, subject: Optional[str], peer: Any = None) -> Iterator[None]:
-        token = _subject.set(subject)
-        peer_token = _peer.set(peer)
+    def _bound(self, visit: Optional[Visit]) -> Iterator[None]:
+        token = _visit.set(visit)
+        subject = visit.subject if visit is not None else None
         try:
             with self.reading(subject) if self.reading is not None else nullcontext():
                 yield
         finally:
-            _peer.reset(peer_token)
-            _subject.reset(token)
+            _visit.reset(token)
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return
-        subject = resolve(self.key, scope)
-        set_cookie: Optional[bytes] = None
+        http = scope["type"] == "http"
+        try:
+            if (verify(self.key, _cookie(scope)) or "").startswith(_IN):
+                visit = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins)
+            else:
+                visit = resolve(self.key, scope)
+        except Exception:
+            logger.exception("the store cannot say who is signed in")
+            if http:
+                for message in _unavailable(scope):
+                    await send(message)
+                return
+            visit = Visit(peer=scope.get("client"))
         # Mint only on a page read: a cross-site POST must not plant a session.
-        if subject is None and scope["type"] == "http" and scope.get("method") in ("GET", "HEAD"):
-            subject, value = new_visitor(self.key)
-            name = cookie_name(scope)
-            attrs = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax"
-            if name == HOST_COOKIE:
-                attrs += "; Secure"
-            set_cookie = attrs.encode("latin-1")
+        if visit.subject is None and http and scope.get("method") in ("GET", "HEAD"):
+            visit.subject, value = new_visitor(self.key)
+            visit.cookie = (value, None)
+        if http:
+            visit.sign_ins = self.sign_ins
 
         # uvicorn can start the next request of the connection with a copy of the
         # context that its receive or send ran in, so neither runs as this visitor.
@@ -160,27 +345,50 @@ class VisitorMiddleware:
                 return await receive()
 
         async def send_with_cookie(message: dict) -> None:
-            if set_cookie is not None and message["type"] == "http.response.start":
-                message = {
-                    **message,
-                    "headers": [*message.get("headers", []), (b"set-cookie", set_cookie)],
-                }
+            if message["type"] == "http.response.start":
+                visit.answered = True
+                message = {**message, "headers": [*message.get("headers", []), *_answer_headers(scope, visit, message)]}
             with self._bound(None):
                 await send(message)
 
-        with self._bound(subject, scope.get("client")):
+        scope[SCOPE_KEY] = visit
+        with self._bound(visit):
             await self.app(scope, receive_as_nobody, send_with_cookie)
+
+
+def _answer_headers(scope: Mapping[str, Any], visit: Visit, message: Mapping[str, Any]) -> list[tuple[bytes, bytes]]:
+    out = []
+    if visit.cookie is not None:
+        value, max_age = visit.cookie
+        name = cookie_name(scope)
+        attrs = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax"
+        if max_age is not None:
+            attrs += f"; Max-Age={max_age}"
+        if name == HOST_COOKIE:
+            attrs += "; Secure"
+        out.append((b"set-cookie", attrs.encode("latin-1")))
+    given = {k.lower(): v for k, v in message.get("headers", ())}
+    if visit.user is not None and b"cache-control" not in given and given.get(b"content-type", b"").startswith(b"text/html"):
+        # After a sign-out the Back button must not show the page again.
+        out.append((b"cache-control", b"no-store"))
+    return out
 
 
 __all__ = [
     "COOKIE",
     "HOST_COOKIE",
+    "SCOPE_KEY",
+    "SignIns",
+    "Visit",
     "VisitorMiddleware",
     "cookie_name",
     "current_peer",
     "current_subject",
+    "current_user",
     "identity",
     "new_visitor",
     "resolve",
+    "sign_in",
+    "sign_out",
     "verify",
 ]

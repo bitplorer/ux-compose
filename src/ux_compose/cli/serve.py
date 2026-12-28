@@ -147,7 +147,7 @@ def main(argv: list[str]) -> int:
 
     from ux_compose.doctor import port_problem
 
-    if problem := port_problem(args.host, args.port):
+    if problem := port_problem(args.host.strip("[]"), args.port):
         print(f"serve {mode}: port {args.port} is {problem}. Stop what uses it, or take another --port", file=sys.stderr)
         return 1
 

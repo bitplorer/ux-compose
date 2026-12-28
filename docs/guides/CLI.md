@@ -37,9 +37,9 @@ specialist twice. The ux-compose line comes from how the running
 
 | Install | Line |
 |---------|------|
-| git (`pip install "ux-compose @ git+…@<sha>"`) | `ux-compose @ git+<url>@<commit_id>` |
-| editable or local git checkout (`pip install -e .`) | `ux-compose @ git+https://github.com/bitplorer/ux-compose.git@<HEAD>`, plus one stderr note: push that commit; uncommitted changes are not in it. A `WARNING` line comes first when HEAD is on no remote branch (`git branch -r --contains`) |
-| remote archive URL | `ux-compose @ <url>` |
+| git (`pip install "ux-compose @ git+…@<sha>"`) | `ux-compose[serve] @ git+<url>@<commit_id>` |
+| editable or local git checkout (`pip install -e .`) | `ux-compose[serve] @ git+https://github.com/bitplorer/ux-compose.git@<HEAD>`, plus one stderr note: push that commit; uncommitted changes are not in it. A `WARNING` line comes first when HEAD is on no remote branch (`git branch -r --contains`) |
+| remote archive URL | `ux-compose[serve] @ <url>` |
 | anything else: no `direct_url.json` (index install, `PYTHONPATH=src` with a stale egg-info, not installed), local wheel or sdist file | create-app exits 1, writes nothing, and names the two supported installs |
 
 No ux-* package is on an index, so there is no `ux-compose==<version>` line.

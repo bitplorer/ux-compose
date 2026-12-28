@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A page with Caps goes out with `Cache-Control: private, no-store`, so a shared
+  cache cannot give one visitor the Caps of another.
+- `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
+  `dependencies=[Depends(app.csrf_guard)]`. Put it on every POST route that acts
+  for the visitor; a route without it has no such check.
+- PasswordField hides what is typed (`type="password"`).
 - What a visitor types into a kit form no longer ends up in the page address,
   the browser history or the access log. Chat, Combobox, Command, FilterBar,
   FormLayout, Login, Newsletter, Otp, SearchBar and TagsInput now have
@@ -152,6 +158,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Forms work when `ux-channel.js` did not load: `post_form(...)`, `act(...)` and all kit
+  forms post to Channel with the Cap of the page. A refused form comes back on its page
+  with the message, the error at its field and the typed text. See `HOST.md`, "Forms".
+- `@action(once=True)`: every Cap for the action works one time, a second click gets the
+  first answer.
+- **Breaking:** `act()` has no `target=` any more, and its form no longer posts to
+  `/act/{action}`. Delete your `/act` route: Channel takes the post.
+  Copied a kit form with `uxcompose add`? Copy it again.
 - Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a
   session-plane `MorphState` belongs to the verified Cap subject.
   `VisitorMiddleware` reads it as the request's visitor (`reading_as`), so

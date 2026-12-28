@@ -114,14 +114,54 @@ app, asgi, bundle = build(PACKAGE, document=document)
 def health():
     return {"ok": True}
 
-@asgi.post("/act/{name}")
-async def act(name: str, sku: str = ""):
-    if name not in PUBLIC_ACTIONS:      # your allow-list: never fall through to capped actions
-        return {"ok": False}
-    # Run as this request's visitor: a once Cap bound to the visitor cookie.
-    result = await app.submit_intent_async(name, mint=True, once=True, args={"sku": sku})
-    return {"ok": bool(getattr(result, "ok", False))}
+from fastapi import Depends
+
+@asgi.post("/api/import", dependencies=[Depends(app.csrf_guard)])
+async def import_rows(rows: list[dict]):
+    return {"saved": await save(rows)}
 ```
+
+`app.csrf_guard` answers 403 to a POST that another site may have sent. Put it
+on every POST route that acts for the visitor. A `<form>` on your own page
+passes; `fetch` with JSON sends `X-Channel: 1`. It is no login, and it needs a
+Channel.
+
+Do not write a route that runs actions, and never one that mints the Cap itself:
+then everyone who reaches the route has the permission. Forms need no route.
+
+### Forms
+
+```python
+from ux_compose import action, bind, button, field, post_form
+
+def render(self):
+    return post_form(field("note"), button("Save", type="submit", **bind(self.save)))
+
+@action(caps=("note.write",))
+def save(self, note: str = ""): ...
+```
+
+`post_form(...)` and `act(...)` make a form that works with `ux-channel.js` and
+without it. Without the script the browser posts it to Channel, with the Cap that
+the page was painted with. After a success the visitor is back on the page (303).
+After a refusal the page is painted again with status 422: the message is in the
+form, the error at its field, and the typed text is kept (never a password, a
+one-time code, card data or a file).
+
+- **The page can run once more after a refused form.** It is a GET of the same
+  visitor through the whole app, so your login and access checks run again, and a
+  redirect or an error of the page is what the visitor gets. A page that counts its
+  views counts that one too.
+- **A Cap is not a permission check.** It says that this page offered this action to
+  this visitor. Check role and ownership in the action as well: both can change while
+  the page is open.
+- The visitor can read what the form holds, the bound values too. They cannot change them.
+- `@action(once=True)` is for what must happen one time, such as placing an order: a
+  second click gets the first answer. Several workers need `REDIS_URL` for that; without
+  it a production app warns at boot.
+- A page with Caps goes out with `Cache-Control: private, no-store`.
+- A page that never ends (a live stream) cannot be painted again this way. Give Channel
+  a painter of your own with `channel.form_page(fn)`.
 
 A bare `app.dispatch` has no visitor, so it cannot write per-visitor
 (session) state. Keep it for tests and scripts.

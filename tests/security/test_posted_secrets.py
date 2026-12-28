@@ -71,7 +71,7 @@ def test_posted_otp_code_is_absent_from_every_visitors_page():
     posted = _post(asgi, ctrl, {"code": _CODE})
     assert posted.status_code == 200, posted.text
     for html in _pages(asgi, inst):
-        assert _CODE not in html
+        assert not visitor_flow.sightings(html, _CODE)
         assert _input(html, "otp-code").get("value", "") == ""
 
 

@@ -191,9 +191,7 @@ def test_every_button_of_a_cart_in_the_docs_names_an_action(tmp_path, block):
     page.parent.mkdir(parents=True)
     page.write_text(block.split("\napp = App.boot")[0], encoding="utf-8")
     res = _press(tmp_path / "shop", "/cart", "cart.add", buttons=block.count("button(\""))
-    # The pinned ux-channel still refuses a number under "cart." (ux-channel #226).
-    # Ask for a 200 here once the pin has that fix.
-    assert (res.json().get("error") or {}).get("code") != "not_found", res.text
+    assert res.status_code == 200, res.text
 
 
 def _press(package, path, action, buttons=1):

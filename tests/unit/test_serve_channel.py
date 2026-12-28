@@ -298,7 +298,8 @@ def test_a_request_replaces_the_worker_also_when_a_call_is_open(worker, fresh):
 def _origin(gate: Gate, channel_url: str = "http://127.0.0.1:9"):
     from ux_compose.cli.serve_dev import make_origin_asgi
 
-    return make_origin_asgi(ui_url="http://127.0.0.1:9", channel_url=channel_url, gate=gate)
+    hosts = ["testserver", "demo.example"]
+    return make_origin_asgi(ui_url="http://127.0.0.1:9", channel_url=channel_url, hosts=hosts, gate=gate)
 
 
 def test_a_click_waits_for_the_new_worker(monkeypatch):
@@ -320,6 +321,41 @@ def test_a_click_waits_for_the_new_worker(monkeypatch):
     late = client.post("/ux-channel/action")
     assert late.status_code == 503 and "did not run" in late.text
     assert client.get("/hello").status_code == 200  # pages do not wait for the Channel
+
+
+@pytest.mark.parametrize("left", [False, True])
+def test_an_event_stream_counts_until_it_ends_or_the_browser_leaves(monkeypatch, left):
+    import asyncio
+
+    gate = Gate()
+    seen: list[int] = []
+
+    async def pieces():
+        seen.append(gate._open)
+        yield b"data: 1\n\n"
+
+    async def answer(self, request):
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=pieces())
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        if left:
+            raise OSError("the browser is gone")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answer)
+    scope = {
+        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"}, "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": "/ux-channel/events", "raw_path": b"/ux-channel/events", "query_string": b"",
+        "root_path": "", "headers": [(b"host", b"testserver")], "client": ("127.0.0.1", 1), "server": ("testserver", 80),
+    }
+    try:
+        asyncio.run(_origin(gate)(scope, receive, send))
+    except Exception:
+        assert left
+    assert seen == ([] if left else [1])
+    assert gate.shut(only_idle=True)  # a count that stays would keep the old code forever
 
 
 def test_the_page_hears_what_the_terminal_says():

@@ -54,8 +54,10 @@ import asyncio
 import hashlib
 import hmac
 import http.client
+import ipaddress
 import json
 import os
+import re
 import secrets
 import signal
 import socket
@@ -63,8 +65,8 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Mapping
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import Collection, Mapping
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -105,7 +107,7 @@ IDENT_PATH = "/__uxcompose/worker"
 NONCE_HEADER = b"x-uxcompose-nonce"
 NOTE_PATH = "/__uxcompose/note"  # origin tells the page what the terminal says
 
-STOP_WAIT_S = 3  # Ctrl-C ends what is still open after this, also a click that waits for a worker
+STOP_WAIT_S = 3  # Ctrl-C ends what is still open after this: an event stream, a click that waits for a worker
 
 _gate = Gate()  # origin's server and the thread that replaces the Channel share it
 
@@ -116,13 +118,13 @@ RELOAD_EXCLUDES = ["*.css", "assets/*", "**/assets/*"]
 def dev_session_env(environ: Mapping[str, str]) -> dict[str, str]:
     """Env both workers get for one serve dev session.
 
-    serve dev is dev by verb, so ``DEBUG=1``. ui and channel are separate
+    serve dev is dev by verb, also where ``UX_CHANNEL_ENV=production`` is set. ui and channel are separate
     processes, and a Cap minted in one is checked in the other, so they
     need one secret. Without ``UX_CHANNEL_SECRET`` / ``UX_BEHAVIOR_SECRET``
     this mints one for the session. It is never written or printed. An
     explicit secret always wins.
     """
-    env = {"DEBUG": "1"}
+    env = {"DEBUG": "1", "UX_CHANNEL_ENV": "development"}
     if not (environ.get("UX_CHANNEL_SECRET") or environ.get("UX_BEHAVIOR_SECRET")):
         env["UX_CHANNEL_SECRET"] = secrets.token_urlsafe(32)
     return env
@@ -170,11 +172,40 @@ def _sendable_close(code: int | None) -> int:
     return code
 
 
-def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = None, gate: Gate | None = None):
-    """ASGI the browser hits. Reads worker URLs from the environment."""
+_HOST = re.compile(r"(?:\[([0-9a-f:.]+)\]|([a-z0-9._-]+))(?::[0-9]+)?", re.IGNORECASE)
+
+
+def host_refused(headers: list[tuple[bytes, bytes]], named: Collection[str]) -> str | None:
+    """Why this ``Host`` gets no answer, or None.
+
+    The workers compare ``Origin`` with ``Host``, so ``Host`` must be a name no
+    other site can point at this machine: an IP address, ``localhost`` (and
+    names below it), or a name the developer gave.
+    """
+    sent = [v.decode("latin-1") for k, v in headers if k == b"host"]
+    match = _HOST.fullmatch(sent[0]) if len(sent) == 1 else None
+    if match is None:
+        return "uxcompose: the request needs one valid Host header."
+    name = (match[1] or match[2]).lower()
+    if name == "localhost" or name.endswith(".localhost") or name in named:
+        return None
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return f"uxcompose: serve dev does not answer for {name}. If that name is yours, add: --allow-host {name}"
+    return None
+
+
+def make_origin_asgi(
+    *, ui_url: str | None = None, channel_url: str | None = None, hosts: Collection[str] = (), gate: Gate | None = None
+):
+    """ASGI the browser hits. Reads worker URLs from the environment.
+
+    ``hosts``: the names it answers for besides IP addresses and localhost.
+    """
     import httpx
     from starlette.applications import Starlette
-    from starlette.responses import Response
+    from starlette.responses import PlainTextResponse, Response, StreamingResponse
     from starlette.routing import Route, WebSocketRoute
     from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
@@ -202,7 +233,6 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
                 gate.leave()
 
     hop = {
-        "host",
         "content-length",
         "content-encoding",
         "transfer-encoding",
@@ -211,12 +241,14 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
     }
 
     def worker_url(conn) -> str:
-        scope = conn.scope
-        base = channel() if worker_for(scope["path"]) == "channel" else ui()
+        return channel() if worker_for(conn.scope["path"]) == "channel" else ui()
+
+    def target(conn) -> str:
         # raw_path: scope["path"] is decoded, and the worker decodes again.
-        raw = scope["raw_path"].decode("latin-1")
+        raw = conn.scope["raw_path"].decode("latin-1")
+        query = f"?{conn.url.query}" if conn.url.query else ""
         # Without the slash, "@host" in the target would replace the worker's host.
-        return base + (raw if raw.startswith("/") else "/" + raw)
+        return (raw if raw.startswith("/") else "/" + raw) + query
 
     def proto(conn) -> str:
         # Origin's own scheme (its uvicorn already applied trusted proxy headers):
@@ -250,36 +282,59 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         page = f'<!doctype html><meta http-equiv="refresh" content="1"><title>Restarting</title><p>{why}</p>'
         return Response(page, 503, retry, "text/html")
 
+    class EventStream(StreamingResponse):
+        """Frees its connection and its count also when the browser left before the first piece."""
+
+        held: AsyncExitStack
+
+        async def __call__(self, scope, receive, send):
+            async with self.held:
+                await super().__call__(scope, receive, send)
+
+    async def events(r: httpx.Response):
+        """The body of an event stream, piece by piece. It has no end to wait for."""
+        r.request.extensions["timeout"]["read"] = None  # a quiet stream is not a slow page
+        try:
+            async for piece in r.aiter_bytes():
+                yield piece
+        except httpx.TransportError:
+            return  # the worker restarts; EventSource connects again
+
     async def forward_http(request):
-        url = worker_url(request)
-        if request.url.query:
-            url += "?" + request.url.query
+        url = worker_url(request) + target(request)
         # Raw pairs, not dicts: a dict keeps one of two Cookie headers, and
         # httpx joins two Set-Cookie headers with ", " into one broken one.
         headers = [
             (k, v)
             for k, v in request.headers.raw
-            if k.lower().decode("latin-1") not in hop and k.lower() != b"x-forwarded-proto"
+            if k.lower().decode("latin-1") not in hop
+            and not k.lower().startswith(b"x-forwarded-")
+            and k.lower() not in (b"forwarded", b"x-real-ip")
         ]
+        # The worker believes these two from origin, so they are origin's own values.
         headers.append((b"x-forwarded-proto", proto(request).encode("latin-1")))
+        headers.append((b"x-forwarded-for", request.client.host.encode("latin-1")))
         body = await request.body()  # before the count: a slow upload is not a running call
         # These retries are for the connect only, so no request is sent twice.
         wait = httpx.AsyncHTTPTransport(retries=2)
-        try:
-            async with counted(request) as entered:
-                if not entered:
+        async with AsyncExitStack() as held:
+            try:
+                if not await held.enter_async_context(counted(request)):
                     raise httpx.ConnectTimeout("the new worker did not come")
-                async with httpx.AsyncClient(transport=wait, timeout=answer_limit_s, follow_redirects=False) as client:
-                    r = await client.request(request.method, url, headers=headers, content=body)
-        except httpx.TransportError as exc:
-            return no_answer(request, exc)
-        resp = Response(content=r.content, status_code=r.status_code)
+                client = await held.enter_async_context(
+                    httpx.AsyncClient(transport=wait, timeout=answer_limit_s, follow_redirects=False)
+                )
+                r = await client.send(
+                    client.build_request(request.method, url, headers=headers, content=body), stream=True
+                )
+                if r.headers.get("content-type", "").startswith("text/event-stream"):
+                    resp = EventStream(events(r), status_code=r.status_code)
+                    resp.held = held.pop_all()
+                else:
+                    resp = Response(content=await r.aread(), status_code=r.status_code)
+            except httpx.TransportError as exc:
+                return no_answer(request, exc)
         for k, v in r.headers.raw:
-            if k.lower() == b"location":
-                # FastAPI redirects to an absolute URL, built from the worker's own host.
-                scheme, own, rest = v.partition(b"://" + r.url.netloc)
-                if own and scheme in (b"http", b"https") and rest[:1] in (b"", b"/", b"?", b"#"):
-                    v = f"{request.url.scheme}://{request.url.netloc}".encode("latin-1") + rest
             if k.lower().decode("latin-1") not in hop:
                 resp.raw_headers.append((k.lower(), v))
         return resp
@@ -313,9 +368,7 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
                 await ws.close(code=1011)
 
     async def pump_ws(ws: WebSocket):
-        dest = "ws" + worker_url(ws).removeprefix("http")  # https -> wss
-        if ws.url.query:
-            dest += "?" + ws.url.query
+        worker = urlsplit(worker_url(ws))
         try:
             import websockets
         except ImportError:
@@ -330,8 +383,12 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
             extra.append(("Origin", origin))
         try:
             # Accept after the worker does, with the subprotocol it chose.
+            # The URL names the browser's Host; host= and port= are where it connects.
             async with websockets.connect(
-                dest,
+                f"ws://{ws.headers['host']}{target(ws)}",
+                host=worker.hostname,
+                port=worker.port,
+                proxy=None,
                 additional_headers=extra,
                 subprotocols=ws.scope.get("subprotocols") or None,
             ) as up:
@@ -384,7 +441,7 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
                 await ws.close(code=1011)
 
     methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
-    return Starlette(
+    forward = Starlette(
         routes=[
             WebSocketRoute(NOTE_PATH, note),
             WebSocketRoute("/", forward_ws),
@@ -394,10 +451,16 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         ]
     )
 
+    async def origin(scope, receive, send):
+        why = None if scope["type"] == "lifespan" else host_refused(scope["headers"], hosts)
+        if why is None:
+            await forward(scope, receive, send)
+        elif scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008, "reason": why})
+        else:
+            await PlainTextResponse(why, 403)(scope, receive, send)
 
-def origin_asgi():
-    """uvicorn --factory target for the origin process."""
-    return make_origin_asgi(gate=_gate)
+    return origin
 
 
 class _Stopped(Exception):
@@ -836,6 +899,7 @@ def run(
     tunnel_token: str | None = None,
     health_path: str = "/",
     health_timeout: float = 30.0,
+    allow_hosts: Collection[str] = (),
 ) -> int:
     """Start the css watcher + both workers, then block on the origin process.
 
@@ -878,6 +942,7 @@ def run(
     stop = _StopSignals()
     css_watcher = None
     tunnel_holder: list = [None]
+    hosts = {name.lower() for name in (host, *allow_hosts)}  # the tunnel adds its own
 
     def _tunnel_worker() -> None:
         try:
@@ -893,6 +958,7 @@ def run(
                 # shortcut: joined after start; ngrok and cloudflared are one
                 # native process each. Spawn suspended (like _spawn) if one forks.
                 _join_job(handle.process)
+                hosts.add((urlsplit(handle.public_url).hostname or "").lower())
                 print(f"tunnel[{handle.provider}]: {handle.public_url}")
         except Exception as exc:
             print(f"tunnel failed: {exc}", file=sys.stderr)
@@ -1073,11 +1139,9 @@ def run(
             daemon=True,
         ).start()
         uvicorn.run(
-            "ux_compose.cli.serve_dev:origin_asgi",
+            make_origin_asgi(hosts=hosts, gate=_gate),
             host=host,
             port=port,
-            factory=True,
-            reload=False,
             reset_contextvars=True,
             timeout_graceful_shutdown=STOP_WAIT_S,
         )

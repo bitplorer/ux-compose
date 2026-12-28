@@ -28,14 +28,14 @@ There is no flag that changes the process shape.
 One browser URL. Names match what each process owns.
 
 ```text
-browser → origin :8080            serve_dev.origin_asgi  (no reload)
+browser → origin :8080            serve_dev.make_origin_asgi  (no reload)
             /ux-channel*       → channel worker app:asgi (new code when nothing is open)
             everything else    → ui worker hmr:asgi_factory (reload *.py)
 ```
 
 | Process | Code | Owns | Reloads? |
 |---------|------|------|----------|
-| **origin** | `serve_dev.origin_asgi` | the URL the browser hits; forwards HTTP + WebSocket | no |
+| **origin** | `serve_dev.make_origin_asgi` | the URL the browser hits; forwards HTTP + WebSocket | no |
 | **ui** | `hmr:asgi_factory` wrapping `app:asgi` | routes, Document HTML, `/css`, HMR WS `/__uxcompose/hmr` | yes, `*.py` only |
 | **channel** | `app:asgi` | `/ux-channel*` (Intent, morph, session) | when its code changed and nothing is open |
 
@@ -47,6 +47,12 @@ is unset, compose prepares `UXCOMPOSE_STATE_STORE` (sqlite path) and
 paints the same MorphState Caps wrote on channel. `REDIS_URL` wins
 inside Channel — serve-dev will not export both. Do not send HTML GET
 to channel.
+
+Origin passes the browser's `Host` on, because Channel compares `Origin` with
+it. So it answers only for a `Host` that no other site can point at this
+machine (`host_refused`). `X-Forwarded-Proto` and `X-Forwarded-For` are
+origin's own values; what a client sent in such headers stops there. An event
+stream goes through piece by piece, every other answer in one piece.
 
 `serve_dev.run` binds a held loopback socket (`listen_loopback`) and
 passes uvicorn `--fd`. No probe-and-close port race.

@@ -7,6 +7,7 @@ fail loud (hard dependencies). Isolation: product never imports ``ux_channel``.
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Type
 
 from ux_compose.component import Component
@@ -34,7 +35,7 @@ def _differences(channel: Any, given: dict) -> list[str]:
         found += ["config." + n for n in fields
                   if getattr(given["config"], n, None) != getattr(channel.config, n)] or ["config"]
     for name, value in given.get("channel_settings", {}).items():
-        if getattr(channel.config, name, None) != value:
+        if replace(channel.config, **{name: value}) != channel.config:  # ChannelConfig may respell a value
             found.append(f"channel_settings[{name}]")
     return found
 
@@ -176,7 +177,7 @@ class App:
                     origin = "" if config is not None or channel is not None else f" from {self._channel_place}"
                     raise ValueError(
                         f"use_channel(asgi_app=...) cannot use {name}={origin}: there the Channel is configured by "
-                        "secret=, channel_settings=, UX_CHANNEL_SECRET, REDIS_URL and DEBUG"
+                        "secret=, channel_settings=, UX_CHANNEL_SECRET, REDIS_URL, UX_CHANNEL_ENV and DEBUG"
                     )
             carried = getattr(getattr(asgi, "state", None), "ux_compose_channel", None)
             if carried is not None:

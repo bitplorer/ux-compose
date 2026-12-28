@@ -47,7 +47,7 @@ def test_short_secret_fails_boot(app_root):
     assert proc.returncode != 0
     assert (
         "[ATTACH_SECRET_REQUIRED] ux_channel refuses the channel secret: "
-        "ChannelConfig.production requires secret length >= 32"
+        "The secret can be guessed. Production needs 32 or more random characters"
     ) in proc.stderr
 
 

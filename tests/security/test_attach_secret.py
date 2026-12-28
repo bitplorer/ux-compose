@@ -71,7 +71,7 @@ def test_live_asgi_fails_on_13_char_secret():
     """A short secret is an attach failure. The process must not stay up."""
     assert len(SHORT_SECRET) == 13
     proc = _run([PY, "examples/live_asgi.py"], {"UX_CHANNEL_SECRET": SHORT_SECRET})
-    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "secret length >= 32")
+    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "The secret can be guessed")
 
 
 def test_build_fails_on_13_char_secret():
@@ -82,7 +82,7 @@ def test_build_fails_on_13_char_secret():
         "build(Path('examples/live_asgi_app'), name='LiveDemo', host='fastapi', live='auto')\n"
     )
     proc = _run([PY, "-c", code], {"UX_CHANNEL_SECRET": SHORT_SECRET})
-    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "secret length >= 32")
+    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "The secret can be guessed")
 
 
 def test_atelier_shop_boot_fails_without_channel_secret():
@@ -100,7 +100,7 @@ def test_atelier_shop_boot_fails_on_13_char_secret():
         [PY, "-c", "import apps.atelier_shop.server"],
         {"UX_CHANNEL_SECRET": SHORT_SECRET},
     )
-    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "secret length >= 32")
+    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "The secret can be guessed")
 
 
 def test_atelier_studio_boot_fails_on_13_char_secret():
@@ -108,4 +108,4 @@ def test_atelier_studio_boot_fails_on_13_char_secret():
         [PY, "-c", "import apps.atelier_studio.server"],
         {"UX_CHANNEL_SECRET": SHORT_SECRET},
     )
-    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "secret length >= 32")
+    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "The secret can be guessed")

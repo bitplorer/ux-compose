@@ -159,7 +159,7 @@ def test_short_secret_reported_by_doctor_and_build_and_refused_at_boot(app, monk
     from ux_compose.cli import main as cli_main
 
     assert len(SHORT_15) == 15
-    reason = "ChannelConfig.production requires secret length >= 32 and not a known weak placeholder"
+    reason = "The secret can be guessed. Production needs 32 or more random characters"
     monkeypatch.setenv("UX_CHANNEL_SECRET", SHORT_15)
     monkeypatch.chdir(app)
 

@@ -18,7 +18,7 @@ _MISSING = (
     "attach() requires UX_CHANNEL_SECRET or UX_BEHAVIOR_SECRET outside dev; "
     "the public dev secret is not accepted"
 )
-_SHORT = "ChannelConfig.production requires secret length >= 32"
+_SHORT = "The secret can be guessed. Production needs 32 or more random characters"
 _SHORT_SECRET = "shortsecret13"
 
 

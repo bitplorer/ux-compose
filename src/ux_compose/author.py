@@ -7,6 +7,7 @@ re-exports us.
 """
 from __future__ import annotations
 
+import json
 from html import unescape
 from typing import Any, Iterator, Optional
 
@@ -71,7 +72,8 @@ def _show_refused(node: Any, refused: Refused) -> None:
             parent.children.insert(parent.children.index(tag) + 1, error)
             tag["aria-invalid"] = "true"
             tag["aria-describedby"] = error.attributes["id"]
-        secret = str(tag.attributes.get("autocomplete") or "").startswith(_SECRET)
+        words = str(tag.attributes.get("autocomplete") or "").lower().split()
+        secret = any(word.startswith(_SECRET) for word in words)
         values = typed.get(name)
         if values is None or secret or tag.attributes.get("type") in _NOT_TYPED:
             continue
@@ -97,25 +99,25 @@ def post_form(*children: Any, **attrs: Any):
 
     One submit button inside names the action: ``button("Save", type="submit", **bind(self.save))``.
     A browser without the script posts the form to Channel itself, with that button's Cap. If the
-    post is refused, the page is painted again: the error and the typed text are in this form.
+    action raises ``ValidationError(message, fields={name: text})``, the form is painted again with
+    the message, each error at its field and the typed text. The next paint has none of it.
     """
     node = form(*children, method="post", **attrs)
-    submit = next(
-        (
-            tag.attributes
-            for tag, _ in _walk(node)
-            if tag.attributes.get("type") == "submit" and "data-channel-action" in tag.attributes
-        ),
-        None,
-    )
-    if submit is None:
-        raise ValueError("post_form() needs a submit button with bind(...) or control(...)")
+    submits = [
+        tag.attributes
+        for tag, _ in _walk(node)
+        if "data-channel-action" in tag.attributes
+        and tag.attributes.get("type", "submit" if _tag(tag) == "button" else "") == "submit"
+    ]
+    if len(submits) != 1:  # the hidden fields name one action, whichever button is clicked
+        raise ValueError(f"post_form() needs one submit button with bind(...) or control(...), not {len(submits)}")
+    (submit,) = submits
     if not submit.get("data-channel-cap"):
         return node  # no Channel, so nothing takes the post
     action, args = submit["data-channel-action"], submit.get("data-channel-args") or ""
     page = current_page()
     refused = page.refused if page else None
-    if refused and (refused.action, refused.args) == (action, args):
+    if refused and (refused.action, refused.args) == (action, json.loads(args or "{}")):
         refused.shown = True
         alert = p(refused.message, role="alert")
         if refused.running:

@@ -1,14 +1,14 @@
-"""Drop-in login card — MorphState presence and values, RefState errors, Cap on submit.
+"""Drop-in login card — MorphState presence and values, Cap on submit.
 
 Show/Hide and tab switches attach live form values onto MorphState *before*
 the morph, so email and name paint with ``value=``. The password is never
 stored: ``submit`` authenticates with the posted value and drops it.
 
-MorphState: ``mode``, ``show_password``, ``submitting``, ``authed``, ``error_dirty``.
-MorphState (per visitor): ``email``, ``name``. RefState: field/form errors.
+MorphState: ``mode``, ``show_password``, ``submitting``, ``authed``.
+MorphState (per visitor): ``email``, ``name``.
+Errors: ``submit`` raises ``ValidationError``; ``post_form`` paints them, one time.
 Caps: ``auth.login`` / ``auth.signup`` on ``submit``. Reveal and mode are public.
-A11y: label ``html_for`` ↔ control ``id``; ``aria-invalid`` + ``aria-describedby``
-on errors. Mode tabs ``role=tablist`` with ``{id}-tab-{mode}`` /
+A11y: label ``html_for`` ↔ control ``id``. Mode tabs ``role=tablist`` with ``{id}-tab-{mode}`` /
 ``{id}-p-{mode}`` ``aria-controls`` + ``tabpanel``. Inactive panel stays
 in the tree with ``hidden``.
 
@@ -26,7 +26,7 @@ from ux_compose.component import Component
 from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose import (
     MorphState,
-    RefState,
+    ValidationError,
     action,
     bind,
     notify,
@@ -68,7 +68,7 @@ def _password_ok(value: str, *, signup: bool) -> bool:
 class Login(Component):
     """Sign-in / sign-up card. Copy, ``app.add(Login)``, or subclass.
 
-    Chrome and values are MorphState. Field errors are RefState. Submit
+    Chrome and values are MorphState. Submit
     spends ``auth.login`` / ``auth.signup``. Reveal and mode switches are
     public — they attach typed values, then morph.
 
@@ -97,31 +97,25 @@ class Login(Component):
         "px-4 text-sm font-medium text-stone-900 shadow-sm "
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/15"
     )
-    class_alert = "mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3"
-    class_alert_text = "text-sm text-rose-700"
-    class_form = "flex flex-col gap-4"
+    class_form = (
+        "flex flex-col gap-4 [&_[role=alert]]:m-0 [&_[role=alert]]:text-xs "
+        "[&_[role=alert]]:text-rose-600"
+    )
     class_field = "flex flex-col gap-1.5"
     class_label = "text-sm font-medium"
     class_input = (
         "w-full min-h-11 rounded-2xl border border-stone-200 bg-stone-50 "
         "px-4 py-3 text-sm text-stone-900 outline-none "
         "focus:border-stone-400 focus:bg-white focus:ring-2 "
-        "focus:ring-stone-900/10"
-    )
-    class_input_err = (
-        "w-full min-h-11 rounded-2xl border border-rose-300 bg-stone-50 "
-        "px-4 py-3 text-sm text-stone-900 outline-none "
-        "focus:border-rose-400 focus:bg-white focus:ring-2 "
-        "focus:ring-rose-200"
+        "focus:ring-stone-900/10 aria-[invalid=true]:border-rose-300"
     )
     class_pw_wrap = "relative"
     class_input_pw = "pr-16"
     class_reveal = (
-        "absolute inset-y-1 right-1 min-h-0 cursor-pointer rounded-xl border-0 "
+        "absolute top-1 right-1 h-9 min-h-0 cursor-pointer rounded-xl border-0 "
         "bg-transparent px-3 text-xs font-medium text-stone-500 hover:text-stone-900"
     )
     class_hint = "text-xs text-stone-400"
-    class_hint_err = "text-xs text-rose-600"
     class_submit = (
         "mt-2 min-h-11 w-full cursor-pointer rounded-full border-0 "
         "bg-stone-800 px-5 py-3 text-sm font-semibold text-stone-50 "
@@ -149,14 +143,9 @@ class Login(Component):
     show_password = MorphState(False)
     submitting = MorphState(False)
     authed = MorphState(False)
-    error_dirty = MorphState("idle")
 
     email = MorphState("", validate=lambda e: str(e)[:255])  # raw, unstripped: length 255 iff cut (RFC 5321 max is 254); submit refuses it
     name = MorphState("", validate=lambda n: str(n)[:200])  # cap per-visitor store
-    err_email = RefState("")
-    err_password = RefState("")
-    err_name = RefState("")
-    err_form = RefState("")
 
     @staticmethod
     def Accept(message: str = "") -> AuthDecision:
@@ -260,30 +249,19 @@ class Login(Component):
             ),
         ]
 
-        form_err = str(self.err_form or "")
-        if form_err:
-            kids.append(div(
-                span(form_err, className=self.class_alert_text),
-                className=self.class_alert,
-                role="alert",
-            ))
-
         fields = []
         if is_signup:
             fields.append(self._field(
                 "name", "Full name", "text",
-                str(self.name or ""), str(self.err_name or ""),
+                str(self.name or ""),
                 placeholder="Ada Lovelace", autocomplete="name",
             ))
         fields.append(self._field(
             "email", "Email", "email",
-            str(self.email or ""), str(self.err_email or ""),
+            str(self.email or ""),
             placeholder="you@company.com", autocomplete="email",
         ))
-        fields.append(self._password_field(
-            "", str(self.err_password or ""),
-            show_pw,
-        ))
+        fields.append(self._password_field("", show_pw))
 
         form_tree = post_form(
             *fields,
@@ -334,10 +312,9 @@ class Login(Component):
 
         return div(*kids, id=self.id, className=self.class_card)
 
-    def _field(self, name, caption, input_type, value, error, *, placeholder="", autocomplete="off"):
+    def _field(self, name, caption, input_type, value, *, placeholder="", autocomplete="off"):
         fid = f"login-{name}"
-        err_id = f"{fid}-err"
-        kids = [
+        return div(
             label(caption, className=self.class_label, html_for=fid),
             input_(
                 type=input_type,
@@ -346,22 +323,13 @@ class Login(Component):
                 value=value,
                 placeholder=placeholder,
                 autocomplete=autocomplete,
-                className=self.class_input_err if error else self.class_input,
-                aria_invalid="true" if error else "false",
-                **({"aria_describedby": err_id} if error else {}),
+                className=self.class_input,
                 **bind(self.set_field, field=name),
             ),
-        ]
-        if error:
-            kids.append(span(error, id=err_id, className=self.class_hint_err, role="alert"))
-        return div(*kids, className=self.class_field)
-
-    def _password_field(self, value, error, show):
-        inp = (
-            f"{self.class_input_err} {self.class_input_pw}"
-            if error
-            else f"{self.class_input} {self.class_input_pw}"
+            className=self.class_field,
         )
+
+    def _password_field(self, value, show):
         kids = [
             label("Password", className=self.class_label, html_for="login-password"),
             div(
@@ -373,9 +341,7 @@ class Login(Component):
                     placeholder="At least 8 characters",
                     autocomplete="current-password",
                     data_ux_keep_value="1",
-                    className=inp,
-                    aria_invalid="true" if error else "false",
-                    **({"aria_describedby": "login-password-err"} if error else {}),
+                    className=f"{self.class_input} {self.class_input_pw}",
                     **bind(self.set_field, field="password"),
                 ),
                 button(
@@ -387,20 +353,12 @@ class Login(Component):
                 className=self.class_pw_wrap,
             ),
         ]
-        if error:
-            kids.append(span(error, id="login-password-err", className=self.class_hint_err, role="alert"))
-        if str(self.mode or "") == "signup" and not error:
+        if str(self.mode or "") == "signup":
             kids.append(span(
                 "Use 8+ characters with at least one number.",
                 className=self.class_hint,
             ))
         return div(*kids, className=self.class_field)
-
-    def _mark_error_dirty(self):
-        self.error_dirty = "b" if self.error_dirty == "a" else "a"
-
-    def _clear_errors(self):
-        self.err_email = self.err_password = self.err_name = self.err_form = ""
 
     def _take_fields(self, email: str = "", name: str = ""):
         """Attach live form values onto MorphState before a morph. Never the password."""
@@ -413,7 +371,6 @@ class Login(Component):
     def set_mode(self, mode: str = "login", email: str = "", password: str = "", name: str = ""):
         self._take_fields(email=email, name=name)
         self.mode = mode if mode in ("login", "signup") else "login"
-        self._clear_errors()
         self.submitting = False
         return update_with(self)
 
@@ -432,14 +389,11 @@ class Login(Component):
         del password
         raw = str(value or {"email": email, "name": name}.get(field, "") or "")
         if field == "email":
-            self.email, self.err_email = raw, ""
-        elif field == "password":
-            self.err_password = ""  # the password is never stored
+            self.email = raw
         elif field == "name":
-            self.name, self.err_name = raw, ""
-        else:
+            self.name = raw
+        elif field != "password":  # the password is never stored
             return None
-        self.err_form = ""
         return update_with(self)
 
     @action(caps=("auth.login", "auth.signup"))
@@ -450,44 +404,33 @@ class Login(Component):
         name: str = "",
     ):
         self._take_fields(email=email, name=name)
-        self._clear_errors()
         is_signup = str(self.mode or "login") == "signup"
         email = str(self.email or "").strip()
         password = str(password or "")  # this request's value only; never stored
         name = str(self.name or "").strip()
 
-        ok = True
+        errors = {}
         if is_signup and len(name) < 2:
-            self.err_name = "Enter your full name."
-            ok = False
+            errors["name"] = "Enter your full name."
         if len(str(self.email or "")) > 254 or not _email_ok(email):
-            self.err_email = "Enter a valid email address."
-            ok = False
+            errors["email"] = "Enter a valid email address."
         if not password:
             # Only a missing password. Whitespace keeps its bytes.
-            self.err_password = "Enter your password."
-            ok = False
+            errors["password"] = "Enter your password."
         elif not _password_ok(password, signup=is_signup):
-            self.err_password = (
+            errors["password"] = (
                 "Use 8+ characters with at least one number."
                 if is_signup else "Password must be at least 8 characters."
             )
-            ok = False
 
-        if not ok:
-            self._mark_error_dirty()
-            return update_with(self, extra_ops=[notify("Check the highlighted fields")])
+        if errors:
+            raise ValidationError("Check the highlighted fields", fields=errors)
 
         decision = self.authenticate(
             email=email, password=password, name=name, signup=is_signup,
         )
         if not decision.ok:
-            self.err_form = decision.message or "Sign-in was refused."
-            self._mark_error_dirty()
-            return update_with(
-                self,
-                extra_ops=[notify("Sign-in blocked" if decision.blocked else decision.message)],
-            )
+            raise ValidationError(decision.message or "Sign-in was refused.")
 
         self.authed = True
         self.show_password = False
@@ -497,7 +440,6 @@ class Login(Component):
     @action(caps=("auth.logout",))
     def logout(self):
         self.authed = False
-        self._clear_errors()
         self.mode = "login"
         self.show_password = False
         return update_with(self, extra_ops=[notify("Signed out")])

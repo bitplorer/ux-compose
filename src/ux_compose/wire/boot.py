@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import os
 from typing import Any
 from urllib.parse import unquote
@@ -197,6 +198,9 @@ def attach_channel(
     return ch
 
 
+PAINT_S = 10.0  # shortcut: one limit for every app; a slower page needs its own form_page
+
+
 def _bind_form_page(channel: Any, asgi: Any) -> None:
     """After a refused form without ``ux-channel.js``: read its page again and show the refusal on it.
 
@@ -208,9 +212,13 @@ def _bind_form_page(channel: Any, asgi: Any) -> None:
 
     async def form_page(request: Any, page: str, result: Any, typed: dict[str, Any]) -> Any:
         posted = await request.form()  # Starlette keeps it from the first read
+        try:
+            signed = json.loads(str(posted.get("_ux_args") or "{}"))
+        except ValueError:
+            signed = None  # no form of the page has it
         refused = visitor.Refused(
             action=str(posted.get("_ux_action") or ""),
-            args=str(posted.get("_ux_args") or ""),
+            args=signed,
             message=str(result.error.message),
             fields=result.error.fields or {},
             typed=typed,
@@ -243,8 +251,8 @@ def _bind_form_page(channel: Any, asgi: Any) -> None:
             elif message["type"] == "http.response.body":
                 body.extend(message.get("body", b""))
 
-        # shortcut: waits for the whole page; an app whose page never ends registers its own form_page.
-        await asgi(scope, receive, send)
+        async with asyncio.timeout(PAINT_S):  # a page that never ends
+            await asgi(scope, receive, send)
         if status < 300 and not refused.shown:
             return None
         response = Response(bytes(body), status)

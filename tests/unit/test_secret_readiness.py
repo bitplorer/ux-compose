@@ -117,7 +117,7 @@ def test_serve_prod_without_secret_exits_2_with_one_line(tmp_path):
     assert "Traceback" not in out
 
 
-def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False, exit_code=lambda n: None):
+def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False, exit_code=lambda n: None, **options):
     """serve_dev.run with fake workers; ``fake_origin(spawned)`` stands in for the origin.
 
     ``exit_code(n)`` is what the n-th spawned worker's ``poll()`` returns (None: alive).
@@ -159,7 +159,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     try:
         rc = serve_dev.run(
             app_ref="app:asgi", host="127.0.0.1", port=_free_port(),
-            reload_dirs=["."], cwd=str(tmp_path), css_watch=css_watch,
+            reload_dirs=["."], cwd=str(tmp_path), css_watch=css_watch, **options,
         )
     finally:
         # A restart thread outliving its test would call the next test's patched hooks.
@@ -178,6 +178,29 @@ def _wait_spawns(spawned, n: int) -> None:
 def _ask_restart(tmp_path) -> None:
     """Ask for one channel restart, as `serve restart-channel` does: a new request token."""
     write_restart_request(str(tmp_path), "ab" * 16)
+
+
+def test_origin_answers_for_the_tunnel_and_the_names_the_developer_gave(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from ux_compose.cli import serve_dev, tunnel
+
+    handle = SimpleNamespace(
+        provider="ngrok", process=None, public_url="https://ab12.ngrok.example", close=lambda: None
+    )
+    monkeypatch.setattr(tunnel, "wait_for_health", lambda *a, **k: "/")
+    monkeypatch.setattr(tunnel, "start_tunnel", lambda *a, **k: handle)
+    answered = []
+    monkeypatch.setattr(serve_dev, "make_origin_asgi", lambda *, hosts: answered.append(hosts))
+
+    def fake_origin(spawned):
+        deadline = time.monotonic() + 5
+        while "ab12.ngrok.example" not in answered[0] and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    rc, _ = _run_serve_dev(tmp_path, monkeypatch, fake_origin, tunnel="ngrok", allow_hosts=["MyPC.local"])
+    assert rc == 0
+    assert answered == [{"127.0.0.1", "mypc.local", "ab12.ngrok.example"}]
 
 
 def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkeypatch):

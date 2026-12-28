@@ -75,17 +75,18 @@ live in `cli/serve_dev.py` (sibling Tailwind `--watch` + tunnel). No `serve/` /
 
 Dev is ux-behavior's `debug_requests_dev()`: `DEBUG` in `1` / `true` /
 `yes` / `on`. Unset `DEBUG` is prod, in the scaffold's `settings.py` too.
+`UX_CHANNEL_ENV=production` or `development` decides instead when it is set.
 Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
-`UX_BEHAVIOR_SECRET`, ≥32 chars).
+`UX_BEHAVIOR_SECRET`): 32 or more random characters.
 
 - `uxcompose serve dev` is dev by verb. Its ui and channel workers get
-  `DEBUG=1` and one secret for the session. Without a secret in the env it
+  `DEBUG=1`, `UX_CHANNEL_ENV=development` and one secret for the session. Without a secret in the env it
   mints one (`secrets.token_urlsafe(32)`), never written or printed, so a
   Cap minted by ui is accepted by channel. An env secret always wins.
 - `uxcompose build`, `uxcompose serve prod` and `uxcompose doctor --prod`
   print one line, no traceback, when attach would refuse the secret: it is
-  missing outside dev, shorter than 32 characters, the published dev
-  secret, or absent while `REDIS_URL` is set. The line is `Channel secret
+  missing outside dev, shorter than 32 characters, easy to guess (few
+  different characters, a repeated pattern), the published dev secret, or absent while `REDIS_URL` is set. The line is `Channel secret
   refused: <reason>`. build exits 1, serve prod exits 2. When dev mode
   would be accepted (no secret, or one of 16 to 31 characters), build adds "— for a
   local build, set DEBUG=1 or set UX_CHANNEL_SECRET"; doctor `--prod`

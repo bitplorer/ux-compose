@@ -637,8 +637,9 @@ def scan_product_readiness(
     else:
         rows.append(_row("OK", "secret", "Channel attach can boot"))
     if debug_requests_dev(source):
+        name = "UX_CHANNEL_ENV" if source.get("UX_CHANNEL_ENV") else "DEBUG"
         rows.append(
-            _row("FAIL", "DEBUG", f"DEBUG={source.get('DEBUG')!r} is dev mode — unset it for prod")
+            _row("FAIL", "DEBUG", f"{name}={source.get(name)!r} is dev mode — unset it for prod")
         )
     else:
         rows.append(_row("OK", "DEBUG", "prod mode"))
@@ -688,7 +689,7 @@ def scan_cek_host(app: Any) -> list[str]:
         "Cap Host identity violation: cek=require with live Channel but "
         f"registry._caps is {name!r} (kernel_ssot={ssot!r}); "
         "expected CekHostCapService / kernel_ssot='cek-runtime'. "
-        "Install ux-channel @ 20a3344 (floor 985e58a) and cek-host>=0.2.0."
+        "Install ux-channel @ 317839b (floor 985e58a) and cek-host>=0.2.0."
     ]
 
 

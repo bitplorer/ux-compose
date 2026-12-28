@@ -81,7 +81,7 @@ def app(request, tmp_path_factory):
         file.write_text(source, encoding="utf-8")
     host, _, channel = request.param.partition("-")
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("UX_CHANNEL_SECRET", "k" * 48)
+        patch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
         patch.delenv("REDIS_URL", raising=False)
         inner = build(routes.parent, host=host, live=channel or "null").asgi
     seen: list[str] = []

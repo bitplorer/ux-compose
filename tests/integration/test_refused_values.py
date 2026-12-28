@@ -101,6 +101,20 @@ def test_a_once_cap_is_spent_when_the_action_ran():
     assert send(fresh, qty="2")["ok"] is True
 
 
+def test_the_audit_log_names_the_failure_and_no_typed_value():
+    from ux_channel.devtools.enterprise import ActionPolicy
+
+    app, asgi, _inst = visitor_flow.boot(Once, "Audit")
+    registry = app._channel.registry
+    registry.policies.set("one.buy", ActionPolicy(audit=True, once=True))
+    cookie, page = visitor_flow.visit(asgi)
+    intent = visitor_flow.browser_intent(page, "one.buy", typed={"qty": "987654"})
+    assert visitor_flow.post(asgi, cookie, intent).status_code == 422
+    (record,) = registry.audit_log.list()
+    assert (record.action, record.detail["status"]) == ("one.buy", "failed")
+    assert "987654" not in repr(record)
+
+
 class Two(Component):
     id = "two"
 

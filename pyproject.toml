@@ -22,8 +22,8 @@ classifiers = [
 ]
 dependencies = [
     "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@d6004277d7a0f0c4a912dc01a585a193d512f59c",
-    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@d9ecea3fbcabab64c339dcafe41aa05920b2dd43#subdirectory=python",
-    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@69e1340d6de1e333df04f899498b437c57a71650",
+    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@ddb03b57081036e0f7453cfd6ed1fd43bd65628e#subdirectory=python",
+    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@b968e17b20cd5b1b925df6d2309f8ab31e443d26",
     "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@8873b6c5150352fef80b0c4205e5376792caf0d8",
     "cek-host>=0.2.0",
     "cek-surface>=0.2.0",

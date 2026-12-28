@@ -8,7 +8,7 @@ import pytest
 
 from tests.visitor_flow import boot, browser_intent, post, visit
 from ux_channel import Principal
-from ux_compose import App, Component, MorphState, action, button, div
+from ux_compose import App, Component, MorphState, ValidationError, action, button, div
 from ux_compose.helpers import bind
 from ux_compose.wire.caps import submit_intent
 
@@ -83,7 +83,8 @@ def test_a_nested_args_object_does_not_get_past_the_check(live):
 
 
 def test_ux_behavior_on_its_own_stays_strict(live):
-    live.app.dispatch("shop.add", n="5")
+    with pytest.raises(ValidationError):
+        live.app.dispatch("shop.add", n="5")
     assert got == []
 
 

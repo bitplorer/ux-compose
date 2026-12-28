@@ -6,6 +6,8 @@ exit non-zero.
 """
 from __future__ import annotations
 
+import os
+import re
 import stat
 import subprocess
 import sys
@@ -94,11 +96,10 @@ def test_chrome_is_found_where_windows_installs_it(monkeypatch, tmp_path: Path, 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the version inside an .exe file")
 def test_windows_version_comes_from_the_file(tmp_path: Path):
-    # Asked with --version, python.exe says "Python 3...": the floor script must not start it.
-    old = _run(Path(sys.executable))
+    # Every Windows has this file, with a version, and it cannot be started.
+    old = _run(Path(os.environ["SystemRoot"], "System32", "kernel32.dll"))
     assert old.returncode != 0
-    assert "Python" not in old.stdout
-    assert "Chrome 3 is below 155" in old.stderr
+    assert re.search(r"Chrome \d+ is below 155", old.stderr), old.stderr
     without = tmp_path / "it's no [chrome].exe"
     without.touch()
     assert "no major number" in _run(without).stderr

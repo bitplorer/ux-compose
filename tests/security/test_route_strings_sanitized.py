@@ -28,6 +28,7 @@ import pytest
 from ux_dom.response import MAX_BUFFER_CHARS, HtmlStreamOverflow, sanitize_html
 
 from tests.asgi_http import asgi_get
+from tests.chrome import chrome_bin
 
 ATTACKS = [
     "<img src=x onerror=alert(1)>hi",
@@ -376,14 +377,6 @@ _FIRE = r"""
 """
 
 
-def _chrome_bin() -> str:
-    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        found = shutil.which(name)
-        if found:
-            return found
-    pytest.fail("Chrome is not on PATH")
-
-
 class _Chrome:
     """Headless Chrome over CDP, CSP bypassed. Counts every ``alert`` call."""
 
@@ -392,7 +385,7 @@ class _Chrome:
 
         self.profile = tempfile.mkdtemp(prefix="ux-sanitize-")
         self.proc = subprocess.Popen(
-            [_chrome_bin(), "--headless=new", "--disable-gpu", "--no-sandbox",
+            [chrome_bin(), "--headless=new", "--disable-gpu", "--no-sandbox",
              "--disable-dev-shm-usage", "--no-first-run", "--remote-debugging-port=0",
              f"--user-data-dir={self.profile}", "about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,

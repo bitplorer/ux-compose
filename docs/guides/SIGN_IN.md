@@ -16,7 +16,8 @@ Below is a whole login with a SQLite table and the kit's Login card.
 
 ## 1. The users
 
-`users.py`, next to `app.py`:
+`users.py`, next to `app.py`. It keeps `users.db` there, which must not get into git:
+the `.gitignore` of `create-app` has `*.db` and `*.db-*`, an older one needs them.
 
 ```python
 import hashlib

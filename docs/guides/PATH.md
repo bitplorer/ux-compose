@@ -80,7 +80,7 @@ myapp/
   app.py              # composition root: build(host=, live=, level=, document=)
   README.md
   requirements.txt
-  .gitignore          # secrets, dev files, .venv
+  .gitignore          # secrets, databases, dev files, .venv
   assets/css/input.css
   routes/
     __init__.py

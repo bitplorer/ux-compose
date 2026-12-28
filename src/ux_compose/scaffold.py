@@ -691,6 +691,10 @@ GITIGNORE = dedent('''\
     # secrets
     .env
 
+    # SQLite: what people typed, their emails and password hashes
+    *.db
+    *.db-*
+
     # `uxcompose serve dev`: pid, shared state
     .uxcompose-serve-dev.*
 

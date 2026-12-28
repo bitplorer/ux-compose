@@ -147,7 +147,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
         proc = _Proc(len(spawned))
         if STANDBY_ENV in env and proc.returncode is None:  # it has loaded the app
             with socket.create_connection(("127.0.0.1", int(env[STANDBY_ENV])), timeout=5) as line:
-                line.sendall(json.dumps({"key": env[serve_dev.WORKER_KEY_ENV], "error": ""}).encode() + b"\n")
+                line.sendall(json.dumps({"key": env[serve_dev.WORKER_KEY_ENV], "error": "", "files": {}}).encode() + b"\n")
         return proc
 
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)

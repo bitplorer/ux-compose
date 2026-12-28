@@ -99,8 +99,9 @@ Channel, which runs the actions, gets the new code like this:
 | The new code does not start | The old worker goes on. The terminal and the page show the error with its file and line. A visitor who comes through a tunnel only reads that there is an error. |
 
 What counts is the content of the `.py` files that the app has loaded, and new
-`.py` files beside them. Many saves in a row are one restart. `serve prod` never
-does this.
+`.py` files beside them. Many saves in a row are one restart. A new
+folder deeper down is not seen: run `uxcompose serve restart-channel`.
+`serve prod` never does this.
 
 The stored state stays: what your visitors typed and clicked, used
 once-Caps and revoked tickets. If you changed the fields of a component, a
@@ -113,6 +114,8 @@ To start with an empty state:
 uxcompose serve restart-channel --fresh
 ```
 
+It clears after your modules are imported, so what they store at import goes
+too; what your start-up hook stores stays.
 With `REDIS_URL` the state is in Redis, and `--fresh` does not clear it.
 
 ## Rules

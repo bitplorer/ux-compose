@@ -147,7 +147,7 @@ def test_menubar_apg_and_choose():
     assert 'id="menubar-m-edit"' in html
     assert 'role="menu"' in html
     assert "New desk" in html
-    assert "keydown.escape" in html
+    assert "data-channel-popover=" in html
 
     app.dispatch("menubar.choose", menu="file", item="new")
     inst = app.behavior.get("menubar")

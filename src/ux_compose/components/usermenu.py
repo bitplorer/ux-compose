@@ -9,7 +9,7 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``. RefState: ``name``, ``email``. Caps: ``auth.logout``
 on ``sign_out``. A11y: ``aria-haspopup=menu``, ``role=menu`` / ``menuitem``.
-Escape on scrim.
+Escape or a click outside closes it.
 """
 
 from __future__ import annotations
@@ -65,7 +65,6 @@ class UserMenu(Component):
         "flex min-h-11 cursor-pointer items-center rounded-xl border-0 "
         "bg-transparent px-3.5 text-left text-sm text-rose-700 hover:bg-rose-50"
     )
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
     class_sr = "sr-only"
 
     ITEMS = (("profile", "Profile"), ("settings", "Settings"))
@@ -97,24 +96,13 @@ class UserMenu(Component):
                     **bind(self.sign_out),
                 ),
                 id=f"{self.id}-menu",
+                data_channel_popover=f"{self.id}-trigger",
                 className=self.class_menu,
                 role="menu",
                 aria_label=who,
             )
-        scrim = (
-            button(
-                span("Close", className=self.class_sr),
-                type="button",
-                className=self.class_scrim,
-                aria_label="Close menu",
-                data_channel_on="click keydown.escape",
-                **bind(self.close),
-            )
-            if is_open else span("", className=self.class_sr)
-        )
         return wrap_in_card(self,
             p(str(self.email or ""), className=self.class_lede),
-            scrim,
             div(
                 button(
                     span(initial, className=self.class_mark, aria_hidden="true"),

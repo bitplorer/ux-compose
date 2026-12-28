@@ -60,7 +60,7 @@ class Tooltip(Component):
         is_open = bool(self.open)
         tip_id = f"{self.id}-tip"
         tip = (
-            span(self.TIP, id=tip_id, className=self.class_tip, role="tooltip")
+            span(self.TIP, id=tip_id, data_channel_popover=f"{self.id}-trigger", className=self.class_tip, role="tooltip")
             if is_open else span("", id=tip_id, className=self.class_sr, role="tooltip")
         )
         return wrap_in_card(self,
@@ -71,7 +71,8 @@ class Tooltip(Component):
                     id=f"{self.id}-trigger",
                     className=self.class_btn,
                     aria_describedby=tip_id,
-                    data_channel_on="click keydown.escape",
+                    aria_expanded="true" if is_open else "false",
+                    aria_controls=tip_id,
                     **bind(self.toggle),
                 ),
                 tip,

@@ -7,7 +7,7 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``, ``value``. Caps: none. A11y (APG Menu): trigger
 ``aria-haspopup=menu`` ``aria-expanded``; panel ``role=menu`` / ``menuitem``.
-Escape on scrim.
+Escape or a click outside closes it.
 """
 
 from __future__ import annotations
@@ -53,7 +53,6 @@ class NavMenu(Component):
         "flex min-h-11 cursor-pointer items-center rounded-xl border-0 "
         "bg-transparent px-3.5 text-left text-sm hover:bg-stone-100"
     )
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
     class_sr = "sr-only"
 
     ITEMS = (
@@ -84,22 +83,10 @@ class NavMenu(Component):
             for key, lab in self._items()
         ] if is_open else []
         menu = (
-            div(*rows, id=f"{self.id}-menu", className=self.class_menu, role="menu")
-            if is_open else span("", className=self.class_sr)
-        )
-        scrim = (
-            button(
-                span("Close", className=self.class_sr),
-                type="button",
-                className=self.class_scrim,
-                aria_label="Close menu",
-                data_channel_on="click keydown.escape",
-                **bind(self.toggle),
-            )
+            div(*rows, id=f"{self.id}-menu", data_channel_popover=f"{self.id}-trigger", className=self.class_menu, role="menu")
             if is_open else span("", className=self.class_sr)
         )
         return wrap_in_card(self,
-            scrim,
             div(
                 button(
                     shown,

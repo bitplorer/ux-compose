@@ -7,8 +7,8 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``month``, ``day``, ``open``. Caps: none. A11y: label ``for`` ↔
 textbox id; grid ``role=grid``; weekday row ``columnheader``; days
-``role=row`` / ``gridcell``; selected day ``aria-selected``. Popover
-closes on Escape. Quantity never lives on MorphState — the day is a name.
+``role=row`` / ``gridcell``; selected day ``aria-selected``. Escape or a click
+outside closes the calendar. Quantity never lives on MorphState — the day is a name.
 """
 
 from __future__ import annotations
@@ -86,8 +86,6 @@ class DatePicker(Component):
         "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center "
         "rounded-full border border-stone-200 bg-white text-sm"
     )
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
-    class_sr = "sr-only"
 
     month = MorphState("2026-08")
     day = MorphState("2026-08-26")
@@ -145,14 +143,6 @@ class DatePicker(Component):
                     rows.append(div(*week, className=self.class_row, role="row"))
                     week = []
             kids.extend([
-                button(
-                    span("Close", className=self.class_sr),
-                    type="button",
-                    className=self.class_scrim,
-                    aria_label="Close calendar",
-                    data_channel_on="click keydown.escape",
-                    **bind(self.toggle),
-                ),
                 div(
                     div(
                         button("‹", type="button", className=self.class_ghost, aria_label="Previous month", **bind(self.prev)),
@@ -162,6 +152,7 @@ class DatePicker(Component):
                     ),
                     div(*rows, className=self.class_grid, role="grid", aria_label=f"{_cal.month_name[m]} {y}"),
                     id=f"{self.id}-cal",
+                    data_channel_popover=field_id,
                     className="relative z-20 rounded-2xl border border-stone-200 bg-white p-3 shadow-lg",
                     role="dialog",
                     aria_label="Choose a date",

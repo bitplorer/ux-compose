@@ -16,7 +16,7 @@ from ux_compose import (
     header,
     ul,
     li,
-    form,
+    post_form,
     button,
     control,
 )
@@ -48,13 +48,9 @@ class Search(Component):
                 p("Stale-token guard on RefState", className="kicker"),
                 h2("Search", className="widget-title"),
             ),
-            form(
+            post_form(
                 field("q", q, placeholder="Filter pieces"),
                 button("Search", type="submit", className="btn-primary", **control("search.type")),
-                method="post",
-                action="/act/search.type",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 

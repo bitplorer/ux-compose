@@ -13,7 +13,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -42,13 +42,9 @@ class LimitedNote(Component):
                 f"{left} left" if not over else f"{len(t) - self.LIMIT} over",
                 className="error" if over else "muted",
             ),
-            form(
+            post_form(
                 field("text", t, placeholder="Up to 80 characters"),
                 button("Hold", type="submit", className="btn-primary", **control("limited.type")),
-                method="post",
-                action="/act/limited.type",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 

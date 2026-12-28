@@ -20,7 +20,7 @@ from ux_compose import (
     notify,
     update_with,
     button,
-    form,
+    post_form,
     h2,
     input_,
     label,
@@ -77,7 +77,7 @@ class SearchBar(Component):
         rows = [li(x, className=self.class_row, role="option") for x in hits]
         return wrap_in_card(self,
             p(f"{len(hits)} match" + ("" if len(hits) == 1 else "es") + ".", className=self.class_lede),
-            form(
+            post_form(
                 label("Search the catalog", className=self.class_label, html_for=fid),
                 input_(
                     type="search",
@@ -89,7 +89,7 @@ class SearchBar(Component):
                     className=self.class_input,
                     **bind(self.set_field, field="q"),
                 ),
-                button("Search", type="button", className=self.class_btn, **bind(self.search)),
+                button("Search", type="submit", className=self.class_btn, **bind(self.search)),
                 className=self.class_form + " flex-col",
             ),
             ul(*rows, className=self.class_list, role="listbox", aria_label="Results") if rows else p("No matches.", role="status", className=self.class_lede),

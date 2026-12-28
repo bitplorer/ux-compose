@@ -192,9 +192,9 @@ def test_update_with_morphs_live_render_and_keeps_html_off_the_plan():
 def test_author_helpers_match_example_forms():
     tree = act("counter.inc", "Increase", kind="primary", sku="tick")
     html = _html(tree)
-    assert 'action="/act/counter.inc"' in html
+    assert 'data-channel-action="counter.inc"' in html
     assert 'method="post"' in html
-    assert 'name="sku"' in html and 'value="tick"' in html
+    assert 'data-ux-arg-sku="tick"' in html
     assert 'data-ux-action="counter.inc"' in html
     assert 'class="btn-primary"' in html
 

@@ -13,6 +13,9 @@ response when it minted a new visitor. It must run inside any
 ``AuthenticationMiddleware`` so it sees ``scope["user"]``. ``wire.boot`` resolves the same
 subject as the Channel principal, so the Cap runs only for that visitor.
 
+The request's ``Page`` holds the address that goes into those Caps, and, when a page or a
+component is painted again after a refused form, what ``author.post_form`` shows on it.
+
 No ``ux_channel`` import here; the signing key is derived in ``wire/``.
 """
 
@@ -24,8 +27,10 @@ import hmac
 import secrets
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from http.cookies import CookieError, SimpleCookie
 from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional
+from urllib.parse import quote
 
 COOKIE = "uxc_visitor"
 HOST_COOKIE = "__Host-" + COOKIE
@@ -33,6 +38,54 @@ _ANON = "anon:"
 
 _subject: ContextVar[Optional[str]] = ContextVar("ux_compose_visitor_subject", default=None)
 _peer: ContextVar[Any] = ContextVar("ux_compose_visitor_peer", default=None)
+REFUSED = "ux_compose.refused"  # scope key; only wire/ sets it
+
+
+@dataclass
+class Refused:
+    """A form whose action refused it."""
+
+    action: str
+    args: Optional[dict[str, Any]]  # the signed values
+    message: str
+    fields: dict[str, list[str]] = field(default_factory=dict)
+    typed: dict[str, Any] = field(default_factory=dict)
+    running: bool = False  # the first click may still run, so no second form
+    shown: bool = False
+
+
+@dataclass
+class Page:
+    address: Optional[str] = None  # path and query of a page read
+    has_caps: bool = False
+    refused: Optional[Refused] = None
+
+
+_page: ContextVar[Optional[Page]] = ContextVar("ux_compose_page", default=None)
+
+
+def current_page() -> Optional[Page]:
+    """The page that this request paints, or None outside one."""
+    return _page.get()
+
+
+@contextmanager
+def showing(refused: Refused) -> Iterator[None]:
+    """What is painted inside shows *refused* at its form."""
+    token = _page.set(replace(_page.get() or Page(), refused=refused))
+    try:
+        yield
+    finally:
+        _page.reset(token)
+
+
+def _address(scope: Mapping[str, Any]) -> Optional[str]:
+    if scope.get("method") not in ("GET", "HEAD"):
+        return None
+    path = (scope.get("raw_path") or quote(scope.get("path", "/")).encode()).decode("latin-1")
+    query = (scope.get("query_string") or b"").decode("latin-1")
+    # Every Cap of the page carries it.
+    return f"{path}?{query}" if query and len(query) < 500 else path
 
 
 def current_subject() -> Optional[str]:
@@ -107,6 +160,12 @@ def resolve(key: bytes, scope: Mapping[str, Any]) -> Optional[str]:
     return identity(scope) or verify(key, _cookie(scope))
 
 
+def _is_html_stream(headers: list[tuple[bytes, bytes]]) -> bool:
+    """HTML that is painted after its headers went out: it may mint a Cap later."""
+    names = {k.lower(): v for k, v in headers}
+    return b"content-length" not in names and names.get(b"content-type", b"").startswith(b"text/html")
+
+
 class VisitorMiddleware:
     """ASGI middleware: bind the request's subject; mint a visitor when absent.
 
@@ -128,13 +187,17 @@ class VisitorMiddleware:
         self.reading = reading
 
     @contextmanager
-    def _bound(self, subject: Optional[str], peer: Any = None) -> Iterator[None]:
+    def _bound(
+        self, subject: Optional[str], peer: Any = None, page: Optional[Page] = None
+    ) -> Iterator[None]:
         token = _subject.set(subject)
         peer_token = _peer.set(peer)
+        page_token = _page.set(page)
         try:
             with self.reading(subject) if self.reading is not None else nullcontext():
                 yield
         finally:
+            _page.reset(page_token)
             _peer.reset(peer_token)
             _subject.reset(token)
 
@@ -153,34 +216,44 @@ class VisitorMiddleware:
                 attrs += "; Secure"
             set_cookie = attrs.encode("latin-1")
 
+        page = Page(_address(scope), refused=scope.get(REFUSED)) if scope["type"] == "http" else None
+
         # uvicorn can start the next request of the connection with a copy of the
         # context that its receive or send ran in, so neither runs as this visitor.
         async def receive_as_nobody() -> dict:
             with self._bound(None):
                 return await receive()
 
-        async def send_with_cookie(message: dict) -> None:
-            if set_cookie is not None and message["type"] == "http.response.start":
-                message = {
-                    **message,
-                    "headers": [*message.get("headers", []), (b"set-cookie", set_cookie)],
-                }
+        async def send_page(message: dict) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                if set_cookie is not None:
+                    headers.append((b"set-cookie", set_cookie))
+                if page is not None and (page.has_caps or _is_html_stream(headers)):
+                    # A shared cache would hand the Caps of one visitor to another.
+                    headers = [h for h in headers if h[0].lower() != b"cache-control"]
+                    headers.append((b"cache-control", b"private, no-store"))
+                message = {**message, "headers": headers}
             with self._bound(None):
                 await send(message)
 
-        with self._bound(subject, scope.get("client")):
-            await self.app(scope, receive_as_nobody, send_with_cookie)
+        with self._bound(subject, scope.get("client"), page):
+            await self.app(scope, receive_as_nobody, send_page)
 
 
 __all__ = [
     "COOKIE",
     "HOST_COOKIE",
+    "Page",
+    "Refused",
     "VisitorMiddleware",
     "cookie_name",
+    "current_page",
     "current_peer",
     "current_subject",
     "identity",
     "new_visitor",
     "resolve",
+    "showing",
     "verify",
 ]

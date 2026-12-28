@@ -18,7 +18,7 @@ from ux_compose import (
     ul,
     li,
     span,
-    form,
+    post_form,
     button,
     control,
 )
@@ -84,13 +84,9 @@ class Comments(Component):
             ),
             ul(*lis, className="bag-lines"),
             p(hint, className="muted"),
-            form(
+            post_form(
                 field("text", "", placeholder="Write a note"),
                 button("Post", type="submit", className="btn-primary", **control("comments.post")),
-                method="post",
-                action="/act/comments.post",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 

@@ -14,7 +14,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -48,13 +48,9 @@ class CheckoutFlow(Component):
         if step == "who":
             body = [
                 p("Who is this for?", className="lede"),
-                form(
+                post_form(
                     field("name", str(self.name or ""), placeholder="Name"),
                     button("Continue", type="submit", className="btn-primary", **control("checkout.next")),
-                    method="post",
-                    action="/act/checkout.next",
-                    data_ux="1",
-                    data_target="#stage",
                     className="stack",
                 ),
 

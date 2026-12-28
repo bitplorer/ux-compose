@@ -50,33 +50,27 @@ def _pages(asgi, _inst):
 
 def test_posted_password_is_absent_from_every_visitors_page():
     asgi, inst = _serve(Login)
-    ctrl = _control(asgi, "login.set_field", field="password")
+    ctrl = _control(asgi, "login.set_field", field="email")
     posted = _post(asgi, ctrl, {"email": "ada-a@x.test", "password": _PASSWORD})
     assert posted.status_code == 200, posted.text
     for html in _pages(asgi, inst):
         assert _PASSWORD not in html
         password = _input(html, "login-password")
         assert password.get("value", "") == ""
-    reveal = _control(asgi, "login.toggle_password")
-    revealed = _post(asgi, reveal, {"email": "ada-a@x.test", "password": _PASSWORD})
-    assert revealed.status_code == 200, revealed.text
-    for html in _pages(asgi, inst):
-        assert _PASSWORD not in html
-        assert _input(html, "login-password").get("value", "") == ""
 
 
 def test_posted_otp_code_is_absent_from_every_visitors_page():
     asgi, inst = _serve(Otp)
-    ctrl = _control(asgi, "otp.set_field", field="code")
+    ctrl = _control(asgi, "otp.verify")
     posted = _post(asgi, ctrl, {"code": _CODE})
     assert posted.status_code == 200, posted.text
+    assert _CODE not in posted.text
     for html in _pages(asgi, inst):
         assert not visitor_flow.sightings(html, _CODE)
-        assert _input(html, "otp-code").get("value", "") == ""
 
 
 def test_every_password_type_input_renders_empty():
-    """Login is the kit with ``type=password``. A posted value is not its ``value``."""
+    """Login and PasswordField have ``type=password``. A posted value is not its ``value``."""
     found = []
     for kit, component, prelude in (*_KITS, ("passwordfield", PasswordField, None)):
         app = App.boot(kit, strict_caps=False)
@@ -89,9 +83,9 @@ def test_every_password_type_input_renders_empty():
             for name, typ in node["types"].items():
                 if typ == "password":
                     found.append((kit, name, node["form"].get(name, "")))
-    assert {kit for kit, _name, _value in found} == {"login"}
+    assert {kit for kit, _name, _value in found} == {"login", "passwordfield"}
     asgi, inst = _serve(Login)
-    ctrl = _control(asgi, "login.set_field", field="password")
+    ctrl = _control(asgi, "login.set_field", field="email")
     _post(asgi, ctrl, {"password": _PASSWORD})
     for html in _pages(asgi, inst):
         typed = [

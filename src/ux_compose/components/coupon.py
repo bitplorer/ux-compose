@@ -7,6 +7,7 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
+    ValidationError,
     action,
     notify,
     update_with,
@@ -14,7 +15,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -37,7 +38,6 @@ class Coupon(Component):
     id = "coupon"
     code = MorphState("", validate=lambda c: str(c)[:64])  # cap per-visitor store
     applied = MorphState(False)
-    error = MorphState("")
     dirty = MorphState("idle")
     VALID = {"HOUSE10": 10, "LINEN": 8}
 
@@ -51,13 +51,9 @@ class Coupon(Component):
                 h2("Coupon", className="widget-title"),
             ),
             p("Try HOUSE10 or LINEN. Checking is public. Redeeming spends authority.", className="lede"),
-            form(
+            post_form(
                 field("code", str(self.code or ""), placeholder="Code"),
                 button("Check", type="submit", className="btn-secondary", **control("coupon.check")),
-                method="post",
-                action="/act/coupon.check",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 
@@ -67,7 +63,6 @@ class Coupon(Component):
                 act("coupon.clear", "Clear", kind="text"),
                 className="row-actions",
             ),
-            p(str(self.error), className="error", role="alert") if self.error else p(""),
             status(f"Held · {self._off()} off." if self.applied else "", kind="ok"),
         )
         return div(*kids, id=self.id, className="widget")
@@ -77,10 +72,8 @@ class Coupon(Component):
         code = (code or str(self.code or "")).strip().upper()
         self.code = code
         self.applied = False
-        if code in self.VALID:
-            self.error = ""
-        else:
-            self.error = "Unknown code"
+        if code not in self.VALID:
+            raise ValidationError("Check the code", fields={"code": "Unknown code"})
         mark_dirty(self)
         return update_with(self, extra_ops=[notify("checked")])
 
@@ -88,7 +81,6 @@ class Coupon(Component):
     def clear(self):
         self.code = ""
         self.applied = False
-        self.error = ""
         mark_dirty(self)
         return update_with(self)
 
@@ -96,11 +88,8 @@ class Coupon(Component):
     def redeem(self):
         code = str(self.code or "").upper()
         if code not in self.VALID:
-            self.error = "Check a valid code first"
-            mark_dirty(self)
-            return update_with(self, extra_ops=[notify("blocked")])
+            raise ValidationError("Check a valid code first")
         self.applied = True
-        self.error = ""
         mark_dirty(self)
         return update_with(self, extra_ops=[notify(f"off {self._off()}")])
 

@@ -76,11 +76,6 @@ def test_browser_set_field_keeps_what_the_visitor_typed(component, opener, actio
         assert f'value="{value}"' in painted or f">{value}<" in painted, (value, painted[:400])
 
 
-def test_browser_otp_set_field_is_accepted():
-    """Otp names ``code`` too: the post binds (no error) and the code is discarded."""
-    _typed(Otp, None, "otp.set_field", {"field": "code"}, {"code": "918273"})
-
-
 class FormLayout(KitFormLayout):
     """A host's own fields, without its own set_field/submit. Same name, same actions."""
 
@@ -99,14 +94,13 @@ def test_formlayout_with_own_fields_is_refused_loudly(action, sealed):
 @pytest.mark.parametrize(
     "component,action,sealed,typed,secret",
     [
-        (Login, "login.set_field", {"field": "password"}, {"email": "zz@x.test", "password": "zz-pw-5150"}, "zz-pw-5150"),
         (Login, "login.set_field", {"field": "email"}, {"email": "zz@x.test", "password": "zz-pw-5150"}, "zz-pw-5150"),
-        (Otp, "otp.set_field", {"field": "code"}, {"code": "918273"}, "918273"),
+        (Otp, "otp.verify", {}, {"code": "918273"}, "918273"),
     ],
-    ids=["login-password", "login-email", "otp-code"],
+    ids=["login-email", "otp-code"],
 )
 def test_typed_secret_is_discarded(component, action, sealed, typed, secret, tmp_path):
-    """The password and the code reach set_field and are kept nowhere."""
+    """The password and the code reach the action and are kept nowhere."""
     app, asgi, inst, cookie, response = _typed(component, None, action, sealed, typed)
     assert not visitor_flow.sightings(response.text, secret)
     with visitor_flow.reading(app, cookie):

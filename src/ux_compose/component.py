@@ -28,6 +28,7 @@ from ux_behavior import (  # type: ignore
     Component as _BehaviorComponent,
     MorphState,
     RefState,
+    ValidationError,
     action,
 )
 from ux_behavior.action import ActionMethod
@@ -360,4 +361,4 @@ def _mro_collision_msg(cls: type, base: type) -> str:
     )
 
 
-__all__ = ["Component", "MorphState", "RefState", "action"]
+__all__ = ["Component", "MorphState", "RefState", "ValidationError", "action"]

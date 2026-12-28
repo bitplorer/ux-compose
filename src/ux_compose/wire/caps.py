@@ -19,13 +19,15 @@ from types import MethodType
 from typing import Any, Mapping, Optional
 
 from ux_behavior import ValidationError
+from ux_behavior.validate import bind_action_args
 
 from ux_compose.dom import html_text
-from ux_compose.helpers import _require_control_arg_names
-from ux_compose.visitor import _ANON, current_peer, current_subject
+from ux_compose.helpers import _require_control_arg_names, update_with
+from ux_compose.visitor import _ANON, Refused, current_page, current_peer, current_subject, showing
 
 _PROCESS_CHANNEL: Any = None
 _LIVE: ContextVar[Any] = ContextVar("ux_compose_live_channel", default=None)
+_INTENT: ContextVar[Any] = ContextVar("ux_compose_intent", default=None)  # the call that runs
 
 
 def register_live_channel(channel: Any) -> None:
@@ -73,8 +75,17 @@ def _as_attr_map(result: Any) -> dict[str, str]:
     return {}
 
 
+def _signed_page() -> dict[str, str]:
+    """What a Cap says about its page: where a form that the browser posts itself goes back to."""
+    page = current_page()
+    if page is None:
+        return {}
+    page.has_caps = True
+    return {"page": page.address} if page.address else {}
+
+
 def _call_control(
-    control_fn: Any, action: str, args: Mapping[str, Any], bind: Mapping[str, str]
+    control_fn: Any, action: str, args: Mapping[str, Any], bind: Mapping[str, Any]
 ) -> Any:
     payload = dict(args)
     try:
@@ -98,7 +109,8 @@ def control_attrs(channel: Any, action: str, /, **args: Any) -> dict[str, str]:
     visitor can spend it. Outside a request the Cap names no subject.
     """
     subject = current_subject()
-    bind = {"sub": subject} if subject else {}
+    bind: dict[str, Any] = {"sub": subject} if subject else {}
+    page = _signed_page()
     _require_control_arg_names(args)
     if channel is None:
         raise RuntimeError(
@@ -109,13 +121,15 @@ def control_attrs(channel: Any, action: str, /, **args: Any) -> dict[str, str]:
     control_fn = getattr(channel, "control", None)
     if callable(control_fn):
         try:
-            raw = _as_attr_map(_call_control(control_fn, str(action), args, bind))
+            with_page = {**bind, "cap_extra": page} if page else bind
+            raw = _as_attr_map(_call_control(control_fn, str(action), args, with_page))
         except Exception:
             raw = {}
     if not _cap_token(raw):
         mint_fn = getattr(channel, "mint", None)
         if callable(mint_fn):
-            token = str(mint_fn(str(action), dict(args), **bind) or "").strip()
+            with_page = {**bind, "extra": page} if page else bind
+            token = str(mint_fn(str(action), dict(args), **with_page) or "").strip()
             if token:
                 raw.setdefault("data-channel-action", str(action))
                 raw["data-channel-cap"] = token
@@ -158,6 +172,8 @@ def mint_cap(
     subject = current_subject()
     if subject and "sub" not in kwargs:
         kwargs["sub"] = subject
+    if page := _signed_page():
+        kwargs["extra"] = {**page, **(kwargs.get("extra") or {})}
     if channel is None:
         raise RuntimeError(
             "mint_cap requires a live Channel. Call App.use_channel() first "
@@ -351,10 +367,14 @@ async def async_submit_intent(
     return await adisp(intent, **_visitor())
 
 
+def _note_intent(intent: Any, _args: Any) -> None:
+    _INTENT.set(intent)
+
+
 def _bridge_handler(behavior: Any, name: str) -> Any:
     """The Channel handler for one action. Channel reads the action's own signature: it converts the
     arguments and fills ``principal`` and ``ctx`` when the action asks for them. A ``ValidationError``
-    is a failed Result with its message and fields."""
+    is a failed Result; its ops paint the component with the errors and the typed text in its form."""
     from ux_channel import ActionError  # Isolation: only wire/
 
     component_id, method = name.rsplit(".", 1)
@@ -364,21 +384,35 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
     # Not `*args` or `**args`: those are no parameter called `args`.
     named = {p.name for p in sig.parameters.values() if p.kind not in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)}
 
-    def _handler(**kw: Any) -> list[dict]:
+    def _posted(kw: dict[str, Any]) -> dict[str, Any]:
         # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
-        for key in {"principal", "args"} - named:
-            kw.pop(key, None)
+        return {k: v for k, v in kw.items() if k in named or k not in ("principal", "args")}
+
+    def _check(bound: dict[str, Any]) -> None:
+        # Channel asks before it spends a once-Cap: a call that cannot run spends none.
+        try:
+            bind_action_args(action, _posted(bound))
+        except ValidationError as exc:
+            fields = {field: [text] for field, text in exc.fields.items()}
+            raise ActionError("validation", exc.message, fields=fields) from exc
+
+    def _handler(**kw: Any) -> list[dict]:
+        kw = _posted(kw)
+        intent = _INTENT.get()  # now: the action may send another one
         try:
             return ops_to_wire(behavior.dispatch_verified(name, kw))
         except ValidationError as exc:
             fields = {field: [text] for field, text in exc.fields.items()}
-            raise ActionError("validation", exc.message, fields=fields) from exc
+            with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
+                ops = ops_to_wire(update_with(component))
+            raise ActionError("validation", exc.message, ops_list=ops, fields=fields) from exc
 
     params = list(sig.parameters.values())
     if not any(param.kind is Parameter.VAR_KEYWORD for param in params):
         # An unknown field reaches ux-behavior, which refuses it.
         params.append(Parameter("_unknown", Parameter.VAR_KEYWORD))
     _handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
+    _handler._precheck = (_handler, _check)  # type: ignore[attr-defined]
     _handler.__wrapped__ = action  # type: ignore[attr-defined]  # its module resolves the annotations
     return _handler
 
@@ -401,6 +435,8 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     registry = getattr(channel, "registry", None)
     if registry is None:
         return registered
+    if _note_intent not in registry.hooks.before:
+        registry.before(_note_intent)
     for name in behavior.actions():
         get = getattr(registry, "get", None)
         if callable(get) and get(name) is not None:

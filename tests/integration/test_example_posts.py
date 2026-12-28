@@ -15,6 +15,7 @@ from starlette.routing import Match
 from starlette.testclient import TestClient
 
 from ux_compose.live_client import CHANNEL_ENDPOINT, CHANNEL_JS_URL
+from ux_compose.wire.caps import live_channel, register_live_channel
 
 APPS = sorted(p.parent.name for p in (Path(__file__).parents[2] / "apps").glob("*/server.py"))
 #: ``fetch("/x/" + name`` and ``htmx.ajax("POST", "/x/" + name`` in a script.
@@ -77,8 +78,12 @@ def _takes_post(asgi, path):
 
 
 @pytest.mark.parametrize("app", APPS)
-def test_every_click_is_sent_once_to_a_route(app):
-    asgi = importlib.import_module(f"apps.{app}.server").app
+def test_every_click_is_sent_once_to_a_route(app, request):
+    server = importlib.import_module(f"apps.{app}.server")
+    asgi = server.app
+    before = live_channel()
+    register_live_channel(server.UX._channel)  # another app of this process may be the live one
+    request.addfinalizer(lambda: register_live_channel(before))
     # https: the jar sends the Secure __Host- visitor cookie back.
     browser = TestClient(asgi, base_url="https://testserver")
     read = functools.cache(browser.get)
@@ -99,7 +104,7 @@ def test_every_click_is_sent_once_to_a_route(app):
             wrong.append(f"{path}: nothing sends {page.loose}")
         if page.controls and from_scripts and (client or len(page.loose) < page.controls):
             wrong.append(f"{path}: a click is sent twice, also to {sorted(from_scripts)}")
-        if client and page.posts:
+        if client and page.posts - {CHANNEL_ENDPOINT}:  # there the client sends the form itself
             wrong.append(f"{path}: the Channel client takes the clicks from {sorted(page.posts)}")
     assert not wrong, "\n".join(wrong)
     assert controls or app == "nook", "no page with a button was found"

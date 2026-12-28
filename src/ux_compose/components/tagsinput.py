@@ -22,7 +22,7 @@ from ux_compose import (
     update_with,
     button,
     div,
-    form,
+    post_form,
     input_,
     label,
     p,
@@ -80,7 +80,7 @@ class TagsInput(Component):
         ]
         return wrap_in_card(self,
             div(*chips, className=self.class_row) if chips else p("No tags yet.", className=self.class_lede),
-            form(
+            post_form(
                 label("Add a tag", className=self.class_label, html_for=fid),
                 input_(
                     type="text",
@@ -91,7 +91,7 @@ class TagsInput(Component):
                     className=self.class_input,
                     **bind(self.set_field, field="tag"),
                 ),
-                button("Add", type="button", className=self.class_btn, **bind(self.add)),
+                button("Add", type="submit", className=self.class_btn, **bind(self.add)),
                 className="flex flex-col gap-2",
             ),
             id=self.id,

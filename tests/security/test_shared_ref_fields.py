@@ -41,7 +41,7 @@ SHARED = {
     PulsePresence: ("peers",),
 }
 PER_VISITOR = {
-    Login: ("email", "name", "err_form"),
+    Login: ("email", "name"),
     Chat: ("draft",),
     NotifyCenter: ("seen", "items"),  # one user's notifications
     PulseSlider: ("value",),

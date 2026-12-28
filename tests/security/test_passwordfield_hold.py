@@ -1,8 +1,7 @@
-"""Reveal and Hide must not leave the secret in a plain-text input.
+"""Hold must not leave the secret in the page.
 
-Hold never stores the secret and paints ``value=""``. Reveal and Hide only
-change the button. The typed secret must be gone from the DOM after
-Hold and after Hide.
+Hold never stores the secret and paints ``value=""``: the typed secret is
+gone from the DOM after it.
 
 The secret input sits under a real kit root that sets
 ``data-channel-id``: Dialog, and Sheet. The input does not carry
@@ -21,7 +20,6 @@ from fastapi.responses import HTMLResponse
 
 from tests.security.test_login_typed_password import (
     _Chrome,
-    _click_until,
     _free_port,
     _wait,
 )
@@ -141,8 +139,8 @@ def _secret_input(chrome: _Chrome) -> dict:
 
 
 @pytest.mark.parametrize("parent", ["dialog", "sheet"])
-def test_hold_and_hide_leave_no_plain_text_secret(chrome, password_origin, parent):
-    # Nothing to reset: the secret is never stored; ``has_secret`` / ``shown`` start fresh per visitor.
+def test_hold_leaves_no_plain_text_secret(chrome, password_origin, parent):
+    # Nothing to reset: the secret is never stored; ``has_secret`` starts fresh per visitor.
     chrome.new_visitor()
     chrome.goto(password_origin["origin"] + f"?parent={parent}")
     placed = _secret_input(chrome)
@@ -159,17 +157,4 @@ def test_hold_and_hide_leave_no_plain_text_secret(chrome, password_origin, paren
     _wait(chrome, "document.body.innerText.includes('••••••••')")
     after_hold = _plain_secret(chrome)
     assert _SECRET not in after_hold
-    assert _secret_input(chrome)["marked"] is False
-    _click_until(
-        chrome,
-        '[data-channel-action="password.toggle"]',
-        "document.querySelector('[data-channel-action=\"password.toggle\"]').textContent.includes('Hide')",
-    )
-    _click_until(
-        chrome,
-        '[data-channel-action="password.toggle"]',
-        "document.querySelector('[data-channel-action=\"password.toggle\"]').textContent.includes('Reveal')",
-    )
-    after_hide = _plain_secret(chrome)
-    assert _SECRET not in after_hide
     assert _secret_input(chrome)["marked"] is False

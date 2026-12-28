@@ -100,9 +100,8 @@ def test_dialog_ask_then_cap():
     assert bool(inst.open)
     html = _html(app, "dialog")
     assert "Delete" in html
-    assert 'role="dialog"' in html
+    assert "<dialog" in html
     assert "aria-describedby" in html
-    assert "keydown.escape" in html
     assert "Delete the oak board" in html
     assert "Keep it" in html
     app.dispatch("dialog.confirm")
@@ -148,7 +147,6 @@ def test_dialog_open_close():
     assert 'data-open="1"' in html
     assert "Delete the oak board" in html
     assert 'id="dialog-panel"' in html
-    assert 'id="dialog-scrim"' in html
     assert 'id="dialog-dismiss"' in html
     assert 'id="dialog-confirm"' in html
     assert "swipe.down" in html
@@ -178,7 +176,6 @@ def test_sheet_open_close():
     assert 'data-open="1"' in html
     assert "Open filters" in html
     assert 'id="sheet-panel"' in html
-    assert 'id="sheet-scrim"' in html
     assert 'id="sheet-dismiss"' in html
     assert 'id="sheet-done"' in html
     assert "swipe.right" in html
@@ -206,7 +203,6 @@ def test_actionsheet_open_close():
     assert "Share this piece" in html
     assert 'data-open="1"' in html
     assert 'id="actionsheet-panel"' in html
-    assert 'id="actionsheet-scrim"' in html
     assert 'id="actionsheet-dismiss"' in html
     assert 'id="actionsheet-cancel"' in html
     assert "swipe.down" in html

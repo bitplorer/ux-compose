@@ -8,7 +8,6 @@ def test_ids_are_stable_and_kind_sets_edge():
     modal = overlay("dialog", kind="modal")
     sheet = overlay("sheet", kind="sheet")
     action = overlay("actionsheet", kind="action")
-    assert modal.scrim_id == "dialog-scrim"
     assert modal.panel_id == "dialog-panel"
     assert modal.dismiss_id == "dialog-dismiss"
     assert modal.edge == "center"
@@ -31,8 +30,6 @@ def test_handle_grammar_adds_vertical_on_bottom():
     assert "threshold:48" in handle
     assert handle.startswith("click")
     assert action.swipe_on_dismiss() == "click swipe.down"
-    assert "keydown.escape" in action.dismiss_on()
-    assert action.dismiss_on().startswith("click")
 
 
 def test_shipped_slide_distances():
@@ -61,7 +58,6 @@ def test_dialog_sheet_actionsheet_take_chrome_from_primitive():
     assert sheet._chrome() == overlay(sheet.id, kind="sheet")
     assert action._chrome() == overlay(action.id, kind="actionsheet")
     assert dialog._chrome().swipe_on_dismiss() == "click swipe.down"
-    assert "keydown.escape" in dialog._chrome().dismiss_on()
     assert sheet._chrome().swipe_on_dismiss() == "click swipe.right"
     assert action._chrome().swipe_on_handle() == (
         "click swipe.down swipe.vertical threshold:48"

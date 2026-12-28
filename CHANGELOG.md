@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Dialog, Sheet, ActionSheet, AlertDialog, Command, Confirm and ConfirmModal
+  paint a native `<dialog>`: Escape closes the top one, the page behind is
+  inert, Tab stays inside, and the focus goes back to the opener. The
+  `{id}-scrim` element, `class_scrim`, `class_stage`,
+  `OverlayEdge.scrim_id`, `dismiss_on()` and `focus_attrs()` are gone; the
+  backdrop is a `backdrop:` class of the panel. Confirm and ConfirmModal
+  keep their resting content under the question.
+- `ux_compose.dialog` is the HTML element.
+
 ### Security
 
 - A page with Caps goes out with `Cache-Control: private, no-store`, so a shared

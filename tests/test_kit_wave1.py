@@ -38,7 +38,6 @@ def test_actionsheet_open_pick_close():
     assert "swipe.vertical" in html
     assert "swipe.down" in html
     assert 'id="actionsheet-panel"' in html
-    assert 'id="actionsheet-scrim"' in html
     assert 'id="actionsheet-dismiss"' in html
     assert "autofocus" in html
     assert "relative" not in ActionSheet.class_card

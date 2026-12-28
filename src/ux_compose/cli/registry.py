@@ -277,7 +277,7 @@ CATALOG: dict[str, KitEntry] = {
         "module": "ux_compose.components.alertdialog",
         "stem": "alertdialog",
         "exports": ["AlertDialog"],
-        "description": "Interrupting confirm. role=alertdialog. Escape/scrim do not dismiss; Keep/Delete choose. Confirm spends a Cap.",
+        "description": "Interrupting confirm. role=alertdialog. Escape keeps; the backdrop does not dismiss. Confirm spends a Cap.",
         "css": False,
         "page": True,
     },

@@ -161,10 +161,18 @@ Dialog, Sheet, and ActionSheet take ids, dismiss grammar, and the open
 plan from `components/overlay.py`. Markup and Tailwind stay on the widget.
 Swipe lives on dismiss / handle, never the root.
 
-Anchored popovers and Command are a different family. They do not copy
-these ids. `components/command.py` owns local `{id}-scrim` / `{id}-panel` /
-`{id}-dismiss` plus `click keydown.escape`. It must not import
-`components/overlay.py`.
+The panel is a `<dialog open data-channel-modal="{id}-dismiss">`
+(`OverlayEdge.modal_attrs()`). The client shows it as a modal one, so Escape,
+Tab, the page behind and the focus are the browser's work. When the visitor
+closes it, the client clicks the dismiss control once, and the server state
+follows. AlertDialog, Confirm and ConfirmModal do not close on the backdrop;
+Escape there means "keep". Without the script the dialog is open and can be
+read. The backdrop is the `backdrop:` class of the panel. Every opener has an
+id, because the focus goes back to it after a paint.
+
+Command paints the same kind of dialog but owns its ids:
+`components/command.py` owns local `{id}-panel` / `{id}-dismiss`. It
+must not import `components/overlay.py`. Anchored popovers are a different family.
 
 ---
 

@@ -163,10 +163,12 @@ A runnable bundle of the app, written only after every build step passes.
 
 ```bash
 export UX_CHANNEL_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
+# Windows (PowerShell): $env:UX_CHANNEL_SECRET = python -c 'import secrets; print(secrets.token_urlsafe(32))'
 uxcompose build --package                        # → dist/<app dir name>/
 uxcompose build --archive --out out --name shop  # → out/shop/ and out/shop.tar.gz
 # anywhere, in a fresh venv:
-pip install -r dist/<name>/requirements.txt && dist/<name>/run.sh
+pip install -r dist/<name>/requirements.txt
+dist/<name>/run.sh
 ```
 
 - `--out DIR` (default `<app root>/dist`), `--name NAME` (default the app

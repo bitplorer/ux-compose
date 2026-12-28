@@ -5,6 +5,7 @@ Frozen modes: ``dev`` / ``prod`` / ``restart-channel``.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import sys
 
@@ -27,6 +28,15 @@ _SERVE_MODES = {
     "prod": "prod",
     "restart-channel": "restart-channel",
 }
+
+
+def _there(module: str) -> bool:
+    """Can uvicorn import this from the folder we are in? Nothing is imported here."""
+    sys.path.insert(0, os.getcwd())
+    try:
+        return importlib.util.find_spec(module.partition(".")[0]) is not None
+    finally:
+        sys.path.pop(0)
 
 
 def _serve_help() -> None:
@@ -124,6 +134,21 @@ def main(argv: list[str]) -> int:
         import uvicorn
     except ImportError:
         print("uvicorn required: pip install uvicorn", file=sys.stderr)
+        return 1
+
+    module = args.app.partition(":")[0]
+    if not (_there(module) or module in sys.modules):
+        print(
+            f"serve {mode}: there is no {module.partition('.')[0]}.py in {os.getcwd()}. "
+            "Run this in the folder of your app; `uxcompose create-app myapp` makes one",
+            file=sys.stderr,
+        )
+        return 2
+
+    from ux_compose.doctor import port_problem
+
+    if problem := port_problem(args.host, args.port):
+        print(f"serve {mode}: port {args.port} is {problem}. Stop what uses it, or take another --port", file=sys.stderr)
         return 1
 
     from ux_compose.cli.tunnel import browse_host, parse_provider

@@ -15,6 +15,7 @@ Locked model:
 from __future__ import annotations
 
 import contextvars
+import dis
 import hashlib
 import importlib
 import importlib._bootstrap as _import_bootstrap
@@ -322,7 +323,36 @@ def _stem_key(stem: str) -> str:
         s = s[1:-1]
         if s.startswith("..."):
             s = s[3:]
-    return s
+    return s.replace("_", "").replace("-", "")
+
+
+def _no_page(route_file: Any, exported: list, file: Path) -> str | None:
+    """Why a file with components has no page; None when it has none (a helper module)."""
+    names = [
+        name
+        for name in exported
+        if isinstance(obj := getattr(route_file, name, None), type)
+        and getattr(obj, "__module__", None) == getattr(route_file, "__name__", "")
+        and is_renderable_unit(obj)
+    ]
+    if not names:
+        return None
+    words = file.stem.strip("[].").replace("-", "_").split("_")
+    want = "".join(word[:1].upper() + word[1:] for word in words)
+    return (
+        f"{file} has no page: its component must be named {want}, like the file; it has {', '.join(names)}. "
+        f"If the file is not a page, start its name with an underscore: _{file.name}"
+    )
+
+
+def _returns_nothing(render: Any) -> bool:
+    """True for a plain ``render`` that can only return None: its ``return`` was forgotten."""
+    code = getattr(getattr(render, "__ux_render__", render), "__code__", None)
+    if code is None or code.co_flags & (inspect.CO_GENERATOR | inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR):
+        return False
+    steps = list(dis.get_instructions(code))
+    returned = [before for before, step in zip(steps, steps[1:]) if step.opname == "RETURN_VALUE"]
+    return bool(returned) and all(step.opname == "LOAD_CONST" and step.argval is None for step in returned)
 
 
 def pick_page_type(
@@ -353,7 +383,7 @@ def pick_page_type(
                 continue
         if not is_renderable_unit(obj):
             continue
-        if name.lower() == stem or getattr(obj, "__name__", "").lower() == stem:
+        if stem in (_stem_key(name), _stem_key(getattr(obj, "__name__", ""))) and obj not in matches:
             matches.append(obj)
     if len(matches) == 1:
         return matches[0]
@@ -1498,6 +1528,15 @@ class DirectoryRoutes:
                 accept_symbol=hooks.accept_symbol,
                 fail_closed=self.fail_closed,
             )
+            problem = None
+            if page_cls is None:
+                problem = _no_page(route_file, exported, file)
+            elif _returns_nothing(getattr(page_cls, "render", None)):
+                problem = f"{file}: {page_cls.__name__}.render() returns nothing. Is its `return` missing?"
+            if problem is not None:
+                if self.fail_closed:
+                    raise DirectoryRoutesError(problem)
+                logger.warning("%s", problem)
             if page_cls is None:
                 continue
 

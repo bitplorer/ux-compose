@@ -185,8 +185,8 @@ def _into_cap(page, code):
         (lambda page, code: page.replace("Enter the code", f"Enter the code {code}", 1), "<h2 text: "),
         (lambda page, code: page.replace('name="code"', f'name="code" title="{code}"', 1), "<input title: "),
         (lambda page, code: page.replace('data-channel-args="{', f'data-channel-args="{{&quot;x&quot;:&quot;{code}&quot;,', 1),
-         "<input data-channel-args: "),
-        (_into_cap, "<input data-channel-cap: "),
+         "<button data-channel-args: "),
+        (_into_cap, "<button data-channel-cap: "),
     ],
     ids=["text", "attribute", "sealed argument", "inside the Cap"],
 )  # fmt: skip

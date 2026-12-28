@@ -19,7 +19,7 @@ from ux_compose.routing.asgi import DirectoryASGI
 from ux_compose.scaffold import create_app
 from ux_compose.wire.caps import live_channel
 
-SECRET, OTHER = "k" * 48, "o" * 48
+SECRET, OTHER = "only-for-tests-0123456789-abcdefghijklmnop", "also-for-tests-9876543210-zyxwvutsrqponmlk"
 HOSTS = ["asgi", "fastapi"]
 
 

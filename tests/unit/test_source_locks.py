@@ -547,9 +547,9 @@ def test_wire_imports_only_frozen_channel_paths():
 
     allowed = {
         ("ux_channel", ("Channel", "ChannelConfig")),
-        ("ux_channel", ("Principal",)),
         ("ux_channel", ("ActionError",)),
         ("ux_channel.devtools.enterprise", ("ActionPolicy",)),
+        ("ux_channel", ("Principal",)),
         ("ux_channel.host.ssr_state", ("no_visitor", "reading_as")),
         ("ux_channel.protocol.types", ("Intent",)),
         ("ux_channel.security.ratelimit", ("client_ip_from_scope",)),

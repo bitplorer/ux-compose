@@ -7,8 +7,9 @@ from typing import Literal
 import pytest
 
 from tests.visitor_flow import boot, browser_intent, post, visit
+from ux_behavior import ValidationError
 from ux_channel import Principal
-from ux_compose import App, Component, MorphState, ValidationError, action, button, div
+from ux_compose import App, Component, MorphState, action, button, div
 from ux_compose.helpers import bind
 from ux_compose.wire.caps import submit_intent
 
@@ -29,6 +30,12 @@ class Shop(Component):
     @action
     def add(self, n: int, gift: bool = False, size: Size = Size.S, note: int | None = 0):
         got.append((n, gift, size, note))
+
+    @action(once=True)
+    def pay(self, n: int):
+        if n < 1:
+            raise ValidationError("Check the amount", fields={"n": "Must be 1 or more"})
+        got.append(n)
 
     @action
     def who(self, principal: Principal | None = None):
@@ -80,6 +87,16 @@ def test_the_visitor_comes_from_the_server(live, monkeypatch):
 def test_a_nested_args_object_does_not_get_past_the_check(live):
     live("rest", {"n": "2", "args": {"n": 9, "caller": "someone"}})
     assert got == [(2, None)]
+
+
+def test_a_refused_value_and_once_reach_the_channel(live):
+    refused = live("pay", {"n": 0})
+    assert (refused.error.code, refused.error.message) == ("validation", "Check the amount")
+    assert refused.error.fields == {"n": ["Must be 1 or more"]}
+    for cap in (live.app.mint_cap("shop.pay", {"n": 2}), live.app.control("shop.pay", n=2)["data-channel-cap"]):
+        got.clear()
+        twice = [submit_intent(live.app._channel, "shop.pay", cap=cap, args={"n": 2}).ok for _ in range(2)]
+        assert twice == [True, False] and got == [2]
 
 
 def test_ux_behavior_on_its_own_stays_strict(live):

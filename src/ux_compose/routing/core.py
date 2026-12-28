@@ -328,19 +328,22 @@ def _stem_key(stem: str) -> str:
 
 def _no_page(route_file: Any, exported: list, file: Path) -> str | None:
     """Why a file with components has no page; None when it has none (a helper module)."""
+    from ux_compose.component import Component
+
     names = [
         name
         for name in exported
         if isinstance(obj := getattr(route_file, name, None), type)
         and getattr(obj, "__module__", None) == getattr(route_file, "__name__", "")
-        and is_renderable_unit(obj)
+        and issubclass(obj, Component)
     ]
     if not names:
         return None
     words = file.stem.strip("[].").replace("-", "_").split("_")
     want = "".join(word[:1].upper() + word[1:] for word in words)
+    rename = f"its component must be named {want}, like the file; it has {', '.join(names)}. "
     return (
-        f"{file} has no page: its component must be named {want}, like the file; it has {', '.join(names)}. "
+        f"{file} has no page: {rename if want.isidentifier() else 'no component can be named like the file. '}"
         f"If the file is not a page, start its name with an underscore: _{file.name}"
     )
 
@@ -1530,7 +1533,8 @@ class DirectoryRoutes:
             )
             problem = None
             if page_cls is None:
-                problem = _no_page(route_file, exported, file)
+                if hooks.accept_symbol is None:  # with the hook, no page can be on purpose
+                    problem = _no_page(route_file, exported, file)
             elif _returns_nothing(getattr(page_cls, "render", None)):
                 problem = f"{file}: {page_cls.__name__}.render() returns nothing. Is its `return` missing?"
             if problem is not None:

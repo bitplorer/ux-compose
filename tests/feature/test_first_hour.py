@@ -7,6 +7,7 @@ import pytest
 
 from ux_compose.build import build
 from ux_compose.cli import main
+from ux_compose.routing import DirectoryRoutes, RouterHooks
 from ux_compose.scaffold import create_app
 
 PAGE = """from ux_compose import Component, div
@@ -43,8 +44,21 @@ def test_a_page_with_another_name_is_an_error_that_names_the_right_one(tmp_path,
 
 def test_parts_and_helpers_are_not_pages(tmp_path):
     root = _app(tmp_path, "_parts.py", "Store")
-    (root / "routes" / "money.py").write_text("def euro(n):\n    return f'{n} EUR'\n", encoding="utf-8")
+    (root / "routes" / "money.py").write_text(
+        "class Euro:\n    def render(self, n):\n        return f'{n} EUR'\n", encoding="utf-8"
+    )
     assert _paths(root) == []
+
+
+@pytest.mark.parametrize("name", ["Shop", "Store"])
+def test_a_page_that_the_hook_leaves_out_is_no_error(tmp_path, name):
+    root = _app(tmp_path, "shop.py", name)
+    assert not DirectoryRoutes(root, hooks=RouterHooks(accept_symbol=lambda *a: False)).discover()
+
+
+def test_a_file_that_no_class_can_be_named_like(tmp_path):
+    with pytest.raises(Exception, match="no component can be named like the file.*_404.py"):
+        _paths(_app(tmp_path, "404.py", "NotFound"))
 
 
 @pytest.mark.parametrize("body", ["div('hi', id=self.id)", "pass"])
@@ -100,3 +114,13 @@ def test_serve_on_a_port_that_is_taken(tmp_path, monkeypatch, capsys, mode):
     out, err = capsys.readouterr()
     assert f"port {port} is in use on 127.0.0.1:{port}" in err
     assert "http://" not in out  # nothing that looks like success
+
+
+def test_serve_leaves_a_host_without_ipv4_to_uvicorn(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", SECRET)
+    (tmp_path / "app.py").write_text("asgi = None\n", encoding="utf-8")
+    ran = []
+    monkeypatch.setattr("uvicorn.run", lambda *a, **kw: ran.append(kw["host"]))
+    main(["serve", "prod", "--host", "nosuch.invalid", "--port", "8080"])
+    assert ran == ["nosuch.invalid"]

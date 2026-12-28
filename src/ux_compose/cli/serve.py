@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import socket
 import sys
 
 
@@ -147,7 +148,11 @@ def main(argv: list[str]) -> int:
 
     from ux_compose.doctor import port_problem
 
-    if problem := port_problem(args.host.strip("[]"), args.port):
+    try:
+        problem = port_problem(args.host.strip("[]"), args.port)
+    except socket.gaierror:  # a name with only an IPv6 address: uvicorn answers
+        problem = None
+    if problem:
         print(f"serve {mode}: port {args.port} is {problem}. Stop what uses it, or take another --port", file=sys.stderr)
         return 1
 

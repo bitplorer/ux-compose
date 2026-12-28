@@ -496,6 +496,7 @@ def port_problem(host: str, port: int) -> str | None:
 
     Windows: SO_EXCLUSIVEADDRUSE, since SO_REUSEADDR there binds over a live listener.
     macOS binds 0.0.0.0 beside a 127.0.0.1 listener, which then answers localhost: probe both.
+    A host name without an IPv4 address raises ``socket.gaierror``.
     """
     for addr in (host, "127.0.0.1") if host == "0.0.0.0" else (host,):
         with socket.socket(socket.AF_INET6 if ":" in addr else socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -503,7 +504,7 @@ def port_problem(host: str, port: int) -> str | None:
             try:
                 s.bind((addr, port))
             except socket.gaierror:
-                return f"not free: cannot resolve host {host}"
+                raise
             except OSError as exc:
                 if exc.errno == errno.EADDRINUSE:
                     return f"in use on {addr}:{port}"
@@ -513,7 +514,10 @@ def port_problem(host: str, port: int) -> str | None:
 
 
 def _port_row(host: str, port: int) -> str:
-    problem = port_problem(host, port)
+    try:
+        problem = port_problem(host, port)
+    except socket.gaierror:
+        problem = f"cannot resolve host {host}"
     if problem is None:
         return _row("OK", f"port:{port}", f"free on {host}:{port}")
     return _row("WARN", f"port:{port}", problem.removeprefix("not free: "))

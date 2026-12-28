@@ -350,10 +350,10 @@ def _login_ctrl(asgi, client, action, **sealed):
     )
 
 
-def _a_types_and_shows(app, asgi, inst, secret: str):
-    """A types an email and a password, then uses Show. Nothing of the password is kept."""
-    toggle = _login_ctrl(asgi, _CLIENT_A, "login.toggle_password")
-    typed = _post(asgi, toggle, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
+def _a_types(app, asgi, inst, secret: str):
+    """A types a password and an email. Nothing of the password is kept."""
+    email = _login_ctrl(asgi, _CLIENT_A, "login.set_field", field="email")
+    typed = _post(asgi, email, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
     assert typed.status_code == 200, typed.text
     assert "ada-a@x.test" in typed.text  # A's own repaint keeps A's email
     assert secret not in typed.text
@@ -361,13 +361,13 @@ def _a_types_and_shows(app, asgi, inst, secret: str):
 
 
 def test_empty_submit_does_not_sign_in_with_another_clients_password():
-    """A types a password and uses Show. B submits an empty password.
+    """A types a password. B submits an empty password.
 
     B is refused, ``authenticate`` is not called, and A's email is not on B's repaint.
     """
     secret = "password12"
     app, asgi, inst = _boot(Login, None)
-    _a_types_and_shows(app, asgi, inst, secret)
+    _a_types(app, asgi, inst, secret)
     seen = _watch_authenticate(inst)
     submit = _login_ctrl(asgi, _CLIENT_B, "login.submit")
     posted = _post(asgi, submit, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
@@ -382,13 +382,13 @@ def test_empty_submit_does_not_sign_in_with_another_clients_password():
     assert secret not in _stored(app, inst)
 
 
-def test_empty_show_and_set_mode_do_not_sign_b_in():
-    """B uses Show and the sign-in tab with an empty password after A typed one. B stays out."""
+def test_set_field_and_set_mode_do_not_sign_b_in():
+    """B types an email and uses the sign-in tab with an empty password after A typed one. B stays out."""
     secret = "password12"
     app, asgi, inst = _boot(Login, None)
-    _a_types_and_shows(app, asgi, inst, secret)
+    _a_types(app, asgi, inst, secret)
     seen = _watch_authenticate(inst)
-    for action, sealed in (("login.toggle_password", {}), ("login.set_mode", {"mode": "login"})):
+    for action, sealed in (("login.set_field", {"field": "email"}), ("login.set_mode", {"mode": "login"})):
         ctrl = _login_ctrl(asgi, _CLIENT_B, action, **sealed)
         r = _post(asgi, ctrl, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
         assert r.status_code == 200, r.text

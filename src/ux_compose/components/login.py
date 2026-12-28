@@ -1,13 +1,13 @@
 """Drop-in login card — MorphState presence and values, Cap on submit.
 
-Show/Hide and tab switches attach live form values onto MorphState *before*
-the morph, so email and name paint with ``value=``. The password is never
+Tab switches attach live form values onto MorphState *before* the morph, so
+email and name paint with ``value=``. The password is never
 stored: ``submit`` authenticates with the posted value and drops it.
 
-MorphState: ``mode``, ``show_password``, ``submitting``, ``authed``.
+MorphState: ``mode``, ``submitting``, ``authed``.
 MorphState (per visitor): ``email``, ``name``.
 Errors: ``submit`` raises ``ValidationError``; ``post_form`` paints them, one time.
-Caps: ``auth.login`` / ``auth.signup`` on ``submit``. Reveal and mode are public.
+Caps: ``auth.login`` / ``auth.signup`` on ``submit``. Mode is public.
 A11y: label ``html_for`` ↔ control ``id``. Mode tabs ``role=tablist`` with ``{id}-tab-{mode}`` /
 ``{id}-p-{mode}`` ``aria-controls`` + ``tabpanel``. Inactive panel stays
 in the tree with ``hidden``.
@@ -69,7 +69,7 @@ class Login(Component):
     """Sign-in / sign-up card. Copy, ``app.add(Login)``, or subclass.
 
     Chrome and values are MorphState. Submit
-    spends ``auth.login`` / ``auth.signup``. Reveal and mode switches are
+    spends ``auth.login`` / ``auth.signup``. Mode switches are
     public — they attach typed values, then morph.
 
     Demo stand-in: any valid email/password signs in; ``@blocked.test``
@@ -109,12 +109,6 @@ class Login(Component):
         "focus:border-stone-400 focus:bg-white focus:ring-2 "
         "focus:ring-stone-900/10 aria-[invalid=true]:border-rose-300"
     )
-    class_pw_wrap = "relative"
-    class_input_pw = "pr-16"
-    class_reveal = (
-        "absolute top-1 right-1 h-9 min-h-0 cursor-pointer rounded-xl border-0 "
-        "bg-transparent px-3 text-xs font-medium text-stone-500 hover:text-stone-900"
-    )
     class_hint = "text-xs text-stone-400"
     class_submit = (
         "mt-2 min-h-11 w-full cursor-pointer rounded-full border-0 "
@@ -140,7 +134,6 @@ class Login(Component):
     )
 
     mode = MorphState("login")
-    show_password = MorphState(False)
     submitting = MorphState(False)
     authed = MorphState(False)
 
@@ -199,7 +192,6 @@ class Login(Component):
     def _render_card(self):
         mode = str(self.mode or "login")
         is_signup = mode == "signup"
-        show_pw = bool(self.show_password)
         busy = bool(self.submitting)
 
         title = "Create account" if is_signup else "Welcome back"
@@ -261,7 +253,7 @@ class Login(Component):
             str(self.email or ""),
             placeholder="you@company.com", autocomplete="email",
         ))
-        fields.append(self._password_field("", show_pw))
+        fields.append(self._password_field())
 
         form_tree = post_form(
             *fields,
@@ -329,28 +321,19 @@ class Login(Component):
             className=self.class_field,
         )
 
-    def _password_field(self, value, show):
+    def _password_field(self):
         kids = [
             label("Password", className=self.class_label, html_for="login-password"),
-            div(
-                input_(
-                    type="text" if show else "password",
-                    name="password",
-                    id="login-password",
-                    value=value,
-                    placeholder="At least 8 characters",
-                    autocomplete="current-password",
-                    data_ux_keep_value="1",
-                    className=f"{self.class_input} {self.class_input_pw}",
-                    **bind(self.set_field, field="password"),
-                ),
-                button(
-                    "Hide" if show else "Show",
-                    type="button",
-                    className=self.class_reveal,
-                    **bind(self.toggle_password),
-                ),
-                className=self.class_pw_wrap,
+            # No action of its own: only submit needs the password.
+            input_(
+                type="password",
+                name="password",
+                id="login-password",
+                value="",
+                placeholder="At least 8 characters",
+                autocomplete="current-password",
+                data_ux_keep_value="1",
+                className=self.class_input,
             ),
         ]
         if str(self.mode or "") == "signup":
@@ -375,24 +358,18 @@ class Login(Component):
         return update_with(self)
 
     @action(caps=())
-    def toggle_password(self, email: str = "", password: str = "", name: str = ""):
-        self._take_fields(email=email, name=name)
-        self.show_password = not bool(self.show_password)
-        return update_with(self)
-
-    @action(caps=())
     def set_field(
         self, field: str = "", value: str = "", email: str = "", password: str = "", name: str = ""
     ):
-        # The browser posts the whole form under the inputs' own names. The
-        # password is accepted and discarded here: it is never stored.
+        # The browser posts the whole form under the inputs' own names, so a
+        # typed password arrives here too. It is never stored.
         del password
         raw = str(value or {"email": email, "name": name}.get(field, "") or "")
         if field == "email":
             self.email = raw
         elif field == "name":
             self.name = raw
-        elif field != "password":  # the password is never stored
+        else:
             return None
         return update_with(self)
 
@@ -433,7 +410,6 @@ class Login(Component):
             raise ValidationError(decision.message or "Sign-in was refused.")
 
         self.authed = True
-        self.show_password = False
         msg = decision.message or ("Account created" if is_signup else "Signed in")
         return update_with(self, extra_ops=[notify(msg)])
 
@@ -441,5 +417,4 @@ class Login(Component):
     def logout(self):
         self.authed = False
         self.mode = "login"
-        self.show_password = False
         return update_with(self, extra_ops=[notify("Signed out")])

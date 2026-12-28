@@ -19,6 +19,7 @@ from types import MethodType
 from typing import Any, Mapping, Optional
 
 from ux_behavior import ValidationError
+from ux_behavior.validate import bind_action_args
 
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
@@ -383,10 +384,20 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
     # Not `*args` or `**args`: those are no parameter called `args`.
     named = {p.name for p in sig.parameters.values() if p.kind not in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)}
 
-    def _handler(**kw: Any) -> list[dict]:
+    def _posted(kw: dict[str, Any]) -> dict[str, Any]:
         # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
-        for key in {"principal", "args"} - named:
-            kw.pop(key, None)
+        return {k: v for k, v in kw.items() if k in named or k not in ("principal", "args")}
+
+    def _check(bound: dict[str, Any]) -> None:
+        # Channel asks before it spends a once-Cap: a call that cannot run spends none.
+        try:
+            bind_action_args(action, _posted(bound))
+        except ValidationError as exc:
+            fields = {field: [text] for field, text in exc.fields.items()}
+            raise ActionError("validation", exc.message, fields=fields) from exc
+
+    def _handler(**kw: Any) -> list[dict]:
+        kw = _posted(kw)
         try:
             return ops_to_wire(behavior.dispatch_verified(name, kw))
         except ValidationError as exc:
@@ -401,6 +412,7 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         # An unknown field reaches ux-behavior, which refuses it.
         params.append(Parameter("_unknown", Parameter.VAR_KEYWORD))
     _handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
+    _handler._precheck = (_handler, _check)  # type: ignore[attr-defined]
     _handler.__wrapped__ = action  # type: ignore[attr-defined]  # its module resolves the annotations
     return _handler
 

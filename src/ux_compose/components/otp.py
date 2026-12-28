@@ -124,7 +124,6 @@ class Otp(Component):
                     autocomplete="one-time-code",
                     placeholder="••••••",
                     className=self.class_input,
-                    **bind(self.set_field, field="code"),
                 ),
                 span(
                     "Use 123456 in the demo. 000000 is refused.",
@@ -143,16 +142,6 @@ class Otp(Component):
             className=self.class_card,
             heading=build_heading("Verify", "Enter the code", "Six digits. Checked once, never stored.", owner=self),
         )
-
-    @action(caps=())
-    def set_field(self, field: str = "", value: str = "", code: str = ""):
-        # The browser posts the code under its own name. Typing only
-        # repaints: the code is accepted here and discarded, never stored.
-        del value, code
-        if field in ("code", ""):
-            self._mark_dirty()
-            return update_with(self)
-        return None
 
     @action(caps=("auth.otp",))
     def verify(self, code: str = ""):

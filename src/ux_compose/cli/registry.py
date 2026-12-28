@@ -25,7 +25,7 @@ CATALOG: dict[str, KitEntry] = {
         "module": "ux_compose.components.login",
         "stem": "login",
         "exports": ["Login", "AuthDecision"],
-        "description": "Sign-in / sign-up card. Mode tabs are tablist + tabpanel. Reveal attaches. Submit is a Cap.",
+        "description": "Sign-in / sign-up card. Mode tabs are tablist + tabpanel. Submit is a Cap.",
         "css": False,
         "page": True,
     },

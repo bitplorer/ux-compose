@@ -14,8 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
   `dependencies=[Depends(app.csrf_guard)]`. Put it on every POST route that acts
   for the visitor; a route without it has no such check.
-- PasswordField hides what is typed. Its "Reveal" button is gone until the browser
-  can show the typed text without a request (ux-channel #363).
+- PasswordField and Login hide what is typed. Their "Reveal" and "Show" buttons are
+  gone until the browser can show the typed text without a request (ux-channel #363).
+  The password field of Login and the code field of Otp have no action of their own
+  any more: only the submit needs the value.
+- A call with arguments that the action does not take no longer uses up a Cap that
+  works one time.
 - OtpGate marks its input as a one-time code, so a refused code is not painted back.
 - What a visitor types into a kit form no longer ends up in the page address,
   the browser history or the access log. Chat, Combobox, Command, FilterBar,

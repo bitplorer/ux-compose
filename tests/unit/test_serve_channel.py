@@ -431,12 +431,16 @@ def test_serve_prod_never_replaces_anything(tmp_path, monkeypatch):
     import uvicorn
 
     from ux_compose.cli import main
+    from ux_compose.cli.serve_dev import listen_loopback
 
+    (tmp_path / "app.py").write_text("asgi = None\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
+    with listen_loopback() as sock:
+        port = str(sock.getsockname()[1])
     ran = []
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: ran.append((app, kw.get("reload"))))
     monkeypatch.setattr(ChannelKeeper, "run", lambda self: pytest.fail("a keeper in serve prod"))
-    assert main(["serve", "prod"]) == 0
+    assert main(["serve", "prod", "--port", port]) == 0
     assert ran == [("app:asgi", None)]
     assert not [t for t in threading.enumerate() if t.name == "serve-dev-channel"]

@@ -289,11 +289,12 @@ class Login(Component):
             *fields,
             button(
                 submit_label,
-                type="button",
+                type="submit",
                 className=self.class_submit,
                 **bind(self.submit),
             ),
             id=f"{self.id}-form",
+            method="post",
             className=self.class_form,
         )
         active_mode = "signup" if is_signup else "login"

@@ -140,11 +140,12 @@ class Otp(Component):
                 ),
                 button(
                     "Verify",
-                    type="button",
+                    type="submit",
                     className=self.class_submit,
                     **bind(self.verify),
                 ),
                 id="otp-form",
+                method="post",
                 className=self.class_form,
             ),
             id=self.id,

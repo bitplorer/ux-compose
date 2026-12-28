@@ -56,6 +56,10 @@ class FilterBar(Component):
         "min-h-11 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 "
         "text-sm outline-none focus:border-stone-400"
     )
+    class_btn = (
+        "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full "
+        "border-0 bg-stone-800 px-5 text-sm font-medium text-stone-50 hover:bg-stone-700"
+    )
     class_chips = "flex flex-wrap gap-1"
     class_chip = (
         "inline-flex min-h-9 cursor-pointer items-center rounded-full border "
@@ -154,6 +158,7 @@ class FilterBar(Component):
                     className=self.class_input,
                     **bind(self.set_field, field="q"),
                 ),
+                button("Filter", type="submit", className=self.class_btn, **bind(self.set_field)),
                 div(
                     *chips,
                     className=self.class_chips,
@@ -162,6 +167,7 @@ class FilterBar(Component):
                 ),
                 className="flex flex-col gap-2",
                 role="search",
+                method="post",
             ),
             body,
             id=self.id,

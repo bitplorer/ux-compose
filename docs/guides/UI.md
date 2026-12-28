@@ -49,6 +49,7 @@ print(app.dispatch("tabs.select", tab="make"))
 - [Confirm modal](#confirm-modal)
 - [Counter (live-safe)](#counter-live-safe)
 - [Cart](#cart)
+- [Form](#form)
 
 Accordion, signup form, toasts, motion box, and Card kit: [SNIPPETS.md](SNIPPETS.md)
 and repo `examples/`.
@@ -337,6 +338,26 @@ class Cart(Component):
     def checkout(self):
         return [notify("Checkout started")]
 ```
+
+---
+
+## Form
+
+```python
+form(
+    label("Title", html_for="todo-title"),
+    input_(id="todo-title", name="title", type="text"),
+    button("Add", type="submit", **bind(self.add)),
+    method="post",
+)
+```
+
+`add(self, title: str = "")` gets the field under its `name`.
+
+- `type="submit"` on the main button: Enter runs the action.
+- `method="post"` on the form: without it, a browser that sends the form itself
+  puts every field into the page address, for example while the script is still
+  loading.
 
 ---
 

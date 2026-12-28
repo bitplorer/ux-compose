@@ -143,6 +143,8 @@ def _validation_shape(response, keyword: str) -> tuple[int, dict]:
     meta.pop("request_id", None)
     meta.pop("duration_ms", None)
     body["meta"] = meta
+    if error := body.get("error"):
+        error["message"] = error["message"].replace(f"'{keyword}'", "'KEY'")
     for op in body.get("ops") or []:
         html = op.get("html")
         if isinstance(html, str):

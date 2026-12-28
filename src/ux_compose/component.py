@@ -174,6 +174,7 @@ def _render_copy(inst):
         return inst
     inst = copy.copy(inst)
     inst._ux_in_render = True
+    inst._ux_reads = {}  # ux-behavior: one read of the store per paint, for all shared fields
     return inst
 
 

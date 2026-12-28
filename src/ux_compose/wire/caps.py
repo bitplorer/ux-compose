@@ -18,6 +18,8 @@ from inspect import Parameter, signature
 from types import MethodType
 from typing import Any, Mapping, Optional
 
+from ux_behavior import ValidationError
+
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names
 from ux_compose.visitor import _ANON, current_peer, current_subject
@@ -351,7 +353,10 @@ async def async_submit_intent(
 
 def _bridge_handler(behavior: Any, name: str) -> Any:
     """The Channel handler for one action. Channel reads the action's own signature: it converts the
-    arguments and fills ``principal`` and ``ctx`` when the action asks for them."""
+    arguments and fills ``principal`` and ``ctx`` when the action asks for them. A ``ValidationError``
+    is a failed Result with its message and fields."""
+    from ux_channel import ActionError  # Isolation: only wire/
+
     component_id, method = name.rsplit(".", 1)
     component = behavior.get(component_id)
     action = MethodType(getattr(component, method).__func__, component)
@@ -363,7 +368,11 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
         for key in {"principal", "args"} - named:
             kw.pop(key, None)
-        return ops_to_wire(behavior.dispatch_verified(name, kw))
+        try:
+            return ops_to_wire(behavior.dispatch_verified(name, kw))
+        except ValidationError as exc:
+            fields = {field: [text] for field, text in exc.fields.items()}
+            raise ActionError("validation", exc.message, fields=fields) from exc
 
     params = list(sig.parameters.values())
     if not any(param.kind is Parameter.VAR_KEYWORD for param in params):
@@ -381,8 +390,11 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     ``dispatch_verified(name, payload)``. Trust is that one call. A task
     started while the action runs does not inherit it. A bool does not
     grant trust. Attaching Channel does not skip the check by itself
-    (ux-behavior >=0.4.0).
+    (ux-behavior >=0.4.0). ``@action(once=True)`` becomes Channel's policy: every
+    Cap for the action works one time.
     """
+    from ux_channel.devtools.enterprise import ActionPolicy  # Isolation: only wire/
+
     registered: list[str] = []
     if behavior is None or channel is None:
         return registered
@@ -394,8 +406,10 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
         if callable(get) and get(name) is not None:
             continue
 
+        component_id, method = name.rsplit(".", 1)
+        once = getattr(getattr(behavior.get(component_id), method), "_ux_behavior_once", False)
         try:
-            registry.register(name, _bridge_handler(behavior, name))
+            registry.register(name, _bridge_handler(behavior, name), policy=ActionPolicy(once=True) if once else None)
         except ValueError as exc:
             why = str(exc)
             if bad := re.search(r"[^A-Za-z0-9_.]", name):

@@ -28,7 +28,7 @@ TABLE = {
 @pytest.fixture
 def shop(tmp_path, monkeypatch):
     monkeypatch.delenv("REDIS_URL", raising=False)
-    monkeypatch.setenv("UX_CHANNEL_SECRET", "k" * 48)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     routes = tmp_path / "level_live_shop" / "routes"
     routes.mkdir(parents=True)
     (routes / "index.py").write_text("class Index:\n    def render(self):\n        return '<p>shop</p>'\n", encoding="utf-8")

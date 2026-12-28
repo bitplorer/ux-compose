@@ -35,19 +35,20 @@ def _json_store(tmp_path, monkeypatch):
     monkeypatch.delenv("REDIS_URL", raising=False)
 
 
-def _errors(response) -> list:
-    """Validation error morphs (``#{action}.{field}-error``) in an action's response."""
-    return [op for op in response.json().get("ops", []) if str(op.get("target", "")).endswith("-error")]
+def _refused(response) -> str:
+    """The message of a failed Result."""
+    assert response.status_code == 422, response.text[:300]
+    return response.json()["error"]["message"]
 
 
-def _typed(component, opener, action, sealed, typed):
+def _typed(component, opener, action, sealed, typed, ok=True):
     """A fresh app; one visitor clicks *opener*, types *typed* and fires *action*."""
     app, asgi, inst = visitor_flow.boot(component, "SetField")
     cookie, _ = visitor_flow.visit(asgi)
     if opener:
         assert visitor_flow.browser_post(asgi, cookie, opener).status_code == 200
     response = visitor_flow.browser_post(asgi, cookie, action, sealed, typed)
-    assert response.status_code == 200 and response.json()["ok"] is True, response.text[:300]
+    assert response.json()["ok"] is ok, response.text[:300]
     return app, asgi, inst, cookie, response
 
 
@@ -70,7 +71,6 @@ STORED = [
 @pytest.mark.parametrize("component,opener,action,sealed,typed", STORED, ids=[c[2] for c in STORED])
 def test_browser_set_field_keeps_what_the_visitor_typed(component, opener, action, sealed, typed):
     *_, response = _typed(component, opener, action, sealed, typed)
-    assert _errors(response) == [], response.text[:300]
     painted = _html(response)
     for value in typed.values():
         assert f'value="{value}"' in painted or f">{value}<" in painted, (value, painted[:400])
@@ -78,8 +78,7 @@ def test_browser_set_field_keeps_what_the_visitor_typed(component, opener, actio
 
 def test_browser_otp_set_field_is_accepted():
     """Otp names ``code`` too: the post binds (no error) and the code is discarded."""
-    *_, response = _typed(Otp, None, "otp.set_field", {"field": "code"}, {"code": "918273"})
-    assert _errors(response) == [], response.text[:300]
+    _typed(Otp, None, "otp.set_field", {"field": "code"}, {"code": "918273"})
 
 
 class FormLayout(KitFormLayout):
@@ -91,9 +90,8 @@ class FormLayout(KitFormLayout):
 @pytest.mark.parametrize("action,sealed", [("formlayout.set_field", {"field": "city"}), ("formlayout.submit", {})])
 def test_formlayout_with_own_fields_is_refused_loudly(action, sealed):
     """Unknown names are a ValidationError the visitor sees, never a silent drop."""
-    app, asgi, inst, cookie, response = _typed(FormLayout, None, action, sealed, {"city": "zzcity"})
-    errors = _errors(response)
-    assert errors and "unexpected keyword argument 'city'" in errors[0]["html"].replace("&#39;", "'"), response.text
+    app, asgi, inst, cookie, response = _typed(FormLayout, None, action, sealed, {"city": "zzcity"}, ok=False)
+    assert "unexpected keyword argument 'city'" in _refused(response)
     with visitor_flow.reading(app, cookie):
         assert "zzcity" not in repr(inst.values)
 
@@ -110,14 +108,14 @@ def test_formlayout_with_own_fields_is_refused_loudly(action, sealed):
 def test_typed_secret_is_discarded(component, action, sealed, typed, secret, tmp_path):
     """The password and the code reach set_field and are kept nowhere."""
     app, asgi, inst, cookie, response = _typed(component, None, action, sealed, typed)
-    assert secret not in response.text
+    assert not visitor_flow.sightings(response.text, secret)
     with visitor_flow.reading(app, cookie):
         assert secret not in repr(inst.__dict__)
         assert secret not in repr(_public_state(inst))  # MorphState and RefState, as this visitor
     assert secret not in _stored(app, inst)  # __dict__ and every RefState bag
     store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
     assert secret.encode() not in store  # MorphState (FileStateStore)
-    assert secret not in visitor_flow.visit(asgi, cookie)[1]
+    assert not visitor_flow.sightings(visitor_flow.visit(asgi, cookie)[1], secret)
 
 
 @pytest.mark.parametrize("component,action", [(Slider, "slider.set_value"), (SpinButton, "spinbutton.set_value")])
@@ -128,5 +126,4 @@ def test_set_value_refuses_an_unknown_posted_key(component, action):
     intent = visitor_flow.browser_intent(html, action, typed={"value": "3"})
     intent["form"]["is_admin"] = "1"
     response = visitor_flow.post(asgi, cookie, intent)
-    errors = _errors(response)
-    assert errors and "is_admin" in errors[0]["html"], response.text[:300]
+    assert "is_admin" in _refused(response)

@@ -324,7 +324,7 @@ def test_serve_dev_listens_on_this_machine_only_by_default(app_here, monkeypatch
 
     from ux_compose.cli import serve, serve_dev
 
-    monkeypatch.setenv("UX_CHANNEL_SECRET", "s" * 32)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     hosts = []
     monkeypatch.setattr(serve_dev, "run", lambda **kwargs: hosts.append(kwargs["host"]) or 0)
     monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: hosts.append(kwargs["host"]))
@@ -355,7 +355,7 @@ def test_serve_prints_a_url_a_browser_can_open(app_here, monkeypatch, capsys, ar
 
     from ux_compose.cli import serve
 
-    monkeypatch.setenv("UX_CHANNEL_SECRET", "s" * 32)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
     assert serve.main(["prod", *args]) == 0
     out = capsys.readouterr().out
@@ -369,7 +369,7 @@ def test_serve_prod_resets_the_context_of_each_request(app_here, monkeypatch):
     from ux_compose.cli import serve
 
     seen: dict = {}
-    monkeypatch.setenv("UX_CHANNEL_SECRET", "s" * 32)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(k))
     assert serve.main(["prod"]) == 0
     assert seen["reset_contextvars"] is True

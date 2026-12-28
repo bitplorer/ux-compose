@@ -252,6 +252,10 @@ the product path.
   without a Channel. The secret, the path and the stores are no settings. It can also
   switch a protection off: with `rate_limit_per_minute=0` only the limit per
   address is left, and with `require_cap=False` anyone can run every action.
+- ux-channel filters what an action sends (`morph_html_policy="strict"`, the default):
+  a patch loses `script`, `iframe`, `template` and the like, and `navigate` leaves the
+  site only for a host in `navigate_allowed_hosts`. Set either with `channel_settings=`:
+  `{"navigate_allowed_hosts": ("pay.example.com",)}`.
 - A second `use_channel()` with other values, or with another `asgi_app`, raises
   and names both places; the first Channel stays. So does a second
   App on an `asgi_app` that already carries a Channel.
@@ -291,7 +295,7 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.
 - Channel prefers Redis when `REDIS_URL` is set. serve-dev will not export
-  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `a64171a`
+  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `48ccb90`
   (Python ≥3.14 tip; Cut C floor `985e58a`).
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.
@@ -623,3 +627,4 @@ not continue without Caps. `serve dev` mints one secret per session for its
 two workers (see [CLI](../guides/CLI.md#channel-secret-and-debug)). `examples/live_asgi.py`, `apps/atelier_shop`, and
 `apps/atelier_studio` fail the process. Dev is `DEBUG` in `1` / `true` /
 `yes` / `on` (`ux_behavior.wire.debug_requests_dev`); unset is prod.
+`UX_CHANNEL_ENV` decides instead when it is set.

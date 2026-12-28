@@ -78,6 +78,7 @@ class Slider(Component):
                 aria_valuemax="100",
                 aria_valuenow=str(n),
                 aria_labelledby=lab_id,
+                data_channel_on="change",
                 **bind(self.set_value),
             ),
             id=self.id,

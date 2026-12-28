@@ -45,6 +45,7 @@ def _serve_help() -> None:
     print("")
     print("  uxcompose serve dev  [app:asgi] [--host 127.0.0.1] [--port 8080]")
     print("                      [--reload-dir PATH ...] [--tunnel none|ngrok|cloudflare]")
+    print("                      [--allow-host NAME ...]")
     print("  uxcompose serve prod [app:asgi] [--host 0.0.0.0] [--port 8080]")
     print("  uxcompose serve restart-channel")
     print("")
@@ -105,6 +106,13 @@ def main(argv: list[str]) -> int:
             help="Public tunnel after health green: none|ngrok|cloudflare",
         )
         p.add_argument("--tunnel-token", default=None)
+        p.add_argument(
+            "--allow-host",
+            action="append",
+            default=[],
+            metavar="NAME",
+            help="also answer for this host name (repeatable); IP addresses, localhost, --host and --tunnel need none",
+        )
         p.add_argument("--health-path", default="/")
         p.add_argument("--health-timeout", type=float, default=30.0)
     args, unknown = p.parse_known_args(rest)
@@ -192,6 +200,7 @@ def main(argv: list[str]) -> int:
             tunnel_token=tunnel_token,
             health_path=health_path,
             health_timeout=health_timeout,
+            allow_hosts=args.allow_host,
         )
 
     from ux_compose.doctor import secret_readiness

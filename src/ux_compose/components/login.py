@@ -8,6 +8,7 @@ MorphState: ``mode``, ``submitting``, ``authed``.
 MorphState (per visitor): ``email``, ``name``.
 Errors: ``submit`` raises ``ValidationError``; ``post_form`` paints them, one time.
 Caps: ``auth.login`` / ``auth.signup`` on ``submit``. Mode is public.
+Show is no action: ``ux-channel.js`` switches the input in the browser alone.
 A11y: label ``html_for`` ↔ control ``id``. Mode tabs ``role=tablist`` with ``{id}-tab-{mode}`` /
 ``{id}-p-{mode}`` ``aria-controls`` + ``tabpanel``. Inactive panel stays
 in the tree with ``hidden``.
@@ -108,6 +109,13 @@ class Login(Component):
         "px-4 py-3 text-sm text-stone-900 outline-none "
         "focus:border-stone-400 focus:bg-white focus:ring-2 "
         "focus:ring-stone-900/10 aria-[invalid=true]:border-rose-300"
+    )
+    class_pw_wrap = "relative"
+    class_input_pw = "pr-16"
+    class_reveal = (
+        "absolute top-1.5 right-1 h-9 min-h-0 cursor-pointer rounded-xl border-0 "
+        "bg-transparent px-3 text-xs font-medium text-stone-500 hover:text-stone-900 "
+        "aria-pressed:text-stone-900 aria-pressed:underline"
     )
     class_hint = "text-xs text-stone-400"
     class_submit = (
@@ -325,15 +333,26 @@ class Login(Component):
         kids = [
             label("Password", className=self.class_label, html_for="login-password"),
             # No action of its own: only submit needs the password.
-            input_(
-                type="password",
-                name="password",
-                id="login-password",
-                value="",
-                placeholder="At least 8 characters",
-                autocomplete="current-password",
-                data_ux_keep_value="1",
-                className=self.class_input,
+            div(
+                input_(
+                    type="password",
+                    name="password",
+                    id="login-password",
+                    value="",
+                    placeholder="At least 8 characters",
+                    autocomplete="current-password",
+                    data_ux_keep_value="1",
+                    className=f"{self.class_input} {self.class_input_pw}",
+                ),
+                button(
+                    "Show",
+                    type="button",
+                    aria_label="Show password",
+                    aria_pressed="false",
+                    data_channel_reveal="login-password",
+                    className=self.class_reveal,
+                ),
+                className=self.class_pw_wrap,
             ),
         ]
         if str(self.mode or "") == "signup":

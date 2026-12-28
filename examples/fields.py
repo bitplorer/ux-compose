@@ -9,7 +9,7 @@ control a product actually ships:
     file drop                filenames MorphState (per visitor)
     slider                   value MorphState (per visitor)
     OTP                      posted digits, never stored; verify is a Cap
-    password reveal          bool MorphState; secret never stored
+    password reveal          in the browser alone; secret never stored
     autosave                 unsaved MorphState; draft MorphState
     limited note             length derived from MorphState text
 

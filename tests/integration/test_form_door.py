@@ -8,7 +8,7 @@ import json
 from html.parser import HTMLParser
 
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.testclient import TestClient
 
@@ -18,6 +18,7 @@ from ux_compose.components.passwordfield import PasswordField
 from ux_dom.dom.src.htmltags import option, select, textarea
 
 EVIL = '<b>"x'
+ORIGIN = {"origin": "http://testserver"}  # a browser sends it with every form post
 
 
 class Forms(HTMLParser):
@@ -108,7 +109,7 @@ def site(monkeypatch):
 
 
 def submit(client, form, page="/shop?q=1", **typed):
-    return client.post(form["to"], data={**form["fields"], **typed}, headers={"referer": f"http://testserver{page}"})
+    return client.post(form["to"], data={**form["fields"], **typed}, headers={**ORIGIN, "referer": f"http://testserver{page}"})
 
 
 def test_a_post_runs_and_goes_back_to_the_page(site):
@@ -121,7 +122,7 @@ def test_a_post_runs_and_goes_back_to_the_page(site):
 
 def test_the_cap_knows_its_page_without_a_referer(site):
     form = Forms(site.get("/shop?q=1").text).of("bag.add", sku="oak")
-    r = site.post(form["to"], data=form["fields"])
+    r = site.post(form["to"], data=form["fields"], headers=ORIGIN)
     assert (r.status_code, r.headers["location"]) == (303, "/shop?q=1")
 
 
@@ -215,8 +216,13 @@ def test_pages_with_caps_are_not_stored(site):
     assert site.get("/plain").headers["cache-control"] == "public, max-age=60"
 
 
-def test_a_password_is_never_painted_back(site):
-    form = Forms(site.get("/kit").text).of("password.set")
+@pytest.mark.parametrize("shown", [False, True])
+def test_a_password_is_never_painted_back(site, shown):
+    if shown:
+        submit(site, Forms(site.get("/kit").text).of("password.toggle"), page="/kit")
+    page = site.get("/kit").text
+    assert ('type="password"' in page) is not shown
+    form = Forms(page).of("password.set")
     form["fields"]["_ux_cap"] += "x"
     r = submit(site, form, page="/kit", secret="hunter2-long")
     assert r.status_code == 422 and 'role="alert"' in r.text and "hunter2" not in r.text

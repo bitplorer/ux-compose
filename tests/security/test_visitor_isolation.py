@@ -223,11 +223,13 @@ def test_passwordfield_revealed_secret_is_not_painted_or_stored():
     assert "••••••••" in revealed.text  # A's own repaint says a secret is held
     assert secret not in posted.text + revealed.text
     assert secret not in _stored(app, inst)
-    for html in (_get(asgi, _CLIENT_A).text, _get(asgi, _CLIENT_B).text):
+    # A clicked Reveal: what A types next is readable on A's screen, and only there.
+    for client, shown in ((_CLIENT_A, "text"), (_CLIENT_B, "password")):
+        html = _get(asgi, client).text
         assert secret not in html
         inputs = _inputs(html, "secret")
         assert inputs
-        assert all(node.get("type") == "text" for node in inputs)
+        assert all(node.get("type") == shown for node in inputs)
         assert all(node.get("value", "") == "" for node in inputs)
 
 

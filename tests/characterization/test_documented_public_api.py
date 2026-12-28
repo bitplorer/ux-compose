@@ -194,7 +194,7 @@ def test_author_helpers_match_example_forms():
     html = _html(tree)
     assert 'data-channel-action="counter.inc"' in html
     assert 'method="post"' in html
-    assert 'name="sku"' in html and 'value="tick"' in html
+    assert 'data-ux-arg-sku="tick"' in html
     assert 'data-ux-action="counter.inc"' in html
     assert 'class="btn-primary"' in html
 

@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
   `dependencies=[Depends(app.csrf_guard)]`. Put it on every POST route that acts
   for the visitor; a route without it has no such check.
-- PasswordField hides what is typed (`type="password"`).
+- PasswordField hides what is typed. "Reveal" shows what the visitor types next, until "Hide".
 - What a visitor types into a kit form no longer ends up in the page address,
   the browser history or the access log. Chat, Combobox, Command, FilterBar,
   FormLayout, Login, Newsletter, Otp, SearchBar and TagsInput now have

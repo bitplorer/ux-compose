@@ -187,7 +187,7 @@ def _controls(html):
                 if kid.tag not in {"input", "textarea", "select"}:
                     continue
                 name = kid.attrs.get("name")
-                if not name or kid.attrs.get("type") in {"button", "submit"}:
+                if not name or name.startswith("_ux_") or kid.attrs.get("type") in {"button", "submit"}:
                     continue
                 form[name] = kid.attrs.get("value", "")
                 types[name] = kid.attrs.get("type", "")

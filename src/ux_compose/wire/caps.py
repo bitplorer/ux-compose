@@ -414,7 +414,7 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
         component_id, method = name.rsplit(".", 1)
         once = getattr(getattr(behavior.get(component_id), method), "_ux_behavior_once", False)
         try:
-            registry.register(name, _bridge_handler(behavior, name), policy=ActionPolicy(once=once))
+            registry.register(name, _bridge_handler(behavior, name), policy=ActionPolicy(once=True) if once else None)
         except ValueError as exc:
             why = str(exc)
             if bad := re.search(r"[^A-Za-z0-9_.]", name):

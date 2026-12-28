@@ -41,12 +41,12 @@ class PasswordField(Component):
             p(face, className="lede"),
             post_form(
                 input_(
-                    type="password",
+                    type="text" if shown else "password",
                     name="secret",
                     value="",
                     placeholder="Passphrase",
                     className="field",
-                    autocomplete="off",
+                    autocomplete="new-password",
                 ),
                 button("Hold", type="submit", className="btn-secondary", **control("password.set")),
                 className="stack",

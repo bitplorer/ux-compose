@@ -100,7 +100,7 @@ def port(request, app):
             yield worker
             return
         url = f"http://127.0.0.1:{worker}"
-        with _serve(make_origin_asgi(ui_url=url, channel_url=url)) as origin:
+        with _serve(make_origin_asgi(ui_url=url, channel_url=url, hosts=["good.example"])) as origin:
             yield origin
 
 

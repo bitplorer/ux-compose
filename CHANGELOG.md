@@ -138,6 +138,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interface. Dev mode shows error texts and trace pages, and anyone on the same
   Wi-Fi could open them. For a phone or a container, add `--host 0.0.0.0`.
   `serve prod` still listens on every interface.
+- A page opened as `http://localhost:8080` or by the machine's network address
+  works through `uxcompose serve dev` (#218). Channel refused every click there:
+  the origin did not pass the browser's `Host` on. It does now, for HTTP and
+  WebSocket.
+- **Breaking:** the `uxcompose serve dev` origin answers only under an IP
+  address, `localhost`, `*.localhost`, and the names given with `--host` and
+  `--tunnel`. Any other name is a 403 that says what to add: `--allow-host NAME`.
+- `uxcompose serve dev` delivers server push (`data-channel-push-topic`). The
+  origin waited for the end of the event stream, so no event arrived.
+- A worker behind `uxcompose serve dev` sees the address of a phone on the
+  network, not `127.0.0.1`, and never one that the client wrote in a header.
 - `uxcompose serve dev apps.pulse.server:app` starts from a folder without
   `routes/`. It exited with 1, because `serve dev` watched `./routes` too. It
   watches `.` with everything below it, so `routes/` is still covered.

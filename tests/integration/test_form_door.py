@@ -251,3 +251,19 @@ def test_production_without_redis_warns_about_used_once_caps(monkeypatch, caplog
     with pytest.warns(UserWarning, match="allow_memory_stores"):
         App.boot("Prod").use_channel(asgi_app=FastAPI(), secret="s3cret-" * 8)
     assert "accepts a used once-Cap" in caplog.text
+
+
+def test_several_inputs_of_one_name():
+    """One error for the group, the chosen radio button, and each text in its own field."""
+    from ux_compose.author import _show_refused
+    from ux_compose.visitor import Refused
+
+    group = div(
+        *(input_(type="radio", name="size", value=v, checked=v == "s") for v in "sml"),
+        *(input_(type="text", name="guest") for _ in range(3)),
+    )
+    _show_refused(group, Refused("a.b", "", "no", {"size": ["sold out"]}, {"size": "m", "guest": ["Ann", "Bo"]}))
+    html = str(group)
+    assert html.count("sold out") == 1
+    assert [i.attributes["value"] for i in group.children if i.attributes.get("checked")] == ["m"]
+    assert [i.attributes["value"] for i in group.children if i.attributes.get("name") == "guest"] == ["Ann", "Bo", ""]

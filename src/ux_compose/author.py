@@ -58,25 +58,26 @@ _SECRET = ("current-password", "new-password", "one-time-code", "cc-")
 
 def _show_refused(node: Any, refused: Refused) -> None:
     """The error at its field, and what the visitor typed. Never a secret or a file."""
+    fields = dict(refused.fields)
+    typed = {k: [str(x) for x in (v if isinstance(v, list) else [v])] for k, v in refused.typed.items()}
     for tag, parent in _walk(node):
         name = tag.attributes.get("name")
         if not name or _tag(tag) not in ("input", "textarea", "select"):
             continue
-        said = refused.fields.get(name)
-        if said and tag.attributes.get("type") != "hidden":
+        if fields.get(name) and tag.attributes.get("type") != "hidden":
+            said = fields.pop(name)  # at the first of several, such as radio buttons
             said = [said] if isinstance(said, str) else said
             error = p(*map(str, said), id=f"{refused.action}-{name}-refused", role="alert")
             parent.children.insert(parent.children.index(tag) + 1, error)
             tag["aria-invalid"] = "true"
             tag["aria-describedby"] = error.attributes["id"]
         secret = str(tag.attributes.get("autocomplete") or "").startswith(_SECRET)
-        if name not in refused.typed or secret or tag.attributes.get("type") in _NOT_TYPED:
+        values = typed.get(name)
+        if values is None or secret or tag.attributes.get("type") in _NOT_TYPED:
             continue
-        typed = refused.typed[name]
-        values = [str(v) for v in (typed if isinstance(typed, list) else [typed])]
         if _tag(tag) == "textarea":
             tag.children.clear()
-            tag.add(values[0])  # add() escapes, a write to children does not
+            tag.add(values.pop(0) if values else "")  # add() escapes, a write to children does not
         elif _tag(tag) == "select":
             for option, _ in _walk(tag):
                 value = option.attributes.get("value", unescape("".join(map(str, option.children))))
@@ -88,7 +89,7 @@ def _show_refused(node: Any, refused: Refused) -> None:
             if tag.attributes.get("value", "on") in values:
                 tag["checked"] = True
         else:
-            tag["value"] = values[0]
+            tag["value"] = values.pop(0) if values else ""
 
 
 def post_form(*children: Any, **attrs: Any):

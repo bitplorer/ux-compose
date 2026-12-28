@@ -19,9 +19,5 @@ htmlcov/
 assets/css/output.css
 apps/nook/assets/static/
 
-# serve dev origin pidfile (one-shot restart-channel)
-.uxcompose-serve-dev.pid
-# shared MorphState/session bag for serve-dev ui + channel workers
-.uxcompose-serve-dev.state
-.uxcompose-serve-dev.state-wal
-.uxcompose-serve-dev.state-shm
+# serve dev: pid, restart request and result, shared state
+.uxcompose-serve-dev.*

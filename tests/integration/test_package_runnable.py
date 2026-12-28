@@ -45,7 +45,7 @@ def _get(url: str) -> int:
 def test_bundle_runs_from_fresh_venv(tmp_path, monkeypatch):
     uv = shutil.which("uv")
     assert uv, "uv is required: this test installs the bundle's requirements.txt"
-    line = f"ux-compose @ git+{scaffold.COMPOSE_GIT}@{fetchable_ref()}"
+    line = f"ux-compose[serve] @ git+{scaffold.COMPOSE_GIT}@{fetchable_ref()}"
     monkeypatch.setattr(scaffold, "compose_requirement", lambda: (line, None))
     for name in ("DEBUG", "UX_BEHAVIOR_SECRET", "REDIS_URL", "UXCOMPOSE_STATE_STORE"):
         monkeypatch.delenv(name, raising=False)

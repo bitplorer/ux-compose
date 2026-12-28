@@ -38,7 +38,7 @@ stop.
 Origin is a reverse proxy, not an app. It cannot replace ui or
 channel. It only asks `worker_for(path)`:
 
-- `/ux-channel*` → channel worker (no reload)
+- `/ux-channel*` → channel worker (replaced for new code when nothing is open)
 - everything else, including `/css` and `/__uxcompose/hmr` → ui worker
   (reload on `*.py` only)
 
@@ -47,7 +47,7 @@ channel. It only asks `worker_for(path)`:
 ## Benefits
 
 - One story for authors: `serve dev` or `serve prod`.
-- Channel RAM survives a page-class reload.
+- An open call or stream survives a page-class reload.
 - CSS save does not kill the ui worker (`reload_excludes` + HEAD poll).
 - No flag a developer can leave on and silently couple Channel to ui.
 - Missing extras print an install line instead of quietly degrading.
@@ -87,3 +87,11 @@ channel. It only asks `worker_for(path)`:
 - `src/ux_compose/tailwind.py` owns sibling Tailwind `--watch` spawn.
 - Dead names: `devstack`, `glue_factory`, `pages` worker, `public_asgi`,
   `owner_for`, `A`/`X`/`Y`, `--one-process`, `--no-css-watch`, `--no-hmr`.
+
+## Amendment, 2026-12-28: new code reaches the Channel
+
+"The channel does not reload" had a cost: after a save an action ran its old
+code, and nothing said so. The reason for the rule stays: no open call and no
+stored state may die on a save. So the Channel worker is replaced when its
+code changed and nothing is open, with the state kept; when something is open,
+the terminal and the page tell the author. How: [../internals/hmr.md](../internals/hmr.md).

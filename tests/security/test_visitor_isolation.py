@@ -8,6 +8,11 @@ Secrets (Login password, OTP code, PasswordField secret) are never stored.
 """
 from __future__ import annotations
 
+import json
+import re
+
+import pytest
+
 from tests import visitor_flow
 from tests.asgi_http import asgi_get, asgi_post_json
 from tests.security.test_kit_wire_fields import _KITS, _Tree, _controls
@@ -39,7 +44,7 @@ def _visitor_bags(app) -> list:
 
 def _stored(app, inst) -> str:
     """Everything the process keeps for *inst*: its ``__dict__`` and every visitor's RefState bag."""
-    return repr(vars(inst)) + repr(_visitor_bags(app))
+    return visitor_flow.readable(repr(vars(inst)) + repr(_visitor_bags(app)))
 
 
 # In-range numbers (SpinButton is 1..9) that differ from every kit seed.
@@ -162,9 +167,35 @@ def test_other_visitor_does_not_see_posted_kit_fields():
                     continue
                 needles = _number_needles(marker) if marker == _NUMBER_A else (marker,)
                 for where, html in seen_by_b.items():
-                    if any(needle in html for needle in needles):
-                        leaks.append(f"{ctrl['action']} {name}={marker} in B's {where}")
+                    for seen in (s for needle in needles for s in visitor_flow.sightings(html, needle)):
+                        leaks.append(f"{kit}: {ctrl['action']} {name}={marker} in B's {where}, {seen}")
     assert leaks == [], "\n".join(leaks)
+
+
+def _into_cap(page, code):
+    """*page* with *code* inside the first Cap's payload, where the page shows only hex."""
+    payload = re.search(r'data-channel-cap="([0-9a-f]+)\.', page)[1]
+    fields = json.loads(bytes.fromhex(payload)) | {"subject": f"anon:{code}"}
+    return page.replace(payload, json.dumps(fields).encode().hex(), 1)
+
+
+@pytest.mark.parametrize(
+    "plant, where",
+    [
+        (lambda page, code: page.replace("Enter the code", f"Enter the code {code}", 1), "<h2 text: "),
+        (lambda page, code: page.replace('name="code"', f'name="code" title="{code}"', 1), "<input title: "),
+        (lambda page, code: page.replace('data-channel-args="{', f'data-channel-args="{{&quot;x&quot;:&quot;{code}&quot;,', 1),
+         "<input data-channel-args: "),
+        (_into_cap, "<input data-channel-cap: "),
+    ],
+    ids=["text", "attribute", "sealed argument", "inside the Cap"],
+)  # fmt: skip
+def test_the_search_finds_a_code_wherever_the_page_carries_it(plant, where):
+    _app, asgi, _inst = _boot(Otp, None)
+    page = _get(asgi, _CLIENT_B).text
+    assert visitor_flow.sightings(page, "310001") == []
+    (seen,) = visitor_flow.sightings(plant(page, "310001"), "310001")
+    assert seen.startswith(where) and "310001" in seen
 
 
 def test_numeric_values_stay_with_their_visitor():
@@ -263,7 +294,7 @@ def test_refused_otp_digits_are_absent_from_the_next_visitor():
         assert not bool(inst.ok)
     assert "not valid" in posted.text
     html = _get(asgi, _CLIENT_B).text
-    assert digits not in html.replace("000000 is refused", "")  # the demo hint names the code
+    assert not visitor_flow.sightings(html.replace("000000 is refused", ""), digits)  # the demo hint names the code
     assert "not valid" not in html  # A's error is A's
     assert digits not in _stored(app, inst)
     assert _inputs(html, "code")
@@ -275,11 +306,11 @@ def test_short_otp_is_not_stored_for_either_visitor():
     digits = "83921"
     app, asgi, inst, posted = _otp_verify(digits)
     assert "Enter all six digits" in posted.text
-    assert digits not in posted.text
+    assert not visitor_flow.sightings(posted.text, digits)
     with _as(app, _CLIENT_A):
         assert not bool(inst.ok)
     html = _get(asgi, _CLIENT_B).text
-    assert digits not in html
+    assert not visitor_flow.sightings(html, digits)
     assert "Enter all six digits" not in html
     assert digits not in _stored(app, inst)
 

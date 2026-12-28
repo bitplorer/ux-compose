@@ -134,7 +134,7 @@ def serve_dev(tmp_path, request):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
     port = _free_port()
     log = tmp_path / "serve.log"
-    env = {**os.environ, "UX_CHANNEL_SECRET": "s" * 32}
+    env = {**os.environ, "UX_CHANNEL_SECRET": "only-for-tests-0123456789-abcdefghijklmnop"}
     env.pop("DEBUG", None)
     with log.open("wb") as out:
         proc = subprocess.Popen(

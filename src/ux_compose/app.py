@@ -177,7 +177,7 @@ class App:
                     origin = "" if config is not None or channel is not None else f" from {self._channel_place}"
                     raise ValueError(
                         f"use_channel(asgi_app=...) cannot use {name}={origin}: there the Channel is configured by "
-                        "secret=, channel_settings=, UX_CHANNEL_SECRET, REDIS_URL and DEBUG"
+                        "secret=, channel_settings=, UX_CHANNEL_SECRET, REDIS_URL, UX_CHANNEL_ENV and DEBUG"
                     )
             carried = getattr(getattr(asgi, "state", None), "ux_compose_channel", None)
             if carried is not None:

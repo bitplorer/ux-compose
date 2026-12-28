@@ -19,7 +19,7 @@ def test_live_scaffold_main_prints_no_dispatch_error(tmp_path):
     root = create_app(tmp_path / "app")
     env = {
         **os.environ,
-        "UX_CHANNEL_SECRET": "t" * 40,
+        "UX_CHANNEL_SECRET": "only-for-tests-0123456789-abcdefghijklmnop",
         "PYTHONPATH": os.pathsep.join([str(SRC), os.environ.get("PYTHONPATH", "")]),
     }
     out = subprocess.run(

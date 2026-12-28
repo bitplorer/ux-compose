@@ -141,4 +141,9 @@ uxcompose serve dev --tunnel ngrok|cloudflare
   → health wait → provider → public URL
 ```
 
+A tunnel that you start yourself needs its name: `uxcompose serve dev
+--allow-host dev.example.com`. Origin refuses every name it does not know
+with a 403 that says so, before a worker sees the request. IP addresses,
+`localhost` and `*.localhost` always work.
+
 See [CLI.md](CLI.md) for the hard-cut table (`uxcompose` vs `uxdom`).

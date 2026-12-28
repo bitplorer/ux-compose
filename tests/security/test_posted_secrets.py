@@ -66,7 +66,7 @@ def test_posted_otp_code_is_absent_from_every_visitors_page():
     assert posted.status_code == 200, posted.text
     assert _CODE not in posted.text
     for html in _pages(asgi, inst):
-        assert _CODE not in html
+        assert not visitor_flow.sightings(html, _CODE)
 
 
 def test_every_password_type_input_renders_empty():

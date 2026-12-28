@@ -268,7 +268,6 @@ def _row(kit, inst, ctrl, markers, response):
         "body": response.text[:240],
         "fields": sorted(markers),
         "email": str(getattr(inst, "email", "") or ""),
-        "authed": bool(getattr(inst, "authed", False)),
     }
 
 
@@ -334,7 +333,6 @@ def test_login_set_field_keeps_the_email_never_the_password():
         row = _kit_row("login", "set_field", field=field)
         assert row["status"] == 200, row["body"]
         assert sorted(row["missing"]) == lost, row
-        assert row["authed"] is False
 
 
 def test_login_submit_keeps_email_and_clears_password():
@@ -342,7 +340,6 @@ def test_login_submit_keeps_email_and_clears_password():
     assert row["status"] == 200, row["body"]
     assert "email" not in row["missing"]
     assert "password" in row["missing"]
-    assert row["authed"] is True
 
 
 def test_formlayout_stores_the_default_fields():

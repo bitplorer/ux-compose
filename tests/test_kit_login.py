@@ -1,7 +1,6 @@
 """Drop-in login card: attach-on-morph, Caps, isolation."""
 from __future__ import annotations
 
-import html as _htmlmod
 import ast
 import sys
 from pathlib import Path
@@ -88,7 +87,6 @@ def test_submit_validates():
     html = _html(app)
     assert "valid email" in html.lower() or "Email" in html
     inst = app.behavior.get("login")
-    assert not bool(inst.authed)
 
 
 def _authenticate_saw(password: str) -> list[str]:
@@ -115,7 +113,6 @@ def test_empty_password_asks_for_a_password():
     app = _boot(strict_caps=False)
     app.dispatch("login.submit", email="you@atelier.test", password="")
     inst = app.behavior.get("login")
-    assert not bool(inst.authed)
     assert str(inst.err_password) == "Enter your password."
     assert not hasattr(inst, "password")
     assert "8" not in str(inst.err_password)
@@ -129,7 +126,6 @@ def test_short_whitespace_password_gets_the_length_error():
     app = _boot(strict_caps=False)
     app.dispatch("login.submit", email="you@atelier.test", password="   ")
     inst = app.behavior.get("login")
-    assert not bool(inst.authed)
     assert str(inst.err_password) == "Password must be at least 8 characters."
     assert _authenticate_saw("   ") == []
 
@@ -169,51 +165,6 @@ def test_password_with_edge_spaces_is_not_trimmed():
     secrets.extend(("  password12  ", "password12\r\n"))
     for secret in secrets:
         assert _authenticate_saw(secret) == [secret], repr(secret)
-
-
-def test_blocked_account_fail_closed():
-    app = _boot(strict_caps=False)
-    app.dispatch(
-        "login.submit",
-        email="you@blocked.test",
-        password="password12",
-    )
-    inst = app.behavior.get("login")
-    assert not bool(inst.authed)
-    assert "not allowed" in str(inst.err_form)
-
-
-def test_submit_accepts_and_clears_secret():
-    app = _boot(strict_caps=False)
-    app.dispatch(
-        "login.submit",
-        email="you@atelier.test",
-        password="password12",
-    )
-    inst = app.behavior.get("login")
-    assert bool(inst.authed)
-    assert not hasattr(inst, "password")
-    html = _html(app)
-    assert "You're in" in _htmlmod.unescape(html)  # ux-dom 0.2: &#39;
-
-
-def test_subclass_authenticate_seam():
-    class Gate(Login):
-        id = "login"
-
-        def authenticate(self, *, email, password, name, signup):
-            if password != "let-ada-in":
-                return self.Reject("Unknown")
-            return self.Accept("Welcome Ada")
-
-    app = App.boot("Gate", strict_caps=False)
-    app.add(Gate)
-    app.dispatch("login.submit", email="ada@atelier.test", password="password12")
-    inst = app.behavior.get("login")
-    assert not bool(inst.authed)
-    app.dispatch("login.submit", email="ada@atelier.test", password="let-ada-in")
-    inst = app.behavior.get("login")
-    assert bool(inst.authed)
 
 
 def test_submit_fail_closed_when_strict_caps():

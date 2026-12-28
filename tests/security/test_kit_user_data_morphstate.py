@@ -266,11 +266,22 @@ def test_tags_are_bounded_in_count():
     assert len(inst.tags) == TagsInput.MAX_TAGS == 20
 
 
+class _Gate(Login):
+    """Only an address the form accepts gets as far as ``authenticate``."""
+
+    id = "login"
+    asked = False
+
+    def authenticate(self, **_given):
+        self.asked = True
+        return self.Reject("no")
+
+
 @pytest.mark.parametrize(
     "component,stage,action,extra,accepted",
     [(Newsletter, ("newsletter.set_field", {}), "newsletter.subscribe", {}, "done"),
      (SignupForm, ("signup.submit", {}), "signup.submit", {}, "ok"),
-     (Login, ("login.set_field", {"field": "email"}), "login.submit", {"password": "password12"}, "authed")],
+     (_Gate, ("login.set_field", {"field": "email"}), "login.submit", {"password": "password12"}, "asked")],
     ids=["newsletter", "signup", "login"],
 )
 @pytest.mark.parametrize(

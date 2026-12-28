@@ -124,8 +124,8 @@ SETTINGS_PY = dedent('''\
     from ux_compose import WebAssets
 
     BASE_DIR = Path(__file__).resolve().parent
-    # Same switch as Channel attach: DEBUG=1/true/yes/on is dev, unset is prod.
-    # uxcompose serve dev sets DEBUG=1 for its workers.
+    # Same switch as Channel attach: UX_CHANNEL_ENV decides; without it,
+    # DEBUG=1/true/yes/on is dev, unset is prod. uxcompose serve dev is dev.
     DEBUG = debug_requests_dev()
 
     # FastAPI Swagger / ReDoc / OpenAPI JSON. Off so routes/docs.py can own GET /docs.

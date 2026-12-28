@@ -20,7 +20,7 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | A visitor's own data: typed text, picks, lists of ids, a cart as one sku per piece | `MorphState` (per visitor; shows on a page load, survives a reload and a restart) |
 | Errors, dialog copy, search hits, scratch | `RefState` (per visitor, process-local; a page load paints its seed) |
 | Money, stock, anything with authority | Host DB; session holds only references (skus, order ids) |
-| One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)` |
+| One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)`. Text, numbers, lists and dicts; assign a new list, a change in place is lost |
 | Password, OTP code, any secret | not stored: read it from the action argument |
 | One-shot message | `notify(...)` |
 | Protected verb | `@action(caps=("…",))` |

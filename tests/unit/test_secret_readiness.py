@@ -28,8 +28,8 @@ _MISSING = (
     "UX_BEHAVIOR_SECRET outside dev; the public dev secret is not accepted"
 )
 _SHORT = (
-    "Channel secret refused: ux_channel refuses the channel secret: ChannelConfig.production requires "
-    "secret length >= 32 and not a known weak placeholder. Generate with: secrets.token_urlsafe(48)"
+    "Channel secret refused: ux_channel refuses the channel secret: The secret can be guessed. Production "
+    'needs 32 or more random characters: python -c "import secrets; print(secrets.token_urlsafe(48))"'
 )
 
 
@@ -46,7 +46,9 @@ _SHORT = (
         ({"DEBUG": "false", "UX_CHANNEL_SECRET": SECRET}, None),
         ({"UX_BEHAVIOR_SECRET": SECRET}, None),
         ({"UX_CHANNEL_SECRET": "x" * 31}, _SHORT),
-        ({"UX_CHANNEL_SECRET": "x" * 32}, None),
+        ({"UX_CHANNEL_SECRET": "x" * 32}, _SHORT),
+        ({"DEBUG": "1", "UX_CHANNEL_ENV": "production"}, _MISSING),
+        ({"UX_CHANNEL_ENV": "development"}, None),
     ],
 )
 def test_secret_readiness_truth_table(env, line):
@@ -83,7 +85,7 @@ def test_secret_readiness_defaults_to_process_env(monkeypatch):
 
 def test_dev_session_env_mints_one_secret_for_both_workers():
     env = dev_session_env({})
-    assert env["DEBUG"] == "1"
+    assert (env["DEBUG"], env["UX_CHANNEL_ENV"]) == ("1", "development")
     assert len(env["UX_CHANNEL_SECRET"]) >= 16
     # One dict per serve dev session: ui and channel both get this one.
     assert dev_session_env({})["UX_CHANNEL_SECRET"] != env["UX_CHANNEL_SECRET"]
@@ -92,7 +94,7 @@ def test_dev_session_env_mints_one_secret_for_both_workers():
 @pytest.mark.parametrize("name", ["UX_CHANNEL_SECRET", "UX_BEHAVIOR_SECRET"])
 def test_dev_session_env_keeps_an_explicit_secret(name):
     env = dev_session_env({name: SECRET})
-    assert env == {"DEBUG": "1"}
+    assert env == {"DEBUG": "1", "UX_CHANNEL_ENV": "development"}
 
 
 def _free_port() -> int:

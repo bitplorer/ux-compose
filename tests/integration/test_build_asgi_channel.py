@@ -11,7 +11,7 @@ from ux_compose import App
 from ux_compose.build import build
 from ux_compose.wire.caps import mint_cap
 
-SECRET = "k" * 48
+SECRET = "only-for-tests-0123456789-abcdefghijklmnop"
 UNIT = """\
 from ux_compose import Component, MorphState, action
 

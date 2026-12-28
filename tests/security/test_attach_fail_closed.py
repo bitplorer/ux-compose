@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from ux_behavior import Behavior
 from ux_compose import App
 
-_SECRET = "s" * 32
+_SECRET = "only-for-tests-0123456789-abcdefghijklmnop"
 
 
 def test_use_channel_raises_when_attach_returns_no_channel(monkeypatch):

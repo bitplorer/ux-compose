@@ -135,13 +135,13 @@ RELOAD_EXCLUDES = ["*.css", "assets/*", "**/assets/*"]
 def dev_session_env(environ: Mapping[str, str]) -> dict[str, str]:
     """Env both workers get for one serve dev session.
 
-    serve dev is dev by verb, so ``DEBUG=1``. ui and channel are separate
+    serve dev is dev by verb, also where ``UX_CHANNEL_ENV=production`` is set. ui and channel are separate
     processes, and a Cap minted in one is checked in the other, so they
     need one secret. Without ``UX_CHANNEL_SECRET`` / ``UX_BEHAVIOR_SECRET``
     this mints one for the session. It is never written or printed. An
     explicit secret always wins.
     """
-    env = {"DEBUG": "1"}
+    env = {"DEBUG": "1", "UX_CHANNEL_ENV": "development"}
     if not (environ.get("UX_CHANNEL_SECRET") or environ.get("UX_BEHAVIOR_SECRET")):
         env["UX_CHANNEL_SECRET"] = secrets.token_urlsafe(32)
     return env

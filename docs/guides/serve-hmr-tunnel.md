@@ -103,8 +103,8 @@ What counts is the content of the `.py` files that the app has loaded, and new
 folder deeper down is not seen: run `uxcompose serve restart-channel`.
 `serve prod` never does this.
 
-The stored state stays: what your visitors typed and clicked, used
-once-Caps and revoked tickets. If you changed the fields of a component, a
+The stored state stays: what your visitors typed and clicked, who is signed in,
+used once-Caps and revoked tickets. If you changed the fields of a component, a
 stored value that no longer fits counts as not there. Variables of your
 modules start anew, and so do rate limits.
 

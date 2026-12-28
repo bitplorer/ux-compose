@@ -158,7 +158,7 @@ class FilterBar(Component):
                     className=self.class_input,
                     **bind(self.set_field, field="q"),
                 ),
-                button("Filter", type="submit", className=self.class_btn, **bind(self.set_field)),
+                button("Filter", type="submit", className=self.class_btn, **bind(self.set_field, field="q")),
                 div(
                     *chips,
                     className=self.class_chips,

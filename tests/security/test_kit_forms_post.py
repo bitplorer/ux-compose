@@ -48,14 +48,16 @@ def _forms():
     for folder in ("src/ux_compose", "apps", "examples"):
         for path in sorted((_ROOT / folder).rglob("*.py")):
             for call in _calls(ast.parse(path.read_text(encoding="utf-8")), "form"):
-                yield pytest.param(call, id=f"{path.relative_to(_ROOT).as_posix()}:{call.lineno}")
+                name = path.relative_to(_ROOT).as_posix()
+                yield pytest.param(name, call, id=f"{name}:{call.lineno}")
 
 
-@pytest.mark.parametrize("call", _forms())
-def test_every_form_posts_and_has_a_submit_button(call):
+@pytest.mark.parametrize("path,call", _forms())
+def test_every_form_posts_and_has_a_submit_button(path, call):
     """Read from the source, so a form that shows only in some state counts too."""
     if any(k.arg is None for k in call.keywords):
-        assert 'method="post"' in str(act("a.b", "Go")), "act() is the one form with built attributes"
+        assert path == "src/ux_compose/author.py", "write method=\"post\" in the call, so this test can see it"
+        assert 'method="post"' in str(act("a.b", "Go"))
         return
     assert _constant(call, "method") == "post", 'write method="post"'
     assert "submit" in [_constant(b, "type") for b in _calls(call, "button")], 'the main button needs type="submit"'

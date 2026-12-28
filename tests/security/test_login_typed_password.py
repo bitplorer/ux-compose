@@ -251,7 +251,7 @@ def _sign_in_after(chrome: _Chrome, page: dict, steps: list[str]) -> str:
     )
     for step in steps:
         if step == "email":  # its action paints the card again, with the email in it
-            chrome.evaluate("document.querySelector('#login-email').dispatchEvent(new Event('change', {bubbles: true}))")
+            chrome.evaluate("document.querySelector('#login-email').click()")
             _wait(chrome, f"document.querySelector('#login-email').getAttribute('value') === {json.dumps(_EMAIL)}")
         elif step == "sign":
             # Nothing stores the password, so sign-in has to post the typed one.
@@ -301,9 +301,12 @@ def test_a_refused_sign_in_keeps_the_typed_text_and_the_focus(chrome, login_orig
         const pw = document.querySelector('#login-password');
         pw.value = {json.dumps(_PASSWORD)};
         pw.focus();
-        document.querySelector('#login-form').requestSubmit();
         """
     )
+    # Enter: the browser itself clicks the submit button, which requestSubmit() does not.
+    key = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+    chrome.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": "\r", **key}, chrome.session)
+    chrome.call("Input.dispatchKeyEvent", {"type": "keyUp", **key}, chrome.session)
     _wait(chrome, "document.getElementById('login.submit-email-refused') !== null")
     seen = chrome.evaluate(
         """({

@@ -302,8 +302,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `errors` fields and the `class_input_err`, `class_hint_err` and `class_alert*` strings are gone.
   Style the errors with `class_form` and `aria-[invalid=true]:` in `class_input`. Before, the error of
   Newsletter, OtpGate, SignupForm and Coupon stayed after a reload.
-- **Breaking:** arguments that do not bind are such a failed Result too (422). Before, the answer was
-  a success with a morph to `#{action}.{field}-error`, an id that no page had.
 - **Breaking:** `post_form` refuses a second action button. Without the script every button sent the
   first one's action. Put the second action in its own `act(...)`.
 - `use_channel()` again with the same `channel_settings=` is no longer refused when ux-channel spells a value its own way, such as `{"cek": " Require "}`.

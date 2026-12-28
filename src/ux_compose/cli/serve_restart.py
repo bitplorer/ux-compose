@@ -2,9 +2,10 @@
 
 Not a clock. Not a sticky flag. ``uxcompose serve restart-channel``
 writes a one-run token into ``.uxcompose-serve-dev.restart``, which the
-origin polls. The origin clears the sqlite bag, echoes that token into
-``.uxcompose-serve-dev.clear``, and respawns only the channel worker. The
-command accepts only a result carrying its own token. It sends no signal:
+origin polls. The origin replaces only the channel worker and writes that
+token with ``started``, then ``ok`` or ``fail <why>``, into
+``.uxcompose-serve-dev.result``. ``ok`` means that the new worker answers.
+The command accepts only a result carrying its own token. It sends no signal:
 the number in a leftover ``.uxcompose-serve-dev.pid`` can belong to a stranger.
 """
 from __future__ import annotations
@@ -18,11 +19,9 @@ import uuid
 from pathlib import Path
 
 PID_NAME = ".uxcompose-serve-dev.pid"
-CLEAR_NAME = ".uxcompose-serve-dev.clear"
+RESULT_NAME = ".uxcompose-serve-dev.result"
 REQUEST_NAME = ".uxcompose-serve-dev.restart"
-# clear_shared_state lets sqlite wait 8s on a lock. Stay past that so a
-# locked bag is reported as a failed clear, not a timeout.
-CLEAR_TIMEOUT_S = 10.0
+ANSWER_TIMEOUT_S = 10.0  # for "started"; the start itself may take as long as it needs
 _TOKEN = re.compile(r"\A[0-9a-f]{32}\Z")
 _REPLACE_TRIES = 100  # x 10 ms: bounded, far past any reader's open window
 
@@ -31,8 +30,8 @@ def pid_path(cwd: str | None = None) -> Path:
     return Path(cwd or os.getcwd()) / PID_NAME
 
 
-def clear_result_path(cwd: str | None = None) -> Path:
-    return Path(cwd or os.getcwd()) / CLEAR_NAME
+def restart_result_path(cwd: str | None = None) -> Path:
+    return Path(cwd or os.getcwd()) / RESULT_NAME
 
 
 def restart_request_path(cwd: str | None = None) -> Path:
@@ -71,45 +70,33 @@ def _read(path: Path) -> str | None:
         return None
 
 
-def write_restart_request(cwd: str | None, token: str) -> None:
+def write_restart_request(cwd: str | None, token: str, *, fresh: bool = False) -> None:
     """Publish the token for the restart the origin is about to run."""
-    _atomic_write(restart_request_path(cwd), _require_token(token) + "\n")
+    _atomic_write(restart_request_path(cwd), _require_token(token) + (" fresh\n" if fresh else "\n"))
 
 
-def read_restart_request(cwd: str | None = None) -> str | None:
-    text = _read(restart_request_path(cwd))
-    if text is None or _TOKEN.fullmatch(text) is None:
+def read_restart_request(cwd: str | None = None) -> tuple[str, bool] | None:
+    """The token, and whether the stored state goes."""
+    token, _, word = (_read(restart_request_path(cwd)) or "").partition(" ")
+    if _TOKEN.fullmatch(token) is None or word not in ("", "fresh"):
         return None
-    return text
+    return token, word == "fresh"
 
 
-def write_clear_result(cwd: str | None, ok: bool, token: str) -> None:
-    """Atomically publish this run's sqlite-clear result."""
-    status = "ok" if ok else "fail"
-    _atomic_write(clear_result_path(cwd), f"{_require_token(token)} {status}\n")
+def write_restart_result(cwd: str | None, token: str, status: str) -> None:
+    """Atomically publish ``started``, ``ok`` or ``fail <why>`` for this token."""
+    _atomic_write(restart_result_path(cwd), f"{_require_token(token)} {status}\n")
 
 
-def matching_clear_status(cwd: str | None, token: str) -> str | None:
-    """Return ok/fail when the result file carries this run's token."""
-    text = read_clear_result(cwd)
-    if not text:
-        return None
-    parts = text.split()
-    if len(parts) != 2 or parts[0] != token:
-        return None
-    if parts[1] == "ok":
-        return "ok"
-    return "fail"
+def restart_status(cwd: str | None, token: str) -> str | None:
+    """What the result file says about this token; None when it has another one."""
+    said, _, status = (_read(restart_result_path(cwd)) or "").partition(" ")
+    return status if said == token else None
 
 
-def read_clear_result(cwd: str | None = None) -> str | None:
-    return _read(clear_result_path(cwd)) or None
-
-
-def _drop_clear_result(cwd: str | None) -> bool:
-    path = clear_result_path(cwd)
+def _drop_result(cwd: str | None) -> bool:
     try:
-        path.unlink()
+        restart_result_path(cwd).unlink()
     except FileNotFoundError:
         return True
     except OSError:
@@ -158,11 +145,11 @@ def _pid_alive(pid: int) -> bool:
     return bool(ok) and code.value == 259  # STILL_ACTIVE
 
 
-def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S) -> int:
-    """Ask a running serve dev origin to respawn Channel. Fail closed.
+def restart_channel(*, cwd: str | None = None, fresh: bool = False, timeout: float = ANSWER_TIMEOUT_S) -> int:
+    """Ask a running serve dev origin for a new Channel worker. Fail closed.
 
-    Waits until the origin writes the sqlite-clear result, or until
-    ``timeout`` seconds pass.
+    Origin must say within ``timeout`` seconds that it has started. Then this
+    waits until the new worker answers, however long the app takes to load.
     """
     path = pid_path(cwd)
     if not path.is_file():
@@ -187,15 +174,15 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
         except OSError:
             pass
         return 1
-    if not _drop_clear_result(cwd):
+    if not _drop_result(cwd):
         print(
-            "serve restart-channel: could not remove the previous sqlite result",
+            "serve restart-channel: could not remove the previous result",
             file=sys.stderr,
         )
         return 1
     token = secrets.token_hex(16)
     try:
-        write_restart_request(cwd, token)
+        write_restart_request(cwd, token, fresh=fresh)
     except OSError:
         print(
             "serve restart-channel: could not write the restart request",
@@ -204,12 +191,19 @@ def restart_channel(*, cwd: str | None = None, timeout: float = CLEAR_TIMEOUT_S)
         return 1
     deadline = time.monotonic() + timeout
     while True:
-        status = matching_clear_status(cwd, token)
+        status = restart_status(cwd, token)
         if status == "ok":
-            print(f"serve restart-channel: sqlite bag cleared (origin pid {pid})")
+            state = "the stored state was cleared" if fresh else "the stored state is kept (--fresh clears it)"
+            print(f"serve restart-channel: the new Channel worker answers; {state}")
             return 0
-        if status == "fail":
-            print("serve restart-channel: sqlite bag was not cleared", file=sys.stderr)
+        if status and status.startswith("fail"):
+            print(f"serve restart-channel: {status[5:]}", file=sys.stderr)
+            return 1
+        if status == "started":
+            if _pid_alive(pid):
+                time.sleep(0.05)
+                continue
+            print("serve restart-channel: serve dev ended before the new worker answered", file=sys.stderr)
             return 1
         if time.monotonic() >= deadline:
             print(

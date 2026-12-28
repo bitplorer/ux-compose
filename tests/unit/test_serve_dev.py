@@ -128,7 +128,7 @@ def test_restart_channel_helpers(tmp_path):
 def test_origin_keeps_channel_socket_for_restart():
     src = (ROOT / "src" / "ux_compose" / "cli" / "serve_dev.py").read_text(encoding="utf-8")
     assert "write_pid" in src
-    assert "_respawn_channel" in src
+    assert "_swap_channel" in src
     assert "channel_sock.close()" not in src.split("def run")[1].split("finally:")[0]
 
 
@@ -184,9 +184,9 @@ def test_restart_channel_asks_by_token(tmp_path, monkeypatch):
 
     def origin() -> None:  # what serve_dev's poll thread does
         for _ in range(100):
-            token = mod.read_restart_request(str(tmp_path))
-            if token:
-                mod.write_clear_result(str(tmp_path), True, token)
+            asked = mod.read_restart_request(str(tmp_path))
+            if asked:
+                mod.write_restart_result(str(tmp_path), asked[0], "ok")
                 return
             time.sleep(0.02)
 
@@ -207,7 +207,7 @@ def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
         while not stop.is_set():
             try:
                 mod.read_restart_request(str(tmp_path))
-                mod.read_clear_result(str(tmp_path))
+                mod.restart_status(str(tmp_path), "ab" * 16)
             except BaseException as exc:
                 errors.append(exc)
                 return
@@ -217,12 +217,12 @@ def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
     try:
         for i in range(500):
             mod.write_restart_request(str(tmp_path), f"{i:032x}")
-            mod.write_clear_result(str(tmp_path), True, f"{i:032x}")
+            mod.write_restart_result(str(tmp_path), f"{i:032x}", "ok")
     finally:
         stop.set()
         t.join(5)
     assert errors == []
-    assert mod.read_restart_request(str(tmp_path)) == f"{499:032x}"
+    assert mod.read_restart_request(str(tmp_path)) == (f"{499:032x}", False)
 
 
 def test_stop_ends_a_child_and_its_grandchild(tmp_path):

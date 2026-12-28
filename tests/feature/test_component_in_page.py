@@ -1,0 +1,253 @@
+"""``div(Tasks())`` in a page: the app's component, with the state of the visitor who loads the page (#224)."""
+from __future__ import annotations
+
+import asyncio
+import re
+
+import pytest
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+from tests.asgi_http import asgi_get
+from tests.visitor_flow import browser_intent, post
+from ux_compose import App, Component, MorphState, RefState, action, bind, button, div, form, input_, update_with
+from ux_compose.build import build
+
+
+class Tasks(Component):
+    id = "tasks"
+    items = MorphState(())
+
+    def render(self):
+        return div(
+            form(input_(name="text"), button("Add", type="submit", **bind(self.add))),
+            f"tasks: {', '.join(self.items) or 'none'}.",
+            id=self.id,
+        )
+
+    @action(caps=())
+    def add(self, text: str = ""):
+        self.items = (*self.items, text)
+        return update_with(self)
+
+
+class Label(Component):
+    def render(self, text="?"):
+        return div(f"label {text}")
+
+
+class Desk(Component):
+    id = "desk"
+    opened = MorphState(0)
+
+    def render(self):
+        return div(f"opened {self.opened}", button("Open", **bind(self.open)), div(Tasks()), id=self.id)
+
+    @action(caps=())
+    def open(self):
+        self.opened += 1
+        return update_with(self)
+
+
+def _site(page, *components):
+    """One page at ``/``, painted by the function *page*."""
+    app = App.boot("Child")
+    app.add(*components)
+    asgi = FastAPI()
+    app.use_channel(asgi_app=asgi)
+    asgi.get("/")(page)
+    return app, asgi
+
+
+def _html(tree):
+    return HTMLResponse(tree.__render__(pretty=False))
+
+
+class Visitor:
+    def __init__(self, asgi, path="/"):
+        self.asgi, self.path, self.cookie = asgi, path, ""
+
+    def page(self):
+        r = asgi_get(self.asgi, self.path, headers={"cookie": self.cookie} if self.cookie else None)
+        assert r.status_code == 200, r.text[:300]
+        if fresh := r.headers.get("set-cookie"):
+            self.cookie = fresh.split(";", 1)[0]
+        return r.text
+
+    def click(self, name, **typed):
+        intent = browser_intent(self.page(), name, None, typed)  # the first page sets the cookie
+        r = post(self.asgi, self.cookie, intent)
+        assert r.status_code == 200, r.text
+        return r.json()["ops"]
+
+
+def _desk():
+    return _html(div(Desk()))
+
+
+async def _desk_in_a_task():
+    async def paint():
+        await asyncio.sleep(0)
+        return _html(div(Tasks()))
+
+    return await asyncio.create_task(paint())
+
+
+def _tasks_in_the_thread_pool():
+    return _html(div(Tasks()))
+
+
+async def _tasks_rendered():
+    return HTMLResponse(str(await asyncio.to_thread(lambda: Tasks().render())))
+
+
+@pytest.mark.parametrize("page", [_desk, _desk_in_a_task, _tasks_in_the_thread_pool, _tasks_rendered])
+def test_each_visitor_sees_their_own_tasks_after_a_reload(page):
+    _app, asgi = _site(page, Desk, Tasks)
+    ann, bob = Visitor(asgi), Visitor(asgi)
+    ann.click("tasks.add", text="milk")
+    bob.click("tasks.add", text="bread")
+    assert "tasks: milk." in ann.page()
+    assert "tasks: bread." in bob.page()
+    assert "tasks: none." in Visitor(asgi).page()
+
+
+def test_many_visitors_at_once():
+    _app, asgi = _site(_desk_in_a_task, Desk, Tasks)
+    visitors = [Visitor(asgi) for _ in range(8)]
+    for n, visitor in enumerate(visitors):
+        visitor.click("tasks.add", text=f"own-{n}")
+
+    async def everyone():
+        return await asyncio.gather(*(asyncio.to_thread(v.page) for v in visitors * 3))
+
+    for n, html in enumerate(asyncio.run(everyone())):
+        assert re.findall(r"own-\d", html) == [f"own-{n % 8}"]
+
+
+def test_the_page_paints_the_child_as_it_is_now_and_the_child_only_itself():
+    _app, asgi = _site(_desk, Desk, Tasks)
+    ann = Visitor(asgi)
+    [child] = ann.click("tasks.add", text="milk")
+    assert child["target"] == "#tasks" and "opened" not in child["html"]
+    [page] = ann.click("desk.open")
+    assert page["target"] == "#desk" and "opened 1" in page["html"] and "tasks: milk." in page["html"]
+
+
+def test_a_child_has_no_page_of_its_own_and_its_action_needs_a_cap(tmp_path):
+    (tmp_path / "routes").mkdir()
+    (tmp_path / "routes" / "desk.py").write_text(
+        "from ux_compose import Component, div\n"
+        "from tests.feature.test_component_in_page import Tasks\n"
+        "class Desk(Component):\n"
+        "    id = 'desk'\n"
+        "    def render(self):\n"
+        "        return div(Tasks(), id=self.id)\n",
+        encoding="utf-8",
+    )
+    app, asgi, _bundle = build(tmp_path, name="child", host="fastapi", live="channel", level="auto")
+    app.add(Tasks)
+    ann = Visitor(asgi, "/desk")
+    ann.click("tasks.add", text="milk")
+    assert "tasks: milk." in ann.page()
+    assert asgi_get(asgi, "/tasks").status_code == 404
+    refused = post(asgi, ann.cookie, {"action": "tasks.add", "args": {}, "form": {"text": "x"}})
+    assert refused.status_code in (401, 403)
+    stolen = browser_intent(ann.page(), "tasks.add")
+    bob = Visitor(asgi, "/desk")
+    bob.page()
+    assert post(asgi, bob.cookie, stolen).status_code in (401, 403)
+
+
+def test_what_the_page_would_get_wrong_raises_with_the_line_to_write():
+    app = App.boot("Raises")
+
+    class Page(Component):
+        child = staticmethod(lambda: None)
+
+        def render(self):
+            return div(self.child(), id=self.id)
+
+    class Other(Component):
+        id = "tasks"
+        n = MorphState(0)
+
+        def render(self):
+            return div(id=self.id)
+
+    app.add(Page)
+    page = app.behavior.get("page")
+    for child, error, text in [
+        (Tasks, ValueError, "Tasks"),
+        (lambda: Tasks(), LookupError, r"app\.add\(Tasks\)"),
+        (lambda: Tasks("milk"), TypeError, "positional"),
+    ]:
+        Page.child = staticmethod(child) if child is not Tasks else staticmethod(lambda: Tasks)
+        with pytest.raises(error, match=text):
+            page.render()
+    app.add(Tasks)
+    Page.child = staticmethod(lambda: [Tasks(), Tasks()])
+    with pytest.raises(ValueError, match=r"class SecondTasks\(Tasks\): id = 'second_tasks'"):
+        page.render()
+    Page.child = staticmethod(lambda: Other())
+    with pytest.raises(LookupError, match="id 'tasks' of Other belongs to Tasks"):
+        page.render()
+    Page.child = staticmethod(lambda: Tasks())
+    assert page.render() is not None  # the errors before left no mark
+
+
+def test_a_component_inside_itself_raises():
+    class Loop(Component):
+        n = MorphState(0)
+
+        def render(self):
+            return div(Loop(), id=self.id)
+
+    app = App.boot("Loop")
+    app.add(Loop)
+    with pytest.raises(ValueError, match="twice"):
+        app.behavior.get("loop").render()
+
+
+def test_arguments_belong_to_app_add():
+    class Tabs(Component):
+        current = RefState(0)
+
+        def render(self, items=()):
+            return div(*items, id=self.id)
+
+    class Home(Component):
+        given = False
+
+        def render(self):
+            return div(Tabs(items=["now"]) if self.given else Tabs(), id=self.id)
+
+    app = App.boot("Args")
+    app.add(Tabs(items=["one", "two"]), Home)
+    home = app.behavior.get("home")
+    assert "onetwo" in home.__render__()
+    Home.given = True
+    with pytest.raises(TypeError, match=r"app\.add\(Tabs\(\.\.\.\)\)"):
+        home.render()
+
+
+def test_without_state_and_actions_it_is_only_markup():
+    assert div(Label("a"), Label(text="b")).__render__(pretty=False) == (
+        "<div><div>label a</div><div>label b</div></div>"
+    )
+
+
+def test_outside_a_page_it_shows_the_start_values_and_the_log_says_so(caplog):
+    assert "tasks: none." in Tasks().__render__()  # no app: a test, a static file
+    app, _asgi = _site(_desk, Tasks)
+    caplog.clear()
+    assert "tasks: none." in Tasks().__render__()
+    assert "Tasks() is painted outside a page" in caplog.text
+
+
+def test_without_a_channel_a_page_paints_the_state_of_the_app():
+    app = App.boot("Level 1", level=1)
+    app.add(Desk, Tasks)
+    with app.trust():
+        app.dispatch("tasks.add", text="milk")
+    assert "tasks: milk." in app.behavior.get("desk").__render__()

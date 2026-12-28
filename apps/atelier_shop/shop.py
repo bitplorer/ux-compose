@@ -206,9 +206,9 @@ class Cart(Component):
                     ),
                 )
             )
-            if self.reviewing:
-                kids.append(self._review(count))
-        return aside(*kids, id="cart", className="bag", data_count=str(count))
+        bag = aside(*kids, id="bag", className="bag", data_count=str(count))
+        # Beside the bag: the motion on the bag would keep a dialog inside its box.
+        return div(bag, *([self._review(count)] if rows and self.reviewing else []), id="cart", className="cart")
 
     def _review(self, count: int):
         return div(
@@ -243,7 +243,7 @@ class Cart(Component):
         plan = None
         if scene is not None and rise is not None:
             try:
-                plan = scene("bag-pop").enter("#cart", rise.enter(ms=140))
+                plan = scene("bag-pop").enter("#bag", rise.enter(ms=140))
             except Exception:
                 plan = None
         return update_with(self, plan, extra_ops=[notify(f"Added {prod['name']}")])
@@ -292,7 +292,7 @@ class Cart(Component):
         plan = None
         if scene is not None and fade is not None:
             try:
-                plan = scene("order-placed").enter("#cart", fade.enter(ms=160))
+                plan = scene("order-placed").enter("#bag", fade.enter(ms=160))
             except Exception:
                 plan = None
         return update_with(self, plan, extra_ops=[notify("Order placed")])

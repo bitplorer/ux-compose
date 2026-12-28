@@ -149,7 +149,7 @@ def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):
     bar = "(document.getElementById('uxcompose-hmr-fail') || {}).textContent || ''"
 
     def wait_for(text: str) -> None:
-        deadline = time.time() + 30
+        deadline = time.time() + 60  # a new ui worker, as slow as the first start
         while (shown := browser.evaluate(bar)) != text and not (text and text in shown):
             assert time.time() < deadline, f"bar shows {shown!r}, not {text!r}:\n{log.read_text()}"
             time.sleep(0.2)

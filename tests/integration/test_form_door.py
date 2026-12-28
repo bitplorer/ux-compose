@@ -196,6 +196,22 @@ def test_a_page_that_does_not_show_the_form_gives_the_short_page(site):
     assert 'href="/shop"' in r.text and "note" in r.text
 
 
+def test_a_page_that_never_ends_gives_the_short_page(site, monkeypatch):
+    import asyncio
+
+    from starlette.responses import StreamingResponse
+
+    async def forever():
+        yield b"<p>live</p>"
+        await asyncio.Event().wait()
+
+    form = Forms(site.get("/shop").text).of("bag.send")
+    monkeypatch.setattr("ux_compose.wire.boot.PAINT_S", 0.05)
+    site.asgi.state.page = lambda: StreamingResponse(forever(), media_type="text/html")
+    r = submit(site, form, note="bad")
+    assert r.status_code == 422 and "live" not in r.text and "note" in r.text
+
+
 def test_no_second_form_while_the_first_click_may_still_run(site):
     from ux_channel import Result
 
@@ -216,21 +232,35 @@ def test_pages_with_caps_are_not_stored(site):
     assert site.get("/plain").headers["cache-control"] == "public, max-age=60"
 
 
-@pytest.mark.parametrize("shown", [False, True])
-def test_a_password_is_never_painted_back(site, shown):
-    if shown:
-        submit(site, Forms(site.get("/kit").text).of("password.toggle"), page="/kit")
-    page = site.get("/kit").text
-    assert ('type="password"' in page) is not shown
-    form = Forms(page).of("password.set")
+def test_a_password_is_never_painted_back(site):
+    form = Forms(site.get("/kit").text).of("password.set")
     form["fields"]["_ux_cap"] += "x"
     r = submit(site, form, page="/kit", secret="hunter2-long")
     assert r.status_code == 422 and 'role="alert"' in r.text and "hunter2" not in r.text
 
 
 def test_a_form_without_an_action_is_a_mistake_of_the_author():
-    with pytest.raises(ValueError, match="submit button"):
+    with pytest.raises(ValueError, match="one submit button"):
         post_form(field("q"), button("Go", type="submit"))
+
+
+def test_a_second_action_button_is_a_mistake_of_the_author():
+    """The hidden fields name one action: without the script "Delete" would run "Keep"."""
+    keep = button("Keep", type="submit", **control("k.keep"))
+    for second in (button("Delete", **control("k.drop")), input_(type="submit", value="Delete", **control("k.drop"))):
+        with pytest.raises(ValueError, match="one submit button"):
+            post_form(keep, second)
+    post_form(keep, button("Show", type="button", **control("k.show")))
+
+
+@pytest.mark.parametrize("words", ["billing cc-number", "section-pay CC-CSC", "username current-password"])
+def test_a_secret_is_known_by_any_word_of_autocomplete(words):
+    from ux_compose.author import _show_refused
+    from ux_compose.visitor import Refused
+
+    group = div(input_(type="text", name="n", autocomplete=words))
+    _show_refused(group, Refused("a.b", {}, "no", typed={"n": "4111"}))
+    assert "4111" not in str(group)
 
 
 def test_without_a_channel_the_form_has_no_address():
@@ -262,7 +292,7 @@ def test_several_inputs_of_one_name():
         *(input_(type="radio", name="size", value=v, checked=v == "s") for v in "sml"),
         *(input_(type="text", name="guest") for _ in range(3)),
     )
-    _show_refused(group, Refused("a.b", "", "no", {"size": ["sold out"]}, {"size": "m", "guest": ["Ann", "Bo"]}))
+    _show_refused(group, Refused("a.b", {}, "no", {"size": ["sold out"]}, {"size": "m", "guest": ["Ann", "Bo"]}))
     html = str(group)
     assert html.count("sold out") == 1
     assert [i.attributes["value"] for i in group.children if i.attributes.get("checked")] == ["m"]

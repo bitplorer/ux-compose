@@ -413,11 +413,11 @@ PATTERNS: list[dict[str, Any]] = [
         "password",
         "Forms",
         "Password",
-        "Bool reveal · secret never stored",
-        "The secret is never stored. Reveal is qualitative MorphState.",
+        "Secret never stored",
+        "The secret is never stored and never painted.",
         ("Ops-as-data",),
         "Do not put the passphrase in any state. Host may hash it inside the "
-        "action; Behavior only holds has_secret and the reveal flag.",
+        "action; Behavior only holds has_secret.",
         PasswordField,
         file="examples/fields.py",
     ),
@@ -616,7 +616,7 @@ PATTERNS: list[dict[str, Any]] = [
         "MorphState + Cap checkout + optional Plan",
         "The elevated cart. Last sku is silent. Checkout is orders.place.",
         ("Cap Law", "Morph-then-Play", "Progressive Superpower"),
-        "The product bag: lines in RefState, dirty as MorphState so Channel "
+        "The product bag: lines and dirty as MorphState, so Channel "
         "session accepts it. checkout is orders.place.",
         ShopCart,
         file="examples/cart.py",

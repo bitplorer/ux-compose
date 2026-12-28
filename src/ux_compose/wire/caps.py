@@ -18,12 +18,15 @@ from inspect import Parameter, signature
 from types import MethodType
 from typing import Any, Mapping, Optional
 
+from ux_behavior import ValidationError
+
 from ux_compose.dom import html_text
-from ux_compose.helpers import _require_control_arg_names
-from ux_compose.visitor import _ANON, current_page, current_peer, current_subject
+from ux_compose.helpers import _require_control_arg_names, update_with
+from ux_compose.visitor import _ANON, Refused, current_page, current_peer, current_subject, showing
 
 _PROCESS_CHANNEL: Any = None
 _LIVE: ContextVar[Any] = ContextVar("ux_compose_live_channel", default=None)
+_INTENT: ContextVar[Any] = ContextVar("ux_compose_intent", default=None)  # the call that runs
 
 
 def register_live_channel(channel: Any) -> None:
@@ -363,9 +366,16 @@ async def async_submit_intent(
     return await adisp(intent, **_visitor())
 
 
+def _note_intent(intent: Any, _args: Any) -> None:
+    _INTENT.set(intent)
+
+
 def _bridge_handler(behavior: Any, name: str) -> Any:
     """The Channel handler for one action. Channel reads the action's own signature: it converts the
-    arguments and fills ``principal`` and ``ctx`` when the action asks for them."""
+    arguments and fills ``principal`` and ``ctx`` when the action asks for them. A ``ValidationError``
+    is a failed Result; its ops paint the component with the errors and the typed text in its form."""
+    from ux_channel import ActionError  # Isolation: only wire/
+
     component_id, method = name.rsplit(".", 1)
     component = behavior.get(component_id)
     action = MethodType(getattr(component, method).__func__, component)
@@ -377,7 +387,14 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
         for key in {"principal", "args"} - named:
             kw.pop(key, None)
-        return ops_to_wire(behavior.dispatch_verified(name, kw))
+        try:
+            return ops_to_wire(behavior.dispatch_verified(name, kw))
+        except ValidationError as exc:
+            fields = {field: [text] for field, text in exc.fields.items()}
+            intent = _INTENT.get()
+            with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
+                ops = ops_to_wire(update_with(component))
+            raise ActionError("validation", exc.message, ops_list=ops, fields=fields) from exc
 
     params = list(sig.parameters.values())
     if not any(param.kind is Parameter.VAR_KEYWORD for param in params):
@@ -406,6 +423,8 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     registry = getattr(channel, "registry", None)
     if registry is None:
         return registered
+    if _note_intent not in registry.hooks.before:
+        registry.before(_note_intent)
     for name in behavior.actions():
         get = getattr(registry, "get", None)
         if callable(get) and get(name) is not None:

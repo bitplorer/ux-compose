@@ -149,6 +149,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interface. Dev mode shows error texts and trace pages, and anyone on the same
   Wi-Fi could open them. For a phone or a container, add `--host 0.0.0.0`.
   `serve prod` still listens on every interface.
+- A page opened as `http://localhost:8080` or by the machine's network address
+  works through `uxcompose serve dev` (#218). Channel refused every click there:
+  the origin did not pass the browser's `Host` on. It does now, for HTTP and
+  WebSocket.
+- **Breaking:** the `uxcompose serve dev` origin answers only under an IP
+  address, `localhost`, `*.localhost`, and the names given with `--host` and
+  `--tunnel`. Any other name is a 403 that says what to add: `--allow-host NAME`.
+- `uxcompose serve dev` delivers server push (`data-channel-push-topic`). The
+  origin waited for the end of the event stream, so no event arrived.
+- A worker behind `uxcompose serve dev` sees the address of a phone on the
+  network, not `127.0.0.1`, and never one that the client wrote in a header.
 - `uxcompose serve dev apps.pulse.server:app` starts from a folder without
   `routes/`. It exited with 1, because `serve dev` watched `./routes` too. It
   watches `.` with everything below it, so `routes/` is still covered.
@@ -162,6 +173,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with a users table, password hashing and a limit on wrong passwords.
 - `go(href)` of ux-behavior reaches the browser: an action can return it to load
   another page.
+- A page takes a component like a tag: `div(Tasks())` shows it with the state of
+  the visitor who loads the page (#224). `Tasks().render()` in a page does the same; it
+  showed the start values, so a visitor's data looked deleted after a reload. A
+  component that the app does not know, the same one twice, or arguments that its
+  next update would lose raise with the line to write.
+  [Guide](docs/guides/UI.md#several-components-on-one-page)
 - Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a
   session-plane `MorphState` belongs to the verified Cap subject.
   `VisitorMiddleware` reads it as the request's visitor (`reading_as`), so
@@ -268,15 +285,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/blob/20a3344/CHANGELOG.md) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/ca9c638/CHANGELOG.md).
-  - ux-channel @ `20a3344`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
+- Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/blob/48ccb90/CHANGELOG.md) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/fd1484a/CHANGELOG.md).
+  - ux-channel @ `48ccb90`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
     **Security, breaking:** what an action sends is filtered (`morph_html_policy="strict"`, ux-channel #306): a patch loses `script`, `iframe`, `template` and the like, and `navigate` leaves the site only for a host in `navigate_allowed_hosts`. `channel_settings=` sets both. Every POST route of the Channel refuses a post from another site, in development too (ux-channel #300), and a form post without `X-Channel: 1` needs an allowed Origin (ux-channel #310). **Breaking:** a push is painted as for nobody, so `ctx.principal` is `None` in it, and `render` runs in a thread after an `async def` action (ux-channel #298).
-  - ux-behavior @ `ca9c638`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). **Security:** a Cap must name its action (#32).
+    **Security, breaking:** production refuses a secret that can be guessed, such as 32 equal letters (ux-channel #355), and `UX_CHANNEL_ENV` decides over `DEBUG` when it is set (ux-channel #361, ux-behavior #42); `serve dev` stays development. A second submit during the first one is sent, and typed text stays (ux-channel #346).
+  - ux-behavior @ `fd1484a`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). `@action(once=True)`: each Cap for the action works one time (#41). **Breaking:** `dispatch()` raises `ValidationError` for arguments that do not fit, and an action can raise it with a message and fields; the visitor gets a failed Result with both, no morph to an `…-error` id that no page had (#43). **Breaking:** `RefState(shared=True)` lives in the Channel's state store, so every worker and `serve dev`'s page show one value and a restart keeps it; it takes text, numbers, lists and dicts, and a change in place is lost (#44). **Security:** a Cap must name its action (#32).
   - ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `8873b6c` (#22: the player strips unsafe HTML from `html=` payloads).
 - `use_channel()` again with the same `channel_settings=` is no longer refused when ux-channel spells a value its own way, such as `{"cek": " Require "}`.
 
 ### Fixed
 
+- Every button of the example apps sends its click once, to a route that exists
+  (#222). In the Atelier studio they did nothing (404), and in Pulseboard each
+  click ran its action twice. `pulseboard.js` now only applies the theme.
+- The kit `Slider` sends its value on `change`, so the arrow keys work too
+  (#222).
 - `uxcompose deploy` says which proxies uvicorn believes about a visitor's address (#209). On Render the platform's default is everybody, so the address was not reliable; on Fly every visitor had the same one. Render and Railway publish no proxy addresses, so there all visitors count as one. For files you already have, run it again with `--force`. See [host reference](docs/reference/host.md#visitor-address-behind-a-proxy). uvicorn 0.48 is the minimum now.
 
 - Cross-OS leftovers of the CLI. `uxcompose build --package` reads its

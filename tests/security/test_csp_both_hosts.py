@@ -104,7 +104,7 @@ def _assert_csp(response: httpx.Response, csp: Csp) -> str:
 @pytest.mark.parametrize("preset", POLICIES)
 def test_every_response_carries_the_document_policy(tmp_path, monkeypatch, host, preset, live):
     monkeypatch.delenv("REDIS_URL", raising=False)
-    monkeypatch.setenv("UX_CHANNEL_SECRET", "k" * 48)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     csp = preset()
     asgi = _build(tmp_path, host, csp, live)
     paths = {"/": 200, "/text": 200, "/ticks": 200, "/health": 200, "/broken": 500, "/nope": 404}

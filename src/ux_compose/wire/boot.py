@@ -19,10 +19,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+from contextlib import contextmanager
 from functools import partial
-from typing import Any
+from typing import Any, Iterator
 
 from ux_compose import visitor
+from ux_compose.component import painting_for
 
 
 def _is_asgi_app(obj: Any) -> bool:
@@ -64,7 +66,7 @@ def visitor_key(channel: Any) -> bytes:
     return hmac.new(secret, b"ux-compose/visitor/v1", hashlib.sha256).digest()
 
 
-def _bind_visitors(channel: Any, asgi: Any) -> None:
+def _bind_visitors(channel: Any, asgi: Any, behavior: Any) -> None:
     """Caps run only for the visitor they were minted for.
 
     The Channel principal is the request's subject (``visitor.resolve``):
@@ -85,8 +87,10 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
         visit = scope.get(visitor.SCOPE_KEY) or visitor.resolve(key, scope)
         return principal_for(visit.subject, visit.user)
 
-    def reading(subject: str | None) -> Any:
-        return reading_as(subject) if subject else no_visitor()
+    @contextmanager
+    def reading(subject: str | None) -> Iterator[None]:
+        with painting_for(behavior), reading_as(subject) if subject else no_visitor():
+            yield
 
     channel.registry.auth_resolver = principal
     if asgi is not None:
@@ -183,7 +187,7 @@ def attach_channel(
         ch = getattr(behavior, "_wire", None)
         _bridge(behavior, ch)
         if ch is not None:
-            _bind_visitors(ch, asgi_app)
+            _bind_visitors(ch, asgi_app, behavior)
         return ch
 
     # Headless: the secret Behavior.attach would take. DEBUG decides the settings.
@@ -200,7 +204,7 @@ def attach_channel(
     ch = Channel.boot(config=config)
     _bind_wire(behavior, ch)
     _bridge(behavior, ch)
-    _bind_visitors(ch, None)
+    _bind_visitors(ch, None, behavior)
     return ch
 
 

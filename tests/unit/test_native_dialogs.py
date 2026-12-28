@@ -27,7 +27,7 @@ KIT = {
 
 
 def _tag(html: str, pattern: str) -> str:
-    found = re.findall(rf"<[a-z]+ [^>]*{pattern}[^>]*>", html)
+    found = re.findall(rf"<[a-z][a-z0-9]* [^>]*{pattern}[^>]*>", html)
     assert len(found) == 1, (pattern, found)
     return found[0]
 

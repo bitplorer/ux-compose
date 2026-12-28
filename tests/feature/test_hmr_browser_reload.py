@@ -51,8 +51,8 @@ class _Browser(_Chrome):
 
 
 def _app_processes(root: Path) -> list[int]:
-    if sys.platform == "win32":
-        return []  # a job object ends them with the server
+    if not os.path.isdir("/proc"):
+        return []  # Windows ends them with the server (job object); macOS relies on its SIGTERM shutdown
     out = []
     for entry in os.listdir("/proc"):
         if entry.isdigit():

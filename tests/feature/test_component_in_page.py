@@ -12,6 +12,7 @@ from tests.asgi_http import asgi_get
 from tests.visitor_flow import browser_intent, post
 from ux_compose import App, Component, MorphState, RefState, action, bind, button, div, form, input_, update_with
 from ux_compose.build import build
+from ux_compose.component import painting_for
 
 
 class Tasks(Component):
@@ -190,10 +191,50 @@ def test_what_the_page_would_get_wrong_raises_with_the_line_to_write():
     with pytest.raises(ValueError, match=r"class SecondTasks\(Tasks\): id = 'second_tasks'"):
         page.render()
     Page.child = staticmethod(lambda: Other())
-    with pytest.raises(LookupError, match="id 'tasks' of Other belongs to Tasks"):
+    with pytest.raises(LookupError, match="id 'tasks' of Other belongs to another component, Tasks"):
         page.render()
     Page.child = staticmethod(lambda: Tasks())
     assert page.render() is not None  # the errors before left no mark
+
+
+def test_a_page_can_paint_a_component_again_after_an_error():
+    class Flaky(Component):
+        id = "flaky"
+        n = MorphState(0)
+        fail = True
+
+        def render(self):
+            if Flaky.fail:
+                Flaky.fail = False
+                raise OSError("no answer")
+            return div("fine", id=self.id)
+
+    class Home(Component):
+        def render(self):
+            try:
+                return div(Flaky())
+            except OSError:
+                return div(Flaky())
+
+    app = App.boot("Again")
+    app.add(Flaky, Home)
+    assert "fine" in app.behavior.get("home").__render__()
+
+
+def test_two_classes_of_one_name_from_two_files_are_two():
+    def written_in(file):
+        scope = {"__name__": "routes", "Component": Component, "MorphState": MorphState, "div": div}
+        code = "class Same(Component):\n    n = MorphState(0)\n    def render(self):\n        return div(id=self.id)\n"
+        exec(compile(code, file, "exec"), scope)
+        return scope["Same"]
+
+    one, again, other = written_in("a.py"), written_in("a.py"), written_in("b.py")
+    app = App.boot("Same")
+    app.add(one)
+    with painting_for(app.behavior):
+        assert again().render() is not None
+        with pytest.raises(LookupError, match="another component, Same"):
+            other().render()
 
 
 def test_a_component_inside_itself_raises():

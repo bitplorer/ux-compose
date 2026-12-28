@@ -43,7 +43,7 @@ print(app.dispatch("tabs.select", tab="make"))
 ## Several components on one page
 
 A page takes a component like a tag. Every visitor sees it with their own state,
-also after a reload:
+also after a reload (its `MorphState`; a `RefState` starts anew on a page load):
 
 ```python
 from components.tasks import Tasks

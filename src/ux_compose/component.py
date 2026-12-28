@@ -213,6 +213,12 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
                 setattr(self, attr, self._ux_kwargs.pop(slot))
 
 
+def _written_as(cls: type) -> tuple[str, str]:
+    """Name and file: one file can be imported under two module names, as two classes."""
+    codes = (getattr(getattr(v, "__ux_render__", v), "__code__", None) for v in vars(cls).values())
+    return cls.__qualname__, next((code.co_filename for code in codes if code), "")
+
+
 def _registered(inst: Any) -> Any:
     """The app's instance for ``Tasks()`` in a page: that one has the visitor's state."""
     cls, name = type(inst), type(inst).__name__
@@ -229,8 +235,8 @@ def _registered(inst: Any) -> Any:
     found = behavior.components().get(inst.id)
     if found is None:
         raise LookupError(f"{name} is not part of the app: write app.add({name}) after build()")
-    if type(found).__qualname__ != cls.__qualname__:
-        raise LookupError(f"id {inst.id!r} of {name} belongs to {type(found).__name__}: give {name} another id")
+    if _written_as(type(found)) != _written_as(cls):
+        raise LookupError(f"id {inst.id!r} of {name} belongs to another component, {type(found).__name__}: give {name} another id")
     if "_ux_given" in vars(inst):
         raise TypeError(
             f"{name}(...) with arguments in a page: its next update would paint without them. "
@@ -256,6 +262,9 @@ def _paint(inst: Any) -> Iterator[Any]:
     try:
         with painting_for(getattr(inst, "_behavior", None) or _app.get()):
             yield _render_copy(inst)
+    except BaseException:
+        ids.discard(inst.id)  # a page may catch this and paint it again
+        raise
     finally:
         _painted.reset(painted)
 

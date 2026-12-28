@@ -191,6 +191,7 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             failed = restart_channel()
             assert failed.returncode == 1, failed.stdout + failed.stderr
             assert "name 'nope' is not defined" in failed.stderr and "hello.py, line" in failed.stderr
+            assert restart_channel("--fresh").returncode == 1  # and the state stays, see "21"
 
             hello.write_text(better, encoding="utf-8")
             _wait(lambda: client.get("/hello").status_code == 200, HANG, "the repaired page", log, proc)

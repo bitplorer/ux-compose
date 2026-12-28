@@ -73,13 +73,17 @@ clicked old code without knowing it. Now `serve_channel.py` does this:
    (an audit hook, so modules that leave `sys.modules` count too). Origin
    compares them with the disk every 0.4 s.
 2. Something changed and nothing is open: origin shuts the `Gate`, so requests
-   to `/ux-channel*` wait. It asks the worker whether an action still runs
-   after its request. Then it waits until 0.8 s pass without another save.
+   to `/ux-channel*` wait. It asks the worker whether an action still runs:
+   the worker counts them itself, because an action can outlive its request.
+   Then it waits until 0.8 s pass without another save.
 3. The new worker loads the app, says that it is ready, and waits. Only then
    does the old one stop and the new one take the port. Code that does not
-   start never reaches this point: the old worker goes on.
+   start never reaches this point: the old worker goes on. The next try comes
+   when a file changes that the old worker or the failed one has run.
 4. Something is open: nothing happens, and origin says so in the terminal and
    on `/__uxcompose/note`, a socket that the live-reload client listens to.
+   A browser on another computer (`--tunnel`, `--host`) does not get the
+   author's error, only that there is one.
 
 The secret of the session and the state store stay the same, so a used
 once-Cap, a revoked ticket and an ended sign-in stay so. An app that gives the
@@ -113,7 +117,7 @@ origin polls. It sends no signal, so a leftover pidfile whose number
 belongs to another process by now hurts nobody. Origin replaces only
 the channel worker, in the same way as after a save, but also when
 something is open. Ui and origin stay up. `--fresh` clears the sqlite
-state first.
+state when the new code has loaded, so code that does not start keeps it.
 
 Exit 0 only when the new worker answers. New code that does not start,
 a missing or stale pidfile, or no answer → exit 1. Extra flags → exit 2.
@@ -163,7 +167,8 @@ It does **not** fall back to one uvicorn with reload.
 If a worker dies after bind, origin stops.
 Tailwind missing: CSS watch is skipped, the three processes still run.
 SIGINT, SIGTERM or SIGHUP to origin stops every child's process group
-(SIGTERM, 3 s, then SIGKILL). Ctrl-C exits 0. SIGTERM and SIGHUP end
+(SIGTERM, 3 s, then SIGKILL). Requests that are open get 3 s before that.
+Ctrl-C exits 0. SIGTERM and SIGHUP end
 origin by that signal. A signal the parent ignores (SIGHUP under
 `nohup`) stays ignored. POSIX only. SIGKILL to origin cannot be caught
 and leaves the children running.

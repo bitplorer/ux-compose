@@ -34,10 +34,27 @@ STANDBY_ENV = "UXCOMPOSE_STANDBY_PORT"
 LOADED_PATH = "/__uxcompose/loaded"
 QUIET_S = 0.8  # a formatter or a branch switch saves many files: one restart after the last
 
+WORKER_KEY_ENV = "UXCOMPOSE_WORKER_KEY"  # the workers prove with it that they are ours
+PROOF_HEADER = b"x-uxcompose-origin"
+
 OLD_CODE = (
     "The code changed. Clicks still run the old code, because a call or a stream is open: "
     "run `uxcompose serve restart-channel`."
 )
+
+
+# The author's error can name files and values: only this computer gets it.
+FOR_OTHERS = "The app has an error: look at the terminal of `uxcompose serve dev`."
+
+
+def origin_proof(key: str) -> str:
+    """Origin's proof to the worker. Not the key: another process may have taken the port."""
+    return hmac.new(key.encode(), b"origin", hashlib.sha256).hexdigest()
+
+
+def note_for(note: str, *, here: bool) -> str:
+    """What a page may know; ``here``: its browser runs on this computer."""
+    return note if here or note in ("", OLD_CODE) else FOR_OTHERS
 
 
 def _norm(path: str) -> str:
@@ -115,6 +132,8 @@ def why_not(exc: BaseException, code: LoadedCode) -> str:
     text = str(exc)
     if isinstance(exc, SyntaxError) and exc.filename:
         where, text = (exc.filename, exc.lineno), exc.msg
+        if code.owns(path := _norm(exc.filename)):
+            code.files[path] = _digest(path)  # it did not run, but its repair counts
     else:
         for frame in traceback.extract_tb(exc.__traceback__):
             if code.owns(_norm(frame.filename)):
@@ -138,26 +157,32 @@ def load_worker(load: Callable[[], Any]) -> Any:
         code.report()
     except (Exception, SystemExit) as exc:
         traceback.print_exc()
-        _tell_origin(why_not(exc, code))
+        _tell_origin(why_not(exc, code), code)
         raise SystemExit(1) from None
-    _tell_origin("")
+    from ux_compose.wire.boot import count_actions
+
+    actions = count_actions()
+    proof = origin_proof(os.environ[WORKER_KEY_ENV]).encode()
+    _tell_origin("", code)
     # Origin asks several times a second: that is not the author's traffic.
     logging.getLogger("uvicorn.access").addFilter(lambda record: LOADED_PATH not in str(record.args))
     running = 0
 
     async def worker(scope, receive, send):
         nonlocal running
-        if scope["type"] == "http" and scope["path"] == LOADED_PATH:
-            body = json.dumps({"files": code.report(), "running": running}).encode()
+        if (
+            scope["type"] == "http"
+            and scope["path"] == LOADED_PATH
+            and hmac.compare_digest(dict(scope["headers"]).get(PROOF_HEADER, b""), proof)
+        ):
+            body = json.dumps({"files": code.report(), "running": running + actions()}).encode()
             await send({"type": "http.response.start", "status": 200, "headers": []})
             await send({"type": "http.response.body", "body": body})
             return
         if scope["type"] == "lifespan":
             await app(scope, receive, send)
             return
-        # ux-channel ends a call only when its action has, also after the visitor left.
-        # Actions in tasks of their own (ux-channel#345) will need a count of their own.
-        running += 1
+        running += 1  # requests; an action can outlive its own, so those count too
         try:
             await app(scope, receive, send)
         finally:
@@ -166,14 +191,13 @@ def load_worker(load: Callable[[], Any]) -> Any:
     return worker
 
 
-def _tell_origin(error: str) -> None:
+def _tell_origin(error: str, code: LoadedCode) -> None:
     port = os.environ.pop(STANDBY_ENV, None)
     if port is None:  # the first start of this serve dev: nothing to wait for
         return
-    from ux_compose.cli.serve_dev import WORKER_KEY_ENV
-
     with socket.create_connection(("127.0.0.1", int(port)), timeout=10) as line:
-        said = {"key": os.environ[WORKER_KEY_ENV], "error": error}
+        ran = {path: digest for path, digest in code.files.items() if digest is not None}
+        said = {"key": os.environ[WORKER_KEY_ENV], "error": error, "files": ran}
         line.sendall(json.dumps(said).encode() + b"\n")
         line.settimeout(None)
         if not error and line.recv(2) != b"go":  # closed: origin ended or changed its mind
@@ -188,6 +212,7 @@ class Standby:
         self._listener = socket.create_server(("127.0.0.1", 0))
         self._listener.settimeout(0.2)
         self._line: socket.socket | None = None
+        self.files: dict[str, str] = {}  # what the new worker ran, also when it failed
         self.env = {STANDBY_ENV: str(self._listener.getsockname()[1])}
 
     def __enter__(self) -> "Standby":
@@ -207,9 +232,9 @@ class Standby:
         line.settimeout(5)
         try:
             with line.makefile("rb") as said:
-                word = json.loads(said.readline(4096))
+                word = json.loads(said.readline(1 << 24))
             if hmac.compare_digest(str(word["key"]), self._key):
-                self._line = line
+                self._line, self.files = line, dict(word["files"])
                 return str(word["error"])
         except (OSError, ValueError, KeyError, TypeError):
             pass
@@ -265,7 +290,8 @@ class ChannelKeeper:
         roots: list[str],
         ask: Callable[[], dict[str, Any] | None],  # LOADED_PATH; None: no answer
         alive: Callable[[], bool],
-        swap: Callable[[bool], str],  # argument: clear the state; result: why it failed, or ""
+        # Argument: clear the state. Result: why it failed, or "", and the files the new worker ran.
+        swap: Callable[[bool], tuple[str, dict[str, str]]],
         request: Callable[[], tuple[str, bool] | None],
         answer: Callable[[str, str], None],
         stopping: threading.Event,
@@ -275,7 +301,8 @@ class ChannelKeeper:
         self.request, self.answer, self.stopping = request, answer, stopping
         self.seen = request()  # an old request is not a new one
         self.loaded: dict[str, str | None] = {}
-        self.tried: dict[str, str] = {}  # not again for the same files
+        self.tried: dict[str, str] | None = None  # the changes the last start failed with
+        self.failed: dict[str, str] = {}  # the files it ran: a save of one is a reason to try again
         self._told: dict[str, str] = {}
 
     def run(self) -> None:
@@ -308,10 +335,10 @@ class ChannelKeeper:
         if report:
             self.loaded = report["files"]
         now = changes(self.loaded, self.roots)
-        if now == self.tried:
+        if not now and self.alive():  # saved back, or the new worker runs it
+            self.tried, self.failed, self._told, self.gate.note = None, {}, {}, ""
             return
-        if not now:  # saved back, or the new worker runs it
-            self.tried, self.gate.note = {}, ""
+        if now == self.tried and all(_digest(path) == ran for path, ran in self.failed.items()):
             return
         if not self.gate.shut(only_idle=True):
             self._stays_old(now)
@@ -326,14 +353,14 @@ class ChannelKeeper:
                 if self.stopping.wait(QUIET_S):
                     return
                 now = changes(self.loaded, self.roots)
-            if now:
+            if now or not self.alive():
                 self._replace(now, False)
         finally:
             self.gate.reopen()
 
     def _replace(self, now: dict[str, str], fresh: bool) -> None:
-        self.tried = now
-        error = self.swap(fresh)
+        error, ran = self.swap(fresh)
+        self.tried, self.failed = (now, ran) if error else (None, {})
         if error:
             rest = "Clicks still run the old code." if self.alive() else "Clicks fail until it does."
             error = f"The new code does not start. {error}. {rest}"

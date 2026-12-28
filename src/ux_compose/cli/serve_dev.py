@@ -70,11 +70,15 @@ from urllib.parse import urlsplit
 
 from ux_compose.cli.serve_channel import (
     LOADED_PATH,
+    PROOF_HEADER,
     RELOAD_DIRS_ENV,
+    WORKER_KEY_ENV,
     ChannelKeeper,
     Gate,
     Standby,
     load_worker,
+    note_for,
+    origin_proof,
 )
 from ux_compose.cli.serve_restart import (
     clear_pid,
@@ -97,11 +101,11 @@ Worker = Literal["ui", "channel"]
 CHANNEL_PATH_PREFIX = "/ux-channel"
 UI_URL_ENV = "UXCOMPOSE_UI_URL"
 CHANNEL_URL_ENV = "UXCOMPOSE_CHANNEL_URL"
-# Windows workers prove they are ours (see worker_state).
-WORKER_KEY_ENV = "UXCOMPOSE_WORKER_KEY"
 IDENT_PATH = "/__uxcompose/worker"
 NONCE_HEADER = b"x-uxcompose-nonce"
 NOTE_PATH = "/__uxcompose/note"  # origin tells the page what the terminal says
+
+STOP_WAIT_S = 3  # Ctrl-C ends what is still open after this, also a click that waits for a worker
 
 _gate = Gate()  # origin's server and the thread that replaces the Channel share it
 
@@ -132,6 +136,18 @@ def worker_for(path: str) -> Worker:
     if raw == CHANNEL_PATH_PREFIX or raw.startswith(CHANNEL_PATH_PREFIX + "/"):
         return "channel"
     return "ui"
+
+
+def _from_here(conn) -> bool:
+    """Does the browser run on this computer? A tunnel also connects from here, but says for whom."""
+    here = ("127.0.0.1", "::1", "localhost")
+    forwarded = ("x-forwarded-for", "forwarded", "cf-connecting-ip")
+    return (
+        conn.client is not None
+        and conn.client.host in here
+        and conn.url.hostname in here
+        and not any(name in conn.headers for name in forwarded)
+    )
 
 
 def _url_from_env(name: str) -> str:
@@ -275,12 +291,13 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
             await ws.close(code=1008)
             return
         await ws.accept()
+        here = _from_here(ws)
         said = ""
         gone = asyncio.create_task(ws.receive())
         try:
             while not gone.done():
-                if gate.note != said:
-                    said = gate.note
+                if (note := note_for(gate.note, here=here)) != said:
+                    said = note
                     await ws.send_text(said)
                 await asyncio.wait({gone}, timeout=0.3)
         except (WebSocketDisconnect, RuntimeError):
@@ -762,11 +779,11 @@ def worker_state(port: int, key: str) -> Literal["ours", "foreign", "closed"]:
     return "ours" if ok else "foreign"
 
 
-def _ask_loaded(port: int) -> dict[str, Any] | None:
+def _ask_loaded(port: int, key: str) -> dict[str, Any] | None:
     """What the Channel worker runs and how much is open there. None: it does not answer."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
     try:
-        conn.request("GET", LOADED_PATH)
+        conn.request("GET", LOADED_PATH, headers={PROOF_HEADER.decode(): origin_proof(key)})
         return json.loads(conn.getresponse().read())
     except (OSError, http.client.HTTPException, ValueError):
         return None
@@ -900,10 +917,9 @@ def run(
 
     heard: set[str] = set()  # restart requests that have an answer already
 
-    def _swap_channel(fresh: bool) -> str:
-        """Put a new Channel worker in the place of the old one. Returns why not, or ""."""
-        if fresh and not clear_shared_state():
-            return "The stored state could not be cleared: look at the terminal"
+    def _swap_channel(fresh: bool) -> tuple[str, dict[str, str]]:
+        """Put a new Channel worker in the place of the old one. Returns why not, or "", and what it ran."""
+        not_cleared = "The stored state could not be cleared: look at the terminal"
         restarting.set()
         started = time.monotonic()  # a slow start is not a failed one; see the first bind
         notice = started + 8
@@ -920,7 +936,7 @@ def run(
             with Standby(worker_key) as standby:
                 with spawn_lock:
                     if stopping.is_set():
-                        return "serve dev stops"
+                        return "serve dev stops", {}
                     new = channel_holder[1] = _spawn(
                         channel_cmd,
                         cwd=root,
@@ -932,26 +948,32 @@ def run(
                         error = f"It ended with exit code {new.returncode}: look at the terminal"
                         break
                     if stopping.is_set():
-                        return "serve dev stops"
+                        return "serve dev stops", {}
                     tick()
+                ran = standby.files
                 if error:
-                    return error
+                    return error, ran
+                if fresh and not clear_shared_state():
+                    return not_cleared, ran
                 _stop(channel_holder[0])
                 with spawn_lock:
                     channel_holder[:] = [new, None]
+                # Again: a call that was open in the old worker may have written.
+                if fresh and not clear_shared_state():
+                    print(f"serve-dev: {not_cleared}", file=sys.stderr, flush=True)
                 standby.go()
             while not stopping.is_set():
                 if new.poll() is not None:
-                    return f"It ended with exit code {new.returncode}: look at the terminal"
+                    return f"It ended with exit code {new.returncode}: look at the terminal", ran
                 state = worker_state(channel_port, worker_key)
                 if state == "ours":
                     print(f"serve-dev: channel worker restarted {channel_url}", flush=True)
-                    return ""
+                    return "", ran
                 if state == "foreign":
-                    return _PORT_TAKEN.format("channel", channel_port)
+                    return _PORT_TAKEN.format("channel", channel_port), ran
                 tick()
                 time.sleep(0.15)
-            return "serve dev stops"
+            return "serve dev stops", ran
         finally:
             if channel_holder[1] is not None:
                 _stop(channel_holder[1])
@@ -1034,7 +1056,7 @@ def run(
         keeper = ChannelKeeper(
             gate=_gate,
             roots=session_env[RELOAD_DIRS_ENV].split(os.pathsep),
-            ask=lambda: _ask_loaded(channel_port),
+            ask=lambda: _ask_loaded(channel_port, worker_key),
             alive=channel_alive,
             swap=_swap_channel,
             request=lambda: read_restart_request(root),
@@ -1057,6 +1079,7 @@ def run(
             factory=True,
             reload=False,
             reset_contextvars=True,
+            timeout_graceful_shutdown=STOP_WAIT_S,
         )
         return 0
     except _Stopped:

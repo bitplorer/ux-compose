@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 import threading
+import time
 from pathlib import Path
 
 import httpx
@@ -97,6 +98,7 @@ class _Worker:
         self.root, self.gate = root, Gate()
         self.running, self.up, self.wanted = 0, True, None
         self.error, self.swaps, self.answers = "", [], []
+        self.ran = {}  # what a new worker that fails says it ran
         self._load()
         self.keeper = ChannelKeeper(
             gate=self.gate,
@@ -113,13 +115,13 @@ class _Worker:
         self.code = LoadedCode([str(self.root)])
         _load(self.code, self.root / "app.py")
 
-    def _swap(self, fresh: bool) -> str:
+    def _swap(self, fresh: bool) -> tuple[str, dict[str, str]]:
         assert not self.gate.enter(), "a click reached the Channel while it was replaced"
         self.swaps.append(fresh)
         if not self.error:
             self.up = True
             self._load()
-        return self.error
+        return self.error, self.ran
 
     def save(self, text: str) -> None:
         (self.root / "app.py").write_text(text, encoding="utf-8")
@@ -208,6 +210,79 @@ def test_a_worker_that_ended_at_its_start_gets_the_next_save(worker):
     assert worker.swaps == [False, False] and worker.gate.note == ""
 
 
+def test_the_repair_of_a_file_that_only_the_new_code_imports_counts(worker, monkeypatch):
+    """The old worker never ran b.py, so its change means nothing to that one."""
+    (worker.root / "lib").mkdir()
+    b = worker.root / "lib" / "b.py"
+    b.write_text("n = = 1\n", encoding="utf-8")
+    worker.save("import lib.b\n")
+    new = LoadedCode([str(worker.root)])
+    _load(new, worker.root / "app.py")
+    with pytest.raises(SyntaxError) as caught:
+        compile(b.read_text(encoding="utf-8"), str(b), "exec")
+    worker.error, worker.ran = why_not(caught.value, new), new.files
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False]
+    worker.error = ""
+    b.write_text("n = 1\n", encoding="utf-8")
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False, False] and worker.gate.note == ""
+
+
+def test_code_that_ended_the_old_worker_too_and_is_saved_back_starts(worker):
+    worker.keeper.tick()
+    worker.up, worker.error = False, "It ended with exit code 3"
+    worker.save("n = 22\n")
+    worker.keeper.tick()
+    worker.error = ""
+    worker.save("n = 1\n")
+    worker.keeper.tick()
+    worker.keeper.tick()
+    assert worker.swaps == [False, False] and worker.gate.note == ""
+
+
+def test_saved_back_while_an_action_runs(worker):
+    worker.running = 1
+    worker.save("n = 22\n")
+    worker.keeper.tick()
+    assert worker.gate.note == OLD_CODE
+    worker.save("n = 1\n")
+    worker.running = 0
+    worker.keeper.tick()
+    assert worker.swaps == [] and worker.gate.note == ""
+
+
+@pytest.mark.parametrize("own_limit", [None, 7])
+def test_an_action_counts_until_it_ends(own_limit):
+    """Not its request: ux-channel can end that one first."""
+    from ux_channel import Intent
+
+    from ux_compose import App
+    from ux_compose.wire import boot
+
+    settings = {"max_in_flight": own_limit} if own_limit else {}
+    ch = boot.attach_channel(App.boot("count", level=1), channel_settings=settings)
+    limit = ch.registry._bulkhead
+    actions = boot.count_actions()
+    assert limit is None or ch.registry._bulkhead is limit  # the author's limit stays
+    inside, end = threading.Event(), threading.Event()
+
+    @ch.on("slow")
+    def slow():
+        inside.set()
+        end.wait(30)
+
+    call = threading.Thread(target=ch.registry.dispatch, args=(Intent(action="slow", cap=ch.mint("slow", {})),))
+    before = actions()
+    call.start()
+    assert inside.wait(30) and actions() == before + 1
+    end.set()
+    call.join(30)
+    assert actions() == before
+
+
 @pytest.mark.parametrize("fresh", [False, True])
 def test_a_request_replaces_the_worker_also_when_a_call_is_open(worker, fresh):
     assert worker.gate.enter()
@@ -250,14 +325,70 @@ def test_a_click_waits_for_the_new_worker(monkeypatch):
 def test_the_page_hears_what_the_terminal_says():
     gate = Gate()
     gate.note = OLD_CODE
-    client = TestClient(_origin(gate))
-    with client.websocket_connect("/__uxcompose/note", headers={"origin": "http://testserver"}) as ws:
+    client = TestClient(_origin(gate), client=("127.0.0.1", 5000))
+    with client.websocket_connect("ws://127.0.0.1/__uxcompose/note", headers={"origin": "http://127.0.0.1"}) as ws:
         assert ws.receive_text() == OLD_CODE
         gate.note = ""
         assert ws.receive_text() == ""
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/__uxcompose/note", headers={"origin": "http://evil.example"}):
             pass
+
+
+@pytest.mark.parametrize(
+    "host,peer,headers",
+    [
+        ("127.0.0.1", "127.0.0.1", {"x-forwarded-for": "203.0.113.9"}),  # a tunnel
+        ("demo.example", "127.0.0.1", {}),
+        ("127.0.0.1", "192.0.2.4", {}),
+    ],
+)
+def test_only_this_computer_reads_the_error_of_the_code(host, peer, headers):
+    gate = Gate()
+    gate.note = "The new code does not start. KeyError: 'price' (routes/shop.py, line 3)."
+    for here in (False, True):
+        at, who = ("localhost", "127.0.0.1") if here else (host, peer)
+        client = TestClient(_origin(gate), client=(who, 5000))
+        with client.websocket_connect(f"ws://{at}/__uxcompose/note", headers={} if here else headers) as ws:
+            assert ws.receive_text() == (gate.note if here else serve_channel.FOR_OTHERS)
+
+
+def test_only_origin_reads_the_files_that_the_worker_runs(monkeypatch):
+    from starlette.applications import Starlette
+
+    monkeypatch.setenv(serve_channel.WORKER_KEY_ENV, "k" * 32)
+    monkeypatch.delenv(serve_channel.STANDBY_ENV, raising=False)
+    monkeypatch.setattr(sys, "addaudithook", lambda hook: None)
+    client = TestClient(serve_channel.load_worker(Starlette))
+    proof = {serve_channel.PROOF_HEADER.decode(): serve_channel.origin_proof("k" * 32)}
+    assert client.get(serve_channel.LOADED_PATH, headers=proof).json()["running"] == 0
+    for headers in ({}, {serve_channel.PROOF_HEADER.decode(): "k" * 32}):
+        assert client.get(serve_channel.LOADED_PATH, headers=headers).status_code == 404
+
+
+def test_ctrl_c_does_not_wait_for_a_click_that_waits():
+    import uvicorn
+
+    from ux_compose.cli.serve_dev import STOP_WAIT_S, listen_loopback
+
+    gate = Gate()
+    gate.shut()
+    sock = listen_loopback()
+    config = uvicorn.Config(_origin(gate), timeout_graceful_shutdown=STOP_WAIT_S, log_level="critical", lifespan="off")
+    server = uvicorn.Server(config)
+    serving = threading.Thread(target=server.run, kwargs={"sockets": [sock]})
+    serving.start()
+    url = f"http://127.0.0.1:{sock.getsockname()[1]}/ux-channel/action"
+
+    waiting = threading.Thread(target=httpx.post, args=(url,), kwargs={"timeout": 50})
+    waiting.start()
+    while not server.server_state.tasks:
+        assert waiting.is_alive()
+        time.sleep(0.05)
+    server.should_exit = True
+    serving.join(30)  # Gate.WAIT_S is 60
+    assert not serving.is_alive()
+    waiting.join(30)
 
 
 def test_serve_prod_never_replaces_anything(tmp_path, monkeypatch):

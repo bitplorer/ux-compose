@@ -96,7 +96,7 @@ Channel, which runs the actions, gets the new code like this:
 |---|---|
 | Nothing is open | A new Channel worker takes over. Clicks wait for it. |
 | A call, a stream or a socket is open, or an action still runs | It is not ended. The terminal and the page say `The code changed. Clicks still run the old code`. The new worker comes when all is closed, or when you run `uxcompose serve restart-channel`. |
-| The new code does not start | The old worker goes on. The terminal and the page show the error with its file and line. |
+| The new code does not start | The old worker goes on. The terminal and the page show the error with its file and line. A visitor who comes through a tunnel only reads that there is an error. |
 
 What counts is the content of the `.py` files that the app has loaded, and new
 `.py` files beside them. Many saves in a row are one restart. `serve prod` never

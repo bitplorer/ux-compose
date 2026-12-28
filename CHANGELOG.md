@@ -295,6 +295,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The first hour with a new app stops at the mistake, with one clear message:
+  - A file in `routes/` whose component is not named like the file is an error
+    that names the file and the expected class. The page was missing without a
+    word. `my_page.py` now takes `MyPage`; start the name of a file that is no
+    page with an underscore.
+  - A `render()` that can only return nothing is an error at the start.
+  - `build(base=...)` with a folder that does not exist raises.
+  - A misspelt name in `channel_settings` names the right one.
+  - `serve dev` and `serve prod` say so when the folder has no app or the port
+    is taken, before they print an address.
+- `create-app` writes a `.gitignore` (`.env`, the files of `serve dev`), and its
+  `requirements.txt` has the `[serve]` extra, which `serve dev` needs.
+- The install lines in the docs work in PowerShell too, and the first example
+  no longer turns the Channel off.
 - Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/blob/48ccb90/CHANGELOG.md) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/fd1484a/CHANGELOG.md).
   - ux-channel @ `48ccb90`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
     **Security, breaking:** what an action sends is filtered (`morph_html_policy="strict"`, ux-channel #306): a patch loses `script`, `iframe`, `template` and the like, and `navigate` leaves the site only for a host in `navigate_allowed_hosts`. `channel_settings=` sets both. Every POST route of the Channel refuses a post from another site, in development too (ux-channel #300), and a form post without `X-Channel: 1` needs an allowed Origin (ux-channel #310). **Breaking:** a push is painted as for nobody, so `ctx.principal` is `None` in it, and `render` runs in a thread after an `async def` action (ux-channel #298).

@@ -17,6 +17,8 @@ is the include_router soft-fail. This module never does that.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import difflib
 import hashlib
 import hmac
 import json
@@ -158,6 +160,13 @@ def attach_channel(
 
         if own := sorted(OWN_SETTINGS & settings.keys()):
             raise TypeError(f"channel_settings= does not take {', '.join(own)}")
+        known = [field.name for field in dataclasses.fields(ChannelConfig)]
+        for name in settings:
+            if name not in known:
+                near = difflib.get_close_matches(name, known, n=1)
+                raise TypeError(
+                    f"channel_settings= has no setting {name!r}" + (f"; did you mean {near[0]!r}?" if near else "")
+                )
         # Names only ChannelConfig has: attach() takes arguments of its own, such as region=.
         ChannelConfig.development(**settings)
 

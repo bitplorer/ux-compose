@@ -93,7 +93,7 @@ def test_create_app_teaches_document_and_settings(tmp_path):
         if ln.strip() and not ln.strip().startswith("#")
     ]
     assert any(
-        ln.startswith("ux-compose @ git+https://github.com/bitplorer/ux-compose.git@")
+        ln.startswith("ux-compose[serve] @ git+https://github.com/bitplorer/ux-compose.git@")
         for ln in active
     )
     assert any("fastapi" in ln for ln in active)
@@ -175,7 +175,7 @@ def test_create_app_requirements_boot_cap_require(tmp_path):
     assert any(ln.startswith("fastapi") for ln in active)
     assert any(ln.startswith("uvicorn") for ln in active)
     assert any(
-        ln.startswith("ux-compose @ git+https://github.com/bitplorer/ux-compose.git@")
+        ln.startswith("ux-compose[serve] @ git+https://github.com/bitplorer/ux-compose.git@")
         for ln in active
     )
     assert not any(

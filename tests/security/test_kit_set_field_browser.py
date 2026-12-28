@@ -110,14 +110,14 @@ def test_formlayout_with_own_fields_is_refused_loudly(action, sealed):
 def test_typed_secret_is_discarded(component, action, sealed, typed, secret, tmp_path):
     """The password and the code reach set_field and are kept nowhere."""
     app, asgi, inst, cookie, response = _typed(component, None, action, sealed, typed)
-    assert secret not in response.text
+    assert not visitor_flow.sightings(response.text, secret)
     with visitor_flow.reading(app, cookie):
         assert secret not in repr(inst.__dict__)
         assert secret not in repr(_public_state(inst))  # MorphState and RefState, as this visitor
     assert secret not in _stored(app, inst)  # __dict__ and every RefState bag
     store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*"))
     assert secret.encode() not in store  # MorphState (FileStateStore)
-    assert secret not in visitor_flow.visit(asgi, cookie)[1]
+    assert not visitor_flow.sightings(visitor_flow.visit(asgi, cookie)[1], secret)
 
 
 @pytest.mark.parametrize("component,action", [(Slider, "slider.set_value"), (SpinButton, "spinbutton.set_value")])

@@ -374,6 +374,17 @@ def test_a_setting_that_is_not_the_apps_raises_and_changes_nothing(shop, host, n
     assert app.use_channel(**call)._channel is not None
 
 
+@pytest.mark.parametrize("settings", [{"cek": " Require "}, {"morph_html_policy": None}, {"trace_enabled": False, "trace_http": False}])
+def test_the_same_settings_again_are_not_another_channel(shop, monkeypatch, settings):
+    """However they are spelled, and with DEBUG, which turns tracing on by default."""
+    monkeypatch.setenv("DEBUG", "1")
+    app = new().use_channel(channel_settings=settings)
+    channel = app._channel
+    assert app.use_channel(channel_settings=settings)._channel is channel
+    if "trace_http" in settings:
+        assert not (channel.config.trace_enabled or channel.config.trace_http)
+
+
 @pytest.mark.parametrize("host", HOSTS)
 def test_channel_settings_are_a_dict_of_values_channel_accepts(shop, host):
     asgi = {"asgi_app": FastAPI()} if host == "fastapi" else {}

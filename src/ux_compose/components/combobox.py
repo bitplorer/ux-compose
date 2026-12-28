@@ -171,11 +171,12 @@ class Combobox(Component):
                     ),
                     button(
                         "Filter",
-                        type="button",
+                        type="submit",
                         className=self.class_btn_primary,
                         **bind(self.type_query),
                     ),
                     id=f"{self.id}-form",
+                    method="post",
                     className=self.class_form,
                 ),
                 listing,

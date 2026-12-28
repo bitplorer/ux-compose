@@ -204,6 +204,7 @@ class Command(Component):
                             **bind(self.type_query),
                         ),
                         id="command-form",
+                        method="post",
                         className=self.class_form,
                     ),
                     listing,

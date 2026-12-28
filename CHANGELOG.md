@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- What a visitor types into a kit form no longer ends up in the page address,
+  the browser history or the access log. Chat, Combobox, Command, FilterBar,
+  FormLayout, Login, Newsletter, Otp, SearchBar and TagsInput now have
+  `method="post"` on the form and `type="submit"` on the main button, so Enter
+  runs the action. FilterBar has a new "Filter" button for it (`class_btn`).
+  Copied one with `uxcompose add`? Copy it again, or make the same two changes.
 - A request without a visitor (a write or a WebSocket with no valid cookie and
   no login) reads the session defaults (#183). uvicorn can start it in a copy of
   the context of the request before it on the same connection, and it then read

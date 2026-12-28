@@ -124,7 +124,8 @@ class FormLayout(Component):
         return wrap_in_card(self,
             form(
                 *fields,
-                button("Save", type="button", className=self.class_submit, **bind(self.submit)),
+                button("Save", type="submit", className=self.class_submit, **bind(self.submit)),
+                method="post",
                 className=self.class_form,
             ),
             id=self.id,

@@ -27,7 +27,7 @@ KITS = [
     (Login, "login.submit", {"email": "zz-typed", "password": "zz-pw-51"}, {"email": "Enter a valid email address."}, "zz-pw-51"),
     (Login, "login.submit", {"email": "you@blocked.test", "password": "zz-pw-5150"}, {}, "zz-pw-5150"),
     (FormLayout, "formlayout.submit", {"name": "Z", "email": "zz-typed"}, {"name": "Enter a name.", "email": "Enter a valid email."}, None),
-    (Otp, "otp.verify", {"code": "918"}, {"code": "Enter all six digits."}, "918"),
+    (Otp, "otp.verify", {"code": "91827"}, {"code": "Enter all six digits."}, "91827"),
     (OtpGate, "otpgate.verify", {"code": "91827"}, {"code": "Code does not match"}, "91827"),
     (Newsletter, "newsletter.subscribe", {"email": "zz-typed"}, {"email": "Enter a valid email address."}, None),
     (SignupForm, "signup.submit", {"email": "zz-typed"}, {"email": "Enter a valid email"}, None),
@@ -64,6 +64,41 @@ def test_the_form_shows_the_errors_one_time(component, name, typed, fields, secr
     if "zz-typed" in typed.values():
         assert 'value="zz-typed"' in html
     assert 'role="alert"' not in client.get("/").text, "the next page read has no error"
+
+
+class Once(Component):
+    id = "one"
+
+    def render(self):
+        return div(post_form(input_(name="qty"), button("Buy", type="submit", **bind(self.buy))), id=self.id)
+
+    @action(caps=(), once=True)
+    def buy(self, qty: int = 0):
+        if qty > 3:
+            raise ValidationError("Too many", fields={"qty": "3 at most."})
+
+
+def test_a_once_cap_is_spent_when_the_action_ran():
+    _app, asgi, _inst = visitor_flow.boot(Once, "Once")
+    cookie, page = visitor_flow.visit(asgi)
+    intent = visitor_flow.browser_intent(page, "one.buy")
+
+    def send(cap, **form):
+        return visitor_flow.post(asgi, cookie, {**intent, "cap": cap, "form": form}).json()
+
+    # The action did not run: the same Cap goes with the corrected form.
+    for refused in ({"qty": "many"}, {"qty": "2", "other": "x"}):
+        assert send(intent["cap"], **refused)["error"]["code"] == "validation"
+    assert send(intent["cap"], qty="2")["ok"] is True
+
+    # The action ran and refused: its Cap is spent, the painted form has a new one.
+    cap = visitor_flow.browser_intent(visitor_flow.visit(asgi, cookie)[1], "one.buy")["cap"]
+    refused = send(cap, qty="9")
+    assert refused["error"]["fields"] == {"qty": ["3 at most."]}
+    again = send(cap, qty="2")
+    assert again["ok"] is False and again["error"]["code"] != "validation"
+    fresh = visitor_flow.browser_intent(refused["ops"][0]["html"], "one.buy")["cap"]
+    assert send(fresh, qty="2")["ok"] is True
 
 
 class Two(Component):

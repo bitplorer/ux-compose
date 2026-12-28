@@ -12,7 +12,7 @@ A named signature rejects an extra posted key, such as a host `csrf` field. That
 
 `ux-channel.js` `fireControl` sends `data-channel-args`, every named field of the enclosing form, and the control's own name and value. Compose `App.dispatch` receives that payload. A key that is a named parameter arrives. Undeclared keys such as `is_admin` and `role` are the same validation error.
 
-Measured by posting each rendered control exactly as `fireControl` does (`tests/security/test_kit_wire_fields.py`, `tests/security/test_kit_set_field_browser.py`). On main the kit `set_field` took the input only through `**kwargs` and stored nothing a browser typed. `FilterBar.choose` names `q` and does not store it. "Arrives" means the component state, read as the posting visitor, holds the posted value after that dispatch. Login's `set_field` and Otp's `set_field` accept the password and the code and discard them. Login never stores the password. An empty posted password is refused with "Enter your password.". OTP's verify never stores the code, and `ok` shows a successful check accepted the six digits. A password, an OTP code, and PasswordField's secret are neither stored nor painted.
+Measured by posting each rendered control exactly as `fireControl` does (`tests/security/test_kit_wire_fields.py`, `tests/security/test_kit_set_field_browser.py`). On main the kit `set_field` took the input only through `**kwargs` and stored nothing a browser typed. `FilterBar.choose` names `q` and does not store it. "Arrives" means the component state, read as the posting visitor, holds the posted value after that dispatch. Login's `set_field` accepts the password, because it is in the form, and discards it. Login never stores the password. An empty posted password is refused with "Enter your password.". OTP's verify never stores the code, and `ok` shows a successful check accepted the six digits. A password, an OTP code, and PasswordField's secret are neither stored nor painted.
 
 **Static** means the posted names are written in the action. FormLayout's names are its default `FIELDS` (`_fields()` at `components/formlayout.py:79`); a host with its own fields names them in its own `set_field` and `submit`.
 
@@ -20,12 +20,11 @@ Measured by posting each rendered control exactly as `fireControl` does (`tests/
 |-----|--------|---------------|------|-----|
 | FormLayout | `set_field` `components/formlayout.py:127` | `name`, `email`, `note` | no | the named field |
 | FormLayout | `submit` `components/formlayout.py:136` | `name`, `email`, `note` | no | yes |
-| Login | `set_field` `components/login.py:384` | `email`, `password`, `name` | no | `email` or `name`; never `password` |
-| Login | `submit` `components/login.py:400` | `email`, `password`, `name` | `email` | `email` |
+| Login | `set_field` `components/login.py:361` | `email`, `password`, `name` | no | `email` or `name`; never `password` |
+| Login | `submit` `components/login.py:377` | `email`, `password`, `name` | `email` | `email` |
 | Newsletter | `set_field` `components/newsletter.py:99` | `email` | no | yes |
 | Newsletter | `subscribe` `components/newsletter.py:106` | `email` | yes | yes |
-| Otp | `set_field` `components/otp.py:148` | `code` | no | no (discarded) |
-| Otp | `verify` `components/otp.py:158` | `code` | checked, not stored | checked, not stored |
+| Otp | `verify` `components/otp.py:147` | `code` | checked, not stored | checked, not stored |
 | Combobox | `set_field` `components/combobox.py:209` | `q` (also accepts `field="query"`) | no | yes |
 | Combobox | `type_query` `components/combobox.py:202` | `q` | yes | yes |
 | Command | `set_field` `components/command.py:259` | `q` (also accepts `field="query"`) | no | yes |

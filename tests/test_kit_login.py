@@ -28,33 +28,6 @@ def _html(app) -> str:
     return str(inst.render())
 
 
-def test_toggle_morphs_without_keeping_the_password():
-    app = _boot(strict_caps=False)
-    ops = app.dispatch(
-        "login.toggle_password",
-        email="you@atelier.test",
-        password="password12",
-    )
-    assert isinstance(ops, list)
-    html = _html(app)
-    assert 'id="login"' in html
-    assert "password12" not in html
-    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
-    assert 'type="text"' in html
-    assert "Hide" in html
-
-
-def test_toggle_hide_paints_no_value():
-    app = _boot(strict_caps=False)
-    app.dispatch("login.toggle_password", password="password12", email="a@b.co")
-    app.dispatch("login.toggle_password", password="password12", email="a@b.co")
-    html = _html(app)
-    assert "password12" not in html
-    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
-    assert 'type="password"' in html
-    assert "Show" in html
-
-
 def test_set_mode_keeps_typed_values():
     app = _boot(strict_caps=False)
     html = _html(app)

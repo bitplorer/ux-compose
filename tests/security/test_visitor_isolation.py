@@ -148,15 +148,9 @@ def test_other_visitor_does_not_see_posted_kit_fields():
                 for name in ctrl["form"]
             }
             response = _post(asgi, ctrl, markers, _CLIENT_A)
-            if response.status_code != 200:
+            if response.status_code not in (200, 422):  # 422: a refused value
                 leaks.append(f"{ctrl['action']} status={response.status_code}")
                 continue
-            if ctrl["action"] == "password.set":
-                revealed = _controls(_get(asgi, _CLIENT_A).text)
-                toggle = next(item for item in revealed if item["action"] == "password.toggle")
-                toggled = _post(asgi, toggle, {}, _CLIENT_A)
-                if toggled.status_code != 200:
-                    leaks.append(f"password.toggle status={toggled.status_code}")
             seen_by_b = {"page": _get(asgi, _CLIENT_B).text}
             if prelude:
                 opener = next(c for c in _controls(seen_by_b["page"]) if c["action"] == prelude)
@@ -191,8 +185,8 @@ def _into_cap(page, code):
         (lambda page, code: page.replace("Enter the code", f"Enter the code {code}", 1), "<h2 text: "),
         (lambda page, code: page.replace('name="code"', f'name="code" title="{code}"', 1), "<input title: "),
         (lambda page, code: page.replace('data-channel-args="{', f'data-channel-args="{{&quot;x&quot;:&quot;{code}&quot;,', 1),
-         "<input data-channel-args: "),
-        (_into_cap, "<input data-channel-cap: "),
+         "<button data-channel-args: "),
+        (_into_cap, "<button data-channel-cap: "),
     ],
     ids=["text", "attribute", "sealed argument", "inside the Cap"],
 )  # fmt: skip
@@ -240,25 +234,23 @@ def _inputs(html, name):
     return [node.attrs for node in tree.all if node.tag == "input" and node.attrs.get("name") == name]
 
 
-def test_passwordfield_revealed_secret_is_not_painted_or_stored():
-    """Hold then Reveal: the secret is on no page, no repaint, and nowhere in state."""
+def test_passwordfield_secret_is_not_painted_or_stored():
+    """Hold: the secret is on no page, no repaint, and nowhere in state."""
     app, asgi, inst = _boot(PasswordField, None)
     ctrl = _controls(_get(asgi, _CLIENT_A).text)
     setter = next(item for item in ctrl if item["action"] == "password.set")
-    secret = "zzvis-secret-revealed"
+    secret = "zzvis-secret-held"
     posted = _post(asgi, setter, {"secret": secret}, _CLIENT_A)
     assert posted.status_code == 200, posted.text
-    toggle = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "password.toggle")
-    revealed = _post(asgi, toggle, {}, _CLIENT_A)
-    assert revealed.status_code == 200, revealed.text
-    assert "••••••••" in revealed.text  # A's own repaint says a secret is held
-    assert secret not in posted.text + revealed.text
+    assert "••••••••" in posted.text  # A's own repaint says a secret is held
+    assert secret not in posted.text
     assert secret not in _stored(app, inst)
-    for html in (_get(asgi, _CLIENT_A).text, _get(asgi, _CLIENT_B).text):
+    for client in (_CLIENT_A, _CLIENT_B):
+        html = _get(asgi, client).text
         assert secret not in html
         inputs = _inputs(html, "secret")
         assert inputs
-        assert all(node.get("type") == "text" for node in inputs)
+        assert all(node.get("type") == "password" for node in inputs)
         assert all(node.get("value", "") == "" for node in inputs)
 
 
@@ -279,21 +271,18 @@ def test_password_mask_does_not_vary_with_secret_length():
 
 def test_passwordfield_with_no_secret_renders_empty():
     """With no secret held, the lede is ``empty`` and has no mask."""
-    for shown in (False, True):
-        inst = PasswordField()
-        inst.shown = shown
-        html = str(inst.render())
-        lede = html.split('class="lede">', 1)[1].split("</p>", 1)[0]
-        assert lede.strip() == "empty"
-        assert "•" not in html
+    html = str(PasswordField().render())
+    lede = html.split('class="lede">', 1)[1].split("</p>", 1)[0]
+    assert lede.strip() == "empty"
+    assert "•" not in html
 
 
-def _otp_verify(code):
+def _otp_verify(code, status=422):
     """A posts *code* to ``otp.verify``. Returns ``(app, asgi, inst, A's response)``."""
     app, asgi, inst = _boot(Otp, None)
     verify = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
     posted = _post(asgi, verify, {"code": code}, _CLIENT_A)
-    assert posted.status_code == 200, posted.text
+    assert posted.status_code == status, posted.text
     return app, asgi, inst, posted
 
 
@@ -303,7 +292,7 @@ def test_refused_otp_digits_are_absent_from_the_next_visitor():
     app, asgi, inst, posted = _otp_verify(digits)
     with _as(app, _CLIENT_A):
         assert not bool(inst.ok)
-        assert "not valid" in str(inst.err)
+    assert "not valid" in posted.text
     html = _get(asgi, _CLIENT_B).text
     assert not visitor_flow.sightings(html.replace("000000 is refused", ""), digits)  # the demo hint names the code
     assert "not valid" not in html  # A's error is A's
@@ -328,7 +317,7 @@ def test_short_otp_is_not_stored_for_either_visitor():
 
 def test_accepted_otp_code_is_not_stored():
     digits = "123456"
-    app, _asgi, inst, posted = _otp_verify(digits)
+    app, _asgi, inst, posted = _otp_verify(digits, 200)
     assert "Code accepted" in posted.text
     with _as(app, _CLIENT_A):
         assert bool(inst.ok)
@@ -355,14 +344,14 @@ def _stored_values(app, inst) -> list:
 
 def test_otpgate_digits_are_not_stored_or_shown_to_the_next_visitor():
     """OtpGate.verify reads the posted digits only: refused or accepted, they are kept nowhere."""
-    for digits, outcome in (("1357", "Code does not match"), ("2468", "Gate open.")):
+    for digits, status, outcome in (("1357", 422, "Code does not match"), ("2468", 200, "Gate open.")):
         app, asgi, inst = _boot(OtpGate, None)
         verify = next(
             c for c in _controls(_get(asgi, _CLIENT_A).text)
             if c["action"] == "otpgate.verify" and "code" not in c["sealed"]
         )
         posted = _post(asgi, verify, {"code": digits}, _CLIENT_A)
-        assert posted.status_code == 200, posted.text
+        assert posted.status_code == status, posted.text
         assert outcome in _html(posted)
         assert digits not in [str(v) for v in _stored_values(app, inst)], digits
         b_page = _get(asgi, _CLIENT_B).text
@@ -392,28 +381,28 @@ def _login_ctrl(asgi, client, action, **sealed):
     )
 
 
-def _a_types_and_shows(app, asgi, inst, secret: str):
-    """A types an email and a password, then uses Show. Nothing of the password is kept."""
-    toggle = _login_ctrl(asgi, _CLIENT_A, "login.toggle_password")
-    typed = _post(asgi, toggle, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
-    assert typed.status_code == 200, typed.text
+def _a_types(app, asgi, inst, secret: str):
+    """A types a password and an email. Nothing of the password is kept."""
+    submit = _login_ctrl(asgi, _CLIENT_A, "login.submit")
+    typed = _post(asgi, submit, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
+    assert typed.status_code == 422, typed.text  # nobody can sign in with the plain card
     assert "ada-a@x.test" in typed.text  # A's own repaint keeps A's email
     assert secret not in typed.text
     assert secret not in _stored(app, inst)
 
 
 def test_empty_submit_does_not_sign_in_with_another_clients_password():
-    """A types a password and uses Show. B submits an empty password.
+    """A types a password. B submits an empty password.
 
     B is refused, ``authenticate`` is not called, and A's email is not on B's repaint.
     """
     secret = "password12"
     app, asgi, inst = _boot(Login, None)
-    _a_types_and_shows(app, asgi, inst, secret)
+    _a_types(app, asgi, inst, secret)
     seen = _watch_authenticate(inst)
     submit = _login_ctrl(asgi, _CLIENT_B, "login.submit")
     posted = _post(asgi, submit, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
-    assert posted.status_code == 200, posted.text
+    assert posted.status_code == 422, posted.text
     assert seen == []
     for html in (posted.text, _get(asgi, _CLIENT_B).text):
         assert "You're in" not in html
@@ -422,20 +411,19 @@ def test_empty_submit_does_not_sign_in_with_another_clients_password():
     assert secret not in _stored(app, inst)
 
 
-def test_empty_show_and_set_mode_do_not_sign_b_in():
-    """B uses Show and the sign-in tab with an empty password after A typed one. B stays out."""
+def test_set_mode_does_not_sign_b_in():
+    """B uses the sign-in tab and an empty password after A typed one. B stays out."""
     secret = "password12"
     app, asgi, inst = _boot(Login, None)
-    _a_types_and_shows(app, asgi, inst, secret)
+    _a_types(app, asgi, inst, secret)
     seen = _watch_authenticate(inst)
-    for action, sealed in (("login.toggle_password", {}), ("login.set_mode", {"mode": "login"})):
-        ctrl = _login_ctrl(asgi, _CLIENT_B, action, **sealed)
-        r = _post(asgi, ctrl, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
-        assert r.status_code == 200, r.text
-        assert "ada-a@x.test" not in r.text
+    ctrl = _login_ctrl(asgi, _CLIENT_B, "login.set_mode", mode="login")
+    r = _post(asgi, ctrl, {}, _CLIENT_B)
+    assert r.status_code == 200, r.text
+    assert "ada-a@x.test" not in r.text
     submit = _login_ctrl(asgi, _CLIENT_B, "login.submit")
     posted = _post(asgi, submit, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
-    assert posted.status_code == 200, posted.text
+    assert posted.status_code == 422, posted.text
     assert "You're in" not in posted.text
     assert seen == []
     assert secret not in _stored(app, inst)

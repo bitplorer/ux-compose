@@ -13,7 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again. Before, it only remembered on the server that this visitor had filled
   it in: the app did not know the user, and "Sign out" left the visitor's id,
   buttons and open connections as they were. `Login.authenticate` now refuses
-  everyone until you write it, `Accept` takes the user's id, and `authed` is gone.
+  everyone until you write it, `Accept` takes the user's id, and `authed`,
+  `set_field` and `Reject(blocked=...)` are gone. Its card works without the script.
+- A page with Caps goes out with `Cache-Control: private, no-store`, so a shared
+  cache cannot give one visitor the Caps of another.
+- `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
+  `dependencies=[Depends(app.csrf_guard)]`. Put it on every POST route that acts
+  for the visitor; a route without it has no such check.
+- PasswordField and Login hide what is typed. Their "Reveal" and "Show" buttons are
+  gone until the browser can show the typed text without a request (ux-channel #363).
+  The password field of Login and the code field of Otp have no action of their own
+  any more: only the submit needs the value.
+- A call with arguments that the action does not take no longer uses up a Cap that
+  works one time.
+- OtpGate marks its input as a one-time code, so a refused code is not painted back.
 - What a visitor types into a kit form no longer ends up in the page address,
   the browser history or the access log. Chat, Combobox, Command, FilterBar,
   FormLayout, Login, Newsletter, Otp, SearchBar and TagsInput now have
@@ -179,6 +192,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   component that the app does not know, the same one twice, or arguments that its
   next update would lose raise with the line to write.
   [Guide](docs/guides/UI.md#several-components-on-one-page)
+- Forms work when `ux-channel.js` did not load: `post_form(...)`, `act(...)` and all kit
+  forms post to Channel with the Cap of the page. A refused form comes back on its page
+  with the message, the error at its field and the typed text. See `HOST.md`, "Forms".
+- `@action(once=True)`: every Cap for the action works one time, a second click gets the
+  first answer.
+- **Breaking:** `act()` has no `target=` any more, and its form no longer posts to
+  `/act/{action}`. Delete your `/act` route: Channel takes the post.
+  Copied a kit form with `uxcompose add`? Copy it again.
 - Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a
   session-plane `MorphState` belongs to the verified Cap subject.
   `VisitorMiddleware` reads it as the request's visitor (`reading_as`), so
@@ -291,6 +312,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     **Security, breaking:** production refuses a secret that can be guessed, such as 32 equal letters (ux-channel #355), and `UX_CHANNEL_ENV` decides over `DEBUG` when it is set (ux-channel #361, ux-behavior #42); `serve dev` stays development. A second submit during the first one is sent, and typed text stays (ux-channel #346).
   - ux-behavior @ `fd1484a`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). `@action(once=True)`: each Cap for the action works one time (#41). **Breaking:** `dispatch()` raises `ValidationError` for arguments that do not fit, and an action can raise it with a message and fields; the visitor gets a failed Result with both, no morph to an `…-error` id that no page had (#43). **Breaking:** `RefState(shared=True)` lives in the Channel's state store, so every worker and `serve dev`'s page show one value and a restart keeps it; it takes text, numbers, lists and dicts, and a change in place is lost (#44). **Security:** a Cap must name its action (#32).
   - ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `8873b6c` (#22: the player strips unsafe HTML from `html=` payloads).
+- **Breaking:** an action refuses values with `raise ValidationError("Check the fields",
+  fields={"email": "Enter an email"})`, now also exported here. The form comes back one time with the
+  message, each error at its field and the typed text, with `ux-channel.js` and without. Login,
+  FormLayout, Otp, OtpGate, Newsletter, SignupForm and Coupon work this way: their `err*`, `error`
+  and `errors` fields and the `class_input_err`, `class_hint_err` and `class_alert*` strings are gone.
+  Style the errors with `class_form` and `aria-[invalid=true]:` in `class_input`. Before, the error of
+  Newsletter, OtpGate, SignupForm and Coupon stayed after a reload.
+- **Breaking:** `post_form` refuses a second action button. Without the script every button sent the
+  first one's action. Put the second action in its own `act(...)`.
 - `use_channel()` again with the same `channel_settings=` is no longer refused when ux-channel spells a value its own way, such as `{"cek": " Require "}`.
 
 ### Fixed

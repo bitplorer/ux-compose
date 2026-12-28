@@ -14,7 +14,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -38,13 +38,9 @@ class Wizard(Component):
         if step == "who":
             body = [
                 p("Who is the order for?", className="lede"),
-                form(
+                post_form(
                     field("name", str(self.name or ""), placeholder="Name"),
                     button("Continue", type="submit", className="btn-primary", **control("wizard.next")),
-                    method="post",
-                    action="/act/wizard.next",
-                    data_ux="1",
-                    data_target="#stage",
                     className="stack",
                 ),
 

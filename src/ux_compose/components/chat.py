@@ -23,7 +23,7 @@ from ux_compose import (
     notify,
     update_with,
     button,
-    form,
+    post_form,
     h2,
     input_,
     label,
@@ -105,7 +105,7 @@ class Chat(Component):
                 aria_relevant="additions",
                 aria_label="Thread",
             ),
-            form(
+            post_form(
                 label("Write a line", className=self.class_label, html_for=fid),
                 input_(
                     type="text",
@@ -118,7 +118,6 @@ class Chat(Component):
                     **bind(self.set_field, field="text"),
                 ),
                 button("Send", type="submit", className=self.class_btn, **bind(self.send)),
-                method="post",
                 className="flex flex-col gap-2",
             ),
             id=self.id,

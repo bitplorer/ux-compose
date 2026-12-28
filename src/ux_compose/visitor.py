@@ -20,6 +20,9 @@ response when it minted a new visitor. It must run inside any
 ``AuthenticationMiddleware`` so it sees ``scope["user"]``. ``wire.boot`` resolves the same
 subject as the Channel principal, so the Cap runs only for that visitor.
 
+The request's ``Page`` holds the address that goes into those Caps, and, when a page or a
+component is painted again after a refused form, what ``author.post_form`` shows on it.
+
 No ``ux_channel`` import here; the signing key is derived in ``wire/``.
 """
 
@@ -35,9 +38,10 @@ import secrets
 import time
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from http.cookies import CookieError, SimpleCookie
 from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional, Union
+from urllib.parse import quote
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +71,54 @@ class Visit:
 
 
 _visit: ContextVar[Optional[Visit]] = ContextVar("ux_compose_visit", default=None)
+REFUSED = "ux_compose.refused"  # scope key; only wire/ sets it
+
+
+@dataclass
+class Refused:
+    """A form whose action refused it."""
+
+    action: str
+    args: Optional[dict[str, Any]]  # the signed values
+    message: str
+    fields: dict[str, list[str]] = field(default_factory=dict)
+    typed: dict[str, Any] = field(default_factory=dict)
+    running: bool = False  # the first click may still run, so no second form
+    shown: bool = False
+
+
+@dataclass
+class Page:
+    address: Optional[str] = None  # path and query of a page read
+    has_caps: bool = False
+    refused: Optional[Refused] = None
+
+
+_page: ContextVar[Optional[Page]] = ContextVar("ux_compose_page", default=None)
+
+
+def current_page() -> Optional[Page]:
+    """The page that this request paints, or None outside one."""
+    return _page.get()
+
+
+@contextmanager
+def showing(refused: Refused) -> Iterator[None]:
+    """What is painted inside shows *refused* at its form."""
+    token = _page.set(replace(_page.get() or Page(), refused=refused))
+    try:
+        yield
+    finally:
+        _page.reset(token)
+
+
+def _address(scope: Mapping[str, Any]) -> Optional[str]:
+    if scope.get("method") not in ("GET", "HEAD"):
+        return None
+    path = (scope.get("raw_path") or quote(scope.get("path", "/")).encode()).decode("latin-1")
+    query = (scope.get("query_string") or b"").decode("latin-1")
+    # Every Cap of the page carries it.
+    return f"{path}?{query}" if query and len(query) < 500 else path
 
 
 def current_subject() -> Optional[str]:
@@ -282,6 +334,12 @@ def _unavailable(scope: Mapping[str, Any]) -> list[dict]:
     ]
 
 
+def _is_html_stream(headers: list[tuple[bytes, bytes]]) -> bool:
+    """HTML that is painted after its headers went out: it may mint a Cap later."""
+    names = {k.lower(): v for k, v in headers}
+    return b"content-length" not in names and names.get(b"content-type", b"").startswith(b"text/html")
+
+
 class VisitorMiddleware:
     """ASGI middleware: bind the request's subject; mint a visitor when absent.
 
@@ -305,13 +363,15 @@ class VisitorMiddleware:
         self.sign_ins = sign_ins
 
     @contextmanager
-    def _bound(self, visit: Optional[Visit]) -> Iterator[None]:
+    def _bound(self, visit: Optional[Visit], page: Optional[Page] = None) -> Iterator[None]:
         token = _visit.set(visit)
+        page_token = _page.set(page)
         subject = visit.subject if visit is not None else None
         try:
             with self.reading(subject) if self.reading is not None else nullcontext():
                 yield
         finally:
+            _page.reset(page_token)
             _visit.reset(token)
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
@@ -319,8 +379,13 @@ class VisitorMiddleware:
             await self.app(scope, receive, send)
             return
         http = scope["type"] == "http"
+        outer = scope.get(SCOPE_KEY)
+        # The form door reads the page again inside a request, for the same visitor.
+        again = outer is not None and outer.sign_ins is self.sign_ins
         try:
-            if (verify(self.key, _cookie(scope)) or "").startswith(_IN):
+            if again:
+                visit = outer
+            elif (verify(self.key, _cookie(scope)) or "").startswith(_IN):
                 visit = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins)
             else:
                 visit = resolve(self.key, scope)
@@ -337,6 +402,7 @@ class VisitorMiddleware:
             visit.cookie = (value, None)
         if http:
             visit.sign_ins = self.sign_ins
+        page = Page(_address(scope), refused=scope.get(REFUSED)) if http else None
 
         # uvicorn can start the next request of the connection with a copy of the
         # context that its receive or send ran in, so neither runs as this visitor.
@@ -344,44 +410,57 @@ class VisitorMiddleware:
             with self._bound(None):
                 return await receive()
 
-        async def send_with_cookie(message: dict) -> None:
+        async def send_page(message: dict) -> None:
             if message["type"] == "http.response.start":
-                visit.answered = True
-                message = {**message, "headers": [*message.get("headers", []), *_answer_headers(scope, visit, message)]}
+                headers = list(message.get("headers", []))
+                if not again:
+                    visit.answered = True
+                    headers += _cookie_header(scope, visit)
+                message = {**message, "headers": _uncached(headers, visit, page)}
             with self._bound(None):
                 await send(message)
 
         scope[SCOPE_KEY] = visit
-        with self._bound(visit):
-            await self.app(scope, receive_as_nobody, send_with_cookie)
+        with self._bound(visit, page):
+            await self.app(scope, receive_as_nobody, send_page)
 
 
-def _answer_headers(scope: Mapping[str, Any], visit: Visit, message: Mapping[str, Any]) -> list[tuple[bytes, bytes]]:
-    out = []
-    if visit.cookie is not None:
-        value, max_age = visit.cookie
-        name = cookie_name(scope)
-        attrs = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax"
-        if max_age is not None:
-            attrs += f"; Max-Age={max_age}"
-        if name == HOST_COOKIE:
-            attrs += "; Secure"
-        out.append((b"set-cookie", attrs.encode("latin-1")))
-    given = {k.lower(): v for k, v in message.get("headers", ())}
-    if visit.user is not None and b"cache-control" not in given and given.get(b"content-type", b"").startswith(b"text/html"):
+def _cookie_header(scope: Mapping[str, Any], visit: Visit) -> list[tuple[bytes, bytes]]:
+    if visit.cookie is None:
+        return []
+    value, max_age = visit.cookie
+    name = cookie_name(scope)
+    attrs = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax"
+    if max_age is not None:
+        attrs += f"; Max-Age={max_age}"
+    if name == HOST_COOKIE:
+        attrs += "; Secure"
+    return [(b"set-cookie", attrs.encode("latin-1"))]
+
+
+def _uncached(headers: list, visit: Visit, page: Optional[Page]) -> list:
+    given = {k.lower(): v for k, v in headers}
+    if page is not None and (page.has_caps or _is_html_stream(headers)):
+        # A shared cache would hand the Caps of one visitor to another.
+        return [h for h in headers if h[0].lower() != b"cache-control"] + [(b"cache-control", b"private, no-store")]
+    html = given.get(b"content-type", b"").startswith(b"text/html")
+    if visit.user is not None and html and b"cache-control" not in given:
         # After a sign-out the Back button must not show the page again.
-        out.append((b"cache-control", b"no-store"))
-    return out
+        return [*headers, (b"cache-control", b"no-store")]
+    return headers
 
 
 __all__ = [
     "COOKIE",
     "HOST_COOKIE",
+    "Page",
+    "Refused",
     "SCOPE_KEY",
     "SignIns",
     "Visit",
     "VisitorMiddleware",
     "cookie_name",
+    "current_page",
     "current_peer",
     "current_subject",
     "current_user",
@@ -390,5 +469,6 @@ __all__ = [
     "resolve",
     "sign_in",
     "sign_out",
+    "showing",
     "verify",
 ]

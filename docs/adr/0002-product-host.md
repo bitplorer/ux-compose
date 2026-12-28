@@ -54,7 +54,7 @@ wrap trees and pass everything else through. Compose must keep the L1 HTML
 - Maintainers: GET `/hello` is `routing/fastapi.py`; process order is
   `routing/host.py`; predicates are `routing/core.py`. Spec:
   [../reference/host.md](../reference/host.md).
-- Extra APIs (`/api/…`, `/act/…`) are FastAPI routes on the process `build()`
+- Extra APIs (`/api/…`) are FastAPI routes on the process `build()`
   returned, not methods on the page class.
 - New media types follow the protocol in the spec §10 (predicate + both hosts
   + test + this ADR's spec page). Conflicts get **ADR 0003**, not a second

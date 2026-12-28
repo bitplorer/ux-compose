@@ -13,14 +13,14 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose.arrange import build_heading
 from ux_compose import (
     MorphState,
-    RefState,
+    ValidationError,
     action,
     bind,
     notify,
     update_with,
     button,
     div,
-    form,
+    post_form,
     h2,
     input_,
     label,
@@ -46,21 +46,17 @@ class Otp(Component):
     class_title = "m-0 font-serif text-2xl font-semibold tracking-tight"
     class_lede = "m-0 text-sm leading-relaxed text-stone-500"
     class_label = "text-sm font-medium"
-    class_form = "flex flex-col gap-4"
+    class_form = (
+        "flex flex-col gap-4 [&_[role=alert]]:m-0 [&_[role=alert]]:text-xs "
+        "[&_[role=alert]]:text-rose-600"
+    )
     class_input = (
         "w-full min-h-14 rounded-2xl border border-stone-200 bg-stone-50 "
         "px-4 text-center font-mono text-2xl tracking-[0.4em] text-stone-900 "
         "outline-none focus:border-stone-400 focus:bg-white focus:ring-2 "
-        "focus:ring-stone-900/10"
-    )
-    class_input_err = (
-        "w-full min-h-14 rounded-2xl border border-rose-300 bg-stone-50 "
-        "px-4 text-center font-mono text-2xl tracking-[0.4em] text-stone-900 "
-        "outline-none focus:border-rose-400 focus:bg-white focus:ring-2 "
-        "focus:ring-rose-200"
+        "focus:ring-stone-900/10 aria-[invalid=true]:border-rose-300"
     )
     class_hint = "text-xs text-stone-400"
-    class_hint_err = "text-xs text-rose-600"
     class_submit = (
         "min-h-11 w-full cursor-pointer rounded-full border-0 bg-stone-800 "
         "px-5 text-sm font-semibold text-stone-50 hover:bg-stone-700"
@@ -76,7 +72,6 @@ class Otp(Component):
         "text-stone-900 hover:bg-stone-100"
     )
 
-    err = RefState("")
     ok = MorphState(False)
     dirty = MorphState("idle")
 
@@ -116,9 +111,8 @@ class Otp(Component):
                 className=self.class_card,
                 data_ok="1",
             )
-        err = str(self.err or "")
         return wrap_in_card(self,
-            form(
+            post_form(
                 label("One-time code", className=self.class_label, html_for="otp-code"),
                 input_(
                     type="text",
@@ -129,12 +123,9 @@ class Otp(Component):
                     inputmode="numeric",
                     autocomplete="one-time-code",
                     placeholder="••••••",
-                    className=self.class_input_err if err else self.class_input,
-                    aria_invalid="true" if err else "false",
-                    **({"aria_describedby": "otp-code-err"} if err else {}),
-                    **bind(self.set_field, field="code"),
+                    className=self.class_input,
                 ),
-                span(err, id="otp-code-err", className=self.class_hint_err, role="alert") if err else span(
+                span(
                     "Use 123456 in the demo. 000000 is refused.",
                     className=self.class_hint,
                 ),
@@ -145,7 +136,6 @@ class Otp(Component):
                     **bind(self.verify),
                 ),
                 id="otp-form",
-                method="post",
                 className=self.class_form,
             ),
             id=self.id,
@@ -153,37 +143,20 @@ class Otp(Component):
             heading=build_heading("Verify", "Enter the code", "Six digits. Checked once, never stored.", owner=self),
         )
 
-    @action(caps=())
-    def set_field(self, field: str = "", value: str = "", code: str = ""):
-        # The browser posts the code under its own name. Typing only clears
-        # the error: the code is accepted here and discarded, never stored.
-        del value, code
-        if field in ("code", ""):
-            self.err = ""
-            self._mark_dirty()
-            return update_with(self)
-        return None
-
     @action(caps=("auth.otp",))
     def verify(self, code: str = ""):
         digits = self._digits(code)  # this request's code only; never stored
         if len(digits) != 6:
-            self.err = "Enter all six digits."
-            self._mark_dirty()
-            return update_with(self, extra_ops=[notify("Check the code")])
+            raise ValidationError("Check the code", fields={"code": "Enter all six digits."})
         refused = self.on_verify(digits)
         if refused:
-            self.err = refused
-            self._mark_dirty()
-            return update_with(self, extra_ops=[notify(refused)])
+            raise ValidationError("Check the code", fields={"code": refused})
         self.ok = True
-        self.err = ""
         self._mark_dirty()
         return update_with(self, extra_ops=[notify("Code accepted")])
 
     @action(caps=())
     def reset(self):
         self.ok = False
-        self.err = ""
         self._mark_dirty()
         return update_with(self)

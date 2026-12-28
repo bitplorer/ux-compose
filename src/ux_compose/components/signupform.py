@@ -8,6 +8,7 @@ from ux_compose import (
     Component,
     MorphState,
     RefState,
+    ValidationError,
     action,
     notify,
     update_with,
@@ -15,7 +16,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -25,19 +26,17 @@ from ux_compose.author import act, field
 class SignupForm(Component):
     id = "signup"
     email = MorphState("", validate=lambda e: str(e)[:255])  # raw, unstripped: length 255 iff cut (RFC 5321 max is 254); submit refuses it
-    error = MorphState("")
     ok = MorphState(False)
     attempts = RefState(0)
 
     def render(self):
-        err = str(self.error or "")
         kids = (
             header(
-                p("Errors are MorphState", className="kicker"),
+                p("An error lasts one paint", className="kicker"),
                 h2("Sign up", className="widget-title"),
             ),
             p("Validate publicly. Create the account under a Cap.", className="lede"),
-            form(
+            post_form(
                 field("email", str(self.email or ""), placeholder="you@atelier.test"),
                 button(
                     "Submit",
@@ -45,14 +44,9 @@ class SignupForm(Component):
                     className="btn-primary",
                     **control("signup.submit"),
                 ),
-                method="post",
-                action="/act/signup.submit",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             ),
 
-            p(err, className="error", role="alert") if err else p(""),
             p("Welcome. The host would mint account.create here.", className="status status-ok")
             if self.ok
             else p(""),
@@ -68,17 +62,14 @@ class SignupForm(Component):
         addr = str(self.email or "").strip()
         self.ok = False
         if len(str(self.email or "")) > 254 or "@" not in addr or "." not in addr.split("@")[-1]:
-            self.error = "Enter a valid email"
-            return update_with(self, extra_ops=[notify("invalid")])
-        self.error = ""
+            raise ValidationError("Check the email", fields={"email": "Enter a valid email"})
         self.ok = True
         return update_with(self, extra_ops=[notify(f"ok {addr}")])
 
     @action(caps=("account.create",))
     def create_account(self):
         if not self.ok:
-            self.error = "Submit a valid email first"
-            return update_with(self, extra_ops=[notify("blocked")])
+            raise ValidationError("Submit a valid email first")
         return update_with(self, extra_ops=[notify("account created")])
 
 

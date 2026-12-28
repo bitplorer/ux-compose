@@ -10,9 +10,9 @@ with its own names; otherwise every post is refused with a ValidationError
 (unknown argument), never silently dropped.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
-MorphState: ``values`` (per visitor), ``dirty``. RefState: ``errors``. Caps: ``form.submit``.
-A11y: label ``html_for`` ↔ control ``id``; ``aria-invalid`` +
-``aria-describedby`` on errors. Group is a ``form``.
+MorphState: ``values`` (per visitor), ``dirty``. Caps: ``form.submit``.
+Errors: ``submit`` raises ``ValidationError``; ``post_form`` paints them.
+A11y: label ``html_for`` ↔ control ``id``. Group is a ``form``.
 """
 
 from __future__ import annotations
@@ -22,17 +22,16 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 from ux_compose.arrange import build_heading
 from ux_compose import (
     MorphState,
-    RefState,
+    ValidationError,
     action,
     bind,
     notify,
     update_with,
     button,
     div,
-    form,
+    post_form,
     input_,
     label,
-    span,
 )
 
 
@@ -49,18 +48,17 @@ class FormLayout(Component):
     class_kicker = "text-xs font-medium uppercase tracking-widest text-stone-400"
     class_title = "m-0 font-serif text-2xl font-semibold tracking-tight"
     class_lede = "m-0 text-sm leading-relaxed text-stone-500"
-    class_form = "flex flex-col gap-4"
+    class_form = (
+        "flex flex-col gap-4 [&_[role=alert]]:m-0 [&_[role=alert]]:text-xs "
+        "[&_[role=alert]]:text-rose-600"
+    )
     class_field = "flex flex-col gap-1.5"
     class_label = "text-sm font-medium"
     class_input = (
         "w-full min-h-11 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 "
-        "text-sm outline-none focus:border-stone-400 focus:bg-white"
+        "text-sm outline-none focus:border-stone-400 focus:bg-white "
+        "aria-[invalid=true]:border-rose-300"
     )
-    class_input_err = (
-        "w-full min-h-11 rounded-2xl border border-rose-300 bg-stone-50 px-4 py-3 "
-        "text-sm outline-none focus:border-rose-400"
-    )
-    class_hint_err = "text-xs text-rose-600"
     class_submit = (
         "mt-1 min-h-11 cursor-pointer rounded-full border-0 bg-stone-800 px-5 "
         "text-sm font-semibold text-stone-50 hover:bg-stone-700"
@@ -73,7 +71,6 @@ class FormLayout(Component):
     )
 
     values = MorphState(())
-    errors = RefState(())
     dirty = MorphState("idle")
 
     def on_submit(self, values: dict[str, str]) -> str:
@@ -97,12 +94,9 @@ class FormLayout(Component):
     def render(self, *, shell=None, **slots):
         arrange_slots(self, seams=getattr(self, '_SEAMS', {}), shell=shell, **slots)
         vals = self._map(self.values)
-        errs = self._map(self.errors)
         fields = []
         for name, caption, kind, ph in self._fields():
             fid = f"{self.id}-{name}"
-            err = errs.get(name, "")
-            err_id = f"{fid}-err"
             fields.append(
                 div(
                     label(caption, className=self.class_label, html_for=fid),
@@ -112,20 +106,16 @@ class FormLayout(Component):
                         id=fid,
                         value=vals.get(name, ""),
                         placeholder=ph,
-                        className=self.class_input_err if err else self.class_input,
-                        aria_invalid="true" if err else "false",
-                        **({"aria_describedby": err_id} if err else {}),
+                        className=self.class_input,
                         **bind(self.set_field, field=name),
                     ),
-                    span(err, id=err_id, className=self.class_hint_err, role="alert") if err else span("", className="sr-only"),
                     className=self.class_field,
                 )
             )
         return wrap_in_card(self,
-            form(
+            post_form(
                 *fields,
                 button("Save", type="submit", className=self.class_submit, **bind(self.submit)),
-                method="post",
                 className=self.class_form,
             ),
             id=self.id,
@@ -138,10 +128,7 @@ class FormLayout(Component):
         posted = {"name": name, "email": email, "note": note}
         vals = self._map(self.values)
         vals[field] = str(value or posted.get(field, "") or "")[:500]  # cap per-visitor store
-        errs = self._map(self.errors)
-        errs.pop(field, None)
         self.values = tuple(vals.items())
-        self.errors = tuple(errs.items())
         self._mark()
         return update_with(self)
 
@@ -152,14 +139,13 @@ class FormLayout(Component):
         for key, _caption, _k, _ph in self._fields():
             if posted.get(key):
                 vals[key] = str(posted[key])[:500]  # cap per-visitor store
+        self.values = tuple(vals.items())
+        self._mark()
         errs = {}
         if len(vals.get("name", "").strip()) < 2:
             errs["name"] = "Enter a name."
         if "@" not in vals.get("email", ""):
             errs["email"] = "Enter a valid email."
-        self.values = tuple(vals.items())
-        self.errors = tuple(errs.items())
-        self._mark()
         if errs:
-            return update_with(self, extra_ops=[notify("Check the highlighted fields")])
+            raise ValidationError("Check the highlighted fields", fields=errs)
         return update_with(self, extra_ops=[notify(self.on_submit(vals))])

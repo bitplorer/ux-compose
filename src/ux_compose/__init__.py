@@ -10,7 +10,7 @@ from __future__ import annotations
 
 __version__ = "0.2.0"
 
-from ux_compose.component import Component, MorphState, RefState, action
+from ux_compose.component import Component, MorphState, RefState, ValidationError, action
 from ux_compose.helpers import bind, control, notify, update_with, morph_play
 from ux_compose.app import App
 from ux_compose.surfaces import (
@@ -33,6 +33,7 @@ from ux_compose.author import (
     optional_fade,
     optional_plan,
     optional_slide,
+    post_form,
     status,
 )
 from ux_compose.attach_notes import AttachNote, attach_notes
@@ -107,6 +108,7 @@ __all__ = [
     "Component",
     "MorphState",
     "RefState",
+    "ValidationError",
     "action",
     "bind",
     "control",
@@ -123,6 +125,7 @@ __all__ = [
     "optional_plan",
     "optional_fade",
     "optional_slide",
+    "post_form",
     "AttachNote",
     "attach_notes",
     "Level",

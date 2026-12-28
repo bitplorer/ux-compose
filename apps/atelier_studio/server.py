@@ -270,9 +270,7 @@ def _pattern(slug: str, *, flash: str = ""):
     if row is None or widget is None:
         return _index(flash="Unknown pattern")
     parts = pattern_page(row, widget)
-    # Without a form that posts to /act, the buttons need the Channel client. It would take a form's clicks too.
-    client = [] if 'method="post"' in html_of(widget) else [script(src=CHANNEL_JS_URL)]
-    return _wrap_get(div(*parts, className="wrap"), *client, flash=flash)
+    return _wrap_get(div(*parts, className="wrap"), script(src=CHANNEL_JS_URL), flash=flash)
 
 
 def _pulseboard(*, room: str = "overview", flash: str = ""):

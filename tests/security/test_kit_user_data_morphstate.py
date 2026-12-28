@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib
 import re
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,7 @@ from apps.atelier_shop.shop import Cart as ShopCart
 from apps.pulse.routes.shop import Shop
 from apps.pulseboard.widgets import PulseSlider, PulseWatchlist
 from tests import visitor_flow
-from ux_compose import App, button, control, div
+from ux_compose import App, ValidationError, button, control, div
 from ux_compose.components.actionsheet import ActionSheet
 from ux_compose.components.attachment import Attachment
 from ux_compose.components.autosave import Autosave
@@ -84,7 +85,8 @@ def _click(asgi, cookie, action, sealed=None, form=None):
     """Type *form* into this visitor's own page, then fire *action* as the browser does."""
     cookie, html = visitor_flow.visit(asgi, cookie)
     r = visitor_flow.post(asgi, cookie, visitor_flow.browser_intent(html, action, sealed, form))
-    assert r.status_code == 200 and r.json()["ok"] is True, (action, r.text[:300])
+    stored = r.json()["ok"] or action == "login.submit"  # it stores the text and refuses it
+    assert stored, (action, r.text[:300])
     return cookie
 
 
@@ -133,11 +135,11 @@ CASES = [
                      ("questionnaire.choose", {"question": "when", "key": "later"}, {})],
      _on('aria-checked="true"', "key", "later")),
     (Wizard, [("wizard.next", {}, {"name": "Zzada"})], "Hello Zzada"),
-    (Wizard, [("wizard.next", {}, {"name": "Zzada"}), ("wizard.choose", {"piece": "wool"}, {"piece": "wool"})], "Zzada · wool"),
+    (Wizard, [("wizard.next", {}, {"name": "Zzada"}), ("wizard.choose", {"piece": "wool"}, {})], "Zzada · wool"),
     (CheckoutFlow, [("checkout.next", {}, {"name": "Zzada"})], "Hello Zzada"),
-    (Login, [("login.set_field", {"field": "email"}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
+    (Login, [("login.submit", {}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
     (Login, [("login.set_mode", {"mode": "signup"}, {}),
-             ("login.set_field", {"field": "name"}, {"name": "Zzname"})], 'value="Zzname"'),
+             ("login.submit", {}, {"name": "Zzname"})], 'value="Zzname"'),
     (SearchBar, [("searchbar.set_field", {}, {"q": "zzq"})], 'value="zzq"'),
     (FilterBar, [("filterbar.set_field", {}, {"q": "zzq"})], 'value="zzq"'),
     (Newsletter, [("newsletter.set_field", {}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
@@ -155,7 +157,7 @@ CASES = [
     (PulseSlider, [("desk_horizon.set_value", {}, {"value": "55"})], 'aria-valuenow="55"'),
     (PulseWatchlist, [("desk_watch.toggle", {"sku": "oslo"}, {}), ("desk_watch.toggle", {"sku": "harbor"}, {})],
      _on("bg-teal-700", "sku", "oslo")),
-    (Coupon, [("coupon.check", {"code": "HOUSE10"}, {"code": "HOUSE10"}), ("coupon.redeem", {}, {})], "Held · 10 off."),
+    (Coupon, [("coupon.check", {"code": "HOUSE10"}, {}), ("coupon.redeem", {}, {})], "Held · 10 off."),
     (Combobox, [("combobox.type_query", {}, {"q": "zzq"})], 'value="zzq"'),
     (Command, [("command.open_pal", {}, {}), ("command.type_query", {}, {"q": "zzq"})], 'value="zzq"'),
     (Typeahead, [("typeahead.query_hits", {}, {"q": "zzq"})], 'value="zzq"'),
@@ -233,8 +235,8 @@ TYPED_CASES = [
     (Coupon, (), "coupon.check", {}, "code", 64),
     (Wizard, (), "wizard.next", {}, "name", 200),
     (CheckoutFlow, (), "checkout.next", {}, "name", 200),
-    (Login, (), "login.set_field", {"field": "email"}, "email", 255),
-    (Login, (("login.set_mode", {"mode": "signup"}),), "login.set_field", {"field": "name"}, "name", 200),
+    (Login, (), "login.submit", {}, "email", 255),
+    (Login, (("login.set_mode", {"mode": "signup"}),), "login.submit", {}, "name", 200),
     (LimitedNote, (), "limited.type", {}, "text", 500),
     (Autosave, (), "autosave.type", {}, "text", 2000),
     (InlineEdit, (("inline.edit", {}),), "inline.save", {}, "text", 200),
@@ -251,7 +253,7 @@ def test_a_10kb_typed_field_is_stored_capped(case, tmp_path):
     for opener, opener_sealed in openers:
         assert visitor_flow.browser_post(asgi, alice, opener, opener_sealed).status_code == 200
     r = visitor_flow.browser_post(asgi, alice, action, sealed, {field: _LONG})
-    assert r.status_code == 200 and r.json()["ok"] is True, r.text[:300]
+    assert r.status_code in (200, 422), r.text[:300]  # 422: the action stores the text and refuses it
     store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*")).lower()  # coupon codes are upper-cased
     assert b"z" * cap in store and b"z" * (cap + 1) not in store
 
@@ -281,7 +283,7 @@ class _Gate(Login):
     "component,stage,action,extra,accepted",
     [(Newsletter, ("newsletter.set_field", {}), "newsletter.subscribe", {}, "done"),
      (SignupForm, ("signup.submit", {}), "signup.submit", {}, "ok"),
-     (_Gate, ("login.set_field", {"field": "email"}), "login.submit", {"password": "password12"}, "asked")],
+     (_Gate, ("login.submit", {}), "login.submit", {"password": "password12"}, "asked")],
     ids=["newsletter", "signup", "login"],
 )
 @pytest.mark.parametrize(
@@ -302,8 +304,10 @@ def test_an_over_long_email_is_refused_not_cut_down(component, stage, action, ex
     app.add(component)
     inst = app.behavior.get(component.id)
     if not posted:
-        app.dispatch(stage[0], email=email, **stage[1])
-    app.dispatch(action, **({"email": email} if posted else {}), **extra)
+        with suppress(ValidationError):  # SignupForm and Login store and refuse in one action
+            app.dispatch(stage[0], email=email, **stage[1])
+    with suppress(ValidationError) if ok else pytest.raises(ValidationError):  # _Gate refuses a good one too
+        app.dispatch(action, **({"email": email} if posted else {}), **extra)
     assert bool(getattr(inst, accepted)) is ok
 
 

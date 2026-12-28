@@ -49,16 +49,16 @@ class Browser:
     def get(self, path):
         return self._keep(asgi_get(self.asgi, path, headers={"cookie": self.cookie} if self.cookie else None))
 
-    def click(self, path, action, sealed=None, typed=None):
+    def click(self, path, action, sealed=None, typed=None, status=200):
         intent = browser_intent(self.get(path).text, action, sealed, typed)
         answer = self._keep(post(self.asgi, self.cookie, intent))
-        assert answer.status_code == 200, answer.text
+        assert answer.status_code == status, answer.text
         return answer.json()["ops"]
 
 
-def _sign_up(site):
+def _sign_up(site, **kw):
     site.click("/login", "login.set_mode", {"mode": "signup"})
-    return site.click("/login", "login.submit", typed={**ANN, "name": "Ann B"})
+    return site.click("/login", "login.submit", typed={**ANN, "name": "Ann B"}, **kw)
 
 
 def test_sign_up_work_sign_out_sign_in(site):
@@ -76,11 +76,9 @@ def test_sign_up_work_sign_out_sign_in(site):
 def test_a_wrong_password_an_unknown_address_and_a_taken_one(site):
     _sign_up(site)
     site.click("/desk", "desk.leave")
-    refused = []
     for typed in ({**ANN, "password": "wrong horse 1"}, {**ANN, "email": "bob@example.test"}):
-        refused.append("That did not work" in str(site.click("/login", "login.submit", typed=typed)))
-    refused.append("That did not work" in str(_sign_up(site)))
-    assert refused == [True] * 3
+        assert "That did not work" in str(site.click("/login", "login.submit", typed=typed, status=422))
+    assert "That did not work" in str(_sign_up(site, status=422))
     assert site.get("/desk").status_code == 303
 
 
@@ -131,6 +129,7 @@ def test_every_refusal_hashes_once(users, monkeypatch):
     _wrong(users, 1, "bob@example.test")
     users.check(**ANN)
     assert len(hashed) == 12
+
 
 def test_the_table_does_not_hold_the_password(site, tmp_path):
     _sign_up(site)

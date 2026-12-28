@@ -14,7 +14,7 @@ from ux_compose import (
     h2,
     p,
     header,
-    form,
+    post_form,
     button,
     control,
 )
@@ -29,13 +29,9 @@ class InlineEdit(Component):
 
     def render(self):
         if self.editing:
-            body = form(
+            body = post_form(
                 field("text", str(self.text or "")),
                 button("Save", type="submit", className="btn-primary", **control("inline.save")),
-                method="post",
-                action="/act/inline.save",
-                data_ux="1",
-                data_target="#stage",
                 className="stack",
             )
         else:

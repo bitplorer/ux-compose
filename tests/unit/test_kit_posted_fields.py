@@ -6,7 +6,9 @@ Login's password and Otp's code are accepted and never stored.
 """
 from __future__ import annotations
 
-from ux_compose import App
+import pytest
+
+from ux_compose import App, ValidationError
 from ux_compose.components.chat import Chat
 from ux_compose.components.colorpicker import ColorPicker
 from ux_compose.components.combobox import Combobox
@@ -27,9 +29,8 @@ def _boot(component):
 
 def test_login_posted_fields_arrive():
     app = _boot(Login)
-    app.dispatch("login.set_field", field="email", email="ada@atelier.test")
-    app.dispatch("login.set_field", field="password", password="secret123")
-    app.dispatch("login.set_field", field="name", name="Ada Lovelace")
+    with pytest.raises(ValidationError):  # nobody can sign in with the plain card
+        app.dispatch("login.submit", email="ada@atelier.test", password="secret123", name="Ada Lovelace")
     inst = app.behavior.get("login")
     assert inst.email == "ada@atelier.test"
     assert not hasattr(inst, "password")  # never stored
@@ -45,7 +46,7 @@ def test_newsletter_posted_email_arrives():
 
 def test_otp_posted_code_arrives():
     app = _boot(Otp)
-    app.dispatch("otp.set_field", field="code", code="123456")
+    app.dispatch("otp.verify", code="123456")
     assert "123456" not in repr(vars(app.behavior.get("otp")))  # never stored
 
 

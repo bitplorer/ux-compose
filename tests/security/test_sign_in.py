@@ -7,10 +7,24 @@ import threading
 import pytest
 from starlette.authentication import AuthCredentials, AuthenticationBackend, SimpleUser
 from starlette.middleware.authentication import AuthenticationMiddleware
+from starlette.responses import HTMLResponse
+from starlette.testclient import TestClient
 
 from tests.asgi_http import asgi_get, asgi_post_json
+from tests.integration.test_form_door import ORIGIN, Forms
 from tests.visitor_flow import CHANNEL, boot, browser_intent, browser_post, post, visit
-from ux_compose import Component, MorphState, action, button, current_user, div, sign_in, sign_out
+from ux_compose import (
+    Component,
+    MorphState,
+    ValidationError,
+    action,
+    button,
+    current_user,
+    div,
+    post_form,
+    sign_in,
+    sign_out,
+)
 from ux_compose.components.login import Login
 from ux_compose.helpers import bind, update_with
 from ux_compose.visitor import SignIns, _load, current_subject
@@ -115,6 +129,64 @@ def test_nobody_signs_in_until_authenticate_is_written(caplog):
     assert "authenticate() is not written" in caplog.text
 
 
+def _send(client, page, name, **typed):
+    """The browser posts the form of *name* itself."""
+    form = Forms(page).of(name)
+    return client.post(form["to"], data={**form["fields"], **typed})
+
+
+def _without_script(component):
+    _app, asgi, _inst = boot(component)
+    return TestClient(asgi, follow_redirects=False, headers={"accept": "text/html", **ORIGIN})
+
+
+def test_login_works_without_the_script():
+    client = _without_script(Gate)
+    page = client.get("/?from=mail").text
+    wrong = _send(client, page, "login.submit", **{**GOOD, "password": "wrong horse 1"})
+    assert wrong.status_code == 422 and "Wrong address or password." in wrong.text
+    assert "set-cookie" not in wrong.headers and "wrong horse 1" not in wrong.text
+    right = _send(client, wrong.text, "login.submit", **GOOD)
+    assert (right.status_code, right.headers["location"]) == (303, "/?from=mail")
+    page = client.get("/").text
+    assert "Sign out" in page
+    assert _send(client, page, "login.logout").status_code == 303
+    assert "Sign out" not in client.get("/").text
+
+
+class Closing(Component):
+    """Signs out and refuses in one call."""
+
+    id = "closing"
+
+    def render(self):
+        return div(
+            f"user={current_user()}",
+            post_form(button("In", type="submit", **bind(self.enter))),
+            post_form(button("Close", type="submit", **bind(self.close))),
+            id=self.id,
+        )
+
+    @action(caps=())
+    def enter(self):
+        return sign_in(7)
+
+    @action(caps=())
+    def close(self):
+        sign_out()
+        raise ValidationError("Closed.")
+
+
+def test_the_page_after_a_refusal_is_for_the_visitor_that_the_cookie_names():
+    client = _without_script(Closing)
+    _send(client, client.get("/").text, "closing.enter")
+    refused = _send(client, client.get("/").text, "closing.close")
+    assert refused.status_code == 422 and "user=None" in refused.text and "Closed." in refused.text
+    assert len(refused.headers.get_list("set-cookie")) == 1
+    assert _send(client, refused.text, "closing.enter").status_code == 303  # its Caps work
+    assert "user=7" in client.get("/").text
+
+
 # --- what changes with the sign-in -------------------------------------------
 
 
@@ -216,10 +288,16 @@ def test_over_https_it_is_secure_and_for_this_host_only(desk):
 
 def test_a_page_of_a_signed_in_user_is_not_kept_by_the_browser(desk):
     _app, asgi, _inst = desk
+
+    @asgi.get("/bill")
+    def bill():
+        return HTMLResponse("<p>12 EUR</p>")
+
     cookie, _ = visit(asgi)
-    assert "cache-control" not in asgi_get(asgi, "/", headers={"cookie": cookie}).headers
+    assert "cache-control" not in asgi_get(asgi, "/bill", headers={"cookie": cookie}).headers
     signed_in = _click(asgi, cookie, "enter")
-    assert asgi_get(asgi, "/", headers={"cookie": signed_in}).headers["cache-control"] == "no-store"
+    assert asgi_get(asgi, "/bill", headers={"cookie": signed_in}).headers["cache-control"] == "no-store"
+    assert asgi_get(asgi, "/", headers={"cookie": signed_in}).headers["cache-control"] == "private, no-store"
 
 
 # --- the store ------------------------------------------------------------------

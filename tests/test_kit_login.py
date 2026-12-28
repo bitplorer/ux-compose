@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ux_compose import App, HAS_DOM
+from ux_compose import App, HAS_DOM, ValidationError
 from ux_compose.components import Login
 
 
@@ -27,34 +27,7 @@ def _html(app) -> str:
     return str(inst.render())
 
 
-def test_toggle_morphs_without_keeping_the_password():
-    app = _boot(strict_caps=False)
-    ops = app.dispatch(
-        "login.toggle_password",
-        email="you@atelier.test",
-        password="password12",
-    )
-    assert isinstance(ops, list)
-    html = _html(app)
-    assert 'id="login"' in html
-    assert "password12" not in html
-    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
-    assert 'type="text"' in html
-    assert "Hide" in html
-
-
-def test_toggle_hide_paints_no_value():
-    app = _boot(strict_caps=False)
-    app.dispatch("login.toggle_password", password="password12", email="a@b.co")
-    app.dispatch("login.toggle_password", password="password12", email="a@b.co")
-    html = _html(app)
-    assert "password12" not in html
-    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
-    assert 'type="password"' in html
-    assert "Show" in html
-
-
-def test_set_mode_keeps_typed_values():
+def test_set_mode_shows_the_other_form():
     app = _boot(strict_caps=False)
     html = _html(app)
     assert 'id="login-tab-login"' in html
@@ -64,29 +37,24 @@ def test_set_mode_keeps_typed_values():
     assert 'id="login-tab-signup"' in html
     assert 'aria-controls="login-p-signup"' in html
     assert 'id="login-p-signup"' in html
-    app.dispatch(
-        "login.set_mode",
-        mode="signup",
-        email="you@atelier.test",
-        password="password12",
-        name="Ada",
-    )
+    app.dispatch("login.set_mode", mode="signup")
     html = _html(app)
     assert "Create account" in html
-    assert "you@atelier.test" in html
-    assert "password12" not in html
-    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
+    assert html.count("data-ux-keep-value") == 3  # the browser keeps what is typed
     assert 'name="name"' in html
     assert 'aria-selected="true"' in html
     assert 'id="login-p-signup"' in html
 
 
+def _refused(app, **typed) -> ValidationError:
+    with pytest.raises(ValidationError) as refused:
+        app.dispatch("login.submit", **typed)
+    return refused.value
+
+
 def test_submit_validates():
     app = _boot(strict_caps=False)
-    app.dispatch("login.submit", email="bad", password="short")
-    html = _html(app)
-    assert "valid email" in html.lower() or "Email" in html
-    inst = app.behavior.get("login")
+    assert set(_refused(app, email="bad", password="short").fields) == {"email", "password"}
 
 
 def _authenticate_saw(password: str) -> list[str]:
@@ -100,7 +68,10 @@ def _authenticate_saw(password: str) -> list[str]:
         return real(email=email, password=password, name=name, signup=signup)
 
     inst.authenticate = spy
-    app.dispatch("login.submit", email="you@atelier.test", password=password)
+    try:
+        app.dispatch("login.submit", email="you@atelier.test", password=password)
+    except ValidationError as refused:
+        assert seen == [] or refused.message == "Signing in is not set up yet."
     return seen
 
 
@@ -111,11 +82,10 @@ def test_empty_password_asks_for_a_password():
     of spaces is not missing.
     """
     app = _boot(strict_caps=False)
-    app.dispatch("login.submit", email="you@atelier.test", password="")
+    refused = _refused(app, email="you@atelier.test", password="")
     inst = app.behavior.get("login")
-    assert str(inst.err_password) == "Enter your password."
+    assert refused.fields == {"password": "Enter your password."}
     assert not hasattr(inst, "password")
-    assert "8" not in str(inst.err_password)
 
 
 def test_short_whitespace_password_gets_the_length_error():
@@ -124,9 +94,8 @@ def test_short_whitespace_password_gets_the_length_error():
     The intended message is ``Password must be at least 8 characters.``
     """
     app = _boot(strict_caps=False)
-    app.dispatch("login.submit", email="you@atelier.test", password="   ")
-    inst = app.behavior.get("login")
-    assert str(inst.err_password) == "Password must be at least 8 characters."
+    refused = _refused(app, email="you@atelier.test", password="   ")
+    assert refused.fields == {"password": "Password must be at least 8 characters."}
     assert _authenticate_saw("   ") == []
 
 

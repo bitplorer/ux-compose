@@ -31,13 +31,21 @@ from ux_compose.components.spinbutton import SpinButton
 from ux_compose.components.tagsinput import TagsInput
 from ux_compose.components.typeahead import Typeahead
 
+
+class Gate(Login):
+    id = "login"
+
+    def authenticate(self, *, email, password, name, signup):
+        return self.Accept(7)
+
+
 _VOID = {
     "input", "br", "img", "meta", "link", "hr", "area", "base",
     "col", "embed", "source", "track", "wbr",
 }
 _KITS = (
     ("formlayout", FormLayout, None),
-    ("login", Login, None),
+    ("login", Gate, None),
     ("newsletter", Newsletter, None),
     ("otp", Otp, None),
     ("combobox", Combobox, None),
@@ -52,7 +60,6 @@ _KITS = (
 )
 # Form fields an action writes into public state. Anything else is not stored.
 _KEEPS = {
-    ("login", "toggle_password"): frozenset({"email"}),  # the password is never stored
     ("login", "submit"): frozenset({"email"}),
     ("newsletter", "subscribe"): frozenset({"email"}),
     ("combobox", "type_query"): frozenset({"q"}),
@@ -187,7 +194,7 @@ def _controls(html):
                 if kid.tag not in {"input", "textarea", "select"}:
                     continue
                 name = kid.attrs.get("name")
-                if not name or kid.attrs.get("type") in {"button", "submit"}:
+                if not name or name.startswith("_ux_") or kid.attrs.get("type") in {"button", "submit"}:
                     continue
                 form[name] = kid.attrs.get("value", "")
                 types[name] = kid.attrs.get("type", "")
@@ -302,7 +309,7 @@ def test_posted_fields_are_stored_only_where_expected():
 
 def test_login_set_mode_does_not_inherit_another_controls_email():
     """Each control is a fresh instance. A shared one would keep a prior email."""
-    rows = [row for row in _post_row("login", Login, None) if row["method"] == "set_mode"]
+    rows = [row for row in _post_row("login", Gate, None) if row["method"] == "set_mode"]
     assert rows
     assert all(row["email"] == "" for row in rows), rows
 
@@ -326,13 +333,6 @@ def _kit_row(kit, method, **sealed):
     ]
     assert len(rows) == 1, rows
     return rows[0]
-
-
-def test_login_set_field_keeps_the_email_never_the_password():
-    for field, lost in (("email", ["password"]), ("password", ["email", "password"])):
-        row = _kit_row("login", "set_field", field=field)
-        assert row["status"] == 200, row["body"]
-        assert sorted(row["missing"]) == lost, row
 
 
 def test_login_submit_keeps_email_and_clears_password():

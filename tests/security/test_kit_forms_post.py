@@ -48,6 +48,8 @@ def _forms():
     for folder in ("src/ux_compose", "apps", "examples"):
         for path in sorted((_ROOT / folder).rglob("*.py")):
             for call in _calls(ast.parse(path.read_text(encoding="utf-8")), "form"):
+                if not (call.args or call.keywords):  # await request.form()
+                    continue
                 name = path.relative_to(_ROOT).as_posix()
                 yield pytest.param(name, call, id=f"{name}:{call.lineno}")
 
@@ -213,6 +215,8 @@ def test_without_the_script_the_address_stays_clean(chrome, site, component, ope
     else:
         chrome.evaluate("document.querySelector('form button[type=submit]').click()")
     _until(lambda: site["seen"], "the browser sent nothing")
-    _wait(chrome, "document.readyState === 'complete'")
+    # These three refuse what was typed: the page with the error is the answer to the post.
+    after = "/ux-channel/action" if action in ("login.submit", "formlayout.submit", "otp.verify") else path
+    _wait(chrome, f"location.pathname === '{after}' && document.readyState === 'complete'")
     assert site["seen"][0][0] == "POST"
-    _address_is_clean(chrome, site, path)
+    _address_is_clean(chrome, site, after)

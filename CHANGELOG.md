@@ -157,6 +157,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A page takes a component like a tag: `div(Tasks())` shows it with the state of
+  the visitor who loads the page (#224). `Tasks().render()` in a page does the same; it
+  showed the start values, so a visitor's data looked deleted after a reload. A
+  component that the app does not know, the same one twice, or arguments that its
+  next update would lose raise with the line to write.
+  [Guide](docs/guides/UI.md#several-components-on-one-page)
 - Session state is per visitor. Pins ux-channel @ `97e5e7b` (per-visitor keys expire after `session_ttl_s`): a
   session-plane `MorphState` belongs to the verified Cap subject.
   `VisitorMiddleware` reads it as the request's visitor (`reading_as`), so

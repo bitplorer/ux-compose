@@ -263,7 +263,7 @@ def scan_surfaces(
         for name, obj in units_in_file:
             sid = str(getattr(obj, "id", None) or obj.__name__.lower())
             renderable = _is_renderable(obj)
-            stem_hit = name.lower() == stem or obj.__name__.lower() == stem
+            stem_hit = stem in (_stem_key(name), _stem_key(obj.__name__))
             is_page = bool(renderable and stem_hit and not page_assigned)
             if is_page:
                 page_assigned = True

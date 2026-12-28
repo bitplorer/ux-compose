@@ -128,7 +128,7 @@ def test_restart_channel_helpers(tmp_path):
 def test_origin_keeps_channel_socket_for_restart():
     src = (ROOT / "src" / "ux_compose" / "cli" / "serve_dev.py").read_text(encoding="utf-8")
     assert "write_pid" in src
-    assert "_respawn_channel" in src
+    assert "_swap_channel" in src
     assert "channel_sock.close()" not in src.split("def run")[1].split("finally:")[0]
 
 
@@ -184,9 +184,9 @@ def test_restart_channel_asks_by_token(tmp_path, monkeypatch):
 
     def origin() -> None:  # what serve_dev's poll thread does
         for _ in range(100):
-            token = mod.read_restart_request(str(tmp_path))
-            if token:
-                mod.write_clear_result(str(tmp_path), True, token)
+            asked = mod.read_restart_request(str(tmp_path))
+            if asked:
+                mod.write_restart_result(str(tmp_path), asked[0], "ok")
                 return
             time.sleep(0.02)
 
@@ -207,7 +207,7 @@ def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
         while not stop.is_set():
             try:
                 mod.read_restart_request(str(tmp_path))
-                mod.read_clear_result(str(tmp_path))
+                mod.restart_status(str(tmp_path), "ab" * 16)
             except BaseException as exc:
                 errors.append(exc)
                 return
@@ -217,12 +217,12 @@ def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
     try:
         for i in range(500):
             mod.write_restart_request(str(tmp_path), f"{i:032x}")
-            mod.write_clear_result(str(tmp_path), True, f"{i:032x}")
+            mod.write_restart_result(str(tmp_path), f"{i:032x}", "ok")
     finally:
         stop.set()
         t.join(5)
     assert errors == []
-    assert mod.read_restart_request(str(tmp_path)) == f"{499:032x}"
+    assert mod.read_restart_request(str(tmp_path)) == (f"{499:032x}", False)
 
 
 def test_stop_ends_a_child_and_its_grandchild(tmp_path):
@@ -308,13 +308,22 @@ def test_the_tailwind_watch_starts_suspended_until_it_is_in_the_job(tmp_path, mo
     assert seen["joined"] == (watcher, True)
 
 
-def test_serve_dev_listens_on_this_machine_only_by_default(tmp_path, monkeypatch):
+@pytest.fixture
+def app_here(tmp_path, monkeypatch):
+    """The folder of an app, on a machine where the port is free."""
+    from importlib import import_module
+
+    (tmp_path / "app.py").write_text("asgi = None\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(import_module("ux_compose.doctor"), "port_problem", lambda host, port: None)
+
+
+def test_serve_dev_listens_on_this_machine_only_by_default(app_here, monkeypatch):
     """Dev mode shows errors and trace pages. ``serve prod`` listens everywhere."""
     import uvicorn
 
     from ux_compose.cli import serve, serve_dev
 
-    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     hosts = []
     monkeypatch.setattr(serve_dev, "run", lambda **kwargs: hosts.append(kwargs["host"]) or 0)
@@ -324,11 +333,10 @@ def test_serve_dev_listens_on_this_machine_only_by_default(tmp_path, monkeypatch
     assert hosts == ["127.0.0.1", "0.0.0.0", "0.0.0.0"]
 
 
-def test_serve_dev_watches_only_folders_that_exist_by_default(tmp_path, monkeypatch):
+def test_serve_dev_watches_only_folders_that_exist_by_default(app_here, monkeypatch):
     """uvicorn and watchfiles stop for a missing one: an app in apps/x has no ./routes."""
     from ux_compose.cli import serve, serve_dev
 
-    monkeypatch.chdir(tmp_path)
     watched = []
     monkeypatch.setattr(serve_dev, "run", lambda **kwargs: watched.append(kwargs["reload_dirs"]) or 0)
     assert serve.main(["dev"]) == serve.main(["dev", "--reload-dir", "mine"]) == 0
@@ -340,14 +348,13 @@ def test_serve_dev_watches_only_folders_that_exist_by_default(tmp_path, monkeypa
     [([], "http://127.0.0.1:8080"), (["--host", "::1"], "http://[::1]:8080"),
      (["--host", "[::1]"], "http://[::1]:8080")],
 )
-def test_serve_prints_a_url_a_browser_can_open(tmp_path, monkeypatch, capsys, args, url):
+def test_serve_prints_a_url_a_browser_can_open(app_here, monkeypatch, capsys, args, url):
     """--host defaults to 0.0.0.0, a bind address; the printed URL is 127.0.0.1.
     An IPv6 host keeps its brackets."""
     import uvicorn
 
     from ux_compose.cli import serve
 
-    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
     assert serve.main(["prod", *args]) == 0
@@ -356,13 +363,12 @@ def test_serve_prints_a_url_a_browser_can_open(tmp_path, monkeypatch, capsys, ar
     assert "0.0.0.0" not in out
 
 
-def test_serve_prod_resets_the_context_of_each_request(tmp_path, monkeypatch):
+def test_serve_prod_resets_the_context_of_each_request(app_here, monkeypatch):
     import uvicorn
 
     from ux_compose.cli import serve
 
     seen: dict = {}
-    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(k))
     assert serve.main(["prod"]) == 0

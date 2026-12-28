@@ -48,7 +48,8 @@ ux-channel, ux-behavior, ux-motion, cek-host, cek-surface). Missing
 specialists fail loud — there is no optional L1 / Document-absent floor.
 
 ```bash
-python3.14 -m venv .venv && source .venv/bin/activate
+python3.14 -m venv .venv      # Windows: python -m venv .venv
+source .venv/bin/activate     # Windows (PowerShell): .venv\Scripts\Activate.ps1
 pip install -e ".[serve]"    # from this repo
 ```
 
@@ -194,7 +195,7 @@ Public names are `ux_compose.__all__` (re-exported specialists + compose’s own
 make test314
 ```
 
-The full suite needs Chrome 155 or newer on `PATH` as `google-chrome`. `scripts/chrome_floor.py` is that check. CI and the Login, PasswordField and HMR reload browser tests call it, and a major below 155 fails them. `UX_KEEP_VALUE_REQUIRE_BROWSER=1` only changes the message when Chrome is missing; the Chrome tests fail either way and do not skip.
+The full suite needs Chrome 155 or newer: on `PATH` as `google-chrome`, or on Windows and macOS where its installer puts it. `scripts/chrome_floor.py` is that check. CI and the browser tests call it, and a major below 155 fails them. `UX_KEEP_VALUE_REQUIRE_BROWSER=1` only changes the message when Chrome is missing; the Chrome tests fail either way and do not skip.
 
 ## Security
 

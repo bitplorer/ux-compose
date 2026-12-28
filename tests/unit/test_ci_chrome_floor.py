@@ -6,12 +6,16 @@ exit non-zero.
 """
 from __future__ import annotations
 
+import os
+import re
 import stat
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from scripts import chrome_floor
 
 _ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _ROOT / "scripts" / "chrome_floor.py"
@@ -69,3 +73,34 @@ def test_chrome_floor_rejects_old_broken_and_missing(tmp_path: Path):
         assert result.returncode != 0, name
     missing = _run(tmp_path / "chrome-missing")
     assert missing.returncode != 0
+
+
+def test_chrome_is_found_on_path_first(monkeypatch):
+    monkeypatch.setattr(chrome_floor.shutil, "which", lambda name: f"/bin/{name}")
+    assert chrome_floor.find_chrome() == "/bin/google-chrome"
+
+
+@pytest.mark.parametrize("variable", ["ProgramFiles", "ProgramFiles(x86)", "LocalAppData"])
+def test_chrome_is_found_where_windows_installs_it(monkeypatch, tmp_path: Path, variable):
+    monkeypatch.setattr(chrome_floor.shutil, "which", lambda name: None)
+    monkeypatch.setattr(chrome_floor.sys, "platform", "win32")
+    for name in ("ProgramFiles", "ProgramFiles(x86)", "LocalAppData"):
+        monkeypatch.setenv(name, str(tmp_path / "empty"))
+    monkeypatch.setenv(variable, str(tmp_path))
+    assert chrome_floor.find_chrome() is None
+    binary = tmp_path / "Google" / "Chrome" / "Application" / "chrome.exe"
+    binary.parent.mkdir(parents=True)
+    binary.touch()
+    assert chrome_floor.find_chrome() == str(binary)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the version inside an .exe file")
+def test_windows_version_comes_from_the_file(tmp_path: Path):
+    # Every Windows has this file, with a version, and it cannot be started.
+    old = _run(Path(os.environ["SystemRoot"], "System32", "kernel32.dll"))
+    assert old.returncode != 0
+    assert re.search(r"Chrome \d+ is below 155", old.stderr), old.stderr
+    without = tmp_path / "it's no [chrome].exe"
+    without.touch()
+    assert "no major number" in _run(without).stderr
+    assert _run(tmp_path / "missing.exe").returncode != 0

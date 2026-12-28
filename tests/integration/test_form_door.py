@@ -154,6 +154,12 @@ def test_a_refused_form_comes_back_with_the_error_and_the_typed_text(site):
     assert (fixed.status_code, fixed.headers["location"]) == (303, "/shop?q=1")
 
 
+def test_a_refused_form_of_a_child_comes_back_on_the_page_of_its_parent(site):
+    site.asgi.state.page = lambda: HTMLResponse(str(div("the shop", Bag())))
+    r = submit(site, Forms(site.get("/shop").text).of("bag.send"), note=EVIL)
+    assert r.status_code == 422 and "the shop" in r.text
+    assert Forms(r.text).of("bag.send")["fields"]["note"] == EVIL and "bag.send-note-refused" in r.text
+
 def test_markup_in_the_error_is_text(site):
     app = site.app_
 

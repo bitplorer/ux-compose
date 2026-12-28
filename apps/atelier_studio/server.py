@@ -36,6 +36,7 @@ from apps.atelier_shop.shop import catalog_grid
 from apps.pulseboard.app import register_board
 from apps.pulseboard.surround import compose as pulseboard_compose
 from ux_compose.htmx import Htmx
+from ux_compose.live_client import CHANNEL_JS_URL
 from ux_dom import Document, XElement
 
 try:
@@ -190,7 +191,6 @@ def _document():
             link(rel="stylesheet", href="/pulseboard/static/css/pulseboard.css"),
             script(src="/static/idiomorph.min.js"),
             script(src="/ux-pkg/ux-motion/static/ux-motion-player.js"),
-            script(src="/pulseboard/static/pulseboard.js"),
         ],
         body=[],
         ensure_csrf_token=False,
@@ -261,7 +261,7 @@ def _pattern_widget(slug: str):
             extras.append(extra.render())
     widget = inst.render() if inst is not None else div("missing", id="stage")
     if extras:
-        widget = div(widget, *extras, id=getattr(row["component"], "id", "x"))
+        widget = div(widget, *extras)
     return row, widget
 
 
@@ -270,7 +270,9 @@ def _pattern(slug: str, *, flash: str = ""):
     if row is None or widget is None:
         return _index(flash="Unknown pattern")
     parts = pattern_page(row, widget)
-    return _wrap_get(div(*parts, className="wrap"), flash=flash)
+    # Without a form that posts to /act, the buttons need the Channel client. It would take a form's clicks too.
+    client = [] if 'method="post"' in html_of(widget) else [script(src=CHANNEL_JS_URL)]
+    return _wrap_get(div(*parts, className="wrap"), *client, flash=flash)
 
 
 def _pulseboard(*, room: str = "overview", flash: str = ""):
@@ -280,7 +282,12 @@ def _pulseboard(*, room: str = "overview", flash: str = ""):
         from ux_compose import p as p_tag
 
         flash_nodes = [p_tag(flash, className="status status-ok", role="status")]
-    return DOCUMENT(stage, *flash_nodes)
+    return DOCUMENT(
+        stage,
+        *flash_nodes,
+        script(src=CHANNEL_JS_URL),
+        script(src="/pulseboard/static/pulseboard.js"),
+    )
 
 
 def _shop(*, flash: str = "") -> str:

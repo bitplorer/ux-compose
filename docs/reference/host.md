@@ -517,7 +517,8 @@ Every request has a subject, and every page Cap is minted for it
   Channel principal carries the user as its `user_id` claim, which an audit
   record names. `sign_out()` deletes the record and calls
   `ch.revoke_subject(subject, for_good=True)`. HTML pages of a signed-in visitor
-  go out with `Cache-Control: no-store`, unless they set their own.
+  go out with `Cache-Control: no-store`, unless they set their own; a page with
+  Caps always has `private, no-store`.
 - **Logged in by the host:** `scope["user"].identity` when `scope["user"].is_authenticated`
   (Starlette `AuthenticationMiddleware`, the identity port). It wins over the
   cookie. Add it before

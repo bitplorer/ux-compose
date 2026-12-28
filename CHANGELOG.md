@@ -325,6 +325,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `post_form` refuses a second action button. Without the script every button sent the
   first one's action. Put the second action in its own `act(...)`.
 - `use_channel()` again with the same `channel_settings=` is no longer refused when ux-channel spells a value its own way, such as `{"cek": " Require "}`.
+- `uxcompose serve dev` gives your actions new code. After a save an action ran
+  its old code, and nothing said so. Now a new Channel worker takes over when
+  nothing is open, and the stored state stays. A call, a stream or an action
+  that is open is not ended: the terminal and the page say that clicks still
+  run the old code. Code that does not start leaves the old worker up, and the
+  page shows the error with its file and line.
+- `uxcompose serve restart-channel` keeps the stored state; `--fresh` clears
+  it. It reports success only when the new worker answers, and says why when it
+  does not start. It reported success before the worker was up.
+- The bar "waiting for ui worker" also appears when the page's code has an
+  error. The page waited for it only after the worker was back.
 
 ### Fixed
 

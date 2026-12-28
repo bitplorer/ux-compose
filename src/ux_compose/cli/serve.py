@@ -47,11 +47,11 @@ def _serve_help() -> None:
     print("                      [--reload-dir PATH ...] [--tunnel none|ngrok|cloudflare]")
     print("                      [--allow-host NAME ...]")
     print("  uxcompose serve prod [app:asgi] [--host 0.0.0.0] [--port 8080]")
-    print("  uxcompose serve restart-channel")
+    print("  uxcompose serve restart-channel [--fresh]")
     print("")
     print("  dev              origin + ui worker + channel worker + CSS watch")
     print("  prod             clocks hard off (local prod-like run; deploy still uses uvicorn)")
-    print("  restart-channel  one-shot: drop Channel RAM in a running serve dev")
+    print("  restart-channel  one-shot: a new Channel worker in a running serve dev")
 
 
 def main(argv: list[str]) -> int:
@@ -71,11 +71,11 @@ def main(argv: list[str]) -> int:
 
     if mode == "restart-channel":
         if rest and rest[0] in ("-h", "--help"):
-            print("uxcompose serve restart-channel")
-            print("  one-shot Channel RAM drop for a running serve dev in this directory")
-            print("  does not change the next *.py save")
+            print("uxcompose serve restart-channel [--fresh]")
+            print("  one-shot: a new Channel worker for a running serve dev in this directory")
+            print("  ends open calls and streams; the stored state stays, --fresh clears it")
             return 0
-        if rest:
+        if rest not in ([], ["--fresh"]):
             print(
                 "serve restart-channel does not accept "
                 + " ".join(rest)
@@ -85,7 +85,7 @@ def main(argv: list[str]) -> int:
             return 2
         from ux_compose.cli.serve_restart import restart_channel
 
-        return restart_channel()
+        return restart_channel(fresh=bool(rest))
 
     p = argparse.ArgumentParser(prog=f"uxcompose serve {mode}", add_help=True)
     p.add_argument("app", nargs="?", default="app:asgi")

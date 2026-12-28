@@ -23,12 +23,17 @@ import hashlib
 import hmac
 import json
 import os
+import weakref
+from collections.abc import Callable
 from contextlib import contextmanager
 from typing import Any, Iterator
 from urllib.parse import unquote
 
 from ux_compose import visitor
 from ux_compose.component import painting_for
+
+
+_channels: weakref.WeakSet[Any] = weakref.WeakSet()  # those of this process
 
 
 def _is_asgi_app(obj: Any) -> bool:
@@ -59,6 +64,21 @@ def _bridge(behavior: Any, channel: Any) -> None:
     from ux_compose.wire.caps import bridge_actions
 
     bridge_actions(behavior, channel)
+    _channels.add(channel)
+
+
+def count_actions() -> Callable[[], int]:
+    """From now on: how many actions run in this process, also when their request has ended.
+
+    The Channel counts them for ``max_in_flight``: an action keeps its slot until its end.
+    """
+    from ux_channel.security.bulkhead import install_bulkhead
+
+    slots = [
+        getattr(ch.registry, "_bulkhead", None) or install_bulkhead(ch.registry, max_in_flight=2**31 - 1)
+        for ch in _channels
+    ]
+    return lambda: sum(each.stats()["in_flight"] for each in slots)
 
 
 def visitor_key(channel: Any) -> bytes:

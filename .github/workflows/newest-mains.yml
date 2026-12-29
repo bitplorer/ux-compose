@@ -43,6 +43,7 @@ jobs:
           for lib in ux-*; do
             echo "- $lib $(git -C "$lib" log -1 --format='%H %cs %s')"
           done | tee -a "$GITHUB_STEP_SUMMARY"
+      # An override replaces the whole line, so it names the extras too.
       - name: Install them together, each pin replaced by the clone
         run: |
           cat > newest.txt <<END
@@ -51,7 +52,7 @@ jobs:
           ux-channel[asgi] @ file://$PWD/ux-channel/python
           ux-behavior @ file://$PWD/ux-behavior
           ux-motion @ file://$PWD/ux-motion
-          ux-compose @ file://$PWD/ux-compose
+          ux-compose[dev] @ file://$PWD/ux-compose
           END
           uv venv "$RUNNER_TEMP/venv" --python "$(python -c 'import sys; print(sys.executable)')"
           uv pip install --python "$RUNNER_TEMP/venv" --exclude-newer "$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)" \

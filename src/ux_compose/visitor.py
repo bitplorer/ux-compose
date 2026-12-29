@@ -135,8 +135,8 @@ def _address(scope: Mapping[str, Any]) -> Optional[str]:
         return None
     path = (scope.get("raw_path") or quote(scope.get("path", "/")).encode()).decode("latin-1")
     query = (scope.get("query_string") or b"").decode("latin-1")
-    # Every Cap of the page carries it.
-    return f"{path}?{query}" if query and len(query) < 500 else path
+    # Every Cap of the page carries it, so a long one is left out: first the query, then all of it.
+    return next((a for a in ((f"{path}?{query}" if query else path), path) if len(a) < 500), None)
 
 
 def current_subject() -> Optional[str]:

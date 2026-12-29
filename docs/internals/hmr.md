@@ -140,7 +140,7 @@ a missing or stale pidfile, or no answer → exit 1. Extra flags → exit 2.
 `hmr.py` does not watch files and does not spawn Tailwind.
 HTML insert is `HmrClientMiddleware`, not `Document.use`.
 `WebAssets.mount_css` answers HEAD with `ETag` + `Last-Modified`: Starlette
-`StaticFiles` on both hosts, `assets.py` `_StaticDirASGI` around any other callable.
+`StaticFiles` on both hosts, and around any other callable.
 
 CSS writes are excluded from the ui reloader (`*.css`, `assets/*`).
 Install `watchfiles` or uvicorn may ignore those excludes.

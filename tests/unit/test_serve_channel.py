@@ -163,12 +163,22 @@ def test_a_first_start_that_failed_waits_for_the_repair(worker, repair):
     worker.up = False
     worker.keeper.started({}, "ImportError: missing", {app: serve_channel._digest(app)})
     assert "ImportError: missing. Clicks fail until it does." in worker.gate.note
+    assert worker.gate.enter() is None
     for _ in range(3):
         worker.keeper.tick()
     assert worker.swaps == []  # nothing was saved
     (worker.root / repair).write_text("n = 22\n", encoding="utf-8")
     for _ in range(3):
         worker.keeper.tick()
+    assert worker.swaps == [False] and worker.gate.note == ""
+    assert worker.gate.enter()
+
+
+def test_open_calls_do_not_keep_a_dead_worker(worker):
+    worker.keeper.tick()
+    assert worker.gate.enter()  # on POSIX it waits in the socket that origin holds
+    worker.up = False
+    worker.keeper.tick()
     assert worker.swaps == [False] and worker.gate.note == ""
 
 
@@ -427,6 +437,27 @@ def test_a_click_waits_for_the_new_worker(monkeypatch):
     late = client.post("/ux-channel/action")
     assert late.status_code == 503 and "did not run" in late.text
     assert client.get("/hello").status_code == 200  # pages do not wait for the Channel
+
+
+def test_without_a_worker_origin_answers_itself(monkeypatch):
+    gate = Gate()
+    gate.missing = True
+    asked = []
+
+    async def answer(self, request):
+        asked.append(request.url.path)
+        return httpx.Response(200)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answer)
+    monkeypatch.setattr(gate, "WAIT_S", 1e9, raising=False)  # it does not wait for a worker
+    client = TestClient(_origin(gate))
+    click = client.post("/ux-channel/action")
+    assert click.status_code == 503 and "did not run" in click.text
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ux-channel/ws"):
+            pass
+    assert client.get("/hello").status_code == 200
+    assert asked == ["/hello"]
 
 
 @pytest.mark.parametrize("left", [False, True])

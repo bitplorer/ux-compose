@@ -84,6 +84,21 @@ def _wait(fn, timeout: float, what: str, log: Path, proc: subprocess.Popen):
     pytest.fail(f"{what} within {timeout}s\n{log.read_text(errors='replace')}")
 
 
+@contextmanager
+def _taken(port: int, log: Path, proc: subprocess.Popen):
+    """Another program has the port, from the moment it is free."""
+    with socket.socket() as other:
+        def bound() -> bool:
+            try:
+                other.bind(("127.0.0.1", port))
+            except OSError:
+                return False
+            return True
+
+        _wait(bound, HANG, "the free port", log, proc)
+        yield
+
+
 def _start(tmp_path: Path, change=lambda root: None):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
     change(root)
@@ -230,13 +245,20 @@ def test_a_broken_first_start_is_repaired_and_a_dead_channel_comes_back(tmp_path
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=HANG) as client:
             reason = "The new code does not start. NameError"
             _wait(lambda: reason in log.read_text(errors="replace"), HANG, "the reason", log, proc)
+            script = "/ux-channel/static/ux-channel.js"
+            _wait(lambda: client.get(script).status_code == 503, HANG, "an answer of origin", log, proc)
             (root / "routes" / "hello.py").write_text(good[0], encoding="utf-8")
             _wait(lambda: client.get("/hello").status_code == 200, HANG, "the repaired page", log, proc)
             _wait(channels, HANG, "the Channel", log, proc)
 
             os.kill(channels()[0], signal.SIGTERM)
+            if WINDOWS:  # elsewhere origin holds the port
+                with _taken(_ports(log)[0][1], log, proc):
+                    waits = "The new worker starts when it is free"
+                    _wait(lambda: waits in log.read_text(errors="replace"), HANG, "the wait", log, proc)
+                    assert len(channels()) == 1
             _wait(lambda: len(channels()) == 2, HANG, "the Channel again", log, proc)
-            assert client.get("/ux-channel/static/ux-channel.js").status_code == 200
+            assert client.get(script).status_code == 200
     finally:
         stopped = _stop(proc)
     assert stopped, f"serve dev did not stop\n{log.read_text(errors='replace')}"

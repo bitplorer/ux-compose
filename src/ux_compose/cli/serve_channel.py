@@ -250,7 +250,8 @@ class Standby:
 
 
 class Gate:
-    """Requests to the Channel, counted. While it is shut they wait for the new worker."""
+    """Requests to the Channel, counted. While it is shut they wait for the new worker.
+    With ``missing`` there is no worker and none starts: nothing waits, and nothing asks its port."""
 
     WAIT_S = 60.0
 
@@ -258,12 +259,16 @@ class Gate:
         self._lock = threading.Lock()
         self._shut = False
         self._open = 0
+        self.missing = False
         self.note = ""  # what the page shows
 
-    def enter(self) -> bool:
+    def enter(self) -> bool | None:
+        """False: wait for the new worker. None: there is none."""
         with self._lock:
             if self._shut:
                 return False
+            if self.missing:
+                return None
             self._open += 1
             return True
 
@@ -361,7 +366,7 @@ class ChannelKeeper:
             return
         if now == self.tried and all(_digest(path) == ran for path, ran in self.failed.items()):
             return
-        if not self.gate.shut(only_idle=True):
+        if not self.gate.shut(only_idle=self.alive()):  # what is open at a dead worker waits for the new one
             self._stays_old(now)
             return
         try:
@@ -392,6 +397,7 @@ class ChannelKeeper:
         if error and ran and not self.alive():  # no other worker says what to look at
             self.loaded, now = dict(ran), changes(ran, self.roots)
         self.tried, self.failed = (now, ran) if error else (None, {})
+        self.gate.missing = bool(error) and not self.alive()
         if error:
             rest = "Clicks still run the old code." if self.alive() else "Clicks fail until it does."
             error = f"The new code does not start. {error}. {rest}"

@@ -226,7 +226,7 @@ def make_origin_asgi(
             yield True
             return
         end = time.monotonic() + gate.WAIT_S
-        while not (entered := gate.enter()) and time.monotonic() < end:
+        while (entered := gate.enter()) is False and time.monotonic() < end:
             await asyncio.sleep(0.05)
         try:
             yield entered
@@ -322,7 +322,7 @@ def make_origin_asgi(
         async with AsyncExitStack() as held:
             try:
                 if not await held.enter_async_context(counted(request)):
-                    raise httpx.ConnectTimeout("the new worker did not come")
+                    raise httpx.ConnectTimeout("no worker")
                 client = await held.enter_async_context(
                     httpx.AsyncClient(transport=wait, timeout=answer_limit_s, follow_redirects=False)
                 )
@@ -758,6 +758,15 @@ def listen_loopback() -> socket.socket:
     return sock
 
 
+def _port_free(port: int) -> bool:
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+        return True
+
+
 def worker_bind(sock: socket.socket) -> tuple[list[str], tuple[int, ...]]:
     """uvicorn bind args and ``pass_fds`` for the worker on ``sock``.
 
@@ -770,8 +779,8 @@ def worker_bind(sock: socket.socket) -> tuple[list[str], tuple[int, ...]]:
     # shortcut: the port is free from this close until uvicorn binds, and
     # the channel port again on every restart-channel (stop, then respawn).
     # Another process can take it then; worker_state refuses to route to
-    # it. Upgrade if uvicorn grows a Windows socket handoff (its --fd
-    # assumes an inherited POSIX fd).
+    # it, and a restart waits until it is free. Upgrade if uvicorn grows a
+    # Windows socket handoff (its --fd assumes an inherited POSIX fd).
     sock.close()
     return ["--host", "127.0.0.1", "--port", str(port)], ()
 
@@ -822,6 +831,7 @@ def channel_worker():
 
 
 _PORT_TAKEN = "serve-dev: another process took the {} worker port {} before it bound; not routing to it"
+_PORT_WAIT = "serve-dev: another program has the channel worker port {}. The new worker starts when it is free"
 
 
 def _note_slow(what: str, started: float) -> float:
@@ -998,6 +1008,9 @@ def run(
             if time.monotonic() > notice:
                 notice = _note_slow("channel worker (restart)", started)
 
+        def taken() -> bool:
+            return not channel_fds and not _port_free(channel_port)  # with fds, origin holds the port
+
         try:
             with Standby(worker_key) as standby:
                 with spawn_lock:
@@ -1027,15 +1040,23 @@ def run(
                 # Again: a call that was open in the old worker may have written.
                 if fresh and not clear_shared_state():
                     print(f"serve-dev: {not_cleared}", file=sys.stderr, flush=True)
-                standby.go()
+                if taken():
+                    print(_PORT_WAIT.format(channel_port), file=sys.stderr, flush=True)
+                while taken() and new.poll() is None and not stopping.is_set():
+                    tick()
+                    time.sleep(0.15)
+                if new.poll() is None:
+                    standby.go()
             while not stopping.is_set():
                 if new.poll() is not None:
+                    if taken():  # between the look and its bind
+                        return _swap_channel(False)
                     return f"It ended with exit code {new.returncode}: look at the terminal", ran
                 state = worker_state(channel_port, worker_key)
                 if state == "ours":
                     print(f"serve-dev: channel worker restarted {channel_url} (pid {new.pid})", flush=True)
                     return "", ran
-                if state == "foreign":
+                if state == "foreign" and channel_fds:
                     return _PORT_TAKEN.format("channel", channel_port), ran
                 tick()
                 time.sleep(0.15)

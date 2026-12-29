@@ -8,7 +8,7 @@ VENV  ?= /tmp/ux314venv
 UX_BEHAVIOR_SHA = 81516d82cd85b695f27016c88878120c833f6bc3
 UX_MOTION_SHA = b190eea81469e5dba5465acfb3aeee9ea974ac91
 UX_CHANNEL_SHA = 851f59a89554796fd04c39abc313cebc788fdf95
-UX_DOM_SHA = 334ed9832087ac6e55a7b19dcbbfaf0218161122
+UX_DOM_SHA = 6f56db795db080f12205a775f6efe588cff8d934
 
 .PHONY: test test-matrix coverage test314 venv314 specialists examples doctor shop studio pulse pulseboard nook test-cto test-cto-fragment-law cek-repro-morph-shell
 

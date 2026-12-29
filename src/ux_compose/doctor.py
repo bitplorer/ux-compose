@@ -353,6 +353,28 @@ def _call_name(node: ast.expr) -> str:
     return getattr(node, "attr", getattr(node, "id", ""))
 
 
+def components_dir() -> Path | None:
+    """The folder of the installed ux-components, or None. Runs nothing of it."""
+    spec = find_spec("ux_components")
+    return Path(spec.origin).parent if spec and spec.origin else None
+
+
+def imports_components(root: str | Path) -> bool:
+    """Does a file of the app import ux_components, in any form and at any depth?"""
+    for path in _walk_py(Path(root)):
+        try:
+            tree = ast.parse(path.read_bytes())
+        except Exception:
+            continue  # scan_isolation says so
+        for node in ast.walk(tree):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module or ""]
+            if any(name.split(".")[0] == "ux_components" for name in names):
+                return True
+    return False
+
+
 def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
     """Teach: a component belongs into the ``content()`` of one panel.
 
@@ -360,8 +382,7 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
     class name. Not seen: a name that two files define, what ``content()`` gets from a
     variable or a helper, and an imported component while ux-components is not installed.
     """
-    spec = find_spec("ux_components")  # finds the folder, runs nothing
-    kit = Path(spec.origin).parent if spec and spec.origin else None
+    kit = components_dir()
     bases: dict[str, set[str]] = {}
     defined_in: dict[str, set[Path]] = {}
     live: set[str] = set()  # has state or actions

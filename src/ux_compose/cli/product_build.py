@@ -158,6 +158,7 @@ def run_product_build(
     from ux_compose.tailwind import (
         TailwindIntegrityError,
         argv_with_io,
+        css_entry,
         discover_css_io,
         resolve_tailwind,
     )
@@ -200,13 +201,14 @@ def run_product_build(
             output_css.parent.mkdir(parents=True, exist_ok=True)
             try:
                 hit = resolve_tailwind(cwd=root, ensure=True)
-            except (TailwindIntegrityError, FileNotFoundError) as exc:
+                entry = css_entry(root, input_css)
+            except (TailwindIntegrityError, FileNotFoundError, ValueError) as exc:
                 report.steps.append(BuildStep("tailwind", False, str(exc)))
             else:
                 use_minify = bool(minify) and not watch
                 cmd = argv_with_io(
                     hit.argv,
-                    input_css=input_css,
+                    input_css=entry,
                     output_css=output_css,
                     minify=use_minify,
                     watch=bool(watch) and not use_minify,
@@ -352,14 +354,15 @@ def _tailwind_env(root: Path) -> dict[str, str]:
 
 def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -> BuildStep:
     """Is ``output.css`` what ``uxcompose build`` would write now? Compiles to a temp file."""
-    from ux_compose.tailwind import TailwindIntegrityError, argv_with_io, resolve_tailwind
+    from ux_compose.tailwind import TailwindIntegrityError, argv_with_io, css_entry, resolve_tailwind
 
     rel = output_css.relative_to(root).as_posix()
     if not output_css.is_file():
         return BuildStep("tailwind", False, f"{rel} missing — run uxcompose build")
     try:
         hit = resolve_tailwind(cwd=root, read_only=True)
-    except (TailwindIntegrityError, FileNotFoundError) as exc:
+        entry = css_entry(root, input_css)
+    except (TailwindIntegrityError, FileNotFoundError, ValueError) as exc:
         return BuildStep("tailwind", False, str(exc))
     if hit is None:
         return BuildStep(
@@ -370,7 +373,7 @@ def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -
         )
     with tempfile.TemporaryDirectory(prefix="uxcompose-check-") as tmp:
         fresh = Path(tmp) / output_css.name
-        cmd = argv_with_io(hit.argv, input_css=input_css, output_css=fresh, minify=minify)
+        cmd = argv_with_io(hit.argv, input_css=entry, output_css=fresh, minify=minify)
         try:
             proc = subprocess.run(
                 cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",

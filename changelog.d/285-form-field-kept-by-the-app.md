@@ -1,0 +1,1 @@
+- A form field that an app creates once and passes to `post_form` for every visitor no longer keeps the text and the error of a refused form, which the next visitor then saw (#285).

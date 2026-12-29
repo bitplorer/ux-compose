@@ -16,6 +16,7 @@ from ux_compose import (
     raw,
     span,
 )
+from ux_dom.response import sanitize_html
 
 
 def _component(tree, name="box"):
@@ -52,14 +53,21 @@ def test_an_update_reaches_a_component_whose_author_gave_no_id():
     [
         lambda self: div("x", id="box"),
         lambda self: div(p("title"), div("x", id="box")),
-        lambda self: div(raw('<p id="box">x</p>')),
-        lambda self: div(raw("<p id='box'>x</p>")),
     ],
-    ids=["outer", "a tag in it", "markup in it", "markup, single quotes"],
+    ids=["outer", "a tag in it"],
 )
 def test_an_id_that_is_there_is_not_written_twice(tree):
     html = _html(tree)
     assert html.count("id=") == 1
+
+
+@pytest.mark.parametrize(
+    "written",
+    [lambda: p("a comment: id=box , nice"), lambda: raw(sanitize_html('<p id="box">hi</p>')), lambda: raw('<p id="box">x</p>')],
+    ids=["text", "cleaned markup", "markup"],
+)
+def test_text_and_markup_do_not_decide_about_the_id(written):
+    assert _html(lambda self: div(written())).startswith('<div id="box">')
 
 
 def test_an_id_that_only_starts_alike_does_not_count():

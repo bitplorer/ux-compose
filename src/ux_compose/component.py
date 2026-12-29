@@ -19,7 +19,6 @@ import copy
 import functools
 import inspect
 import logging
-import re
 import weakref
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -79,6 +78,7 @@ class Component(_BehaviorComponent):
           return div(h1(self.count))
 
       The outer tag gets ``id=self.id``, unless a tag in it has that id: an update replaces that one.
+      Return a new tag each time, not one that is kept.
 
     - @action(caps=...) methods return None | list[Op] | Result
     - control() via helpers for progressive attrs
@@ -295,10 +295,10 @@ def _with_id(inst: Any, node: Any) -> Any:
 
 
 def _has_id(node: Any, cid: str) -> bool:
-    if isinstance(node, _dom_tag) and not hasattr(node, "text"):
-        return node.attributes.get("id") == cid or any(_has_id(child, cid) for child in node.children)
-    markup = getattr(node, "text", node)  # raw(...), or a plain text
-    return re.search(rf"""\bid=["']?{re.escape(cid)}["'\s>]""", str(markup)) is not None
+    # Real tags only: a text or raw markup may come from a visitor.
+    return isinstance(node, _dom_tag) and (
+        node.attributes.get("id") == cid or any(_has_id(child, cid) for child in node.children)
+    )
 
 
 def _bind_render(fn):

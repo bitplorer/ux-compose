@@ -79,6 +79,14 @@ dev = [
     # why: dev/test only. Shuffles test order so the host import-cache leak
     #      between temporary packages fails in CI, not only on a reviewer machine.
     "pytest-randomly==5.0.0",
+    # Dependency intake
+    # name: fakeredis (brings redis)
+    # version: >=2.39
+    # licence: BSD-3-Clause
+    # maintenance: cunla (https://github.com/cunla/fakeredis-py)
+    # why: dev/test only. Two workers that write one sign-in record at once, on
+    #      Channel's Redis store without a server; Channel's own tests use it too.
+    "fakeredis>=2.39",
 ]
 
 [project.scripts]

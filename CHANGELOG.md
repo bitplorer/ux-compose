@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- `sign_out_everywhere(user.id)` ends every sign-in of a user, for a changed or stolen
+  password: cookies, buttons, tickets and open connections (#247). A login that is
+  under way with the old password is refused. A user has 50 sign-ins at most.
 - A sign-in has a cookie of its own, `uxc_sign_in_...`, beside the one of the
   anonymous visitor. A page that loads slowly can no longer sign its visitor out (#243).
 - **Breaking:** the kit Login signs a visitor in for the whole app, and out

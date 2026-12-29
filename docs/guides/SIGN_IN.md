@@ -3,12 +3,13 @@
 > **Diátaxis:** how-to · **Layer:** ux-compose
 > Path: [PATH.md](PATH.md) · Map: [../INDEX.md](../INDEX.md)
 
-Three functions from `ux_compose` cover it:
+Four functions from `ux_compose` cover it:
 
 | Function | What it does |
 |----------|--------------|
 | `return sign_in(user.id)` | In an action, after you checked the password. Loads the page again, or `to="/desk"` |
 | `return sign_out()` | In an action |
+| `sign_out_everywhere(user.id)` | In an action: ends every sign-in of that user, in every browser. For a [new password](#4-a-new-password) |
 | `current_user()` | In a page or an action: the id you gave to `sign_in`, or `None` |
 
 ux-compose keeps who is signed in. You keep the users and their passwords.
@@ -163,6 +164,22 @@ Check `current_user()` in the page and in every action that needs a user. What
 one user may see or change is your rule: look it up by that id, never by an id
 from the browser.
 
+## 4. A new password
+
+Whoever knew the old password may still be signed in somewhere. In the action that changes it:
+
+```text
+save_password(user.id, new)          # yours, and first
+sign_out_everywhere(user.id)
+return sign_in(user.id)              # this browser stays signed in
+```
+
+Without the last line, `return sign_out_everywhere(user.id)` signs this browser out too.
+Save first: a login that is under way with the old password is refused with "Please sign in
+again", and one that begins after the call must meet the new password. An admin can call it
+for somebody else and stays signed in. A stolen password needs a new password as
+well, or the thief signs in again.
+
 ## What happens
 
 - **At a sign-in and a sign-out** the visitor gets a new id. Its `MorphState`
@@ -178,17 +195,27 @@ from the browser.
   `channel_settings=`, in seconds; `0` turns this off).
 - **The browser** gets a cookie of its own for the sign-in, which scripts cannot read. Over https it is
   `Secure` and for this host only, so use https in production.
+- **After `sign_out_everywhere`** no request of those sign-ins gets in any more, from one
+  moment to the next. Their open connections close, on another worker within 20 seconds.
+  If only the closing fails, the action still succeeds and the log has an error: the next sign-in
+  or sign-out of that user tries again. Until then an open page can go on receiving
+  what it had subscribed to. No clock ends that: only the page, the network or a
+  restart of the worker does. A ticket it holds opens a new connection for at most
+  5 minutes (`push_ticket_max_age`).
+- **One user** has 50 sign-ins at most. One more ends the one that was not used for the longest time.
 - **If the store cannot be reached**, a signed-in visitor gets "Please try again
   in a moment" (503) and stays signed in.
 - **With more than one worker** set `REDIS_URL`. Without it each worker keeps its
   own sign-ins, and the start says "kept in this process only: … state".
+  Keep the clocks of your servers in time: if one is a second ahead, a login that it
+  began up to a second before a `sign_out_everywhere` elsewhere still gets in.
 
-`sign_in` and `sign_out` need the request of an action that a page runs. In a
+`sign_in` and the two `sign_out` functions need the request of an action that a page runs. In a
 script, a test without a request or a WebSocket they raise.
 
 ## Your own sign-in instead
 
 If the host already signs users in with Starlette's `AuthenticationMiddleware`,
-`current_user()` gives its `scope["user"].identity`. `sign_in` and `sign_out` then
+`current_user()` gives its `scope["user"].identity`. The three others then
 always raise, because only one place can decide. See
 [Visitor identity](../reference/host.md#visitor-identity).

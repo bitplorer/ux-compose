@@ -1,0 +1,6 @@
+- ux-channel @ `8eb3a23`, ux-behavior @ `f84e73c` and ux-dom @ `97b46e5`. **Breaking** where marked; more in their `changelog.d`.
+  - ux-channel: **Security, breaking:** `/metrics`, `/rtc/metrics`, `/dx` and `/version` ask for the `trace_token`, and answer 401 when none is set; only development needs none. `/ready` answers only `ok` and `status` (ux-channel #417, #400).
+  - ux-channel: **Breaking:** the setting `webrtc_require_origin` is gone, the Origin is always checked. The room routes answer errors as `{code, message}` (ux-channel #400). In the Prometheus text a timing is `_sum` and `_count`, `_avg` is gone (ux-channel #419). `observability_after_hook` takes the registry first (ux-channel #425).
+  - ux-channel: **Breaking:** `__` and `_dot_` in `data_*`, `aria_*` and `hx_*` keywords are `:` and `.`, as in ux-dom (ux-channel #423).
+  - ux-channel: an add-on has `add_socket`, tickets of its own that a revoke ends, `registry.keep` and more helpers (ux-channel #400). Caller text in the log is escaped and cut (ux-channel #425).
+  - ux-dom: **Breaking:** words of Alpine and Vue are read only in `x_*` and `v_*` names: `data_transition_enter` is `data-transition-enter` (ux-dom #169).

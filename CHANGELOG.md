@@ -379,7 +379,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#252). With `host="asgi"` such a route made GET a 405. Both hosts now answer the
   same: HEAD on a page is a 200 (it was a 405 with `host="fastapi"`), another method on
   a page is a 405 (it was a 404 with `host="asgi"`), and the `Allow` of a 405 names
-  every method that something on the path takes.
+  every method that something on the path takes. Where a route of yours answers GET, the
+  page does not answer HEAD.
 - Every button of the example apps sends its click once, to a route that exists
   (#222). In the Atelier studio they did nothing (404), and in Pulseboard each
   click ran its action twice. `pulseboard.js` now only applies the theme.

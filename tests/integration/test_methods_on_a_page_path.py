@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import Depends, FastAPI, HTTPException
 from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
 from ux_dom import Csp, Document
@@ -22,8 +23,8 @@ class Ticks(Component):
 METHODS = "GET HEAD POST PUT OPTIONS".split()
 
 
-@pytest.fixture(params=[("fastapi", "null"), ("fastapi", "auto"), ("asgi", "null"), ("asgi", "auto")], ids="-".join)
-def site(request, tmp_path, monkeypatch):
+@pytest.fixture
+def shop(tmp_path, monkeypatch):
     for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UXCOMPOSE_STATE_STORE", "DEBUG"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
@@ -31,9 +32,14 @@ def site(request, tmp_path, monkeypatch):
     routes.mkdir(parents=True)
     (routes / "login.py").write_text(PAGE, encoding="utf-8")
     (routes / "ticks.py").write_text(STREAM, encoding="utf-8")
+    return routes.parent
+
+
+@pytest.fixture(params=[("fastapi", "null"), ("fastapi", "auto"), ("asgi", "null"), ("asgi", "auto")], ids="-".join)
+def site(request, shop):
     host, live = request.param
     document = Document(head=[], body=[], ensure_csrf_token=False).use(Csp.prod())
-    return build(routes.parent, name="shop", host=host, live=live, document=document)
+    return build(shop, name="shop", host=host, live=live, document=document)
 
 
 def endpoint(name):
@@ -81,6 +87,41 @@ def test_a_path_without_a_page(site):
 def test_head_of_a_stream_without_an_end(site):
     answer = TestClient(site.asgi).head("/ticks")
     assert (answer.status_code, answer.headers["content-type"], answer.content) == (200, "text/html; charset=utf-8", b"")
+
+
+@pytest.mark.parametrize("path", ["/login", "/{name}"])
+@pytest.mark.parametrize("host", ["fastapi", "asgi"])
+def test_head_does_not_pass_a_guarded_get_route(shop, host, path):
+    """FastAPI's GET routes do not take HEAD, so it must not fall through to the page."""
+
+    def refuse():
+        raise HTTPException(401)
+
+    def guard(app):
+        app.get(path, dependencies=[Depends(refuse)])(lambda: "own")
+
+    own = None
+    if host == "fastapi":  # there the first route on the path wins
+        own = FastAPI()
+        guard(own)
+    asgi = build(shop, name="shop", host=host, live="auto", asgi_app=own).asgi
+    if host == "asgi":
+        guard(asgi)
+    asgi.add_route(path, endpoint("POST"), methods=["POST"])
+    http = TestClient(asgi)
+    answers = {method: http.request(method, "/login") for method in METHODS}
+    no = (405, "GET, POST")
+    assert {m: (r.status_code, r.headers.get("allow", "")) for m, r in answers.items()} == {
+        "GET": (401, ""), "HEAD": no, "POST": (200, ""), "PUT": no, "OPTIONS": no,
+    }
+
+
+def test_a_get_route_after_the_page_changes_nothing(shop):
+    asgi = build(shop, name="shop", host="fastapi", live="null").asgi
+    asgi.get("/login")(lambda: "own")
+    http = TestClient(asgi)
+    assert "<p>page</p>" in http.get("/login").text
+    assert http.head("/login").status_code == 200
 
 
 def test_the_cross_site_check_of_a_route_stays(site):

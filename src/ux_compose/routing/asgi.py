@@ -83,15 +83,20 @@ def match_record(
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 
 
-def route_methods(routes: list, scope: dict) -> list[str]:
-    """The methods that a route takes on this path."""
+def route_for(routes: list, scope: dict, method: str) -> Any:
+    """The first route that takes ``method`` on this path."""
     from starlette.routing import Match
 
-    return [m for m in METHODS if any(r.matches({**scope, "method": m})[0] is Match.FULL for r in routes)]
+    return next((r for r in routes if r.matches({**scope, "method": method})[0] is Match.FULL), None)
 
 
-def answer_other_methods(router: Any, answer: Callable) -> None:
-    """``answer`` instead of the router's 405, which knows only the first route on the path."""
+def route_methods(routes: list, scope: dict) -> set[str]:
+    """The methods that a route takes on this path."""
+    return {m for m in METHODS if route_for(routes, scope, m) is not None}
+
+
+def answer_other_methods(router: Any, answer: Callable, also: Callable[[dict], bool] = lambda scope: False) -> None:
+    """``answer`` instead of the router's 405, which knows only the first route on the path; ``also`` where it is true."""
     from starlette.routing import Match
 
     inner = router.middleware_stack
@@ -99,7 +104,7 @@ def answer_other_methods(router: Any, answer: Callable) -> None:
     async def app(scope: dict, receive: Callable, send: Callable) -> None:
         found = {r.matches(dict(scope))[0] for r in router.routes} if scope["type"] == "http" else ()
         only_partial = Match.PARTIAL in found and Match.FULL not in found
-        await (answer if only_partial else inner)(scope, receive, send)
+        await (answer if only_partial or found and also(scope) else inner)(scope, receive, send)
 
     router.middleware_stack = app
 
@@ -280,9 +285,11 @@ class DirectoryASGI:
         method = scope.get("method", "GET")
         path = scope["path"]
         hit = match_record(self._records, method, path)
-        if hit is None:
-            allow = set(route_methods(self._routes, scope)) if self._routes else set()
-            if match_record(self._records, "GET", path):
+        # Where a route answers GET, HEAD of the page would go past what guards that route.
+        own_get = route_for(self._routes, scope, "GET") is not None if self._routes else False
+        if hit is None or own_get:
+            allow = route_methods(self._routes, scope) if self._routes else set()
+            if not own_get and match_record(self._records, "GET", path):
                 allow |= {"GET", "HEAD"}
             exact = path.rstrip("/")
             if not allow and exact != path and match_record(self._records, "GET", exact):

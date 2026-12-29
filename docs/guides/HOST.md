@@ -106,7 +106,8 @@ class Health:
 
 Page units stay `render()`. Extra endpoints are ordinary FastAPI routes on the
 same process `build()` returned. A route may have the path of a page: the page
-answers GET and HEAD, the route its own methods.
+answers GET and HEAD, the route its own methods. Where the route answers GET, the
+page does not answer HEAD either.
 
 ```python
 app, asgi, bundle = build(PACKAGE, document=document)

@@ -23,7 +23,7 @@ import inspect
 import logging
 from typing import Any, Callable, Optional
 
-from ux_compose.routing.asgi import answer_other_methods, route_methods
+from ux_compose.routing.asgi import answer_other_methods, route_for, route_methods
 from ux_compose.routing.core import (
     DirectoryRoutes,
     apply_html_document,
@@ -224,11 +224,20 @@ def bind(
         router.add_api_route(rec.path, endpoint, methods=["HEAD"], name=rec.name, include_in_schema=False)
     if not hasattr(asgi, "include_router"):
         raise TypeError("asgi_app must support include_router (FastAPI/Starlette)")
+    routes = asgi.router.routes
+    before = len(routes)
     asgi.include_router(router, prefix=prefix)
+    pages = {id(route) for route in routes[before:]}
+
+    def head_passes_a_route(scope) -> bool:
+        """HEAD would reach a page where a route of the app answers GET, past what guards that route."""
+        return id(route_for(routes, scope, "HEAD")) in pages and id(route_for(routes, scope, "GET")) not in pages
 
     async def refuse(scope, receive, send):
-        allow = ", ".join(sorted(route_methods(asgi.router.routes, scope)))
-        raise HTTPException(405, headers={"Allow": allow})
+        allow = route_methods(routes, scope) - ({"HEAD"} if head_passes_a_route(scope) else set())
+        raise HTTPException(405, headers={"Allow": ", ".join(sorted(allow))})
 
-    answer_other_methods(asgi.router, refuse)
+    answer_other_methods(
+        asgi.router, refuse, also=lambda scope: scope["method"] == "HEAD" and head_passes_a_route(scope)
+    )
     return router

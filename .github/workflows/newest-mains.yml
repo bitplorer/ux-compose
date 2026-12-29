@@ -8,6 +8,8 @@ on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+  push:
+    branches: [try/newest-mains]
 
 permissions:
   contents: read

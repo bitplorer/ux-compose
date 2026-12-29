@@ -15,12 +15,14 @@ from ux_compose import (
     App,
     Component,
     MorphState,
+    RefState,
     ValidationError,
     action,
     bind,
     button,
     div,
     input_,
+    p,
     post_form,
     update_with,
 )
@@ -153,3 +155,40 @@ def test_text_is_escaped_and_a_node_is_not():
     app.add(Picker(extra="<b>x</b>"))
     assert "&lt;b&gt;x&lt;/b&gt;" in app.behavior.get("picker").__render__()
     assert '<input name="q"' in Picker(extra=input_(name="q")).__render__()
+
+
+class Notes(Component):
+    """Each kind of state, changed by an action that has no mark for it."""
+
+    id = "notes"
+    mine = MorphState(())
+    hits = RefState(())
+    board = RefState((), shared=True)
+
+    def render(self):
+        return div(*(p(f"{kind} {text}") for kind in ("mine", "hits", "board") for text in getattr(self, kind)), id=self.id)
+
+    @action(caps=())
+    def add(self, text: str = ""):
+        self.mine = (*self.mine, text)
+        self.hits = (*self.hits, text)
+        self.board = (*self.board, text)
+        return update_with(self)
+
+
+def test_a_changed_ref_state_is_painted_without_a_mark(tmp_path, monkeypatch):
+    """``update_with(self)`` paints all of it. What another visitor and another process see is the kind of state."""
+    monkeypatch.setenv("UXCOMPOSE_STATE_STORE", str(tmp_path / "state.sqlite"))
+    monkeypatch.delenv("REDIS_URL", raising=False)
+
+    app, asgi, inst = boot(Notes)
+    ann, _html = visit(asgi)
+    painted = as_visitor(app, ann, lambda: str(inst.add(text="oak")))
+    assert "mine oak" in painted and "hits oak" in painted and "board oak" in painted
+    bob = visit(asgi)[1]
+    assert "board oak" in bob and "mine oak" not in bob and "hits oak" not in bob
+
+    _app, asgi, _inst = boot(Notes)  # the process that paints the pages under serve dev
+    page = visit(asgi, ann)[1]
+    assert "mine oak" in page and "board oak" in page
+    assert "hits oak" not in page  # a plain RefState stays in the process of the action

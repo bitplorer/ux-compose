@@ -5,7 +5,7 @@ import pytest
 from fastapi.responses import JSONResponse
 from starlette.authentication import AuthCredentials, AuthenticationBackend, SimpleUser
 from starlette.middleware.authentication import AuthenticationMiddleware
-from ux_channel.security.ratelimit import MemoryRateLimiter
+from ux_channel.security import rate_limiter
 
 from tests.asgi_http import asgi_get, asgi_post_json
 from tests.visitor_flow import boot, browser_intent, post, visit
@@ -38,7 +38,8 @@ def bell():
     app, asgi, _inst = boot(Bell)
     asgi.add_middleware(AuthenticationMiddleware, backend=HeaderAuth())
     # A refill this slow never matters to a test, however long it runs.
-    app._channel.registry.action_limiter = MemoryRateLimiter(rate_per_minute=0.001, burst=LIMIT)
+    registry = app._channel.registry
+    registry.action_limiter = rate_limiter(registry, "test", rate_per_minute=0.001, burst=LIMIT)
 
     @asgi.api_route("/act", methods=["GET", "POST"])
     async def act():
@@ -88,7 +89,8 @@ def test_signed_in_users_behind_one_address_each_have_their_own_limit(bell):
 
 def test_a_call_outside_a_request_is_limited_too():
     app, _asgi, _inst = boot(Bell)
-    app._channel.registry.action_limiter = MemoryRateLimiter(rate_per_minute=0.001, burst=LIMIT)
+    registry = app._channel.registry
+    registry.action_limiter = rate_limiter(registry, "test", rate_per_minute=0.001, burst=LIMIT)
     results = [app.submit_intent("bell.ring", mint=True) for _ in range(LIMIT + 1)]
     assert [r.ok for r in results] == [True] * LIMIT + [False]
     assert results[-1].error.code == "rate_limited"

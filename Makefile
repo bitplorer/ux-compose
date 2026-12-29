@@ -5,10 +5,10 @@ PY314 ?= /tmp/ux314venv/bin/python
 VENV  ?= /tmp/ux314venv
 
 # SSOT pins (keep in lockstep with pyproject.toml / scaffold REQUIREMENTS).
-UX_BEHAVIOR_SHA = 81516d82cd85b695f27016c88878120c833f6bc3
+UX_BEHAVIOR_SHA = f84e73c9de435ad53d2daa552e7106f375077a2b
 UX_MOTION_SHA = b190eea81469e5dba5465acfb3aeee9ea974ac91
-UX_CHANNEL_SHA = 5160750099f9dc2033f8f810b2624dbc55223ad5
-UX_DOM_SHA = 6f56db795db080f12205a775f6efe588cff8d934
+UX_CHANNEL_SHA = 8eb3a2326be92ac95b37652bf9c5e616abd10652
+UX_DOM_SHA = 97b46e5bc2a410dcb2369897de77471e14c747cd
 
 .PHONY: test test-matrix coverage test314 venv314 specialists examples doctor shop pulse pulseboard nook test-cto test-cto-fragment-law cek-repro-morph-shell
 

@@ -15,17 +15,9 @@ from typing import Any
 
 _OFF_ALIASES = ("off", "0", "false", "no")
 _OFF_REFUSE = (
-    'use_cek(off) cannot leave Cap Host live (CekHostCapService / '
-    'kernel_ssot="cek-runtime"). Boot ChannelConfig(cek="off") instead, '
+    'use_cek(off) cannot leave Cap Host live. Boot ChannelConfig(cek="off") instead, '
     'or build(live="null") without a Channel.'
 )
-
-
-def _cap_host_is_live(channel: Any) -> bool:
-    caps = getattr(getattr(channel, "registry", None), "_caps", None)
-    if type(caps).__name__ == "CekHostCapService":
-        return True
-    return getattr(caps, "kernel_ssot", None) == "cek-runtime"
 
 
 def resolve_cek_mode(mode: str | None) -> str:
@@ -46,7 +38,7 @@ def resolve_cek_mode(mode: str | None) -> str:
 
 def check_cek(channel: Any, mode: str) -> None:
     """Raise when *channel* does not run on the Cap service that *mode* names."""
-    live = _cap_host_is_live(channel)
+    live = channel.registry.uses_cap_host()
     if mode == "off" and live:
         raise RuntimeError(_OFF_REFUSE)
     if mode == "require" and not live:

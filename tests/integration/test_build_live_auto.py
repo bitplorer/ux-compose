@@ -38,7 +38,7 @@ def test_cek_names_the_service_that_runs(shop, host, cek, monkeypatch):
     monkeypatch.setenv("DEBUG", "1")
     app, _asgi, _bundle = build(shop, name="shop", host=host, live="auto", cek=cek)
     assert (app._cek, app._channel.config.cek) == ("require", "require")
-    assert type(app._channel.registry._caps).__name__ == "CekHostCapService"
+    assert app._channel.registry.uses_cap_host()
 
 
 @pytest.mark.parametrize("live", ["auto", "null"])

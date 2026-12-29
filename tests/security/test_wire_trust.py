@@ -250,7 +250,9 @@ def test_control_and_mint_cap_take_the_action_name_positionally():
     assert isinstance(cap, str) and len(cap) > 8
     claims = _cap_claims(app, cap)
     assert claims["action"] == "box.save"
-    assert claims["args_hash"] == app._channel.registry._caps.hash_args({"action": "x"})
+    from ux_channel import CapService
+
+    assert claims["args_hash"] == CapService.hash_args({"action": "x"})
 
 
 def test_mint_cap_rejects_a_conflicting_payload_action():
@@ -266,7 +268,9 @@ def test_mint_cap_rejects_a_conflicting_payload_action():
     cap = app.mint_cap("box.save", {"action": "x"}, action="x")
     claims = _cap_claims(app, cap)
     assert claims["action"] == "box.save"
-    assert claims["args_hash"] == app._channel.registry._caps.hash_args({"action": "x"})
+    from ux_channel import CapService
+
+    assert claims["args_hash"] == CapService.hash_args({"action": "x"})
 
 
 def test_control_without_a_channel_keeps_the_payload_action():

@@ -295,9 +295,10 @@ def _with_id(inst: Any, node: Any) -> Any:
 
 
 def _has_id(node: Any, cid: str) -> bool:
-    if hasattr(node, "attributes"):
+    if isinstance(node, _dom_tag) and not hasattr(node, "text"):
         return node.attributes.get("id") == cid or any(_has_id(child, cid) for child in node.children)
-    return re.search(rf"""\bid=["']?{re.escape(cid)}["'\s>]""", str(node)) is not None  # markup as text
+    markup = getattr(node, "text", node)  # raw(...), or a plain text
+    return re.search(rf"""\bid=["']?{re.escape(cid)}["'\s>]""", str(markup)) is not None
 
 
 def _bind_render(fn):

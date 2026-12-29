@@ -497,8 +497,8 @@ class ModuleInfo:
         self.commands: set[str] = set()  # CLI subcommand names declared here
         # External usage: ``module:Name`` (or a bare ``module``) per name used.
         self.ext_used: set[str] = set()
-        # Top-level import name -> number of import statements.
-        self.ext_sites: dict[str, int] = {}
+        # Top-level import names.
+        self.ext_tops: set[str] = set()
         # (foreign ref, "isinstance pkg.m" / "subclass pkg.m.Cls") pairs.
         self.ext_hard: set[tuple[str, str]] = set()
         self._ext_refs: dict[str, str] = {}  # local name -> "module:Name"
@@ -712,14 +712,14 @@ class ModuleInfo:
             for a in n.names:
                 if not self._internal(a.name):
                     top = a.name.partition(".")[0]
-                    self.ext_sites[top] = self.ext_sites.get(top, 0) + 1
+                    self.ext_tops.add(top)
                     self._ext_mods.setdefault(a.asname or top, set()).add(a.name)
             return
         base = self._base(n)
         if not base or self._internal(base):
             return
         top = base.partition(".")[0]
-        self.ext_sites[top] = self.ext_sites.get(top, 0) + 1
+        self.ext_tops.add(top)
         for a in n.names:
             ref = f"{base}:{a.name}"
             self.ext_used.add(ref)
@@ -1279,23 +1279,20 @@ class CodeMap:
 
         * usage: distribution -> sorted foreign names used (``module:Name``,
           or a bare module when only the module object is used);
-        * coupling (recorded, never failed): per distribution, import sites,
-          importing modules, distinct names, hard coupling (``isinstance`` /
+        * coupling (recorded, never failed): per distribution,
+          importing modules, hard coupling (``isinstance`` /
           ``issubclass`` against, or subclassing of, a foreign name) and port
           candidates (foreign names used in annotations that are never
           subclassed or isinstance-checked: a Protocol could stand in).
         """
         usage: dict[str, set[str]] = {}
-        sites: dict[str, int] = {}
         importers: dict[str, set[str]] = {}
         hard: dict[str, set[tuple[str, str]]] = {}
         annotated: dict[str, set[str]] = {}
         users: dict[tuple[str, str], set[str]] = {}
         for m, info in self.info.items():
-            for top, n in info.ext_sites.items():
-                d = self.dist_of(top)
-                sites[d] = sites.get(d, 0) + n
-                importers.setdefault(d, set()).add(m)
+            for top in info.ext_tops:
+                importers.setdefault(self.dist_of(top), set()).add(m)
             for ref in info.ext_used:
                 d = self.dist_of(ref)
                 usage.setdefault(d, set()).add(ref)
@@ -1309,9 +1306,7 @@ class CodeMap:
         for d in sorted(usage):
             hard_refs = {ref for ref, _ in hard.get(d, ())}
             coupling[d] = {
-                "import_sites": sites.get(d, 0),
                 "importing_modules": sorted(importers.get(d, ())),
-                "distinct_names": len(usage[d]),
                 "hard_coupling": sorted(
                     f"{how}({ref})" for ref, how in hard.get(d, ())
                 ),

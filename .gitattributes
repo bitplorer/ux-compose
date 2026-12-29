@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# GitHub folds it in a pull request.
+docs/internals/codemap/** linguist-generated=true

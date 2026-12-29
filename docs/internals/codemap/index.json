@@ -2,9 +2,7 @@
  "assets": {},
  "coupling": {
   "fastapi": {
-   "distinct_names": 4,
    "hard_coupling": [],
-   "import_sites": 3,
    "importing_modules": [
     "ux_compose.hmr",
     "ux_compose.routing.fastapi"
@@ -12,13 +10,11 @@
    "port_candidates": []
   },
   "httpx": {
-   "distinct_names": 7,
    "hard_coupling": [
     "isinstance ux_compose.cli.serve_dev(httpx:ConnectError)",
     "isinstance ux_compose.cli.serve_dev(httpx:ConnectTimeout)",
     "isinstance ux_compose.cli.serve_dev(httpx:ReadTimeout)"
    ],
-   "import_sites": 1,
    "importing_modules": [
     "ux_compose.cli.serve_dev"
    ],
@@ -28,9 +24,7 @@
    ]
   },
   "packaging": {
-   "distinct_names": 10,
    "hard_coupling": [],
-   "import_sites": 8,
    "importing_modules": [
     "ux_compose.cli.package",
     "ux_compose.scaffold"
@@ -38,21 +32,17 @@
    "port_candidates": []
   },
   "pytailwindcss": {
-   "distinct_names": 1,
    "hard_coupling": [],
-   "import_sites": 1,
    "importing_modules": [
     "ux_compose.tailwind"
    ],
    "port_candidates": []
   },
   "starlette": {
-   "distinct_names": 15,
    "hard_coupling": [
     "subclass ux_compose.assets.CssFiles(starlette.staticfiles:StaticFiles)",
     "subclass ux_compose.cli.serve_dev.EventStream(starlette.responses:StreamingResponse)"
    ],
-   "import_sites": 15,
    "importing_modules": [
     "ux_compose.assets",
     "ux_compose.cli.serve_dev",
@@ -67,9 +57,7 @@
    ]
   },
   "uvicorn": {
-   "distinct_names": 1,
    "hard_coupling": [],
-   "import_sites": 2,
    "importing_modules": [
     "ux_compose.cli.serve",
     "ux_compose.cli.serve_dev"
@@ -77,7 +65,6 @@
    "port_candidates": []
   },
   "ux-behavior": {
-   "distinct_names": 17,
    "hard_coupling": [
     "isinstance ux_compose.arrange(ux_behavior.fields:Field)",
     "isinstance ux_compose.component(ux_behavior.action:ActionMethod)",
@@ -85,7 +72,6 @@
     "isinstance ux_compose.helpers(ux_behavior.ops:Op)",
     "subclass ux_compose.component.Component(ux_behavior:Component)"
    ],
-   "import_sites": 15,
    "importing_modules": [
     "ux_compose.app",
     "ux_compose.arrange",
@@ -99,9 +85,7 @@
    "port_candidates": []
   },
   "ux-channel": {
-   "distinct_names": 9,
    "hard_coupling": [],
-   "import_sites": 8,
    "importing_modules": [
     "ux_compose.wire.boot",
     "ux_compose.wire.caps"
@@ -109,7 +93,6 @@
    "port_candidates": []
   },
   "ux-dom": {
-   "distinct_names": 67,
    "hard_coupling": [
     "isinstance ux_compose.component(ux_dom.dom:dom_tag)",
     "isinstance ux_compose.dom(ux_dom.dom:Component)",
@@ -117,7 +100,6 @@
     "isinstance ux_compose.dom(ux_dom:Document)",
     "isinstance ux_compose.routing.asgi(ux_dom.response:HtmlStreamOverflow)"
    ],
-   "import_sites": 19,
    "importing_modules": [
     "ux_compose.build",
     "ux_compose.component",
@@ -133,9 +115,7 @@
    "port_candidates": []
   },
   "ux-motion": {
-   "distinct_names": 8,
    "hard_coupling": [],
-   "import_sites": 4,
    "importing_modules": [
     "ux_compose",
     "ux_compose.app",
@@ -145,18 +125,14 @@
    "port_candidates": []
   },
   "watchfiles": {
-   "distinct_names": 1,
    "hard_coupling": [],
-   "import_sites": 1,
    "importing_modules": [
     "ux_compose.cli.serve_dev"
    ],
    "port_candidates": []
   },
   "websockets": {
-   "distinct_names": 2,
    "hard_coupling": [],
-   "import_sites": 1,
    "importing_modules": [
     "ux_compose.cli.serve_dev"
    ],
@@ -725,7 +701,7 @@
  "features": {},
  "generator": {
   "name": "codemap",
-  "sha256": "8808ea38d786fab87af4cd85de4cdaeba85db70421b8c6e543aaa467d0034d87",
+  "sha256": "061c837cd831f6255f4887119af8a6258e3bfafcbd579e4bcde292a99644d5aa",
   "version": "2.1.0"
  },
  "layer_exceptions": [],

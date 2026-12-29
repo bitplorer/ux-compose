@@ -520,6 +520,20 @@ the same result shape, never a 500. There is no separate status for this key.
 Every request has a subject, and every page Cap is minted for it
 (`sub=`), so a Cap runs only for the visitor whose page it was painted on.
 
+A page can show what belongs to one visitor, so no cache may give it to another. The
+`Cache-Control` of an answer:
+
+| Answer | `Cache-Control` |
+|--------|-----------------|
+| HTML with Caps, or HTML that is streamed | always `private, no-store` |
+| Other HTML, for a signed-in visitor | `no-store`, unless the app sets its own |
+| Other HTML | `private, no-cache`, unless the app sets its own |
+| Not HTML | what the app sets |
+| Any of the last three, if it sets or deletes a visitor's cookie | the app's own becomes `private, no-store`; without one it is private as above |
+
+For a page that is the same for everybody, set your own, such as `public, max-age=60`. A
+browser's first page brings its visitor cookie, so that one answer is still private.
+
 - **Signed in** with `sign_in(user_id)` ([how-to](../guides/SIGN_IN.md)): `in:<user>.<sign-in>`, two hashes.
   Its cookie `uxc_sign_in_<8 hex digits>` holds a random secret and the second is its hash, so a Cap, a
   ticket or a log line cannot open the sign-in. The first is of the user's id with a key from the app's
@@ -528,9 +542,7 @@ Every request has a subject, and every page Cap is minted for it
   Channel principal carries the user as its `user_id` claim, which an audit
   record names. `sign_out()` takes the sign-in out of the record and calls
   `ch.revoke_subject(subject, for_good=True)`. `sign_out_everywhere(user_id)` takes out all of them in
-  one atomic write, which also notes whose connections must still close, then calls it for each. HTML pages of a signed-in visitor
-  go out with `Cache-Control: no-store`, unless they set their own; a page with
-  Caps always has `private, no-store`.
+  one atomic write, which also notes whose connections must still close, then calls it for each.
   The digits belong to that one sign-in, so the late answer of an older page
   cannot replace or delete a newer one. `sign_in` deletes the anonymous cookie.
   With a sign-in cookie that is forged or has ended, a request has no subject,

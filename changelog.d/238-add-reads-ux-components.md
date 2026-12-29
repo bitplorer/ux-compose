@@ -1,0 +1,2 @@
+- **Breaking:** `uxcompose add` copies from the package `ux_components`, which is not part of ux-compose. Without it the command stops and says where to get it (#238).
+- An app that imports `ux_components` lists `ux-components[serve]` in `requirements.txt` in place of `ux-compose`: it brings the ux-compose it was tested with. `doctor --prod` and `build --package` accept that line, and refuse both lines together (#238).

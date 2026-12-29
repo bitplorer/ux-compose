@@ -16,12 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `OverlayEdge.scrim_id`, `dismiss_on()` and `focus_attrs()` are gone; the
   backdrop is a `backdrop:` class of the panel. Confirm and ConfirmModal
   keep their resting content under the question.
-- **Breaking:** `uxcompose add` copies from the package `ux_components`, which is
-  not part of ux-compose. Without it the command stops and says where to get it.
-- An app that imports `ux_components` lists `ux-components[serve]` in
-  `requirements.txt` in place of `ux-compose`: it brings the ux-compose it was
-  tested with. `doctor --prod` and `build --package` accept that line, and refuse
-  both lines together.
 - `ux_compose.dialog` is the HTML element.
 - Dialog, Sheet, Popover, HoverCard and Card take a component or tags: write
   `content()` in a subclass. The panel then keeps only its closing button. See

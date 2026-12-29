@@ -95,6 +95,11 @@ The secret of the session and the state store stay the same, so a used
 once-Cap, a revoked ticket and an ended sign-in stay so. An app that gives the
 Channel a store in memory of its own loses what is in it.
 
+An error in the app does not end `serve dev`, also not at the first start:
+origin says why and starts the worker when a save repairs it. A Channel
+worker that dies is started again. `serve dev` ends when the first start ran no
+file of the app (a wrong folder), or when the ui's reloader dies.
+
 A sibling Tailwind `--watch` writes `output.css`. That is a compiler
 next to the three servers, not a fourth server.
 

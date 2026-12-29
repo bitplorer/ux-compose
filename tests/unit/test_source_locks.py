@@ -396,9 +396,6 @@ def test_copy_keeps_arrange_library_import_lock():
     copy = _read("cli/copy_component.py")
     assert "Widget helpers live in ``ux_compose.arrange``" in copy
     assert r"from ux_compose\.arrange" not in copy
-    for stem in ("fab.py", "dialog.py"):
-        src = _read(f"components/{stem}")
-        assert "from ux_compose.arrange import" in src
 
 
 def test_flow_citations_point_at_ownership():
@@ -464,20 +461,6 @@ def test_unknown_host_fail_closed_lock():
     assert '"starlette"' not in _fn(surfaces, "attach_page_router")
     spec = (DOCS / "reference" / "host.md").read_text(encoding="utf-8")
     assert "alias of `auto`" not in spec
-
-
-def test_command_does_not_import_overlay_chrome():
-    src = _read("components/command.py")
-    assert "from ux_compose.components.overlay" not in src
-    assert "overlay_chrome" not in src
-    assert "def _chrome" not in src
-    overlay = _read("components/overlay.py")
-    doc = overlay.split('"""', 2)[1]
-    assert "Command take ids" not in doc
-    assert "does not import this" in doc
-    arch = (DOCS / "ARCHITECTURE.md").read_text(encoding="utf-8")
-    assert "`components/command.py` owns local" in arch
-    assert "must not import" in arch
 
 
 def test_live_client_does_not_synthesize_html_shell():

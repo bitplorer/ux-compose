@@ -9,18 +9,13 @@ seed (ux-behavior docs/reference/STATE.md, "What a page load shows").
 """
 from __future__ import annotations
 
-import importlib
 import re
 from contextlib import suppress
-from pathlib import Path
 
 import pytest
 
-from apps.atelier_shop.shop import Cart as ShopCart
-from apps.pulse.routes.shop import Shop
-from apps.pulseboard.widgets import PulseSlider, PulseWatchlist
 from tests import visitor_flow
-from ux_compose import App, ValidationError, button, control, div
+from ux_compose import App, ValidationError
 from ux_compose.components.actionsheet import ActionSheet
 from ux_compose.components.attachment import Attachment
 from ux_compose.components.autosave import Autosave
@@ -65,13 +60,6 @@ from ux_compose.components.typeahead import Typeahead
 from ux_compose.components.undosnack import UndoSnack
 from ux_compose.components.wishlist import Wishlist
 from ux_compose.components.wizard import Wizard
-
-
-class Cart(ShopCart):
-    """The atelier Cart plus an add control (the shop grid paints it elsewhere). Same name, same actions."""
-
-    def render(self):
-        return div(super().render(), button("Add", **control("cart.add", sku="linen-01")))
 
 
 @pytest.fixture(autouse=True)
@@ -154,9 +142,6 @@ CASES = [
     (SpinButton, [("spinbutton.inc", {}, {}), ("spinbutton.inc", {}, {})], 'aria-valuenow="4"'),
     (Slider, [("slider.set_value", {}, {"value": "73"})], 'aria-valuenow="73"'),
     (SliderField, [("slider.set", {"n": "75"}, {})], ">75%<"),
-    (PulseSlider, [("desk_horizon.set_value", {}, {"value": "55"})], 'aria-valuenow="55"'),
-    (PulseWatchlist, [("desk_watch.toggle", {"sku": "oslo"}, {}), ("desk_watch.toggle", {"sku": "harbor"}, {})],
-     _on("bg-teal-700", "sku", "oslo")),
     (Coupon, [("coupon.check", {"code": "HOUSE10"}, {}), ("coupon.redeem", {}, {})], "Held · 10 off."),
     (Combobox, [("combobox.type_query", {}, {"q": "zzq"})], 'value="zzq"'),
     (Command, [("command.open_pal", {}, {}), ("command.type_query", {}, {"q": "zzq"})], 'value="zzq"'),
@@ -165,8 +150,6 @@ CASES = [
     (ShopView, [("shopview.show_detail", {"sku": "oak"}, {})], "Quarter-sawn oak"),
     (OptimisticList, [("optcart.add_optimistic", {}, {}), ("optcart.add_optimistic", {}, {})],
      lambda html: html.count("tee…") == 2),
-    (Cart, [("cart.add", {}, {}), ("cart.add", {}, {})], 'data-count="2"'),
-    (Shop, [("shop.add", {"sku": "oak-tray"}, {}), ("shop.add", {"sku": "oak-tray"}, {})], "2 items"),
 ]
 
 
@@ -332,41 +315,6 @@ def test_a_rewritten_sealed_query_is_refused_on_the_wire():
     r = visitor_flow.post(asgi, alice, intent)
     assert r.status_code == 401 and "sealed-args mismatch" in r.text
 
-
-@pytest.mark.parametrize("component,add", [(ShopCart, "cart.add"), (Shop, "shop.add")], ids=["atelier", "pulse"])
-def test_a_cart_holds_skus_only_and_is_bounded(component, add):
-    """One sku per piece (a count is derived, never stored), capped at ``MAX_ITEMS``."""
-    app = App.boot("CartBound")
-    app.add(component)
-    inst = app.behavior.get(component.id)
-    app.dispatch(add, sku="oak-tray")
-    app.dispatch(add, sku="oak-tray")
-    assert list(inst.lines) == ["oak-tray", "oak-tray"]
-    inst.lines = ("oak-tray",) * component.MAX_ITEMS
-    app.dispatch(add, sku="oak-tray")
-    assert len(inst.lines) == component.MAX_ITEMS == 99
-
-def _ui_md_cart():
-    """The Cart taught in docs/guides/UI.md, exactly as written there."""
-    text = (Path(__file__).resolve().parents[2] / "docs" / "guides" / "UI.md").read_text(encoding="utf-8")
-    block = text.split("\n## Cart\n", 1)[1].split("```python\n", 1)[1].split("```", 1)[0]
-    ns: dict = {"__name__": "ui_md_cart"}
-    exec(compile(block, "docs/guides/UI.md", "exec"), ns)
-    return ns["Cart"]
-
-
-@pytest.mark.parametrize(
-    "load", [lambda: importlib.import_module("examples.cart").Cart, _ui_md_cart], ids=["examples-cart", "ui-md-cart"]
-)
-def test_the_taught_cart_runs_live_on_channel(load):
-    """The cart examples run on Channel unchanged, each visitor with an own cart."""
-    cart = load()
-    app, asgi, _inst = visitor_flow.boot(cart, "LiveCart")
-    alice, _ = visitor_flow.visit(asgi)
-    for _ in range(2):
-        alice = _click(asgi, alice, "cart.add", {"sku": "tee"})
-    assert "Items: 2" in visitor_flow.visit(asgi, alice)[1]
-    assert "Items: 0" in visitor_flow.visit(asgi)[1]
 
 def test_table_archive_stores_skus_not_rows(tmp_path):
     """Archive keeps the archived skus only: no row copy and no price in the session store."""

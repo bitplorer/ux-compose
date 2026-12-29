@@ -1,6 +1,6 @@
 """Kit subclasses + atelier-taught companions for the Pulseboard desk.
 
-Kit is the source of truth — copies stay subclasses. Kanban / presence /
+``components/`` holds this app's copies (``uxcompose add``). Kanban / presence /
 watchlist / chips follow examples/ encodings (no kit stem for those).
 Isolation: this module never imports ux_channel.
 """
@@ -24,19 +24,19 @@ from ux_compose import (
     ul,
     update_with,
 )
-from ux_compose.components.avatar import Avatar
-from ux_compose.components.badge import Badge
-from ux_compose.components.emptystate import EmptyState
-from ux_compose.components.feed import Feed
-from ux_compose.components.progress import Progress
-from ux_compose.components.rating import Rating
-from ux_compose.components.skeleton import Skeleton
-from ux_compose.components.slider import Slider
-from ux_compose.components.stats import Stats
-from ux_compose.components.themeswitch import ThemeSwitch
-from ux_compose.components.timeline import Timeline
 
 from apps.pulseboard import data
+from apps.pulseboard.components.avatar import Avatar
+from apps.pulseboard.components.badge import Badge
+from apps.pulseboard.components.emptystate import EmptyState
+from apps.pulseboard.components.feed import Feed
+from apps.pulseboard.components.progress import Progress
+from apps.pulseboard.components.rating import Rating
+from apps.pulseboard.components.skeleton import Skeleton
+from apps.pulseboard.components.slider import Slider
+from apps.pulseboard.components.stats import Stats
+from apps.pulseboard.components.themeswitch import ThemeSwitch
+from apps.pulseboard.components.timeline import Timeline
 from apps.pulseboard.theme import (
     BTN,
     BTN_GHOST,

@@ -7,7 +7,8 @@ process.
 from __future__ import annotations
 
 from tests import visitor_flow
-from tests.security.test_kit_wire_fields import _KITS, _Tree, _controls
+from tests.security.test_kit_wire_fields import _KITS
+from tests.visitor_flow import PageTree, page_controls
 from ux_compose import App
 from ux_compose.components.login import Login
 from ux_compose.components.otp import Otp
@@ -36,7 +37,7 @@ def _post(asgi, ctrl, form):
 def _control(asgi, action, **sealed):
     """The *action* control on visitor A's own page (its Cap names A)."""
     _cookie, html = visitor_flow.visit(asgi, asgi.state.cookie)
-    for ctrl in _controls(html):
+    for ctrl in page_controls(html):
         if ctrl["action"] != action:
             continue
         if all(ctrl["sealed"].get(key) == value for key, value in sealed.items()):
@@ -65,7 +66,7 @@ def test_posted_otp_code_is_absent_from_every_visitors_page():
     ctrl = _control(asgi, "otp.verify")
     posted = _post(asgi, ctrl, {"code": _CODE})
     assert posted.status_code == 200, posted.text
-    assert _CODE not in posted.text
+    assert not visitor_flow.sightings(posted.text, _CODE)
     for html in _pages(asgi, inst):
         assert not visitor_flow.sightings(html, _CODE)
 
@@ -80,7 +81,7 @@ def test_every_password_type_input_renders_empty():
         if prelude:
             with app.trust():
                 app.dispatch(prelude)
-        for node in _controls(str(inst.render())):
+        for node in page_controls(str(inst.render())):
             for name, typ in node["types"].items():
                 if typ == "password":
                     found.append((kit, name, node["form"].get(name, "")))
@@ -114,6 +115,6 @@ def _input(html, element_id):
 
 
 def _tree(html):
-    tree = _Tree()
+    tree = PageTree()
     tree.feed(html)
     return tree

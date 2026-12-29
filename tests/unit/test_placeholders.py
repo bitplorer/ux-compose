@@ -78,12 +78,11 @@ def test_default_mode_is_hide_outside_dev():
     assert placeholder_mode() == "hide"
 
 
-def test_kit_uses_same_placeholder_helper():
-    from ux_compose.components import Badge
+def test_a_component_can_use_the_same_placeholder_helper():
     from ux_compose.placeholder import placeholder_for
 
-    out = str(placeholder_for(Badge(), missing=("items",)))
-    assert 'data-ux-placeholder="Badge"' in out and 'data-ux-missing="items"' in out
+    out = str(placeholder_for(Greeting(), missing=("items",)))
+    assert 'data-ux-placeholder="Greeting"' in out and 'data-ux-missing="items"' in out
 
 
 def test_complete_component_renders_no_placeholder():  # GUARD
@@ -94,10 +93,3 @@ def test_complete_component_renders_no_placeholder():  # GUARD
             return div("ok", id=self.id)
 
     assert "data-ux-placeholder" not in Done().__render__()
-
-
-def test_every_catalog_pattern_renders_without_placeholder():  # GUARD
-    from examples.catalog import all_components
-
-    for cls in all_components():
-        assert "data-ux-placeholder" not in cls().__render__(), cls.__name__

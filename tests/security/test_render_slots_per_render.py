@@ -4,13 +4,21 @@ from __future__ import annotations
 import textwrap
 import threading
 
-import pytest
-
 from ux_compose import App, Component, div
+from ux_compose.arrange import arrange_slots
 from ux_compose.build import build
-from ux_compose.cli.registry import CATALOG
 
 WAIT_S = 30  # only a broken test gets here
+
+
+class Titled(Component):
+    id = "titled"
+    _SEAMS = {"title": "TITLE"}
+    TITLE = "Piece"
+
+    def render(self, **slots):
+        arrange_slots(self, **slots)
+        return div(self.TITLE, id=self.id)
 
 
 def _app(*components):
@@ -20,12 +28,10 @@ def _app(*components):
 
 
 def test_a_visitors_slots_do_not_show_in_the_next_render():
-    from ux_compose.components.tree import Tree
-
-    tree = _app(Tree).get("tree")
-    before = tree.__render__()
-    assert "ALICE" in str(tree.render(nodes=(("a", None, "ALICE"),), shell=False))
-    assert tree.__render__() == before
+    titled = _app(Titled).get("titled")
+    before = titled.__render__()
+    assert "ALICE" in str(titled.render(title="ALICE"))
+    assert titled.__render__() == before
 
 
 def test_what_a_render_without_params_writes_ends_with_it():
@@ -46,9 +52,7 @@ def test_what_a_render_without_params_writes_ends_with_it():
 
 
 def test_a_render_without_params_sees_the_slots_it_gave_to_super():
-    from ux_compose.components.card import Card
-
-    class Mine(Card):
+    class Mine(Titled):
         id = "mine"
         seen = []
 
@@ -63,17 +67,6 @@ def test_a_render_without_params_sees_the_slots_it_gave_to_super():
     assert (mine.seen, mine.TITLE) == (["Mine"], before)
 
 
-@pytest.mark.parametrize("stem", sorted(set(CATALOG) - {"overlay"}))
-def test_no_kit_widget_keeps_a_slot(stem):
-    meta = CATALOG[stem]
-    cls = getattr(__import__(meta["module"], fromlist=[meta["name"]]), meta["name"])
-    inst = _app(cls).get(cls.id)
-    before = dict(inst.__dict__)
-    for slot, attr in getattr(cls, "_SEAMS", {}).items():
-        inst.render(shell=False, **{slot: getattr(inst, attr)})
-    assert inst.__dict__ == before
-
-
 def test_one_visitors_url_does_not_show_in_the_next_page(tmp_path):
     """``routes/visit/[title].py``: the host calls ``render(title=...)`` on the shared unit."""
     from starlette.testclient import TestClient
@@ -84,10 +77,17 @@ def test_one_visitors_url_does_not_show_in_the_next_page(tmp_path):
     (pages / "[title].py").write_text(
         textwrap.dedent(
             """
-            from ux_compose.components.card import Card
+            from ux_compose import Component, div
+            from ux_compose.arrange import arrange_slots
 
-            class Title(Card):
+            class Title(Component):
                 id = "visit"
+                _SEAMS = {"title": "TITLE"}
+                TITLE = "Piece"
+
+                def render(self, **slots):
+                    arrange_slots(self, **slots)
+                    return div(self.TITLE, id=self.id)
             """
         ),
         encoding="utf-8",

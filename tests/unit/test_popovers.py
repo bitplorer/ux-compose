@@ -6,6 +6,7 @@ import re
 import pytest
 
 from ux_compose import App
+from ux_compose.components.contextmenu import ContextMenu
 from ux_compose.components.datepicker import DatePicker
 from ux_compose.components.dropdown import Dropdown
 from ux_compose.components.fab import Fab
@@ -20,6 +21,7 @@ from ux_compose.components.usermenu import UserMenu
 
 # widget: (opens it, its args)
 KIT = {
+    ContextMenu: ("open_menu", {}),
     DatePicker: ("toggle", {}),
     Dropdown: ("toggle", {}),
     Fab: ("toggle", {}),

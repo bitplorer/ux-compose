@@ -7,17 +7,21 @@ visitor with a fresh count, never someone else's.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import re
 
 import pytest
 from fastapi import BackgroundTasks, FastAPI, Request, WebSocket
 from fastapi.responses import HTMLResponse, StreamingResponse
+from starlette.testclient import TestClient
 
+from tests import counter
 from tests.security.test_visitor_identity import _boot, _click, _visit
 from tests.counter import Counter
 from tests.asgi_http import asgi_get
-from tests.visitor_flow import boot, browser_post, visit
+from tests.visitor_flow import boot, browser_intent, browser_post, visit
 from ux_compose import Component, RefState, div
+from ux_compose.build import build
 from ux_compose.visitor import COOKIE, current_subject
 
 _NUM = re.compile(r'class="num"[^>]*>(\d+)<')
@@ -117,6 +121,48 @@ def test_a_request_without_a_visitor_does_not_read_as_the_one_before_it(page, sc
     asyncio.run(main())
     assert b"".join(seen[:-1]) == b"1"  # the visitor's own page
     assert seen[-1] == 0
+
+
+@pytest.mark.parametrize("host", ["asgi", "fastapi"])
+def test_requests_without_a_cookie_or_a_sign_in_share_no_state(tmp_path, monkeypatch, host):
+    """A page read gets a visitor of its own. Any other request has none: it reads the defaults, and
+    the buttons it paints do not run. Such requests are nobody, not one visitor together."""
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
+    routes = tmp_path / "nobody_shop" / "routes"
+    routes.mkdir(parents=True)
+    unit = inspect.getsource(counter).replace("class Counter", "class Index")
+    (routes / "index.py").write_text(unit, encoding="utf-8")
+    app, asgi, _ = build(routes.parent, name="shop", host=host)
+    inst = app.behavior.get(Counter.id)
+    asgi.add_route("/paint", lambda request: HTMLResponse(str(inst.render())), methods=["POST"])
+
+    def count(page) -> str:
+        return _NUM.search(page.text)[1]
+
+    def click(browser, page):
+        intent = {"v": "1", **browser_intent(page.text, "counter.inc")}
+        return browser.post("/ux-channel/action", json=intent, headers={"x-channel": "1"})
+
+    alice, bob = TestClient(asgi), TestClient(asgi)
+    for browser, clicks in ((alice, 2), (bob, 1)):
+        for _ in range(clicks):
+            done = click(browser, browser.get("/"))
+            assert done.status_code == 200, done.text
+    assert (count(alice.get("/")), count(bob.get("/"))) == ("2", "1")
+
+    for _ in range(2):  # the second one would see what the first one did
+        nobody = TestClient(asgi)
+        page = nobody.post("/paint")
+        assert count(page) == "0"
+        assert not click(nobody, page).json()["ok"]
+
+    # From here the store has a 7 for every visitor, whatever name a request reads it under.
+    store = app.channel.state
+    get = store.get
+    monkeypatch.setattr(store, "get", lambda key, default=None: 7 if "@" in key else get(key, default))
+    assert count(TestClient(asgi).get("/")) == "7"
+    assert count(TestClient(asgi).post("/paint")) == "0"
 
 
 def _one_click():

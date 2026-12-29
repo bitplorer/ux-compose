@@ -84,3 +84,13 @@ Mental model: [docs/START_HERE.md](docs/START_HERE.md) (not a second CLI recipe)
 - Feature branches. Never commit directly to `main`. Never force-push `main`.
 - Hard-cut regressions belong in `tests/regression/`.
 - Docs links from README / START_HERE / INDEX must resolve.
+
+### Changelog
+
+Do not edit the `Unreleased` part of `CHANGELOG.md` in a pull request: every merge would then
+conflict with every other open one. Add a file `changelog.d/<issue>-<topic>.md`, such as
+`changelog.d/301-stream-version.md`; without an issue, take the number of the pull request.
+It holds the lines as they will stand in `CHANGELOG.md`:
+list items, no heading, starting with `**Security:**` or `**Breaking:**` where that applies, and
+links relative to the repo root. A change that no user notices needs no file. At a release, copy
+the lines into `CHANGELOG.md` under the heading that fits, and delete the files.

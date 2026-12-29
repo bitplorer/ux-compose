@@ -129,6 +129,10 @@ PYTHONPATH=src:. python -m pytest tests/ -q
 See [docs/guides/TESTING.md](docs/guides/TESTING.md). Regression tests under `tests/regression/`
 lock the hard-cut (no product CLI dual path).
 
+## Changelog
+
+Changelog lines go into a file of their own in `changelog.d/`, not into `CHANGELOG.md` ([CONTRIBUTING.md](CONTRIBUTING.md#changelog)).
+
 ## Isolation
 
 Cold import never pulls the wire. `App.use_channel(asgi_app=…)` is the live door.

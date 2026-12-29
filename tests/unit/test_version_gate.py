@@ -38,7 +38,7 @@ REQUIRED_FORMS = {
 # "ux-compose X.Y", "ux_compose==X.Y.Z", "uxcompose vX.Y.Z" brand lines outside history
 BRAND = re.compile(r"\bux[-_]?compose(?:\s+v?|\s*==\s*v?)(\d+\.\d+(?:\.\d+)?)\b", re.I)
 SKIP_DIRS = {".venv", ".git", "node_modules", "__pycache__", ".pytest_cache"}
-SKIP_PATHS = {"docs/plans", "docs/adr"}  # dated records, history by design
+SKIP_PATHS = {"docs/plans", "docs/adr", "changelog.d"}  # dated records, history by design
 HISTORY = {"CHANGELOG.md", "CRITIC.md"}  # CRITIC.md: the 0.1.0 critic pass, a record
 
 

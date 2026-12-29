@@ -72,7 +72,7 @@ class Confirm(Component):
                         className="row-actions",
                     ),
                     id=f"{self.id}-panel",
-                    className="widget dialog",
+                    className="widget dialog m-auto",  # Tailwind resets the margin that centres a dialog
                     open=True,
                     data_channel_modal=f"{self.id}-dismiss",
                     aria_labelledby=f"{self.id}-title",

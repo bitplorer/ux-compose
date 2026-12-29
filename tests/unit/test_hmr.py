@@ -63,6 +63,15 @@ def test_client_restores_focus_and_scroll():
     assert "[name=" in CLIENT_JS
 
 
+def test_client_keeps_changed_fields():
+    assert "function snapshotFields" in CLIENT_JS
+    assert "function restoreFields" in CLIENT_JS
+    assert "restoreFields(fields)" in CLIENT_JS
+    assert "defaultChecked" in CLIENT_JS
+    assert "defaultSelected" in CLIENT_JS
+    assert "type === \"password\"" not in CLIENT_JS  # same path as text; no special storage
+
+
 def test_client_polls_css_and_swaps_sheet():
     assert "function watchCss" in CLIENT_JS
     assert "function swapStylesheets" in CLIENT_JS

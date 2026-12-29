@@ -7,7 +7,8 @@ cookie gets a new visitor. Any other request without a valid cookie has no
 subject, so per-visitor writes fail closed.
 
 ``sign_in(user_id)`` in an action keeps a record on the server and gives the
-browser a new cookie with a random secret. The subject is ``in:`` and the hash
+browser a second cookie with a random secret. Its name is that sign-in's own, so
+the late answer of an older page can neither replace nor delete it. The subject is ``in:`` and the hash
 of that secret: a Cap, a ticket or a log line names the sign-in and cannot open
 it. ``sign_out()`` removes the record and ends everything the subject could do.
 
@@ -35,12 +36,12 @@ import hmac
 import ipaddress
 import json
 import logging
+import re
 import secrets
 import time
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from http.cookies import CookieError, SimpleCookie
 from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional, Union
 from urllib.parse import quote
 
@@ -48,6 +49,10 @@ logger = logging.getLogger(__name__)
 
 COOKIE = "uxc_visitor"
 HOST_COOKIE = "__Host-" + COOKIE
+SIGN_IN_COOKIE = "uxc_sign_in"  # and _ with the start of the subject's hash
+_GONE = ("", 0)
+_MOST = 3  # sign-ins checked for one request; a browser has more than one only after tabs that signed in at once
+_MOST_SENT = 20  # cookies set or deleted by one answer: a proxy makes a 502 of too many headers
 SCOPE_KEY = "ux_compose.visit"
 _ANON = "anon:"
 _IN = "in:"
@@ -67,7 +72,10 @@ class Visit:
     by_host: bool = False
     # How ``sign_in`` reaches the server's records; None where no cookie can be set.
     sign_ins: Optional["SignIns"] = None
-    cookie: Optional[tuple[str, Optional[int]]] = None  # (value, max age) to send
+    # The sign-in cookies that came: name -> subject, None for one that is invalid or has ended.
+    came: dict[str, Optional[str]] = field(default_factory=dict)
+    # To send: name -> (value, max age), what matters most first: only _MOST_SENT go out.
+    cookies: dict[str, tuple[str, Optional[int]]] = field(default_factory=dict)
     fresh: str = ""  # the cookie value of a visitor minted for this request
     asked: bool = False  # the app read the subject, so the visitor must keep it
     answered: bool = False
@@ -175,7 +183,12 @@ def sign_in(user_id: UserId, *, to: str = "", days: float = 30) -> Any:
     visit, sign_ins = _changeable("sign_in")
     _end(visit, sign_ins)
     visit.subject, value = sign_ins.open(user_id, days * _DAY)
-    visit.user, visit.cookie = user_id, (value, int(days * _DAY))
+    visit.user = user_id
+    name = _own_name(visit.subject)
+    visit.came = {name: visit.subject}
+    # The anonymous visitor goes: when the sign-in is over, nothing from before comes back.
+    visit.cookies.pop(COOKIE, None)
+    visit.cookies = {name: (value, int(days * _DAY)), COOKIE: _GONE, **visit.cookies}
     return _load(to)
 
 
@@ -203,13 +216,17 @@ def _changeable(call: str) -> tuple[Visit, "SignIns"]:
 
 
 def _end(visit: Visit, sign_ins: "SignIns") -> None:
-    if visit.user is None:
-        return
+    # More than one only if two tabs signed in at the same moment.
+    live = [subject for subject in visit.came.values() if subject]
     # In this order: if one fails, the visitor is still signed in and the next click ends everything.
-    sign_ins.revoke(visit.subject)
-    sign_ins.forget(visit.subject)
-    visit.subject, value = new_visitor(sign_ins.key)
-    visit.user, visit.cookie = None, (value, None)
+    for end in (sign_ins.revoke, sign_ins.forget):
+        for subject in live:
+            end(subject)
+    if live:
+        visit.subject, value = new_visitor(sign_ins.key)
+        visit.user, visit.cookies[COOKIE] = None, (value, None)
+    visit.cookies.update(dict.fromkeys(sorted(visit.came, key=lambda name: visit.came[name] is None), _GONE))
+    visit.came = {}
 
 
 def _load(to: str) -> Any:
@@ -264,6 +281,10 @@ def _subject_of(name: str) -> str:
     return _IN + hashlib.sha256(name.encode("ascii")).hexdigest()
 
 
+def _own_name(subject: str) -> str:
+    return f"{SIGN_IN_COOKIE}_{subject.removeprefix(_IN)[:8]}"
+
+
 def _sign(key: bytes, visitor: str) -> str:
     mac = hmac.new(key, visitor.encode("ascii"), hashlib.sha256).digest()
     return base64.urlsafe_b64encode(mac).rstrip(b"=").decode("ascii")
@@ -293,8 +314,8 @@ def _header(scope: Mapping[str, Any], name: bytes) -> list[str]:
     return [v.decode("latin-1") for k, v in scope.get("headers") or () if k.lower() == name]
 
 
-def cookie_name(scope: Mapping[str, Any]) -> str:
-    """``__Host-uxc_visitor`` over https, else ``uxc_visitor``.
+def cookie_name(scope: Mapping[str, Any], name: str = COOKIE) -> str:
+    """``__Host-uxc_visitor`` over https, else ``uxc_visitor``; the same for a sign-in's ``name``.
 
     https is the request scheme or the first ``X-Forwarded-Proto`` value (a
     TLS-terminating proxy). The ``__Host-`` name is Secure, Path=/, no
@@ -303,17 +324,31 @@ def cookie_name(scope: Mapping[str, Any]) -> str:
     """
     proto = (_header(scope, b"x-forwarded-proto") or [""])[0].split(",")[0].strip().lower()
     https = scope.get("scheme") in ("https", "wss") or proto == "https"
-    return HOST_COOKIE if https else COOKIE
+    return "__Host-" + name if https else name
 
 
-def _cookie(scope: Mapping[str, Any]) -> Optional[str]:
-    jar = SimpleCookie()
-    try:
-        jar.load("; ".join(_header(scope, b"cookie")))
-    except CookieError:
-        return None
-    morsel = jar.get(cookie_name(scope))
-    return morsel.value if morsel is not None else None
+def _sent(scope: Mapping[str, Any]) -> dict[str, str]:
+    """Our own cookies of the request. Not ``SimpleCookie``: that is slow, and gives up at a cookie it cannot read."""
+    ours = rf"(?:^|;)[ \t]*{cookie_name(scope, '')}({COOKIE}|{SIGN_IN_COOKIE}_[0-9a-f]{{8}})=([^;]*)"
+    return {name: value.strip() for name, value in re.findall(ours, ";".join(_header(scope, b"cookie")))}
+
+
+def _read(key: bytes, scope: Mapping[str, Any]) -> tuple[Optional[str], dict[str, Optional[str]]]:
+    """What the cookies say: the anonymous visitor, and the sign-ins, name -> subject.
+
+    The subject is None for a cookie that is not genuine, or older than the newest
+    ``_MOST``. ``SignIns.user`` knows if one has ended.
+    """
+    sent = _sent(scope)
+    value = sent.pop(COOKIE, None)
+    came: dict[str, Optional[str]] = dict.fromkeys(sent)
+    for name in list(sent)[-_MOST:]:
+        subject = verify(key, sent[name])
+        if subject and subject.startswith(_IN) and _own_name(subject) == name:
+            came[name] = subject
+    # Beside a sign-in the anonymous visitor does not count.
+    subject = None if came else verify(key, value)
+    return subject if subject and subject.startswith(_ANON) else None, came
 
 
 def identity(scope: Mapping[str, Any]) -> Optional[str]:
@@ -326,19 +361,24 @@ def identity(scope: Mapping[str, Any]) -> Optional[str]:
     return None
 
 
-def resolve(key: bytes, scope: Mapping[str, Any], sign_ins: Optional[SignIns] = None) -> Visit:
-    """Who a request is from. Reads the store for a signed-in visitor, so not on the event loop."""
+def resolve(key: bytes, scope: Mapping[str, Any], sign_ins: Optional[SignIns] = None, read: Any = None) -> Visit:
+    """Who a request is from. ``read`` is what ``_read`` said. Reads the store for a signed-in visitor, so not on the event loop."""
     peer = scope.get("client")
     if host_user := identity(scope):
         return Visit(host_user, host_user, peer, by_host=True)
-    by_host = scope.get("user") is not None
-    subject = verify(key, _cookie(scope))
-    if subject is None or subject.startswith(_ANON):
-        return Visit(subject, None, peer, by_host)
-    if by_host:  # a sign-in from before the host had its own
-        return Visit(peer=peer, by_host=True)
-    user = sign_ins.user(subject) if sign_ins is not None else None
-    return Visit(subject if user is not None else None, user, peer)
+    anonymous, came = read or _read(key, scope)
+    visit = Visit(anonymous, None, peer, by_host=scope.get("user") is not None, came=came)
+    for name, subject in came.items():
+        if subject is None:
+            continue
+        # With a host's own sign-in, one from before it counts as ended.
+        user = sign_ins.user(subject) if sign_ins is not None and not visit.by_host else None
+        if user is None:
+            visit.came[name] = None
+        else:
+            visit.subject, visit.user = subject, user  # the last one counts: browsers send the newest last
+    # All ended: no subject, so an action is refused and does not run as somebody else.
+    return visit
 
 
 def _unavailable(scope: Mapping[str, Any]) -> list[dict]:
@@ -411,10 +451,12 @@ class VisitorMiddleware:
         try:
             if again:
                 visit = outer
-            elif (verify(self.key, _cookie(scope)) or "").startswith(_IN):
-                visit = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins)
             else:
-                visit = resolve(self.key, scope)
+                read = _read(self.key, scope)
+                if any(read[1].values()):
+                    visit = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins, read)
+                else:
+                    visit = resolve(self.key, scope, read=read)
         except Exception:
             logger.exception("the store cannot say who is signed in")
             if http:
@@ -423,7 +465,8 @@ class VisitorMiddleware:
                 return
             visit = Visit(peer=scope.get("client"))
         # Mint only on a page read: a cross-site POST must not plant a session.
-        if visit.subject is None and http and scope.get("method") in ("GET", "HEAD"):
+        reads = http and scope.get("method") in ("GET", "HEAD")
+        if visit.subject is None and reads:
             visit.subject, visit.fresh = new_visitor(self.key)
         if http:
             visit.sign_ins = self.sign_ins
@@ -440,10 +483,19 @@ class VisitorMiddleware:
                 headers = list(message.get("headers", []))
                 if not again:
                     visit.answered = True
-                    if visit.fresh and visit.cookie is None and (visit.asked or page.has_caps or _is_html(headers)):
+                    # fresh without reads: a refused form read its page again.
+                    if (reads or visit.fresh) and (visit.asked or page.has_caps or _is_html(headers)):
                         # Not with a picture or a 404: its answer could replace the cookie of a later page.
-                        visit.cookie = (visit.fresh, None)
-                    headers += _cookie_header(scope, visit)
+                        if visit.fresh:
+                            visit.cookies.setdefault(COOKIE, (visit.fresh, None))
+                        # The newest first: they stand before a good one. The next page deletes the next ones.
+                        for name, subject in reversed(visit.came.items()):
+                            if subject is None:
+                                visit.cookies.setdefault(name, _GONE)
+                    if visit.cookies:
+                        start = cookie_name(scope, "")
+                        send_now = list(visit.cookies.items())[:_MOST_SENT]
+                        headers += [_cookie_header(start + name, *cookie) for name, cookie in send_now]
                 message = {**message, "headers": _uncached(headers, visit, page)}
             with self._bound(None):
                 await send(message)
@@ -453,17 +505,13 @@ class VisitorMiddleware:
             await self.app(scope, receive_as_nobody, send_page)
 
 
-def _cookie_header(scope: Mapping[str, Any], visit: Visit) -> list[tuple[bytes, bytes]]:
-    if visit.cookie is None:
-        return []
-    value, max_age = visit.cookie
-    name = cookie_name(scope)
+def _cookie_header(name: str, value: str, max_age: Optional[int]) -> tuple[bytes, bytes]:
     attrs = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax"
     if max_age is not None:
         attrs += f"; Max-Age={max_age}"
-    if name == HOST_COOKIE:
+    if name.startswith("__Host-"):
         attrs += "; Secure"
-    return [(b"set-cookie", attrs.encode("latin-1"))]
+    return b"set-cookie", attrs.encode("latin-1")
 
 
 def _uncached(headers: list, visit: Visit, page: Optional[Page]) -> list:
@@ -482,6 +530,7 @@ __all__ = [
     "Page",
     "Refused",
     "SCOPE_KEY",
+    "SIGN_IN_COOKIE",
     "SignIns",
     "Visit",
     "VisitorMiddleware",

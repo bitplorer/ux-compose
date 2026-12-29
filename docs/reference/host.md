@@ -511,14 +511,23 @@ Every request has a subject, and every page Cap is minted for it
 (`sub=`), so a Cap runs only for the visitor whose page it was painted on.
 
 - **Signed in** with `sign_in(user_id)` ([how-to](../guides/SIGN_IN.md)): `in:<hash>`.
-  The cookie holds a random secret and the subject is its hash, so a Cap, a
+  Its cookie `uxc_sign_in_<8 hex digits>` holds a random secret and the subject is its hash, so a Cap, a
   ticket or a log line cannot open the sign-in. The Channel's state store keeps
-  who it is, under `sign-in/<subject>`; the store is asked once per request. The
+  who it is, under `sign-in/<subject>`; only a request with a sign-in cookie asks the store. The
   Channel principal carries the user as its `user_id` claim, which an audit
   record names. `sign_out()` deletes the record and calls
   `ch.revoke_subject(subject, for_good=True)`. HTML pages of a signed-in visitor
   go out with `Cache-Control: no-store`, unless they set their own; a page with
   Caps always has `private, no-store`.
+  The digits belong to that one sign-in, so the late answer of an older page
+  cannot replace or delete a newer one. `sign_in` deletes the anonymous cookie.
+  With a sign-in cookie that is forged or has ended, a request has no subject,
+  even beside a good anonymous cookie: an action is refused with a 401, and the next page
+  deletes the cookie and starts a new anonymous visitor.
+  Two tabs that sign in at the same moment leave two of these cookies: the last one
+  sent counts, which is the newest, and a sign-out ends both. One request checks
+  the newest three at most, so it asks the store three times at most; older ones
+  count as ended and are deleted, a few with each page.
 - **Logged in by the host:** `scope["user"].identity` when `scope["user"].is_authenticated`
   (Starlette `AuthenticationMiddleware`, the identity port). It wins over the
   cookie. Add it before
@@ -543,6 +552,8 @@ Every request has a subject, and every page Cap is minted for it
     sibling host is ignored.
   - Otherwise: named `uxc_visitor`, without `Secure`, because browsers
     drop `Secure` cookies on http. Only this name is read.
+
+  The sign-in cookie has the same flags and the same prefix rule.
 
   Plain http works on any host (a LAN address, a docker name,
   `serve prod`), but its cookie has no `Secure`. Use https in production.

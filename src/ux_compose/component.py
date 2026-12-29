@@ -117,7 +117,7 @@ class Component(_BehaviorComponent):
             if mod.startswith("ux_dom.dom") and base.__name__ in _DOM_TREE_NAMES:
                 raise TypeError(_mro_collision_msg(cls, base))
 
-    def __init__(self, id: str = "") -> None:
+    def __init__(self, *, id: str = "") -> None:
         """``id=``: for a second one of its kind. The class has one already."""
         super().__init__()
         if id:

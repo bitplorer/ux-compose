@@ -2,7 +2,7 @@
 
 - Every component takes `id=`, so a second one of a kind needs no subclass: `Dialog(id="delete_order", ...)`. The object that
   was added is used in the page and in `bind(delete_order.ask, ...)`. A constructor of your own passes it on:
-  `super().__init__(id)`.
+  `super().__init__(id=id)`.
 - `Content`: the type of an input that is shown, which is text, a tag or a component.
 
 ### Changed

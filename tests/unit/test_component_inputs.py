@@ -12,7 +12,7 @@ class Ask(Component):
     open = MorphState(False)
 
     def __init__(self, title: Content = "Title", id: str = "") -> None:
-        super().__init__(id)
+        super().__init__(id=id)
         self.title = title
 
     def render(self):

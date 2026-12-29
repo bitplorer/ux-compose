@@ -95,7 +95,7 @@ from ux_compose import Component, Content, div, h2
 
 class Note(Component):
     def __init__(self, title: Content = "Title", *, id: str = "") -> None:
-        super().__init__(id)
+        super().__init__(id=id)
         self.title = title
 
     def render(self):

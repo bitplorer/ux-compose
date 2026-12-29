@@ -119,7 +119,7 @@ the glob covering `app.py` and `routes/`.
 Components imported from [ux-components](https://github.com/bitplorer/ux-components)
 need no line here. The package is installed at another path on each machine, so
 `uxcompose build` and `serve dev` find it and scan it too. `build` does this when a
-file of the app imports `ux_components`. Components copied with `uxcompose add` are
+file of the app itself imports `ux_components`. Components copied with `uxcompose add` are
 files of the app, which the glob covers. Another installed package with classes of
 its own is not found.
 

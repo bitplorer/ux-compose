@@ -357,7 +357,7 @@ def _css_entry(root: Path, input_css: Path, folder: Path) -> Path:
     from ux_compose.doctor import _walk_py
     from ux_compose.tailwind import css_entry
 
-    uses = re.compile(rb"^\s*(?:from|import)\s+ux_components\b", re.M)
+    uses = re.compile(rb"^\s*(?:from|import)\s[^#\n]*\bux_components\b", re.M)
     if any(uses.search(path.read_bytes()) for path in _walk_py(root)):
         return css_entry(input_css, folder)
     return input_css

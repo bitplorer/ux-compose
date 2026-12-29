@@ -61,7 +61,7 @@ def app(tmp_path, monkeypatch):
 def _import_kit(app: Path) -> None:
     # In a function: the page is not opened here, and the package refuses to be run.
     (app / "own.py").write_text(
-        'OWN = "app-own"\n\n\ndef page():\n    from ux_components.badge import CLASSES\n    return CLASSES\n',
+        'OWN = "app-own"\n\n\ndef page():\n    import os, ux_components.badge as badge\n    return badge.CLASSES\n',
         encoding="utf-8",
     )
 

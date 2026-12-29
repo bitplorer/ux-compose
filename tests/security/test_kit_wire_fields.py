@@ -13,10 +13,8 @@ read as the posting visitor.
 """
 from __future__ import annotations
 
-import json
-from html.parser import HTMLParser
-
 from tests import visitor_flow
+from tests.visitor_flow import page_controls
 from ux_compose.components.chat import Chat
 from ux_compose.components.colorpicker import ColorPicker
 from ux_compose.components.combobox import Combobox
@@ -39,10 +37,6 @@ class Gate(Login):
         return self.Accept(7)
 
 
-_VOID = {
-    "input", "br", "img", "meta", "link", "hr", "area", "base",
-    "col", "embed", "source", "track", "wbr",
-}
 _KITS = (
     ("formlayout", FormLayout, None),
     ("login", Gate, None),
@@ -79,53 +73,6 @@ def _kept(row):
     if row["method"] == "set_field":
         return frozenset({row["sealed"].get("field", "")}) - _NEVER_KEPT
     return _KEEPS.get((row["kit"], row["method"]), frozenset())
-
-
-class _Node:
-    def __init__(self, tag, attrs, parent):
-        self.tag = tag
-        self.attrs = dict(attrs)
-        self.parent = parent
-        self.kids = []
-
-
-class _Tree(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.root = _Node("#root", {}, None)
-        self.cur = self.root
-        self.all = []
-
-    def handle_starttag(self, tag, attrs):
-        node = _Node(tag, attrs, self.cur)
-        self.cur.kids.append(node)
-        self.all.append(node)
-        if tag not in _VOID:
-            self.cur = node
-
-    def handle_startendtag(self, tag, attrs):
-        node = _Node(tag, attrs, self.cur)
-        self.cur.kids.append(node)
-        self.all.append(node)
-
-    def handle_endtag(self, tag):
-        cur = self.cur
-        while cur is not self.root and cur.tag != tag:
-            cur = cur.parent
-        if cur is not self.root:
-            self.cur = cur.parent
-
-
-def _walk(node):
-    for kid in node.kids:
-        yield kid
-        yield from _walk(kid)
-
-
-def _closest_form(node):
-    while node is not None and node.tag != "form":
-        node = node.parent
-    return node
 
 
 def _marker(name, typ, kit, nth):
@@ -178,47 +125,12 @@ def _has(node, needle):
     return False
 
 
-def _controls(html):
-    tree = _Tree()
-    tree.feed(html)
-    found = []
-    for node in tree.all:
-        action = node.attrs.get("data-channel-action")
-        if not action:
-            continue
-        form = {}
-        types = {}
-        host = _closest_form(node)
-        if host is not None:
-            for kid in _walk(host):
-                if kid.tag not in {"input", "textarea", "select"}:
-                    continue
-                name = kid.attrs.get("name")
-                if not name or name.startswith("_ux_") or kid.attrs.get("type") in {"button", "submit"}:
-                    continue
-                form[name] = kid.attrs.get("value", "")
-                types[name] = kid.attrs.get("type", "")
-        if node.tag in {"input", "textarea", "select"} and node.attrs.get("name"):
-            form.setdefault(node.attrs["name"], node.attrs.get("value", ""))
-            types.setdefault(node.attrs["name"], node.attrs.get("type", ""))
-        found.append(
-            {
-                "action": action,
-                "sealed": json.loads(node.attrs.get("data-channel-args") or "{}"),
-                "cap": node.attrs.get("data-channel-cap"),
-                "form": form,
-                "types": types,
-            }
-        )
-    return found
-
-
 def _boot(component, prelude):
     """A fresh app and one visitor, with *prelude* clicked as that visitor."""
     app, asgi, inst = visitor_flow.boot(component, "WireFields")
     cookie, html = visitor_flow.visit(asgi)
     if prelude:
-        ctrl = next(c for c in _controls(html) if c["action"] == prelude)
+        ctrl = next(c for c in page_controls(html) if c["action"] == prelude)
         r = visitor_flow.post(
             asgi, cookie, {"action": prelude, "args": ctrl["sealed"], "cap": ctrl["cap"]}
         )
@@ -230,11 +142,11 @@ def _boot(component, prelude):
 def _post_row(kit, component, prelude):
     # One instance per control. A later click must not inherit an earlier marker.
     *_listing, listed_html = _boot(component, prelude)
-    controls = _controls(listed_html)
+    controls = page_controls(listed_html)
     rows = []
     for nth, _listed in enumerate(controls):
         app, asgi, inst, cookie, html = _boot(component, prelude)
-        ctrl = _controls(html)[nth]
+        ctrl = page_controls(html)[nth]
         markers = {
             name: _marker(name, ctrl["types"].get(name, ""), kit, nth)
             for name in ctrl["form"]

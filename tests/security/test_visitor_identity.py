@@ -15,9 +15,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
+from tests.counter import Counter
 from tests.asgi_http import asgi_get, asgi_post_json
 from ux_compose import App
-from ux_compose.components.counter import Counter
 from ux_compose.visitor import COOKIE, HOST_COOKIE, VisitorMiddleware, new_visitor, verify
 
 KEY = b"k" * 32

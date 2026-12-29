@@ -14,9 +14,9 @@ from fastapi import BackgroundTasks, FastAPI, Request, WebSocket
 from fastapi.responses import HTMLResponse, StreamingResponse
 
 from tests.security.test_visitor_identity import _boot, _click, _visit
+from tests.counter import Counter
 from tests.asgi_http import asgi_get
 from tests.visitor_flow import boot, browser_post, visit
-from ux_compose.components.counter import Counter
 from ux_compose.visitor import COOKIE, current_subject
 
 _NUM = re.compile(r'class="num"[^>]*>(\d+)<')

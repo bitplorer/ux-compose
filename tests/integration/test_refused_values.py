@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 
 from tests import visitor_flow
 from tests.integration.test_form_door import ORIGIN, Forms
-from tests.security.test_kit_wire_fields import _controls
+from tests.visitor_flow import page_controls
 from ux_compose import Component, ValidationError, action, bind, button, div, input_, post_form
 from ux_compose.author import act
 from ux_compose.components.coupon import Coupon
@@ -158,7 +158,7 @@ class Two(Component):
 def test_only_the_form_that_was_sent_shows_the_error():
     _app, asgi, _inst = visitor_flow.boot(Two, "TwoForms")
     cookie, page = visitor_flow.visit(asgi)
-    for nth, ctrl in enumerate(c for c in _controls(page) if c["action"] == "two.buy"):
+    for nth, ctrl in enumerate(c for c in page_controls(page) if c["action"] == "two.buy"):
         intent = {"action": "two.buy", "args": ctrl["sealed"], "cap": ctrl["cap"], "form": {"gift": "yes"} if nth else {}}
         html = visitor_flow.post(asgi, cookie, intent).json()["ops"][0]["html"]
         before, after = html.split("Sold out")  # one time

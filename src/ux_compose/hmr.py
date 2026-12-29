@@ -126,26 +126,111 @@ CLIENT_JS = r"""
     }
   }
 
+  // A field the visitor changed keeps its live value across the morph; a field
+  // equal to what the server painted takes the new server value (or default).
+  function fieldKey(el) {
+    if (el.id) return "id:" + el.id;
+    var tag = el.tagName ? el.tagName.toLowerCase() : "";
+    var name = el.getAttribute ? (el.getAttribute("name") || "") : "";
+    if (!name) return "";
+    if (tag === "input") {
+      var type = (el.getAttribute("type") || "text").toLowerCase();
+      if (type === "radio" || type === "checkbox") {
+        return tag + ":" + name + ":" + type + ":" + (el.getAttribute("value") || "");
+      }
+    }
+    return tag + ":" + name;
+  }
+
+  function findField(key) {
+    if (key.indexOf("id:") === 0) return document.getElementById(key.slice(3));
+    var nodes = document.querySelectorAll("input, textarea, select");
+    for (var i = 0; i < nodes.length; i++) {
+      if (fieldKey(nodes[i]) === key) return nodes[i];
+    }
+    return null;
+  }
+
+  function snapshotFields() {
+    var out = [];
+    var nodes = document.querySelectorAll("input, textarea, select");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var key = fieldKey(el);
+      if (!key) continue;
+      var tag = el.tagName ? el.tagName.toLowerCase() : "";
+      var type = tag === "input" ? (el.getAttribute("type") || "text").toLowerCase() : "";
+      if (tag === "input" && (type === "button" || type === "submit" || type === "reset" || type === "image" || type === "file" || type === "hidden")) continue;
+      if (tag === "select") {
+        var selected = [];
+        var defaults = [];
+        for (var j = 0; j < el.options.length; j++) {
+          if (el.options[j].selected) selected.push(el.options[j].value);
+          if (el.options[j].defaultSelected) defaults.push(el.options[j].value);
+        }
+        if (selected.join("\n") !== defaults.join("\n")) {
+          out.push({ key: key, tag: tag, selected: selected });
+        }
+      } else if (tag === "input" && (type === "checkbox" || type === "radio")) {
+        if (el.checked !== el.defaultChecked) {
+          out.push({ key: key, tag: tag, type: type, checked: el.checked });
+        }
+      } else {
+        var painted = typeof el.defaultValue === "string" ? el.defaultValue : "";
+        if (el.value !== painted) out.push({ key: key, tag: tag, value: el.value });
+      }
+    }
+    return out;
+  }
+
+  function restoreFields(fields) {
+    for (var i = 0; i < fields.length; i++) {
+      var f = fields[i];
+      var el = findField(f.key);
+      if (!el) continue;
+      if (f.tag === "select") {
+        if (el.multiple) {
+          for (var j = 0; j < el.options.length; j++) {
+            el.options[j].selected = f.selected.indexOf(el.options[j].value) !== -1;
+          }
+        } else if (f.selected.length) {
+          for (var k = 0; k < el.options.length; k++) {
+            if (el.options[k].value === f.selected[0]) {
+              el.value = f.selected[0];
+              break;
+            }
+          }
+        }
+      } else if (f.tag === "input" && (f.type === "checkbox" || f.type === "radio")) {
+        el.checked = f.checked;
+      } else {
+        el.value = f.value;
+      }
+    }
+  }
+
   function morphLive(html) {
     var doc = new DOMParser().parseFromString(html, "text/html");
     if (!doc || !doc.body) throw new Error("hmr-parse");
     if (doc.title) document.title = doc.title;
+    var fields = snapshotFields();
     if (window.Idiomorph && typeof window.Idiomorph.morph === "function") {
       window.Idiomorph.morph(document.body, doc.body);
-      return;
+    } else {
+      var fresh = doc.body.querySelectorAll("[id]");
+      var n = 0;
+      for (var i = 0; i < fresh.length; i++) {
+        var id = fresh[i].getAttribute("id");
+        if (!id) continue;
+        var live = document.getElementById(id);
+        if (!live || live === document.body || live === document.documentElement) continue;
+        if (live.getAttribute && live.getAttribute("data-uxcompose-hmr") !== null) continue;
+        live.replaceWith(fresh[i].cloneNode(true));
+        n += 1;
+      }
+      if (!n) throw new Error("hmr-no-target");
     }
-    var fresh = doc.body.querySelectorAll("[id]");
-    var n = 0;
-    for (var i = 0; i < fresh.length; i++) {
-      var id = fresh[i].getAttribute("id");
-      if (!id) continue;
-      var live = document.getElementById(id);
-      if (!live || live === document.body || live === document.documentElement) continue;
-      if (live.getAttribute && live.getAttribute("data-uxcompose-hmr") !== null) continue;
-      live.replaceWith(fresh[i].cloneNode(true));
-      n += 1;
-    }
-    if (!n) throw new Error("hmr-no-target");
+    restoreFields(fields);
   }
 
   function softReload() {

@@ -1,0 +1,91 @@
+name: newest-mains
+
+# Every library pins the others at one commit. This installs the newest main of all of them
+# together and runs their tests, so a pair that no longer fits shows within a day (#272).
+# It blocks nothing. GitHub mails a red run to whoever last changed the schedule.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [test/newest-mains]
+
+permissions:
+  contents: read
+
+jobs:
+  together:
+    name: all newest mains (py3.14)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash # with pipefail
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: ux-compose
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      # Cache off: a warm wheel cache would skip the 14-day cutoff.
+      - name: Install uv
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+          enable-cache: false
+      - name: The newest mains
+        run: |
+          for lib in ux-valio ux-dom ux-channel ux-behavior ux-motion ux-components ux-bridges; do
+            git clone -q --depth 1 "https://github.com/bitplorer/$lib.git"
+          done
+          for lib in ux-*; do
+            echo "- $lib $(git -C "$lib" log -1 --format='%H %cs %s')"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install them together, each pin replaced by the clone
+        run: |
+          cat > newest.txt <<END
+          ux-valio @ file://$PWD/ux-valio
+          ux-dom @ file://$PWD/ux-dom
+          ux-channel[asgi] @ file://$PWD/ux-channel/python
+          ux-behavior @ file://$PWD/ux-behavior
+          ux-motion @ file://$PWD/ux-motion
+          ux-compose @ file://$PWD/ux-compose
+          END
+          uv venv "$RUNNER_TEMP/venv" --python "$(python -c 'import sys; print(sys.executable)')"
+          uv pip install --python "$RUNNER_TEMP/venv" --exclude-newer "$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
+            --overrides newest.txt -e "./ux-compose[dev]" -e ./ux-components -e ./ux-bridges
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      # The versions that the adapters of ux-bridges name.
+      - name: The JavaScript libraries
+        run: |
+          mkdir "$RUNNER_TEMP/npm"
+          npm install --prefix "$RUNNER_TEMP/npm" --ignore-scripts --no-audit --no-fund sortablejs@1.15.2 chart.js@4.4.1
+          echo "UX_BRIDGES_NPM=$RUNNER_TEMP/npm/node_modules" >> "$GITHUB_ENV"
+      # Each step runs also after a red one, so one run names every pair that does not fit.
+      - name: One page with every library
+        working-directory: ux-compose
+        run: |
+          python -c "import ux_components, ux_bridges"  # without them the test would skip
+          python -m pytest tests/integration/test_one_page_with_every_library.py -q -p no:randomly
+      - name: Tests of ux-compose
+        if: ${{ !cancelled() }}
+        working-directory: ux-compose
+        run: python -m pytest -q -p no:randomly --ignore=tests/integration/test_one_page_with_every_library.py
+      - name: Tests of ux-components
+        if: ${{ !cancelled() }}
+        working-directory: ux-components
+        run: python -m pytest -q -p no:randomly
+      - name: Tests of ux-bridges
+        if: ${{ !cancelled() }}
+        working-directory: ux-bridges
+        run: python -m pytest -q
+      - name: Tests of ux-behavior
+        if: ${{ !cancelled() }}
+        working-directory: ux-behavior
+        run: python -m pytest -q --ignore=tests/test_live_channel.py
+      - name: Tests of ux-motion
+        if: ${{ !cancelled() }}
+        working-directory: ux-motion
+        run: PYTHONPATH=. python -m unittest discover -s tests

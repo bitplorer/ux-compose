@@ -1,4 +1,4 @@
-"""An imported ux-components component gets its CSS (#269): Tailwind also reads the installed package."""
+"""ux-components gets its CSS (#269): Tailwind also reads the installed package."""
 from __future__ import annotations
 
 import subprocess
@@ -14,10 +14,10 @@ from ux_compose.tailwind import start_tailwind_watch
 
 CSS = "assets/static/file/css/output.css"
 
-# Reads what the real CLI reads: imports first, then each @source from the folder of the
-# file that names it. Writes the ``kit-…`` and ``app-…`` classes it finds.
+# Reads what the real CLI reads: imports first, then each @source from the folder of the file
+# that names it, literal up to the first ``*``. Writes the ``kit-...`` and ``app-...`` classes.
 FAKE_TAILWIND = r"""
-import glob, re, sys
+import re, sys
 from pathlib import Path
 args = sys.argv[1:]
 src, out = Path(args[args.index("-i") + 1]), Path(args[args.index("-o") + 1])
@@ -28,23 +28,22 @@ def read(css):
         if name != "tailwindcss":
             read(css.parent / name)
     for pattern in re.findall(r'@source "([^"]+)"', text):
-        for name in glob.glob(str(css.parent / pattern.replace("{py,html,js}", "py")), recursive=True):
-            found.update(re.findall(r"(?:kit|app)-[\w]+", Path(name).read_text(encoding="utf-8")))
+        literal, files = pattern.split("/**/")
+        for path in (css.parent / literal).rglob(files.replace("{py,html,js}", "py")):
+            found.update(re.findall(r"(?:kit|app)-[\w]+", path.read_text(encoding="utf-8")))
 read(src)
 out.write_text(" ".join(sorted(found)), encoding="utf-8")
 """
 
 
-@pytest.fixture
-def kit(tmp_path, monkeypatch):
+def _install_kit(monkeypatch, site: Path) -> None:
     """An installed ux_components, outside the app, that must not be run."""
-    folder = tmp_path / "site packages" / "ux_components"
+    folder = site / "ux_components"
     folder.mkdir(parents=True)
     (folder / "__init__.py").write_text("raise RuntimeError('imported')\n", encoding="utf-8")
     (folder / "badge.py").write_text('CLASSES = "kit-badge"\n', encoding="utf-8")
     monkeypatch.delitem(sys.modules, "ux_components", raising=False)
-    monkeypatch.syspath_prepend(str(folder.parent))
-    return folder
+    monkeypatch.syspath_prepend(str(site))
 
 
 @pytest.fixture
@@ -53,22 +52,16 @@ def app(tmp_path, monkeypatch):
     fake.write_text(FAKE_TAILWIND, encoding="utf-8")
     monkeypatch.setenv("UXCOMPOSE_TAILWIND", f"{sys.executable} -B {fake}")
     monkeypatch.setenv("UX_CHANNEL_SECRET", "explicit-secret-0123456789abcdef")
-    root = create_app(tmp_path / "demo", name="demo")
+    root = create_app(tmp_path / "demo {1}!", name="demo")
+    (root / "own.py").write_text('OWN = "app-own"\n', encoding="utf-8")
     monkeypatch.chdir(root)
     return root
 
 
-def _import_kit(app: Path) -> None:
-    # In a function: the page is not opened here, and the package refuses to be run.
-    (app / "own.py").write_text(
-        'OWN = "app-own"\n\n\ndef page():\n    import os, ux_components.badge as badge\n    return badge.CLASSES\n',
-        encoding="utf-8",
-    )
-
-
+# No file of the app imports the package here: another installed package may, and the page needs its CSS too.
 @pytest.mark.parametrize("package", [False, True])
-def test_build_has_the_classes_of_an_imported_component(app, kit, package):
-    _import_kit(app)
+def test_build_has_the_classes_of_the_installed_components(app, monkeypatch, package):
+    _install_kit(monkeypatch, app.parent / "site [1]")
     out = app.parent / "out"
     assert main(["build", "--skip-import", *(["--package", "--out", str(out)] if package else [])]) == 0
     assert (app / CSS).read_text(encoding="utf-8") == "app-own kit-badge"
@@ -76,26 +69,31 @@ def test_build_has_the_classes_of_an_imported_component(app, kit, package):
     # The package's path is this machine's: it may stand in no file of the app or the bundle.
     for folder in (app, out):
         for path in folder.rglob("*"):
-            assert not path.is_file() or b"site packages" not in path.read_bytes(), path
+            assert not path.is_file() or b"site [1]" not in path.read_bytes(), path
 
 
-def test_an_app_that_only_copied_components_builds_the_same_without_the_package(app, kit):
-    (app / "own.py").write_text('OWN = "app-own"  # copied from ux_components.badge\n', encoding="utf-8")
-    assert main(["build", "--skip-import"]) == 0
-    assert (app / CSS).read_text(encoding="utf-8") == "app-own"
-
-
-def test_serve_dev_watches_the_package_before_the_first_import(app, kit, monkeypatch):
-    """The first import of a component needs no restart."""
-    (app / "own.py").write_text('OWN = "app-own"\n', encoding="utf-8")
+def test_serve_dev_has_the_same_classes_as_build(app, monkeypatch):
+    _install_kit(monkeypatch, app.parent / "site")
     seen = []
-    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.append((cmd, kw)))
-    start_tailwind_watch(cwd=str(app))
-    monkeypatch.undo()
+    with monkeypatch.context() as patch:
+        patch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.append((cmd, kw)))
+        start_tailwind_watch(cwd=str(app))
     [(cmd, kw)] = seen
     assert "--watch=always" in cmd
     subprocess.run(cmd, cwd=kw["cwd"], check=True)
     assert (app / CSS).read_text(encoding="utf-8") == "app-own kit-badge"
+
+
+def test_a_path_that_tailwind_reads_as_a_pattern_is_refused(app, monkeypatch, capsys):
+    """Tailwind would find nothing there and say nothing."""
+    _install_kit(monkeypatch, app.parent / "site {a,b}")
+    for args in (["build", "--skip-import"], ["build", "--check"]):
+        (app / CSS).parent.mkdir(parents=True, exist_ok=True)
+        (app / CSS).touch()
+        assert main(args) == 1
+        assert "cannot read a path with { } in it" in capsys.readouterr().out
+    assert start_tailwind_watch(cwd=str(app)) is None
+    assert "cannot read a path with { } in it" in capsys.readouterr().err
 
 
 def test_without_the_package_input_css_is_compiled_as_it_is(app, monkeypatch):

@@ -470,23 +470,30 @@ def discover_css_io(root: Path) -> Optional[tuple[Path, Path]]:
     return input_css, wa.output_css
 
 
-def css_entry(input_css: Path, folder: Path) -> Path:
+def css_entry(input_css: Path) -> Path:
     """What Tailwind compiles: ``input_css``, plus the classes of an installed ux-components.
 
     The package lies outside the app, at another path on each machine, so its path
-    goes into a file in ``folder`` (a temp folder) and never into the app.
+    goes into a temp file, removed at exit, and never into the app.
     """
     from ux_compose.doctor import components_dir
 
     kit = components_dir()
     if kit is None:
         return input_css
-    entry = folder / "input.css"
     # Forward slashes: CSS reads a backslash as an escape.
-    entry.write_text(
-        f'@import "{input_css.absolute().as_posix()}";\n@source "{kit.absolute().as_posix()}/**/*.py";\n',
-        encoding="utf-8",
-    )
+    app, package = input_css.absolute().as_posix(), kit.absolute().as_posix()
+    # Tailwind has no escape for these. In the package's path it would find nothing and say nothing.
+    for path, special in ((app, '"\\'), (package, '*!{}"\\')):
+        if bad := set(path) & set(special):
+            raise ValueError(
+                f"Tailwind cannot read a path with {' '.join(sorted(bad))} in it. "
+                f"Move or rename the folder: {path}"
+            )
+    folder = tempfile.mkdtemp(prefix="uxcompose-css-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    entry = Path(folder) / "input.css"
+    entry.write_text(f'@import "{app}";\n@source "{package}/**/*.py";\n', encoding="utf-8")
     return entry
 
 
@@ -507,7 +514,8 @@ def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
     input_css, output_css = io
     try:
         hit = resolve_tailwind(cwd=root, ensure=False)
-    except (TailwindIntegrityError, FileNotFoundError) as exc:
+        entry = css_entry(input_css)
+    except (TailwindIntegrityError, FileNotFoundError, ValueError) as exc:
         print(f"CSS: {exc} — skip sibling --watch", file=sys.stderr)
         return None
     if hit is None:
@@ -518,11 +526,9 @@ def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
         )
         return None
     output_css.parent.mkdir(parents=True, exist_ok=True)
-    tmp = tempfile.mkdtemp(prefix="uxcompose-css-")  # read again at each change of input.css
-    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     cmd = argv_with_io(
         hit.argv,
-        input_css=css_entry(input_css, Path(tmp)),
+        input_css=entry,
         output_css=output_css,
         minify=False,
         watch=True,

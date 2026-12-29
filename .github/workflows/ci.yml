@@ -63,26 +63,34 @@ jobs:
       # pinned Tailwind CLI and checks its SHA256. Last, so no test above sees the package.
       - name: A real build has the CSS of an imported component
         run: |
-          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --no-deps \
-            "ux-components @ git+https://github.com/bitplorer/ux-components@$UX_COMPONENTS_REF"
+          kit="ux-components @ git+https://github.com/bitplorer/ux-components@$UX_COMPONENTS_REF"
           cd "$RUNNER_TEMP"
           uxcompose create-app real-tailwind
           cd real-tailwind
           css=assets/static/file/css/output.css
+          fail() { echo "::error::$1"; exit 1; }
           build() {
-            uxcompose build --skip-import 2>&1 | tee "$RUNNER_TEMP/build.txt" || {
-              echo "::error::uxcompose build failed, or Tailwind could not be downloaded: see the lines above"
-              exit 1
-            }
+            rm -f "$css"
+            uxcompose build --skip-import 2>&1 | tee "$RUNNER_TEMP/build.txt" ||
+              fail "uxcompose build failed, or Tailwind could not be downloaded: see the lines above"
           }
+          has_badge() { grep -qF 'grid-area:card' "$css"; } # a class of Badge, not of the app
           build
-          grep -qF 'download exit 0' "$RUNNER_TEMP/build.txt" || { echo "::error::not the CLI that uxcompose downloads"; exit 1; }
-          # Badge has this class, the app has not.
-          if grep -qF 'grid-area:card' "$css"; then echo "::error::the class is there without the import"; exit 1; fi
+          grep -qF 'download exit 0' "$RUNNER_TEMP/build.txt" || fail "not the CLI that uxcompose downloads"
+          if has_badge; then fail "the class is there without ux-components"; fi
+
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --no-deps "$kit"
           echo 'from ux_components.badge import Badge' > imported.py
           build
-          grep -qF 'grid-area:card' "$css" || { echo "::error::no CSS for the imported component"; exit 1; }
-          if grep -qF 'site-packages' "$css"; then echo "::error::the CSS names a path of this machine"; exit 1; fi
+          has_badge || fail "no CSS for the imported component"
+          if grep -qF 'site-packages' "$css"; then fail "the CSS names a path of this machine"; fi
+
+          # A path with [ ] is no pattern.
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --no-deps --target "$RUNNER_TEMP/kit [1]" "$kit"
+          export PYTHONPATH="$RUNNER_TEMP/kit [1]"
+          python -c 'import importlib.util as u; assert "[1]" in u.find_spec("ux_components").origin'
+          build
+          has_badge || fail "no CSS for a component in a folder with [ ]"
 
   full-stack:
     name: full-stack (py3.14)

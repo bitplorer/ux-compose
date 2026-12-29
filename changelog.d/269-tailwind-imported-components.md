@@ -1,1 +1,1 @@
-- `uxcompose build`, `build --check` and `serve dev` also compile the classes of components imported from `ux_components`. Before, only copied components got their styles.
+- `uxcompose build`, `build --check` and `serve dev` also compile the classes of an installed `ux_components`. Before, only copied components got their styles.

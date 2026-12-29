@@ -56,13 +56,13 @@ error overlay, not measured. "Yes" in the last column was seen working in the br
 | The same, saved while the page is open | over 3,000 lines in 45 s: the page asks ten times a second | bar "waiting for ui worker", which is wrong | overlay | Yes, 11 lines; asked once per save |
 | Exception in an action | about 30 lines | toast with the raw text of the exception | overlay or badge | Yes, badge |
 | `async def` action called in the wrong way | traceback | toast | overlay | Shown as "background" without an action name: step 2 |
-| Exception in a background task | not run | nothing | terminal | Unit tested only |
+| Exception in a background thread | not run on main | nothing | terminal | Yes, badge and terminal. An asyncio task: not seen yet |
 | Refused action (Cap) | log line of the Channel | nothing useful | – | One line; not seen in the lab |
 | Validation | two log lines | the message at the form | – | One line, no badge |
 | `RefState` or `MorphState` used wrongly | nothing; a change in place is lost | nothing | – | From the explicit-inputs plan, as an exception or a warning |
 | Unknown route | 404, twice | `{"detail":"Not Found"}` | 404 page | One line |
 | Broken CSS build | Tailwind's own output | old styles | overlay | Step 3. From the code, not run: no Tailwind on this laptop |
-| Channel process down | not run | not run | – | Step 2 |
+| Channel process killed | "a worker exited", then serve dev ends | no connection | – | The same as on main (that code is not changed): step 2 |
 | JavaScript error in the browser | nothing | nothing | overlay and terminal | One line in the terminal |
 
 Noise today: each request is logged twice, and `HEAD /css/output.css` every 400 ms when there is no Tailwind.
@@ -100,8 +100,8 @@ so it is shown, on this computer only.
 ## Steps after the owner's yes
 
 1. This prototype, cleaned up, with a browser test for focus, Escape, light and dark.
-2. First start with broken code: origin stays up and shows it. The async case gets its action name. Channel process
-   down and background errors are run in the lab.
+2. First start with broken code: origin stays up and shows it. The async case gets its action name. When the Channel
+   process dies, origin starts it again and says so.
 3. CSS build errors. State changes old -> new, only with `--log debug` and behind the same rules for secrets.
 4. `serve prod`: a plain error page with an id that is also in the log, in the app itself, so a deployed app has it too.
 

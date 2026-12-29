@@ -678,28 +678,29 @@ Done in the prototype: badge counter dialog table tagsinput. 8 and 9 wait for th
 
 ## Seeing the look
 
-The laptop has no Tailwind CLI, and it is not to be downloaded. The CI of ux-compose does have it: its job `create-app
-real-tailwind` downloads the pinned CLI and checks the SHA256. **Proposed:** the CI of ux-components gets a job that puts the
-components of the pull request on one page, runs `uxcompose build`, takes a picture with the Chrome of the runner, in a wide
-and a narrow window, open where something can be open, and keeps the pictures as an artifact of the run. Whoever reviews the batch
-looks at them. Until that job stands, "look not seen" is written in each batch.
+The laptop has no Tailwind CLI, and it is not to be downloaded. ux-components #7 adds a CI job for it: an app with a page for each
+component that the pull request changes, `uxcompose build` with the pinned Tailwind, and three pictures of each (narrow, wide, after a
+click on its first button) as an artifact. The log names each class without CSS. Whoever reviews the batch looks at them.
+It lands after ux-components #2, as the ux-compose pinned before does not compile the classes of an imported component.
+Of two doubles with one id (Table and DataTable, Progress and ProgressMeter, Slider and SliderField) it shows one.
 
 ## Work in progress
 
 | What | Branch | State |
 |---|---|---|
-| A refused form keeps nothing in the app's node | ux-compose `fix/form-keeps-typed-text` | on top of main, no pull request yet |
-| An action writes state fields, by assignment | ux-behavior `fix/undeclared-state` | on top of main, no pull request yet |
-| `MorphState(shared=True)`, one read of the record | ux-behavior `feat/shared-morph-state`, on top of the one above | on top of main, no pull request yet |
-| Two components with one id raise; `bind` on a class raises | ux-behavior `fix/one-id-one-component` | on top of main, no pull request yet |
-| A notice paints as well | ux-behavior `fix/notice-paints` | on top of main, no pull request yet |
-| The outer tag gets the id | ux-compose `fix/root-id` | on top of main, no pull request yet |
-| `id=`, `Content`, a shadowed input raises, `bind` of an object that was not added raises | ux-compose `feat/component-inputs` | on top of main, no pull request yet |
+| A refused form keeps nothing in the app's node | ux-compose `fix/form-keeps-typed-text` | #293, reviewed |
+| An action writes state fields, by assignment | ux-behavior `fix/undeclared-state` | #52, on main |
+| `MorphState(shared=True)`, one read of the record | ux-behavior `feat/shared-morph-state`, on top of the one above | #53, on main |
+| Two components with one id raise; `bind` on a class raises | ux-behavior `fix/one-id-one-component` | #54, reviewed |
+| A notice paints as well | ux-behavior `fix/notice-paints` | #55, after #54 |
+| The outer tag gets the id | ux-compose `fix/root-id` | #294, reviewed |
+| `id=`, `Content`, a shadowed input raises, `bind` of an object that was not added raises | ux-compose `feat/component-inputs` | #295, reviewed |
 
-The recipe, the test that holds it and the list by batch are on `feat/explicit-inputs` of ux-components: `CONTRIBUTING.md`,
+The recipe, the test that holds it and the list by batch are in ux-components #8 (draft, waits for the pin): `CONTRIBUTING.md`,
 `tests/unit/test_component_style.py`, `tests/to_convert.txt`. That branch needs all seven above, pinned.
 
-**The pin needs one more change in ux-compose:** `tests/integration/test_bridge_arguments.py` has two cases that fail with the main
+**The pin needs two more changes in ux-compose.** `build.py` and two tests of `test_package_import_isolation.py` name
+`COMPONENT_REPLACE`, which is gone. And `tests/integration/test_bridge_arguments.py` has two cases that fail with the main
 of ux-behavior already, so without any of these branches.
 
 Later, noted from other work: an `async def` action that runs without the Channel says so only at the click.

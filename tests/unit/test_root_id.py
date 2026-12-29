@@ -4,7 +4,18 @@ from __future__ import annotations
 import pytest
 
 from tests.visitor_flow import boot, browser_post, visit
-from ux_compose import App, Component, MorphState, action, bind, button, div, p, raw, span
+from ux_compose import (
+    App,
+    Component,
+    MorphState,
+    action,
+    bind,
+    button,
+    div,
+    p,
+    raw,
+    span,
+)
 
 
 def _component(tree, name="box"):

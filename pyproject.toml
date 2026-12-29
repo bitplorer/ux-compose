@@ -21,9 +21,9 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]
 dependencies = [
-    "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@9f45c1731771de0d55b110cdff0d40bb44eac1c5",
-    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@bdfa511bc4f9fbe8b729b98517c824b7a35363e6#subdirectory=python",
-    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@c586c476b4c3891530e518767fbfb6c036eaa323",
+    "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@7a3489941c47af2c587dda1ab4887dde91a8003d",
+    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@441940dd142af9dce42a232a3b9e3edc96b42de5#subdirectory=python",
+    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@8da412be4f67d2ddbea675123d23f21bf8bf40a4",
     "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@22df95919c704919862ecdafeec5faa24608b53f",
     "cek-host>=0.2.0",
     "cek-surface>=0.2.0",

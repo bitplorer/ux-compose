@@ -1,4 +1,4 @@
-- ux-channel @ `bdfa511`, ux-behavior @ `c586c47`, ux-dom @ `9f45c17` and ux-motion @ `22df959`. **Breaking** where marked; more in their changelogs.
+- ux-channel @ `441940d`, ux-behavior @ `8da412b`, ux-dom @ `7a34899` and ux-motion @ `22df959`. **Breaking** where marked; more in their changelogs.
   - ux-behavior: **Security, breaking:** an action can only assign state fields. `self.last = sku` on a plain attribute raises `AttributeError`; before, it was one value for every visitor. Write a `MorphState`, a `RefState` or, for one value that everybody sees, `MorphState(..., shared=True)`, which is new.
   - ux-behavior: **Breaking:** `self.lines.append(sku)` on a state field raises `RuntimeError` in an action, because the change was lost. Write `self.lines += [sku]`.
   - ux-behavior: **Security, breaking:** every argument of an action is checked against its whole type, also inside `list[...]` and `dict[...]`. `principal=None` without a type refuses the signed-in visitor; write `principal: Principal | None = None`.

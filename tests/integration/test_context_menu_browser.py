@@ -7,7 +7,7 @@ import pytest
 import uvicorn
 from fastapi.responses import HTMLResponse
 
-from tests.security.test_login_typed_password import _Chrome, _free_port, _wait
+from tests.chrome import Chrome, free_port, wait_for
 from tests.visitor_flow import boot
 from ux_compose.components.contextmenu import ContextMenu
 from ux_compose.wire.caps import register_live_channel
@@ -39,10 +39,10 @@ def browser():
         register_live_channel(app._channel)  # each request runs in a context of its own
         await asgi(scope, receive, send)
 
-    port = _free_port()
+    port = free_port()
     server = uvicorn.Server(uvicorn.Config(with_channel, host="127.0.0.1", port=port, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
-    chrome = _Chrome()
+    chrome = Chrome()
     try:
         thread.start()
         yield chrome, f"http://127.0.0.1:{port}/live"
@@ -87,7 +87,7 @@ def _hold(chrome, pointer):
         _mouse(chrome, "mousePressed", at)
     else:
         chrome.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [at]}, chrome.session)
-    _wait(chrome, f"{OPEN} && performance.now() - window.pressed > 1500")
+    wait_for(chrome, f"{OPEN} && performance.now() - window.pressed > 1500")
     if pointer == "mouse":
         _mouse(chrome, "mouseReleased", at)
     else:
@@ -98,26 +98,26 @@ def _hold(chrome, pointer):
 @pytest.mark.parametrize("pointer, last", [("mouse", "mouseup"), ("touch", "click")])
 def test_a_long_press_leaves_the_menu_open_and_a_click_on_the_trigger_closes_it(page, pointer, last):
     _hold(page, pointer)
-    _wait(page, f"seen.includes({last!r})")
+    wait_for(page, f"seen.includes({last!r})")
     assert page.evaluate(OPEN)
     assert page.evaluate("sent") == ["contextmenu.open_menu"]
     _click(page, "#contextmenu-trigger")
-    _wait(page, f"!({OPEN})")
+    wait_for(page, f"!({OPEN})")
     assert page.evaluate("sent") == ["contextmenu.open_menu", "contextmenu.close"]
 
 
 def test_escape_closes_the_menu(page):
     _click(page, "#contextmenu-trigger")
-    _wait(page, OPEN)
+    wait_for(page, OPEN)
     for kind in ("keyDown", "keyUp"):
         key = {"type": kind, "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27}
         page.call("Input.dispatchKeyEvent", key, page.session)
-    _wait(page, f"!({OPEN})")
+    wait_for(page, f"!({OPEN})")
 
 
 def test_a_click_outside_closes_the_menu_and_does_its_own_thing(page):
     _click(page, "#contextmenu-trigger")
-    _wait(page, OPEN)
+    wait_for(page, OPEN)
     _click(page, "#outside")
-    _wait(page, f"!({OPEN})")
+    wait_for(page, f"!({OPEN})")
     assert page.evaluate("window.clicked")

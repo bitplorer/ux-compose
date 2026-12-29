@@ -211,6 +211,16 @@ def test_what_the_framework_logs_becomes_one_problem():
     assert (what, said["who"], said["kind"], said["title"]) == ("problem", "cart.add", "action", "ValueError: no")
 
 
+def test_the_editor_link_is_only_there_in_the_terminal_of_vs_code_and_only_for_the_app(monkeypatch):
+    ours = {"full": os.path.abspath("my shop#1?.py"), "line": 7}
+    monkeypatch.delenv("TERM_PROGRAM", raising=False)
+    assert serve_dev._with_editor(dict(ours)) == {"line": 7}  # the full path stays in serve dev
+    monkeypatch.setenv("TERM_PROGRAM", "vscode")
+    link = serve_dev._with_editor(dict(ours))["edit"]
+    assert link.startswith("vscode://file/") and link.endswith("/my%20shop%231%3F.py:7")
+    assert serve_dev._with_editor({"full": "", "line": 7}) == {"line": 7}  # a file of a library
+
+
 def test_serve_prod_and_an_app_never_load_it():
     """The switch is the code that runs, not a setting that can be left behind."""
     code = (

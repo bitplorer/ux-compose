@@ -203,7 +203,7 @@ def test_origin_answers_for_the_tunnel_and_the_names_the_developer_gave(tmp_path
     monkeypatch.setattr(tunnel, "wait_for_health", lambda *a, **k: "/")
     monkeypatch.setattr(tunnel, "start_tunnel", lambda *a, **k: handle)
     answered = []
-    monkeypatch.setattr(serve_dev, "make_origin_asgi", lambda *, hosts, gate: answered.append(hosts))
+    monkeypatch.setattr(serve_dev, "make_origin_asgi", lambda *, hosts, **_: answered.append(hosts))
 
     def fake_origin(spawned):
         deadline = time.monotonic() + 5

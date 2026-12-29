@@ -1,0 +1,954 @@
+{
+ "assets": {},
+ "coupling": {
+  "fastapi": {
+   "distinct_names": 4,
+   "hard_coupling": [],
+   "import_sites": 3,
+   "importing_modules": [
+    "ux_compose.hmr",
+    "ux_compose.routing.fastapi"
+   ],
+   "port_candidates": []
+  },
+  "httpx": {
+   "distinct_names": 7,
+   "hard_coupling": [
+    "isinstance ux_compose.cli.serve_dev(httpx:ConnectError)",
+    "isinstance ux_compose.cli.serve_dev(httpx:ConnectTimeout)",
+    "isinstance ux_compose.cli.serve_dev(httpx:ReadTimeout)"
+   ],
+   "import_sites": 1,
+   "importing_modules": [
+    "ux_compose.cli.serve_dev"
+   ],
+   "port_candidates": [
+    "httpx:Response",
+    "httpx:TransportError"
+   ]
+  },
+  "packaging": {
+   "distinct_names": 10,
+   "hard_coupling": [],
+   "import_sites": 8,
+   "importing_modules": [
+    "ux_compose.cli.package",
+    "ux_compose.scaffold"
+   ],
+   "port_candidates": []
+  },
+  "pytailwindcss": {
+   "distinct_names": 1,
+   "hard_coupling": [],
+   "import_sites": 1,
+   "importing_modules": [
+    "ux_compose.tailwind"
+   ],
+   "port_candidates": []
+  },
+  "starlette": {
+   "distinct_names": 15,
+   "hard_coupling": [
+    "subclass ux_compose.assets.CssFiles(starlette.staticfiles:StaticFiles)",
+    "subclass ux_compose.cli.serve_dev.EventStream(starlette.responses:StreamingResponse)"
+   ],
+   "import_sites": 15,
+   "importing_modules": [
+    "ux_compose.assets",
+    "ux_compose.cli.serve_dev",
+    "ux_compose.hmr",
+    "ux_compose.routing.asgi",
+    "ux_compose.routing.fastapi",
+    "ux_compose.wire.boot"
+   ],
+   "port_candidates": [
+    "starlette.responses:Response",
+    "starlette.websockets:WebSocket"
+   ]
+  },
+  "uvicorn": {
+   "distinct_names": 1,
+   "hard_coupling": [],
+   "import_sites": 2,
+   "importing_modules": [
+    "ux_compose.cli.serve",
+    "ux_compose.cli.serve_dev"
+   ],
+   "port_candidates": []
+  },
+  "ux-behavior": {
+   "distinct_names": 17,
+   "hard_coupling": [
+    "isinstance ux_compose.arrange(ux_behavior.fields:Field)",
+    "isinstance ux_compose.component(ux_behavior.action:ActionMethod)",
+    "isinstance ux_compose.component(ux_behavior.fields:Field)",
+    "isinstance ux_compose.helpers(ux_behavior.ops:Op)",
+    "subclass ux_compose.component.Component(ux_behavior:Component)"
+   ],
+   "import_sites": 15,
+   "importing_modules": [
+    "ux_compose.app",
+    "ux_compose.arrange",
+    "ux_compose.component",
+    "ux_compose.doctor",
+    "ux_compose.helpers",
+    "ux_compose.visitor",
+    "ux_compose.wire.boot",
+    "ux_compose.wire.caps"
+   ],
+   "port_candidates": []
+  },
+  "ux-channel": {
+   "distinct_names": 9,
+   "hard_coupling": [],
+   "import_sites": 8,
+   "importing_modules": [
+    "ux_compose.wire.boot",
+    "ux_compose.wire.caps"
+   ],
+   "port_candidates": []
+  },
+  "ux-dom": {
+   "distinct_names": 67,
+   "hard_coupling": [
+    "isinstance ux_compose.component(ux_dom.dom:dom_tag)",
+    "isinstance ux_compose.dom(ux_dom.dom:Component)",
+    "isinstance ux_compose.dom(ux_dom.dom:dom_tag)",
+    "isinstance ux_compose.dom(ux_dom:Document)",
+    "isinstance ux_compose.routing.asgi(ux_dom.response:HtmlStreamOverflow)"
+   ],
+   "import_sites": 19,
+   "importing_modules": [
+    "ux_compose.build",
+    "ux_compose.component",
+    "ux_compose.dom",
+    "ux_compose.helpers",
+    "ux_compose.hmr",
+    "ux_compose.live_client",
+    "ux_compose.routing.asgi",
+    "ux_compose.routing.core",
+    "ux_compose.routing.fastapi",
+    "ux_compose.wire.boot"
+   ],
+   "port_candidates": []
+  },
+  "ux-motion": {
+   "distinct_names": 8,
+   "hard_coupling": [],
+   "import_sites": 4,
+   "importing_modules": [
+    "ux_compose",
+    "ux_compose.app",
+    "ux_compose.author",
+    "ux_compose.wire.boot"
+   ],
+   "port_candidates": []
+  },
+  "watchfiles": {
+   "distinct_names": 1,
+   "hard_coupling": [],
+   "import_sites": 1,
+   "importing_modules": [
+    "ux_compose.cli.serve_dev"
+   ],
+   "port_candidates": []
+  },
+  "websockets": {
+   "distinct_names": 2,
+   "hard_coupling": [],
+   "import_sites": 1,
+   "importing_modules": [
+    "ux_compose.cli.serve_dev"
+   ],
+   "port_candidates": []
+  }
+ },
+ "cycles_module_level": [],
+ "doc_claims": {
+  "code_ahead": [],
+  "docs_ahead": [],
+  "summary": {
+   "claims": 0,
+   "docs": 0,
+   "unresolved": 0
+  }
+ },
+ "domain": {
+  "depends_on": {
+   "fastapi": {
+    "imports": [
+     "fastapi"
+    ],
+    "names": [
+     "fastapi:*"
+    ]
+   },
+   "httpx": {
+    "imports": [
+     "httpx"
+    ],
+    "names": [
+     "httpx:*"
+    ]
+   },
+   "packaging": {
+    "imports": [
+     "packaging"
+    ],
+    "names": [
+     "packaging.markers:*",
+     "packaging.requirements:*",
+     "packaging.utils:*"
+    ]
+   },
+   "pytailwindcss": {
+    "imports": [
+     "pytailwindcss"
+    ],
+    "names": [
+     "pytailwindcss:*"
+    ]
+   },
+   "starlette": {
+    "imports": [
+     "starlette"
+    ],
+    "names": [
+     "starlette.applications:*",
+     "starlette.middleware.exceptions:*",
+     "starlette.middleware:*",
+     "starlette.requests:*",
+     "starlette.responses:*",
+     "starlette.routing:*",
+     "starlette.staticfiles:*",
+     "starlette.websockets:*"
+    ]
+   },
+   "uvicorn": {
+    "imports": [
+     "uvicorn"
+    ],
+    "names": [
+     "uvicorn:*"
+    ]
+   },
+   "ux-behavior": {
+    "imports": [
+     "ux_behavior"
+    ],
+    "names": [
+     "ux_behavior.action:ActionMethod",
+     "ux_behavior.fields:Field",
+     "ux_behavior.fields:MISSING",
+     "ux_behavior.ops:Op",
+     "ux_behavior.validate:bind_action_args",
+     "ux_behavior.wire:OWN_SETTINGS",
+     "ux_behavior.wire:attach_secret_problem",
+     "ux_behavior.wire:debug_requests_dev",
+     "ux_behavior:Behavior",
+     "ux_behavior:Component",
+     "ux_behavior:MorphState",
+     "ux_behavior:RefState",
+     "ux_behavior:ValidationError",
+     "ux_behavior:action",
+     "ux_behavior:bind",
+     "ux_behavior:notify",
+     "ux_behavior:update"
+    ]
+   },
+   "ux-channel": {
+    "imports": [
+     "ux_channel"
+    ],
+    "names": [
+     "ux_channel.host:no_visitor",
+     "ux_channel.host:reading_as",
+     "ux_channel.security:client_ip_from_scope",
+     "ux_channel:ActionError",
+     "ux_channel:ActionPolicy",
+     "ux_channel:Channel",
+     "ux_channel:ChannelConfig",
+     "ux_channel:Intent",
+     "ux_channel:Principal"
+    ]
+   },
+   "ux-dom": {
+    "imports": [
+     "ux_dom"
+    ],
+    "names": [
+     "ux_dom.dom:*",
+     "ux_dom.plugins.csp:get_nonce",
+     "ux_dom.plugins.csp:resolve_nonce",
+     "ux_dom.response.serialize:extract_by_id",
+     "ux_dom.response.serialize:to_html_bytes",
+     "ux_dom.response.starlette:HTMLResponse",
+     "ux_dom.response.starlette:StreamingResponse",
+     "ux_dom.response:HtmlStreamOverflow",
+     "ux_dom.response:extract_by_id",
+     "ux_dom.response:sanitize_html",
+     "ux_dom.response:sanitize_html_stream",
+     "ux_dom.response:to_html_bytes",
+     "ux_dom:Csp",
+     "ux_dom:Document",
+     "ux_dom:XElement"
+    ]
+   },
+   "ux-motion": {
+    "imports": [
+     "ux_motion"
+    ],
+    "names": [
+     "ux_motion",
+     "ux_motion:Motion",
+     "ux_motion:MotionChannel",
+     "ux_motion:fade",
+     "ux_motion:rise",
+     "ux_motion:scene",
+     "ux_motion:slide",
+     "ux_motion:tokens"
+    ]
+   },
+   "watchfiles": {
+    "imports": [
+     "watchfiles"
+    ],
+    "names": [
+     "watchfiles:*"
+    ]
+   },
+   "websockets": {
+    "imports": [
+     "websockets"
+    ],
+    "names": [
+     "websockets:*"
+    ]
+   }
+  },
+  "domain": "ux-compose composes ux-dom, ux-behavior, ux-motion and ux-channel into one app, and owns the product lifecycle: create-app, serve, build, deploy, doctor.",
+  "non_goals": {
+   "behavior-state": {
+    "keywords": [
+     "morphstate",
+     "refstate"
+    ],
+    "owner": "ux-behavior"
+   },
+   "components": {
+    "keywords": [
+     "widget"
+    ],
+    "owner": "ux-components"
+   },
+   "dom-serialize": {
+    "keywords": [
+     "serialize",
+     "serializer"
+    ],
+    "owner": "ux-dom"
+   },
+   "motion-ir": {
+    "keywords": [
+     "keyframe",
+     "plan_ir"
+    ],
+    "owner": "ux-motion"
+   },
+   "wire-codecs-and-stores": {
+    "keywords": [
+     "codec",
+     "statestore"
+    ],
+    "owner": "ux-channel"
+   }
+  },
+  "owns": {
+   "Attach notes": {
+    "modules": [
+     "ux_compose.attach_notes"
+    ]
+   },
+   "Author helpers": {
+    "modules": [
+     "ux_compose.author"
+    ]
+   },
+   "Author helpers on copies": {
+    "modules": [
+     "ux_compose.arrange"
+    ]
+   },
+   "Brand bar": {
+    "modules": [
+     "ux_compose.brand"
+    ]
+   },
+   "Build / CSS": {
+    "modules": [
+     "ux_compose.assets",
+     "ux_compose.cli.product_build",
+     "ux_compose.tailwind"
+    ]
+   },
+   "Cap mint": {
+    "modules": [
+     "ux_compose.wire.caps"
+    ]
+   },
+   "Channel restart": {
+    "modules": [
+     "ux_compose.cli.serve_restart"
+    ]
+   },
+   "Channel scripts": {
+    "modules": [
+     "ux_compose.live_client"
+    ]
+   },
+   "Component copy": {
+    "modules": [
+     "ux_compose.cli.copy_component"
+    ]
+   },
+   "Composition": {
+    "modules": [
+     "ux_compose.app",
+     "ux_compose.component",
+     "ux_compose.helpers"
+    ]
+   },
+   "Deploy": {
+    "modules": [
+     "ux_compose.cli.deploy"
+    ]
+   },
+   "Doctor": {
+    "modules": [
+     "ux_compose.doctor"
+    ]
+   },
+   "HMR": {
+    "modules": [
+     "ux_compose.hmr"
+    ]
+   },
+   "HTMX (opt-in)": {
+    "modules": [
+     "ux_compose.htmx"
+    ]
+   },
+   "Isolation door": {
+    "modules": [
+     "ux_compose.wire.boot",
+     "ux_compose.wire.caps",
+     "ux_compose.wire.cek"
+    ]
+   },
+   "Probe": {
+    "modules": [
+     "ux_compose.dx.probe"
+    ]
+   },
+   "Product CLI": {
+    "modules": [
+     "ux_compose.cli"
+    ]
+   },
+   "Product host": {
+    "modules": [
+     "ux_compose.routing.asgi",
+     "ux_compose.routing.core",
+     "ux_compose.routing.fastapi",
+     "ux_compose.routing.host"
+    ]
+   },
+   "Progressive levels": {
+    "modules": [
+     "ux_compose.progressive"
+    ]
+   },
+   "Runnable bundle": {
+    "modules": [
+     "ux_compose.cli.package"
+    ]
+   },
+   "Scaffold": {
+    "modules": [
+     "ux_compose.scaffold"
+    ]
+   },
+   "Serve-dev clocks": {
+    "modules": [
+     "ux_compose.cli",
+     "ux_compose.cli.serve_channel",
+     "ux_compose.cli.serve_dev"
+    ]
+   },
+   "Stand-in for missing data": {
+    "modules": [
+     "ux_compose.placeholder"
+    ]
+   },
+   "Store lifecycle": {
+    "modules": [
+     "ux_compose.cli.serve_state"
+    ]
+   },
+   "Surfaces / scan": {
+    "modules": [
+     "ux_compose.build",
+     "ux_compose.surfaces",
+     "ux_compose.surfaces_host"
+    ]
+   },
+   "Tag re-exports": {
+    "modules": [
+     "ux_compose.dom"
+    ]
+   },
+   "Tunnel": {
+    "modules": [
+     "ux_compose.cli.tunnel"
+    ]
+   },
+   "Visitor identity": {
+    "modules": [
+     "ux_compose.visitor",
+     "ux_compose.wire.boot"
+    ]
+   }
+  },
+  "public_api": []
+ },
+ "entry_points": {
+  "asgi": [],
+  "entry_points": {},
+  "main_modules": [
+   "ux_compose.cli.__main__"
+  ],
+  "routes": {
+   "ux_compose.assets": [
+    "MOUNT {url}"
+   ],
+   "ux_compose.cli.serve_dev": [
+    "ROUTE /",
+    "ROUTE /{path:path}",
+    "WEBSOCKET /",
+    "WEBSOCKET /{path:path}",
+    "WEBSOCKET {NOTE_PATH}"
+   ],
+   "ux_compose.hmr": [
+    "WEBSOCKET {path}"
+   ],
+   "ux_compose.routing.asgi": [
+    "MOUNT {path}",
+    "ROUTE {path}"
+   ],
+   "ux_compose.routing.fastapi": [
+    "HEAD {rec.path}",
+    "ROUTE {rec.path}"
+   ]
+  },
+  "scripts": {
+   "uxcompose": "ux_compose.cli:main"
+  }
+ },
+ "external_usage": {
+  "fastapi": [
+   "fastapi:APIRouter",
+   "fastapi:FastAPI",
+   "fastapi:HTTPException",
+   "fastapi:WebSocket"
+  ],
+  "httpx": [
+   "httpx:AsyncClient",
+   "httpx:AsyncHTTPTransport",
+   "httpx:ConnectError",
+   "httpx:ConnectTimeout",
+   "httpx:ReadTimeout",
+   "httpx:Response",
+   "httpx:TransportError"
+  ],
+  "packaging": [
+   "packaging.markers:InvalidMarker",
+   "packaging.markers:Marker",
+   "packaging.markers:default_environment",
+   "packaging.requirements:InvalidRequirement",
+   "packaging.requirements:Requirement",
+   "packaging.utils:InvalidSdistFilename",
+   "packaging.utils:InvalidWheelFilename",
+   "packaging.utils:canonicalize_name",
+   "packaging.utils:parse_sdist_filename",
+   "packaging.utils:parse_wheel_filename"
+  ],
+  "pytailwindcss": [
+   "pytailwindcss:get_bin_path"
+  ],
+  "starlette": [
+   "starlette.applications:Starlette",
+   "starlette.middleware.exceptions:ExceptionMiddleware",
+   "starlette.middleware:Middleware",
+   "starlette.requests:Request",
+   "starlette.responses:PlainTextResponse",
+   "starlette.responses:Response",
+   "starlette.responses:StreamingResponse",
+   "starlette.routing:Match",
+   "starlette.routing:Route",
+   "starlette.routing:Router",
+   "starlette.routing:WebSocketRoute",
+   "starlette.staticfiles:StaticFiles",
+   "starlette.websockets:WebSocket",
+   "starlette.websockets:WebSocketDisconnect",
+   "starlette.websockets:WebSocketState"
+  ],
+  "uvicorn": [
+   "uvicorn:run"
+  ],
+  "ux-behavior": [
+   "ux_behavior.action:ActionMethod",
+   "ux_behavior.fields:Field",
+   "ux_behavior.fields:MISSING",
+   "ux_behavior.ops:Op",
+   "ux_behavior.validate:bind_action_args",
+   "ux_behavior.wire:OWN_SETTINGS",
+   "ux_behavior.wire:attach_secret_problem",
+   "ux_behavior.wire:debug_requests_dev",
+   "ux_behavior:Behavior",
+   "ux_behavior:Component",
+   "ux_behavior:MorphState",
+   "ux_behavior:RefState",
+   "ux_behavior:ValidationError",
+   "ux_behavior:action",
+   "ux_behavior:bind",
+   "ux_behavior:notify",
+   "ux_behavior:update"
+  ],
+  "ux-channel": [
+   "ux_channel.host:no_visitor",
+   "ux_channel.host:reading_as",
+   "ux_channel.security:client_ip_from_scope",
+   "ux_channel:ActionError",
+   "ux_channel:ActionPolicy",
+   "ux_channel:Channel",
+   "ux_channel:ChannelConfig",
+   "ux_channel:Intent",
+   "ux_channel:Principal"
+  ],
+  "ux-dom": [
+   "ux_dom.dom:Component",
+   "ux_dom.dom:a",
+   "ux_dom.dom:article",
+   "ux_dom.dom:aside",
+   "ux_dom.dom:body",
+   "ux_dom.dom:button",
+   "ux_dom.dom:circle",
+   "ux_dom.dom:dd",
+   "ux_dom.dom:dialog",
+   "ux_dom.dom:div",
+   "ux_dom.dom:dl",
+   "ux_dom.dom:dom_tag",
+   "ux_dom.dom:dt",
+   "ux_dom.dom:fieldset",
+   "ux_dom.dom:footer",
+   "ux_dom.dom:form",
+   "ux_dom.dom:h1",
+   "ux_dom.dom:h2",
+   "ux_dom.dom:h3",
+   "ux_dom.dom:head",
+   "ux_dom.dom:header",
+   "ux_dom.dom:hr",
+   "ux_dom.dom:html",
+   "ux_dom.dom:img",
+   "ux_dom.dom:input_",
+   "ux_dom.dom:label",
+   "ux_dom.dom:legend",
+   "ux_dom.dom:li",
+   "ux_dom.dom:link",
+   "ux_dom.dom:main",
+   "ux_dom.dom:meta",
+   "ux_dom.dom:nav",
+   "ux_dom.dom:option",
+   "ux_dom.dom:p",
+   "ux_dom.dom:path",
+   "ux_dom.dom:progress",
+   "ux_dom.dom:raw",
+   "ux_dom.dom:rect",
+   "ux_dom.dom:script",
+   "ux_dom.dom:section",
+   "ux_dom.dom:select",
+   "ux_dom.dom:span",
+   "ux_dom.dom:style",
+   "ux_dom.dom:svg",
+   "ux_dom.dom:table",
+   "ux_dom.dom:tbody",
+   "ux_dom.dom:td",
+   "ux_dom.dom:textarea",
+   "ux_dom.dom:th",
+   "ux_dom.dom:thead",
+   "ux_dom.dom:title",
+   "ux_dom.dom:tr",
+   "ux_dom.dom:ul",
+   "ux_dom.plugins.csp:get_nonce",
+   "ux_dom.plugins.csp:resolve_nonce",
+   "ux_dom.response.serialize:extract_by_id",
+   "ux_dom.response.serialize:to_html_bytes",
+   "ux_dom.response.starlette:HTMLResponse",
+   "ux_dom.response.starlette:StreamingResponse",
+   "ux_dom.response:HtmlStreamOverflow",
+   "ux_dom.response:extract_by_id",
+   "ux_dom.response:sanitize_html",
+   "ux_dom.response:sanitize_html_stream",
+   "ux_dom.response:to_html_bytes",
+   "ux_dom:Csp",
+   "ux_dom:Document",
+   "ux_dom:XElement"
+  ],
+  "ux-motion": [
+   "ux_motion",
+   "ux_motion:Motion",
+   "ux_motion:MotionChannel",
+   "ux_motion:fade",
+   "ux_motion:rise",
+   "ux_motion:scene",
+   "ux_motion:slide",
+   "ux_motion:tokens"
+  ],
+  "watchfiles": [
+   "watchfiles"
+  ],
+  "websockets": [
+   "websockets:ConnectionClosed",
+   "websockets:connect"
+  ]
+ },
+ "features": {},
+ "generator": {
+  "name": "codemap",
+  "sha256": "8808ea38d786fab87af4cd85de4cdaeba85db70421b8c6e543aaa467d0034d87",
+  "version": "2.1.0"
+ },
+ "layer_exceptions": [],
+ "layer_graph": {
+  "cli": [
+   "library",
+   "wire"
+  ],
+  "library": [
+   "dx",
+   "routing",
+   "wire"
+  ],
+  "routing": [
+   "library"
+  ],
+  "wire": [
+   "library"
+  ]
+ },
+ "layer_rules": {
+  "dx": [],
+  "library": [
+   "dx",
+   "routing",
+   "wire"
+  ],
+  "routing": [
+   "library"
+  ],
+  "wire": [
+   "library"
+  ]
+ },
+ "layer_violations": [],
+ "layers": {
+  "ux_compose": "library",
+  "ux_compose.app": "library",
+  "ux_compose.arrange": "library",
+  "ux_compose.assets": "library",
+  "ux_compose.attach_notes": "library",
+  "ux_compose.author": "library",
+  "ux_compose.brand": "library",
+  "ux_compose.build": "library",
+  "ux_compose.cli": "cli",
+  "ux_compose.component": "library",
+  "ux_compose.doctor": "library",
+  "ux_compose.dom": "library",
+  "ux_compose.dx": "dx",
+  "ux_compose.helpers": "library",
+  "ux_compose.hmr": "library",
+  "ux_compose.htmx": "library",
+  "ux_compose.live_client": "library",
+  "ux_compose.placeholder": "library",
+  "ux_compose.progressive": "library",
+  "ux_compose.routing": "routing",
+  "ux_compose.scaffold": "library",
+  "ux_compose.surfaces": "library",
+  "ux_compose.surfaces_host": "library",
+  "ux_compose.tailwind": "library",
+  "ux_compose.visitor": "library",
+  "ux_compose.wire": "wire"
+ },
+ "modules": {
+  "ux_compose": "library",
+  "ux_compose.app": "library",
+  "ux_compose.arrange": "library",
+  "ux_compose.assets": "library",
+  "ux_compose.attach_notes": "library",
+  "ux_compose.author": "library",
+  "ux_compose.brand": "library",
+  "ux_compose.build": "library",
+  "ux_compose.cli": "cli",
+  "ux_compose.cli.__main__": "cli",
+  "ux_compose.cli.add": "cli",
+  "ux_compose.cli.build": "cli",
+  "ux_compose.cli.copy_component": "cli",
+  "ux_compose.cli.create_app": "cli",
+  "ux_compose.cli.deploy": "cli",
+  "ux_compose.cli.doctor": "cli",
+  "ux_compose.cli.package": "cli",
+  "ux_compose.cli.product_build": "cli",
+  "ux_compose.cli.serve": "cli",
+  "ux_compose.cli.serve_channel": "cli",
+  "ux_compose.cli.serve_dev": "cli",
+  "ux_compose.cli.serve_restart": "cli",
+  "ux_compose.cli.serve_state": "cli",
+  "ux_compose.cli.tunnel": "cli",
+  "ux_compose.component": "library",
+  "ux_compose.doctor": "library",
+  "ux_compose.dom": "library",
+  "ux_compose.dx": "dx",
+  "ux_compose.dx.probe": "dx",
+  "ux_compose.helpers": "library",
+  "ux_compose.hmr": "library",
+  "ux_compose.htmx": "library",
+  "ux_compose.live_client": "library",
+  "ux_compose.placeholder": "library",
+  "ux_compose.progressive": "library",
+  "ux_compose.routing": "routing",
+  "ux_compose.routing.asgi": "routing",
+  "ux_compose.routing.core": "routing",
+  "ux_compose.routing.fastapi": "routing",
+  "ux_compose.routing.host": "routing",
+  "ux_compose.scaffold": "library",
+  "ux_compose.surfaces": "library",
+  "ux_compose.surfaces_host": "library",
+  "ux_compose.tailwind": "library",
+  "ux_compose.visitor": "library",
+  "ux_compose.wire": "wire",
+  "ux_compose.wire.boot": "wire",
+  "ux_compose.wire.caps": "wire",
+  "ux_compose.wire.cek": "wire"
+ },
+ "narrative_docs": [],
+ "non_goal_warnings": [
+  "dom-serialize: ux_compose.helpers:_serialize_tree"
+ ],
+ "packages": {
+  "ux_compose": "src/ux_compose"
+ },
+ "projects": [
+  "pyproject.toml"
+ ],
+ "public_api": {
+  "ux_compose": {
+   "App": "ux_compose.app",
+   "AttachNote": "ux_compose.attach_notes",
+   "Component": "ux_compose.component",
+   "DirectoryASGI": "ux_compose.routing.asgi",
+   "DirectoryRoutes": "ux_compose.routing.core",
+   "DoctorResult": "ux_compose.doctor",
+   "HAS_DOM": "ux_compose.dom",
+   "Level": "ux_compose.progressive",
+   "MorphState": "ux_behavior",
+   "RefState": "ux_behavior",
+   "RouterHooks": "ux_compose.routing.core",
+   "Surface": "ux_compose.surfaces",
+   "SurfaceBundle": "ux_compose.surfaces",
+   "SurfaceError": "ux_compose.surfaces",
+   "ValidationError": "ux_behavior",
+   "WebAssets": "ux_compose.assets",
+   "__version__": "ux_compose",
+   "a": "ux_dom.dom",
+   "act": "ux_compose.author",
+   "action": "ux_behavior",
+   "article": "ux_dom.dom",
+   "aside": "ux_dom.dom",
+   "attach_notes": "ux_compose.attach_notes",
+   "bind": "ux_compose.helpers",
+   "body": "ux_dom.dom",
+   "build": "ux_compose.build",
+   "button": "ux_dom.dom",
+   "circle": "ux_dom.dom",
+   "control": "ux_compose.helpers",
+   "current_user": "ux_compose.visitor",
+   "dd": "ux_dom.dom",
+   "dialog": "ux_dom.dom",
+   "div": "ux_dom.dom",
+   "dl": "ux_dom.dom",
+   "doctor": "ux_compose.doctor",
+   "dt": "ux_dom.dom",
+   "fade": "ux_motion",
+   "field": "ux_compose.author",
+   "fieldset": "ux_dom.dom",
+   "footer": "ux_dom.dom",
+   "form": "ux_dom.dom",
+   "h1": "ux_dom.dom",
+   "h2": "ux_dom.dom",
+   "h3": "ux_dom.dom",
+   "head": "ux_dom.dom",
+   "header": "ux_dom.dom",
+   "hr": "ux_dom.dom",
+   "html": "ux_dom.dom",
+   "img": "ux_dom.dom",
+   "input_": "ux_dom.dom",
+   "label": "ux_dom.dom",
+   "legend": "ux_dom.dom",
+   "li": "ux_dom.dom",
+   "link": "ux_dom.dom",
+   "main": "ux_dom.dom",
+   "mark_dirty": "ux_compose.author",
+   "meta": "ux_dom.dom",
+   "morph_play": "ux_compose.helpers",
+   "mount_surfaces": "ux_compose.surfaces",
+   "nav": "ux_dom.dom",
+   "notify": "ux_compose.helpers",
+   "option": "ux_dom.dom",
+   "optional_fade": "ux_compose.author",
+   "optional_plan": "ux_compose.author",
+   "optional_slide": "ux_compose.author",
+   "p": "ux_dom.dom",
+   "path": "ux_dom.dom",
+   "post_form": "ux_compose.author",
+   "progress": "ux_dom.dom",
+   "raw": "ux_dom.dom",
+   "rect": "ux_dom.dom",
+   "rise": "ux_motion",
+   "scan_surfaces": "ux_compose.surfaces",
+   "scene": "ux_motion",
+   "script": "ux_dom.dom",
+   "section": "ux_dom.dom",
+   "select": "ux_dom.dom",
+   "sign_in": "ux_compose.visitor",
+   "sign_out": "ux_compose.visitor",
+   "sign_out_everywhere": "ux_compose.visitor",
+   "slide": "ux_motion",
+   "span": "ux_dom.dom",
+   "status": "ux_compose.author",
+   "style": "ux_dom.dom",
+   "svg": "ux_dom.dom",
+   "table": "ux_dom.dom",
+   "tbody": "ux_dom.dom",
+   "td": "ux_dom.dom",
+   "textarea": "ux_dom.dom",
+   "th": "ux_dom.dom",
+   "thead": "ux_dom.dom",
+   "title": "ux_dom.dom",
+   "tr": "ux_dom.dom",
+   "ul": "ux_dom.dom",
+   "update_with": "ux_compose.helpers",
+   "validate_surfaces": "ux_compose.surfaces"
+  }
+ },
+ "schema": 2
+}

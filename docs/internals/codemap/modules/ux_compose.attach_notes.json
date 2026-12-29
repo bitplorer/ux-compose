@@ -1,0 +1,136 @@
+{
+ "ux_compose.attach_notes": {
+  "consumers": [],
+  "doc": "Visible attach step-down — silence was the defect, not the step-down.",
+  "exported_as": [
+   "ux_compose:AttachNote",
+   "ux_compose:attach_notes"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.doctor"
+   ],
+   "module_level": [
+    "ux_compose",
+    "ux_compose.app"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "contextlib",
+     "contextvars",
+     "dataclasses",
+     "typing"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/attach_notes.py",
+  "public": [
+   "AttachNote",
+   "AttachNotes",
+   "attach_notes",
+   "clear",
+   "current",
+   "format_report",
+   "note",
+   "using"
+  ],
+  "symbols": {
+   "AttachNote": {
+    "bases": [],
+    "decorators": [
+     "dataclass(frozen=True)"
+    ],
+    "doc": "One specialist attach that stepped down instead of raising.",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "AttachNotes": {
+    "bases": [],
+    "doc": "One App's attach notes.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "_append": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, item: AttachNote) -> None"
+     },
+     "add": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, door: str, wanted: str, reason: str, *, level_kept: int=1) -> AttachNote"
+     },
+     "clear": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "snapshot": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> tuple[AttachNote, ...]"
+     }
+    },
+    "public": true
+   },
+   "attach_notes": {
+    "doc": "Snapshot of the active notebook (process-wide when no App is bound).",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> tuple[AttachNote, ...]"
+   },
+   "clear": {
+    "doc": "Test helper — do not call from product code.",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> None"
+   },
+   "current": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> AttachNotes"
+   },
+   "format_report": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(items: Optional[List[AttachNote]]=None) -> list[str]"
+   },
+   "note": {
+    "doc": "Record a step-down. Never raises. Safe to call from except blocks.",
+    "kind": "function",
+    "public": true,
+    "signature": "(door: str, wanted: str, reason: str, *, level_kept: int=1) -> AttachNote"
+   },
+   "using": {
+    "decorators": [
+     "contextmanager"
+    ],
+    "doc": "Bind this notebook as the active list for the block.",
+    "kind": "function",
+    "public": true,
+    "signature": "(notes: AttachNotes) -> Iterator[AttachNotes]"
+   }
+  }
+ }
+}

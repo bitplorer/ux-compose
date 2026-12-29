@@ -1,0 +1,194 @@
+{
+ "ux_compose.component": {
+  "consumers": [],
+  "doc": "Unified Component — inevitable author surface.",
+  "exported_as": [
+   "ux_compose:Component"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.dom",
+    "ux_compose.routing.core"
+   ],
+   "module_level": [
+    "ux_compose",
+    "ux_compose.app",
+    "ux_compose.wire.boot"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "contextlib",
+     "contextvars",
+     "copy",
+     "functools",
+     "inspect",
+     "logging",
+     "typing",
+     "weakref"
+    ],
+    "ux-behavior": [
+     "ux_behavior",
+     "ux_behavior.action",
+     "ux_behavior.fields"
+    ],
+    "ux-dom": [
+     "ux_dom.dom"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.dom",
+    "ux_compose.helpers",
+    "ux_compose.placeholder"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/component.py",
+  "public": [
+   "Component",
+   "MorphState",
+   "RefState",
+   "ValidationError",
+   "action"
+  ],
+  "symbols": {
+   "Component": {
+    "bases": [
+     "_BehaviorComponent"
+    ],
+    "doc": "Unified Component.",
+    "kind": "class",
+    "methods": {
+     "__async_render__": {
+      "doc": "Async HTML stream for StreamingResponse / page-route plane.",
+      "kind": "async function",
+      "signature": "(self, pretty: bool=False, **_kw) -> AsyncIterator[str]"
+     },
+     "__init_subclass__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(cls, **kwargs)"
+     },
+     "__new__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(cls, *args: Any, **kwargs: Any)"
+     },
+     "__render__": {
+      "doc": "Serialize live render() output. Always current MorphState, never a construct-time snapshot.",
+      "kind": "function",
+      "signature": "(self, pretty: bool=False, **_kw) -> str"
+     },
+     "bind_behavior": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, behavior: Any) -> None"
+     },
+     "control": {
+      "doc": "Progressive control attrs. Delegates to helpers.control.",
+      "kind": "function",
+      "signature": "(self, action_name: str, **args) -> dict"
+     }
+    },
+    "public": true
+   },
+   "_AsChild": {
+    "bases": [],
+    "doc": "``__iter__`` of an instance only: ux-dom takes an iterable as a child, and skips a class that is one.",
+    "kind": "class",
+    "methods": {
+     "__get__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, inst: Any, owner: type) -> Any"
+     }
+    },
+    "public": false
+   },
+   "_RenderMeta": {
+    "bases": [],
+    "doc": "Signature facts for one ``render``, computed once per class.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, fn) -> None"
+     }
+    },
+    "public": false
+   },
+   "_bind_render": {
+    "doc": "Wrap a subclass ``render`` so stored params replay once and gaps become placeholders.",
+    "kind": "function",
+    "public": false,
+    "signature": "(fn)"
+   },
+   "_mro_collision_msg": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(cls: type, base: type) -> str"
+   },
+   "_paint": {
+    "decorators": [
+     "contextmanager"
+    ],
+    "doc": "What an outermost ``render`` runs on, and the marks for the components in its tree.",
+    "kind": "function",
+    "public": false,
+    "signature": "(inst: Any) -> Iterator[Any]"
+   },
+   "_param_init": {
+    "doc": "Bind call-site args to ``render``'s signature (uidom pattern, spec §2).",
+    "kind": "function",
+    "public": false,
+    "signature": "(self, *args: Any, **kwargs: Any) -> None"
+   },
+   "_registered": {
+    "doc": "The app's instance for ``Tasks()`` in a page: that one has the visitor's state.",
+    "kind": "function",
+    "public": false,
+    "signature": "(inst: Any) -> Any"
+   },
+   "_render_copy": {
+    "doc": "What ``render`` writes on ``self`` belongs to that render.",
+    "kind": "function",
+    "public": false,
+    "signature": "(inst)"
+   },
+   "_to_kwargs": {
+    "doc": "Normalise call args: positional → named kwargs (simple signatures).",
+    "kind": "function",
+    "public": false,
+    "signature": "(owner: str, meta: _RenderMeta, args: tuple, kwargs: dict) -> tuple[tuple, dict]"
+   },
+   "_written_as": {
+    "doc": "Name and file: one file can be imported under two module names, as two classes.",
+    "kind": "function",
+    "public": false,
+    "signature": "(cls: type) -> tuple[str, str]"
+   },
+   "painting_for": {
+    "decorators": [
+     "contextmanager"
+    ],
+    "doc": "``Tasks()`` in here means the component that this Behavior registered.",
+    "kind": "function",
+    "public": false,
+    "signature": "(behavior: Any) -> Iterator[None]"
+   }
+  }
+ }
+}

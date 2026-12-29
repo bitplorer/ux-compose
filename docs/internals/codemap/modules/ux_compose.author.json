@@ -1,0 +1,130 @@
+{
+ "ux_compose.author": {
+  "consumers": [],
+  "doc": "Official author helpers — shared by components and apps.",
+  "exported_as": [
+   "ux_compose:act",
+   "ux_compose:field",
+   "ux_compose:mark_dirty",
+   "ux_compose:optional_fade",
+   "ux_compose:optional_plan",
+   "ux_compose:optional_slide",
+   "ux_compose:post_form",
+   "ux_compose:status"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "html",
+     "json",
+     "typing"
+    ],
+    "ux-motion": [
+     "ux_motion"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose.dom",
+    "ux_compose.helpers",
+    "ux_compose.live_client",
+    "ux_compose.visitor"
+   ],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/author.py",
+  "public": [
+   "act",
+   "field",
+   "mark_dirty",
+   "optional_fade",
+   "optional_plan",
+   "optional_slide",
+   "post_form",
+   "status"
+  ],
+  "symbols": {
+   "_show_refused": {
+    "doc": "The error at its field, and what the visitor typed. Never a secret or a file.",
+    "kind": "function",
+    "public": false,
+    "signature": "(node: Any, refused: Refused) -> None"
+   },
+   "_tag": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(node: Any) -> str"
+   },
+   "_walk": {
+    "doc": "Every tag under *node*, with its parent.",
+    "kind": "function",
+    "public": false,
+    "signature": "(node: Any) -> Iterator[tuple[Any, Any]]"
+   },
+   "act": {
+    "doc": "One button that runs *action* with signed *args*, in a form of its own.",
+    "kind": "function",
+    "public": true,
+    "signature": "(action: str, label: str, *, kind: str='secondary', on: str | None=None, **args: Any)"
+   },
+   "field": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(name: str, value: str='', *, placeholder: str='', kind: str='text')"
+   },
+   "mark_dirty": {
+    "doc": "Flip a qualitative MorphState dirty flag so RefState-only mutations morph.",
+    "kind": "function",
+    "public": true,
+    "signature": "(comp: Any, *, on: str='tick', off: str='tock') -> None"
+   },
+   "optional_fade": {
+    "doc": "Motion IR via ux-motion. Public name kept; not an optional fork.",
+    "kind": "function",
+    "public": true,
+    "signature": "(name: str, target: str, *, ms: int=120)"
+   },
+   "optional_plan": {
+    "doc": "Motion IR via ux-motion. Public name kept; not an optional fork.",
+    "kind": "function",
+    "public": true,
+    "signature": "(name: str, target: str, *, ms: int=140)"
+   },
+   "optional_slide": {
+    "doc": "Motion IR via ux-motion. Public name kept; not an optional fork.",
+    "kind": "function",
+    "public": true,
+    "signature": "(name: str, target: str, *, direction: str='next', ms: int=180)"
+   },
+   "post_form": {
+    "doc": "A form that works with ``ux-channel.js`` and without it.",
+    "kind": "function",
+    "public": true,
+    "signature": "(*children: Any, **attrs: Any)"
+   },
+   "status": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(text: Optional[str], *, kind: str='note')"
+   }
+  }
+ }
+}

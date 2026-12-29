@@ -1,0 +1,28 @@
+{
+ "ux_compose.wire": {
+  "consumers": [],
+  "doc": "Wire door — only modules here may import ux_channel / CEK.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {},
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "wire",
+  "path": "src/ux_compose/wire/__init__.py",
+  "public": [],
+  "symbols": {}
+ }
+}

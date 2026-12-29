@@ -1,0 +1,66 @@
+{
+ "ux_compose.routing.host": {
+  "consumers": [],
+  "doc": "Product HTTP pipeline — order of the process.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.build",
+    "ux_compose.surfaces",
+    "ux_compose.surfaces_host"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "typing"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.routing.asgi",
+    "ux_compose.routing.fastapi"
+   ],
+   "module_level": [
+    "ux_compose.routing.core"
+   ],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "routing",
+  "path": "src/ux_compose/routing/host.py",
+  "public": [
+   "KIND_ASGI",
+   "KIND_FASTAPI",
+   "bind",
+   "open"
+  ],
+  "symbols": {
+   "bind": {
+    "doc": "Attach Document runtimes + page routes. Returns the ASGI app.",
+    "kind": "function",
+    "public": true,
+    "signature": "(*, asgi: Any, kind: str, core: DirectoryRoutes, document: Any=None, wrap: Any=_UNSET, resolve_unit: Optional[Callable]=None, mounted: Optional[list]=None, partial: Optional[Callable[[Any], bool]]=None) -> Any"
+   },
+   "check": {
+    "doc": "The normalized host. ValueError for an unknown one, or an app that cannot take the pages.",
+    "kind": "function",
+    "public": false,
+    "signature": "(host: str, asgi_app: Any=None) -> str"
+   },
+   "open": {
+    "doc": "Return (asgi_or_none, kind) where kind is fastapi | asgi.",
+    "kind": "function",
+    "public": true,
+    "signature": "(*, name: str='App', host: str='auto', asgi_app: Any=None, openapi: bool=False) -> tuple[Any, str]"
+   }
+  }
+ }
+}

@@ -1,0 +1,164 @@
+{
+ "ux_compose.dom": {
+  "consumers": [],
+  "doc": "ux-dom tag surface for Unified Component.render().",
+  "exported_as": [
+   "ux_compose:HAS_DOM"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.component",
+    "ux_compose.routing.core"
+   ],
+   "module_level": [
+    "ux_compose",
+    "ux_compose.arrange",
+    "ux_compose.author",
+    "ux_compose.brand",
+    "ux_compose.cli.copy_component",
+    "ux_compose.helpers",
+    "ux_compose.htmx",
+    "ux_compose.placeholder",
+    "ux_compose.wire.caps"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {
+    "ux-dom": [
+     "ux_dom",
+     "ux_dom.dom",
+     "ux_dom.response"
+    ]
+   },
+   "module_level": {
+    "stdlib": [
+     "__future__"
+    ],
+    "ux-dom": [
+     "ux_dom.dom"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.component"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/dom.py",
+  "public": [
+   "HAS_DOM",
+   "a",
+   "article",
+   "aside",
+   "body",
+   "button",
+   "circle",
+   "dd",
+   "dialog",
+   "div",
+   "dl",
+   "dt",
+   "fieldset",
+   "footer",
+   "form",
+   "h1",
+   "h2",
+   "h3",
+   "head",
+   "header",
+   "hr",
+   "html",
+   "img",
+   "input_",
+   "label",
+   "legend",
+   "li",
+   "link",
+   "main",
+   "meta",
+   "nav",
+   "option",
+   "p",
+   "path",
+   "progress",
+   "raw",
+   "rect",
+   "require_dom",
+   "script",
+   "section",
+   "select",
+   "span",
+   "style",
+   "svg",
+   "table",
+   "tbody",
+   "td",
+   "textarea",
+   "th",
+   "thead",
+   "title",
+   "tr",
+   "ul"
+  ],
+  "symbols": {
+   "TrustedHtml": {
+    "bases": [
+     "str"
+    ],
+    "doc": "HTML that goes to the client as written (``__html__``, like ``Markup``).",
+    "kind": "class",
+    "methods": {
+     "__html__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> str"
+     }
+    },
+    "public": false
+   },
+   "_bytes_text": {
+    "doc": "``bytes`` → ``str``, strict UTF-8. Undecodable bytes raise ``ValueError``.",
+    "kind": "function",
+    "public": false,
+    "signature": "(value, *, sink: str) -> str"
+   },
+   "_is_tree": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(value) -> bool"
+   },
+   "html_child": {
+    "doc": ":func:`html_value` as a Document child: a tree, or ``raw()`` markup.",
+    "kind": "function",
+    "public": false,
+    "signature": "(value, *, sink: str)"
+   },
+   "html_text": {
+    "doc": ":func:`html_value` as a string; a tree is rendered by ux-dom.",
+    "kind": "function",
+    "public": false,
+    "signature": "(value, *, sink: str) -> TrustedHtml"
+   },
+   "html_value": {
+    "doc": "Apply the contract: a trusted tree node itself, or a :class:`TrustedHtml`.",
+    "kind": "function",
+    "public": false,
+    "signature": "(value, *, sink: str)"
+   },
+   "require_dom": {
+    "doc": "Fail loud if ux-dom is not importable. Hard-dep: this is a no-op on",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> None"
+   }
+  }
+ }
+}

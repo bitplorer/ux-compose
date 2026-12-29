@@ -130,6 +130,13 @@ PYTHONPATH=src:. python -m pytest tests/ -q
 See [docs/guides/TESTING.md](docs/guides/TESTING.md). Regression tests under `tests/regression/`
 lock the hard-cut (no product CLI dual path).
 
+## Code map
+
+Read [docs/internals/codemap/index.json](docs/internals/codemap/index.json) before you change code:
+owners, public names, imports, routes. After a change run `python scripts/codemap.py --write-changed`
+and commit the result. On a merge conflict there, take either side and run it again
+([CODEMAP.md](docs/internals/CODEMAP.md)).
+
 ## Changelog
 
 Changelog lines go into a file of their own in `changelog.d/`, not into `CHANGELOG.md` ([CONTRIBUTING.md](CONTRIBUTING.md#changelog)).

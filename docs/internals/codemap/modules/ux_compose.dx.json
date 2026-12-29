@@ -1,0 +1,37 @@
+{
+ "ux_compose.dx": {
+  "consumers": [],
+  "doc": "DX probe — specialist detection for doctor and authoring tools.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose.dx.probe"
+   ],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "dx",
+  "path": "src/ux_compose/dx/__init__.py",
+  "public": [
+   "ProbeResult",
+   "probe"
+  ],
+  "symbols": {}
+ }
+}

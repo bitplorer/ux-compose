@@ -1,0 +1,118 @@
+{
+ "ux_compose.assets": {
+  "consumers": [],
+  "doc": "Product app asset layout — this package owns it.",
+  "exported_as": [
+   "ux_compose:WebAssets"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.cli.package",
+    "ux_compose.scaffold",
+    "ux_compose.tailwind"
+   ],
+   "module_level": [
+    "ux_compose"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {
+    "starlette": [
+     "starlette.staticfiles"
+    ]
+   },
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "dataclasses",
+     "email.utils",
+     "pathlib",
+     "typing"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/assets.py",
+  "public": [
+   "CSS_URL_PREFIX",
+   "OUTPUT_CSS_NAME",
+   "WebAssets"
+  ],
+  "symbols": {
+   "WebAssets": {
+    "bases": [],
+    "doc": "App-local CSS/JS folders. Author API matches the old constructor.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, base_dir: Union[str, Path], sub_dir: Union[str, Path]='', *, dry_run: bool=True) -> None"
+     },
+     "ensure": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> 'WebAssets'"
+     },
+     "from_app_root": {
+      "decorators": [
+       "classmethod"
+      ],
+      "doc": "Layout under ``<root>/assets`` (create-app tree).",
+      "kind": "function",
+      "signature": "(cls, root: Union[str, Path], *, dry_run: bool=True) -> 'WebAssets'"
+     },
+     "mount_css": {
+      "doc": "Attach compiler output at ``/css``.",
+      "kind": "function",
+      "signature": "(self, asgi: Any, *, url: str=CSS_URL_PREFIX) -> Any"
+     }
+    },
+    "public": true
+   },
+   "_Static": {
+    "bases": [],
+    "decorators": [
+     "dataclass(frozen=True)"
+    ],
+    "doc": "",
+    "kind": "class",
+    "methods": {},
+    "public": false
+   },
+   "_StaticDirASGI": {
+    "bases": [],
+    "doc": "Serve files under ``prefix`` from a directory. No FastAPI required.",
+    "kind": "class",
+    "methods": {
+     "__call__": {
+      "doc": "",
+      "kind": "async function",
+      "signature": "(self, scope: dict, receive: Any, send: Any) -> None"
+     },
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, inner: Any, directory: Path, prefix: str) -> None"
+     }
+    },
+    "public": false
+   },
+   "_http_send": {
+    "doc": "",
+    "kind": "async function",
+    "public": false,
+    "signature": "(send: Any, status: int, body: bytes, content_type: bytes=b'text/plain; charset=utf-8', extra_headers: Optional[Sequence[tuple[bytes, bytes]]]=None, length: Optional[int]=None) -> None"
+   }
+  }
+ }
+}

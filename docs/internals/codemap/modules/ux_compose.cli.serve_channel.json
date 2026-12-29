@@ -1,0 +1,278 @@
+{
+ "ux_compose.cli.serve_channel": {
+  "consumers": [],
+  "doc": "How ``serve dev`` gives the Channel new code.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose.cli.serve_dev"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "collections.abc",
+     "functools",
+     "hashlib",
+     "hmac",
+     "json",
+     "logging",
+     "os",
+     "pathlib",
+     "socket",
+     "sys",
+     "threading",
+     "traceback",
+     "typing"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.wire.boot"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "cli",
+  "path": "src/ux_compose/cli/serve_channel.py",
+  "public": [
+   "ChannelKeeper",
+   "FOR_OTHERS",
+   "Gate",
+   "LOADED_PATH",
+   "LoadedCode",
+   "OLD_CODE",
+   "PROOF_HEADER",
+   "QUIET_S",
+   "RELOAD_DIRS_ENV",
+   "STANDBY_ENV",
+   "Standby",
+   "WORKER_KEY_ENV",
+   "changes",
+   "load_worker",
+   "note_for",
+   "origin_proof",
+   "why_not"
+  ],
+  "symbols": {
+   "ChannelKeeper": {
+    "bases": [],
+    "doc": "One thread of origin. It replaces the Channel worker: on request, or for new code.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, *, gate: Gate, roots: list[str], ask: Callable[[], dict[str, Any] | None], alive: Callable[[], bool], swap: Callable[[bool], tuple[str, dict[str, str]]], request: Callable[[], tuple[str, bool] | None], answer: Callable[[str, str], None], stopping: threading.Event) -> None"
+     },
+     "_on_change": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "_on_request": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, token: str, fresh: bool) -> None"
+     },
+     "_pay": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "_replace": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, now: dict[str, str], fresh: bool) -> None"
+     },
+     "_stays_old": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, now: dict[str, str]) -> None"
+     },
+     "hear": {
+      "doc": "Take new requests and say \"started\" to them. The swap calls it too, because that can take long.",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "run": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "tick": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     }
+    },
+    "public": true
+   },
+   "Gate": {
+    "bases": [],
+    "doc": "Requests to the Channel, counted. While it is shut they wait for the new worker.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "enter": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> bool"
+     },
+     "leave": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "reopen": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "shut": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, *, only_idle: bool=False) -> bool"
+     }
+    },
+    "public": true
+   },
+   "LoadedCode": {
+    "bases": [],
+    "doc": "The app's files this process runs, with their content when they ran.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, dirs: Iterable[str]) -> None"
+     },
+     "hook": {
+      "doc": "``sys.addaudithook``: also sees modules that leave ``sys.modules`` again.",
+      "kind": "function",
+      "signature": "(self, event: str, args: tuple) -> None"
+     },
+     "owns": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, path: str) -> bool"
+     },
+     "report": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> dict[str, str | None]"
+     }
+    },
+    "public": true
+   },
+   "Standby": {
+    "bases": [],
+    "doc": "Origin's side of a worker that has loaded the app and waits for the port.",
+    "kind": "class",
+    "methods": {
+     "__enter__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> 'Standby'"
+     },
+     "__exit__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, *exc: object) -> None"
+     },
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, key: str) -> None"
+     },
+     "go": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "heard": {
+      "doc": "The worker's error, \"\" when it is ready, None when it has not said anything yet.",
+      "kind": "function",
+      "signature": "(self) -> str | None"
+     }
+    },
+    "public": true
+   },
+   "_beside": {
+    "doc": "The ``.py`` files in ``folder``, where a new page or component would appear.",
+    "kind": "function",
+    "public": false,
+    "signature": "(folder: str, roots: Iterable[str]) -> set[str]"
+   },
+   "_content": {
+    "decorators": [
+     "functools.lru_cache(maxsize=4096)"
+    ],
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: str, mtime_ns: int, size: int) -> str"
+   },
+   "_digest": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: str) -> str"
+   },
+   "_norm": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: str) -> str"
+   },
+   "_tell_origin": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(error: str, code: LoadedCode) -> None"
+   },
+   "changes": {
+    "doc": "What the disk has now and the worker does not: changed, removed and new files.",
+    "kind": "function",
+    "public": true,
+    "signature": "(loaded: dict[str, str | None], roots: Iterable[str]) -> dict[str, str]"
+   },
+   "load_worker": {
+    "doc": "In the worker: load the app, wait until origin gives the port, report the files.",
+    "kind": "function",
+    "public": true,
+    "signature": "(load: Callable[[], Any]) -> Any"
+   },
+   "note_for": {
+    "doc": "What a page may know; ``here``: its browser runs on this computer.",
+    "kind": "function",
+    "public": true,
+    "signature": "(note: str, *, here: bool) -> str"
+   },
+   "origin_proof": {
+    "doc": "Origin's proof to the worker. Not the key: another process may have taken the port.",
+    "kind": "function",
+    "public": true,
+    "signature": "(key: str) -> str"
+   },
+   "why_not": {
+    "doc": "One line for the page: the error, and the last line of the app it came from.",
+    "kind": "function",
+    "public": true,
+    "signature": "(exc: BaseException, code: LoadedCode) -> str"
+   }
+  }
+ }
+}

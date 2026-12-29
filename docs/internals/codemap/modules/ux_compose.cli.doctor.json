@@ -1,0 +1,45 @@
+{
+ "ux_compose.cli.doctor": {
+  "consumers": [],
+  "doc": "``uxcompose doctor`` — argv for the public ``ux_compose.doctor``.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.cli"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.doctor"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "cli",
+  "path": "src/ux_compose/cli/doctor.py",
+  "public": [
+   "main"
+  ],
+  "symbols": {
+   "main": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(argv: list[str]) -> int"
+   }
+  }
+ }
+}

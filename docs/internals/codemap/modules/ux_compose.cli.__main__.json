@@ -1,0 +1,34 @@
+{
+ "ux_compose.cli.__main__": {
+  "consumers": [],
+  "doc": "``python -m ux_compose.cli`` — same door as ``ux_compose.cli:main``.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose.cli"
+   ],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "cli",
+  "path": "src/ux_compose/cli/__main__.py",
+  "public": [],
+  "symbols": {}
+ }
+}

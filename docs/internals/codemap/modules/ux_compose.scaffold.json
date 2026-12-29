@@ -1,0 +1,200 @@
+{
+ "ux_compose.scaffold": {
+  "consumers": [],
+  "doc": "Progressive scaffold — create-app [--level=N|auto] [--host=auto|fastapi|asgi].",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.cli.create_app",
+    "ux_compose.cli.package",
+    "ux_compose.cli.product_build",
+    "ux_compose.doctor"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {
+    "packaging": [
+     "packaging.markers",
+     "packaging.requirements",
+     "packaging.utils"
+    ],
+    "stdlib": [
+     "tomllib"
+    ]
+   },
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "functools",
+     "importlib",
+     "json",
+     "keyword",
+     "pathlib",
+     "re",
+     "shlex",
+     "subprocess",
+     "sys",
+     "textwrap",
+     "typing",
+     "urllib.parse",
+     "urllib.request"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.assets"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/scaffold.py",
+  "public": [
+   "ComposeRefError",
+   "RequirementsScan",
+   "ReservedDestError",
+   "SPECIALISTS",
+   "compose_requirement",
+   "create_app",
+   "reserved_dest_reason",
+   "scan_requirements"
+  ],
+  "symbols": {
+   "ComposeRefError": {
+    "bases": [
+     "RuntimeError"
+    ],
+    "doc": "create-app cannot tell which ux-compose the requirements should pin.",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "RequirementsScan": {
+    "bases": [
+     "NamedTuple"
+    ],
+    "doc": "``problem``: why pip or create-app's one-line rule refuses the file.",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "ReservedDestError": {
+    "bases": [
+     "ValueError"
+    ],
+    "doc": "create-app dest basename collides with a stdlib module or keyword.",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "_Line": {
+    "bases": [
+     "NamedTuple"
+    ],
+    "doc": "What pip merges lines of one distribution by: pin, URL, markers, extras.",
+    "kind": "class",
+    "methods": {},
+    "public": false
+   },
+   "_both_apply": {
+    "doc": "Some interpreter in ``_environments`` installs both lines (no marker: always).",
+    "kind": "function",
+    "public": false,
+    "signature": "(a: str | None, b: str | None) -> bool"
+   },
+   "_dest_basename": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(dest: str | Path) -> str"
+   },
+   "_distribution": {
+    "doc": "(canonical name or None, parses, line): the distribution a requirement installs.",
+    "kind": "function",
+    "public": false,
+    "signature": "(spec: str, base: Path) -> tuple[str | None, bool, _Line | None]"
+   },
+   "_environments": {
+    "decorators": [
+     "cache"
+    ],
+    "doc": "Interpreters pip runs on, for marker overlap: CPython/PyPy 3.8-3.16 on",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> tuple[dict[str, str], ...]"
+   },
+   "_git": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(checkout: Path, *args: str) -> str | None"
+   },
+   "_local_name": {
+    "doc": "A local checkout's ``[project].name``, else its folder name when that is a specialist.",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path) -> str | None"
+   },
+   "_logical_lines": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(text: str)"
+   },
+   "_one_install": {
+    "doc": "Two lines pip installs as one distribution, so not a second line.",
+    "kind": "function",
+    "public": false,
+    "signature": "(a: _Line | None, b: _Line | None) -> bool"
+   },
+   "_option_values": {
+    "doc": "(``-r``|``-e``|``-c``, value) pairs from a pip option line; other options are skipped.",
+    "kind": "function",
+    "public": false,
+    "signature": "(options: str) -> list[tuple[str, str]]"
+   },
+   "_url_identity": {
+    "doc": "The distribution a nameless URL or path installs, or None if only a build would say.",
+    "kind": "function",
+    "public": false,
+    "signature": "(url: str, base: Path) -> str | None"
+   },
+   "cd_command": {
+    "doc": "The ``cd`` line to print: sh and PowerShell both take it, and neither expands the path.",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path) -> str"
+   },
+   "compose_requirement": {
+    "doc": "The requirement line for the running ux-compose, and a note to print.",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> tuple[str, str | None]"
+   },
+   "create_app": {
+    "doc": "Create a progressive app with locked product path.",
+    "kind": "function",
+    "public": true,
+    "signature": "(dest: str | Path, *, name: str='myapp', level: int | str='auto', host: str='auto', brand: str | None=None) -> Path"
+   },
+   "reserved_dest_reason": {
+    "doc": "Return a teaching message when ``basename`` would shadow stdlib / keywords.",
+    "kind": "function",
+    "public": true,
+    "signature": "(basename: str) -> str | None"
+   },
+   "scan_requirements": {
+    "doc": "Read ``requirements.txt`` the way pip does and check create-app's rule.",
+    "kind": "function",
+    "public": true,
+    "signature": "(path: Path) -> RequirementsScan"
+   }
+  }
+ }
+}

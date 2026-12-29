@@ -1,0 +1,59 @@
+{
+ "ux_compose.progressive": {
+  "consumers": [],
+  "doc": "Progressive levels (0–3) as first-class data.",
+  "exported_as": [
+   "ux_compose:Level"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose",
+    "ux_compose.app"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "enum"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/progressive.py",
+  "public": [
+   "Level"
+  ],
+  "symbols": {
+   "Level": {
+    "bases": [
+     "IntEnum"
+    ],
+    "doc": "Progressive disclosure levels. Higher levels are additive attach APIs.",
+    "kind": "class",
+    "methods": {
+     "label": {
+      "decorators": [
+       "property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> str"
+     }
+    },
+    "public": true
+   }
+  }
+ }
+}

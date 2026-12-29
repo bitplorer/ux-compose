@@ -58,13 +58,14 @@ This table is the module map. Do **not** add `docs/MODULE_MAP.md`.
 | Product host | `routing/host.py`, `routing/fastapi.py`, `routing/asgi.py`, `routing/core.py` | fold FastAPI into DirectoryASGI |
 | Composition | `app.py`, `component.py`, `helpers.py` | clone MorphState / Cap |
 | Surfaces / scan | `surfaces.py`, `surfaces_host.py`, `build.py` | second HTTP pipeline; fold `scan_surfaces` into `DirectoryRoutes.discover` |
+| Stand-in for missing data | `placeholder.py` | a component |
 | Doctor | `doctor.py` (laws: `scan_*`; `--prod`: `scan_product_readiness`) | residual scan as kill; importing the app for readiness |
 | Component copy | `cli/copy_component.py` (the list is `ux_components.catalog`) | a component, a list of them |
 | Author helpers on copies | `arrange.py` | move to ux-components |
 | HMR | `hmr.py` | `Document.use` HMR |
 | HTMX (opt-in) | `htmx.py` (scripts with SRI, partial GET, middleware, `HtmxRoutes`) | htmx URLs or `HX-*` headers in any other module |
 | Channel scripts | `live_client.py` | fold into `hmr.py`; synthesized HTML shell for fragments |
-| Serve-dev clocks | `cli/serve_dev.py` (body), `cli/__init__.py` (argv) | `--one-process`; clock spawn in `cli/__init__.py` |
+| Serve-dev clocks | `cli/serve_dev.py` (body), `cli/serve_channel.py` (new code for the Channel), `cli/__init__.py` (argv) | `--one-process`; clock spawn in `cli/__init__.py` |
 | Store lifecycle | `cli/serve_state.py` | compose `FileStateStore` class |
 | Probe | `dx/probe.py` | junk-drawer growth |
 | Scaffold | `scaffold.py` | product CLI on uxdom |

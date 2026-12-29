@@ -1,0 +1,57 @@
+{
+ "ux_compose.cli": {
+  "consumers": [],
+  "doc": "uxcompose CLI — argv dispatch only.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose.cli.__main__"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "sys"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.cli.add",
+    "ux_compose.cli.build",
+    "ux_compose.cli.create_app",
+    "ux_compose.cli.deploy",
+    "ux_compose.cli.doctor",
+    "ux_compose.cli.serve"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "cli",
+  "path": "src/ux_compose/cli/__init__.py",
+  "public": [
+   "main"
+  ],
+  "symbols": {
+   "_help": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> None"
+   },
+   "main": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(argv: list[str] | None=None) -> int"
+   }
+  }
+ }
+}

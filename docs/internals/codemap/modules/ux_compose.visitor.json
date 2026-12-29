@@ -1,0 +1,393 @@
+{
+ "ux_compose.visitor": {
+  "consumers": [],
+  "doc": "Visitor identity: who a page's Caps are minted for, and who is signed in.",
+  "exported_as": [
+   "ux_compose:current_user",
+   "ux_compose:sign_in",
+   "ux_compose:sign_out",
+   "ux_compose:sign_out_everywhere"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose",
+    "ux_compose.author",
+    "ux_compose.wire.boot",
+    "ux_compose.wire.caps"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {
+    "ux-behavior": [
+     "ux_behavior",
+     "ux_behavior.ops"
+    ]
+   },
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "asyncio",
+     "base64",
+     "contextlib",
+     "contextvars",
+     "dataclasses",
+     "hashlib",
+     "hmac",
+     "ipaddress",
+     "json",
+     "logging",
+     "re",
+     "secrets",
+     "time",
+     "typing",
+     "urllib.parse"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/visitor.py",
+  "public": [
+   "COOKIE",
+   "HOST_COOKIE",
+   "Page",
+   "Refused",
+   "SCOPE_KEY",
+   "SIGN_IN_COOKIE",
+   "SignIns",
+   "Visit",
+   "VisitorMiddleware",
+   "cookie_name",
+   "current_address",
+   "current_page",
+   "current_peer",
+   "current_subject",
+   "current_user",
+   "identity",
+   "new_visitor",
+   "resolve",
+   "showing",
+   "sign_in",
+   "sign_out",
+   "sign_out_everywhere",
+   "verify"
+  ],
+  "symbols": {
+   "Page": {
+    "bases": [],
+    "decorators": [
+     "dataclass"
+    ],
+    "doc": "",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "Refused": {
+    "bases": [],
+    "decorators": [
+     "dataclass"
+    ],
+    "doc": "A form whose action refused it.",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "SignIns": {
+    "bases": [],
+    "doc": "The server's records of who is signed in, in the Channel's state store.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, key: bytes, store: Any, revoke: Callable[[str], None], idle_s: float) -> None"
+     },
+     "_change": {
+      "doc": "Change the user's record with ``step(record, now)``, which gives the sign-ins to end.",
+      "kind": "function",
+      "signature": "(self, who: str, step: Callable[[dict[str, Any], float], Any]) -> dict[str, Any]"
+     },
+     "_finish": {
+      "doc": "Close the connections and end the tickets of sign-ins that are over.",
+      "kind": "function",
+      "signature": "(self, who: str, ending: Iterable[str]) -> None"
+     },
+     "_live": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, sign_in: Mapping[str, Any], now: float) -> bool"
+     },
+     "_ttl": {
+      "decorators": [
+       "staticmethod"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(record: Any) -> float"
+     },
+     "end_all": {
+      "doc": "End every sign-in of *user*. A login that began before it is refused.",
+      "kind": "function",
+      "signature": "(self, user: UserId, began: float) -> float"
+     },
+     "forget": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, subject: str) -> None"
+     },
+     "open": {
+      "doc": "``(subject, cookie value)`` of a new sign-in, by a request that *began* then.",
+      "kind": "function",
+      "signature": "(self, user: UserId, longest_s: float, began: float) -> tuple[str, str]"
+     },
+     "user": {
+      "doc": "Who this sign-in is, or None when it has ended. Counts as a visit.",
+      "kind": "function",
+      "signature": "(self, subject: str) -> Optional[UserId]"
+     },
+     "who": {
+      "doc": "The user in a subject and in the name of the record. Keyed, so it tells nobody the id.",
+      "kind": "function",
+      "signature": "(self, user: UserId) -> str"
+     }
+    },
+    "public": true
+   },
+   "Visit": {
+    "bases": [],
+    "decorators": [
+     "dataclass"
+    ],
+    "doc": "Who one request is from. ``sign_in`` and the two ``sign_out`` change it.",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "VisitorMiddleware": {
+    "bases": [],
+    "doc": "ASGI middleware: bind the request's subject; mint a visitor when absent.",
+    "kind": "class",
+    "methods": {
+     "__call__": {
+      "doc": "",
+      "kind": "async function",
+      "signature": "(self, scope: dict, receive: Any, send: Any) -> None"
+     },
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, app: Any, *, key: bytes, reading: Optional[Callable[[Optional[str]], ContextManager[Any]]]=None, sign_ins: Optional[SignIns]=None) -> None"
+     },
+     "_bound": {
+      "decorators": [
+       "contextmanager"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, visit: Optional[Visit], page: Optional[Page]=None) -> Iterator[None]"
+     }
+    },
+    "public": true
+   },
+   "_address": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(scope: Mapping[str, Any]) -> Optional[str]"
+   },
+   "_changeable": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(call: str) -> tuple[Visit, 'SignIns']"
+   },
+   "_check_id": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(call: str, user_id: Any) -> None"
+   },
+   "_cookie_header": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str, value: str, max_age: Optional[int]) -> tuple[bytes, bytes]"
+   },
+   "_end": {
+    "doc": "End the sign-ins of this browser. Those of the user *ended* have ended already.",
+    "kind": "function",
+    "public": false,
+    "signature": "(visit: Visit, sign_ins: 'SignIns', ended: str='') -> None"
+   },
+   "_header": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(scope: Mapping[str, Any], name: bytes) -> list[str]"
+   },
+   "_is_html": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(headers: list[tuple[bytes, bytes]]) -> bool"
+   },
+   "_is_html_stream": {
+    "doc": "HTML that is painted after its headers went out: it may mint a Cap later.",
+    "kind": "function",
+    "public": false,
+    "signature": "(headers: list[tuple[bytes, bytes]]) -> bool"
+   },
+   "_load": {
+    "doc": "Load ``to``, or this page again. ``to`` may come from the address, so only a path of this site counts.",
+    "kind": "function",
+    "public": false,
+    "signature": "(to: str) -> Any"
+   },
+   "_own_name": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(subject: str) -> str"
+   },
+   "_parts": {
+    "doc": "The user's part of a subject and the sign-in's own.",
+    "kind": "function",
+    "public": false,
+    "signature": "(subject: str) -> tuple[str, str]"
+   },
+   "_read": {
+    "doc": "What the cookies say: the anonymous visitor, and the sign-ins, name -> subject.",
+    "kind": "function",
+    "public": false,
+    "signature": "(key: bytes, scope: Mapping[str, Any]) -> tuple[Optional[str], dict[str, Optional[str]]]"
+   },
+   "_sent": {
+    "doc": "Our own cookies of the request. Not ``SimpleCookie``: that is slow, and gives up at a cookie it cannot read.",
+    "kind": "function",
+    "public": false,
+    "signature": "(scope: Mapping[str, Any]) -> dict[str, str]"
+   },
+   "_sign": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(key: bytes, visitor: str) -> str"
+   },
+   "_subject_of": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str) -> str"
+   },
+   "_unavailable": {
+    "doc": "The answer while nobody can tell who is signed in. No cookie: the visitor's own stays.",
+    "kind": "function",
+    "public": false,
+    "signature": "(scope: Mapping[str, Any]) -> list[dict]"
+   },
+   "_uncached": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(headers: list, visit: Visit, page: Optional[Page]) -> list"
+   },
+   "cookie_name": {
+    "doc": "``__Host-uxc_visitor`` over https, else ``uxc_visitor``; the same for a sign-in's ``name``.",
+    "kind": "function",
+    "public": true,
+    "signature": "(scope: Mapping[str, Any], name: str=COOKIE) -> str"
+   },
+   "current_address": {
+    "doc": "Where this request comes from, to count tries: an IPv4 address or an IPv6 /64, else \"\".",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> str"
+   },
+   "current_page": {
+    "doc": "The page that this request paints, or None outside one.",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> Optional[Page]"
+   },
+   "current_peer": {
+    "doc": "``scope[\"client\"]`` of this request, or None outside one.",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> Any"
+   },
+   "current_subject": {
+    "doc": "Subject bound for this request, or None outside one.",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> Optional[str]"
+   },
+   "current_user": {
+    "doc": "The user who is signed in, as ``sign_in`` got it, or None. In a page and in an action.",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> Optional[UserId]"
+   },
+   "identity": {
+    "doc": "Logged-in subject from the identity port, else None.",
+    "kind": "function",
+    "public": true,
+    "signature": "(scope: Mapping[str, Any]) -> Optional[str]"
+   },
+   "new_visitor": {
+    "doc": "``(subject, cookie value)`` for a fresh anonymous visitor.",
+    "kind": "function",
+    "public": true,
+    "signature": "(key: bytes) -> tuple[str, str]"
+   },
+   "resolve": {
+    "doc": "Who a request is from. ``read`` is what ``_read`` said. Reads the store for a signed-in visitor, so not on the event loop.",
+    "kind": "function",
+    "public": true,
+    "signature": "(key: bytes, scope: Mapping[str, Any], sign_ins: Optional[SignIns]=None, read: Any=None) -> Visit"
+   },
+   "showing": {
+    "decorators": [
+     "contextmanager"
+    ],
+    "doc": "What is painted inside shows *refused* at its form.",
+    "kind": "function",
+    "public": true,
+    "signature": "(refused: Refused) -> Iterator[None]"
+   },
+   "sign_in": {
+    "doc": "Sign the visitor in as ``user_id``, in an action, after you checked the password.",
+    "kind": "function",
+    "public": true,
+    "signature": "(user_id: UserId, *, to: str='', days: float=30) -> Any"
+   },
+   "sign_out": {
+    "doc": "Sign the visitor out, in an action: ``return sign_out()``.",
+    "kind": "function",
+    "public": true,
+    "signature": "(*, to: str='') -> Any"
+   },
+   "sign_out_everywhere": {
+    "doc": "End every sign-in of a user, in an action. After a new password: save it first, then call this.",
+    "kind": "function",
+    "public": true,
+    "signature": "(user_id: UserId, *, to: str='') -> Any"
+   },
+   "verify": {
+    "doc": "The subject a cookie value names, or None unless its signature holds.",
+    "kind": "function",
+    "public": true,
+    "signature": "(key: bytes, value: Optional[str]) -> Optional[str]"
+   }
+  }
+ }
+}

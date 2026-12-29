@@ -1,0 +1,142 @@
+{
+ "ux_compose.build": {
+  "consumers": [],
+  "doc": "Composition root — one place to set host + live plane.",
+  "exported_as": [
+   "ux_compose:build"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {
+    "ux-dom": [
+     "ux_dom"
+    ]
+   },
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "ast",
+     "logging",
+     "pathlib",
+     "typing"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose",
+    "ux_compose.htmx",
+    "ux_compose.live_client",
+    "ux_compose.routing.core",
+    "ux_compose.routing.fastapi",
+    "ux_compose.routing.host",
+    "ux_compose.surfaces",
+    "ux_compose.wire.cek"
+   ],
+   "module_level": [
+    "ux_compose.routing.core"
+   ],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/build.py",
+  "public": [
+   "BuildLockTimeout",
+   "BuildResult",
+   "build"
+  ],
+  "symbols": {
+   "BuildResult": {
+    "bases": [
+     "tuple"
+    ],
+    "doc": "(compose_app, asgi_app, bundle) with named attributes.",
+    "kind": "class",
+    "methods": {
+     "app": {
+      "decorators": [
+       "property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self)"
+     },
+     "asgi": {
+      "decorators": [
+       "property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self)"
+     },
+     "bundle": {
+      "decorators": [
+       "property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self)"
+     }
+    },
+    "public": true
+   },
+   "_attach_document": {
+    "doc": "Attach the author's Document, or synthesize one if none given.",
+    "kind": "function",
+    "public": false,
+    "signature": "(app: Any, document: Any, *, use_htmx: bool) -> Any"
+   },
+   "_const_bool": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(node: ast.AST) -> bool | None"
+   },
+   "_rebind_detached_pages": {
+    "doc": "Dispatch and GET use the dotted route class, not the scan copy.",
+    "kind": "function",
+    "public": false,
+    "signature": "(app: Any, registry: dict, bundle: Any, records: list) -> None"
+   },
+   "_resolve_lock_timeout": {
+    "doc": "None waits until the other build finishes. Omitted reads the env, else 60.",
+    "kind": "function",
+    "public": false,
+    "signature": "(lock_timeout: Any) -> float | None"
+   },
+   "_settings_openapi": {
+    "doc": "Read ``OPENAPI = True/False`` from ``settings.py`` without importing it.",
+    "kind": "function",
+    "public": false,
+    "signature": "(package_dir: Path) -> bool | None"
+   },
+   "_warn_actions_without_channel": {
+    "doc": "One warning per component whose actions no click can reach.",
+    "kind": "function",
+    "public": false,
+    "signature": "(bundle: Any) -> None"
+   },
+   "_without_channel_script": {
+    "doc": "The author's shell without the Channel client, for an app without a Channel.",
+    "kind": "function",
+    "public": false,
+    "signature": "(wrap: Any) -> Any"
+   },
+   "build": {
+    "doc": "Boot specialists + mount page units. Host and live set only here.",
+    "kind": "function",
+    "public": true,
+    "signature": "(package_dir: str | Path, *, name: str='App', host: str='auto', live: str='auto', level: int | str='auto', base: str='routes', fail_closed: bool=True, use_htmx: bool=False, asgi_app: Any=None, document: Any=None, wrap: Any=_UNSET, cek: str='require', channel_settings: dict[str, Any] | None=None, openapi: Any=_UNSET, strict_caps: bool=True, lock_timeout: Any=_UNSET) -> BuildResult"
+   }
+  }
+ }
+}

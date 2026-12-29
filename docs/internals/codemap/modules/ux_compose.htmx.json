@@ -1,0 +1,259 @@
+{
+ "ux_compose.htmx": {
+  "consumers": [],
+  "doc": "HTMX adapter — the one compose module that knows the htmx JS library.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.build",
+    "ux_compose.wire.boot"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "functools",
+     "json",
+     "typing",
+     "urllib.parse"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose.dom"
+   ],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/htmx.py",
+  "public": [
+   "Htmx",
+   "HtmxDetails",
+   "HtmxMiddleware",
+   "HtmxRoutes",
+   "is_partial"
+  ],
+  "symbols": {
+   "Htmx": {
+    "bases": [],
+    "doc": "Document runtime: pinned htmx scripts with SRI, partial policy, middleware.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, *, idiomorph: bool=True, sse: bool=False, cdn: bool=True, middleware: bool=False) -> None"
+     },
+     "artifacts": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Sequence[Any]"
+     },
+     "document_body": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Sequence[Any]"
+     },
+     "document_head": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Sequence[Any]"
+     },
+     "mount": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, app: Any, **kwargs: Any) -> None"
+     },
+     "partial_policy": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, request: Any) -> str"
+     },
+     "wire": {
+      "doc": "Pass-through: ``hx_*`` kwargs already render as ``hx-*`` attributes.",
+      "kind": "function",
+      "signature": "(self, action: Any=None, **kwargs: Any) -> dict[str, Any]"
+     }
+    },
+    "public": true
+   },
+   "HtmxDetails": {
+    "bases": [],
+    "doc": "HTMX request headers from a Request, a header mapping or an ASGI scope.",
+    "kind": "class",
+    "methods": {
+     "__bool__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> bool"
+     },
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, request_or_scope: Any) -> None"
+     },
+     "_get_header_value": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, name: str) -> Optional[str]"
+     },
+     "boosted": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> bool"
+     },
+     "current_url": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Optional[str]"
+     },
+     "history_restore_request": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> bool"
+     },
+     "partial": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "Fragment, not a full page. History restore needs the full page.",
+      "kind": "function",
+      "signature": "(self) -> bool"
+     },
+     "prompt": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Optional[str]"
+     },
+     "target": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Optional[str]"
+     },
+     "trigger": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Optional[str]"
+     },
+     "trigger_name": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Optional[str]"
+     },
+     "triggering_event": {
+      "decorators": [
+       "cached_property"
+      ],
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> Any"
+     }
+    },
+    "public": true
+   },
+   "HtmxMiddleware": {
+    "bases": [],
+    "doc": "Pure ASGI middleware: ``request.state.htmx`` is an :class:`HtmxDetails`.",
+    "kind": "class",
+    "methods": {
+     "__call__": {
+      "doc": "",
+      "kind": "async function",
+      "signature": "(self, scope: dict, receive: Any, send: Any) -> None"
+     },
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, app: Any) -> None"
+     }
+    },
+    "public": true
+   },
+   "HtmxRoutes": {
+    "bases": [],
+    "doc": "Mount handlers at ``{prefix}/{name}`` on a FastAPI-style router.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, api: Any, prefix: str='') -> None"
+     },
+     "_route": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, verb: str, event: Any) -> Any"
+     },
+     "delete": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, event: Any) -> Any"
+     },
+     "get": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, event: Any) -> Any"
+     },
+     "patch": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, event: Any) -> Any"
+     },
+     "post": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, event: Any) -> Any"
+     },
+     "put": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, event: Any) -> Any"
+     }
+    },
+    "public": true
+   },
+   "_headers_from_scope": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(scope: dict) -> dict[str, str]"
+   },
+   "is_partial": {
+    "doc": "True when the page GET should answer with the fragment, not the shell.",
+    "kind": "function",
+    "public": true,
+    "signature": "(request_or_scope: Any) -> bool"
+   }
+  }
+ }
+}

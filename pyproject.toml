@@ -120,3 +120,43 @@ omit = ["*/tests/*"]
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
+
+# Code map: scripts/codemap.py, see docs/internals/CODEMAP.md.
+[tool.codemap]
+packages = ["src/ux_compose"]
+domain = "docs/internals/domain.toml"
+
+# The folder law of docs/ARCHITECTURE.md: the library does not import the CLI.
+[tool.codemap.layers]
+"ux_compose" = "library"
+"ux_compose.app" = "library"
+"ux_compose.arrange" = "library"
+"ux_compose.assets" = "library"
+"ux_compose.attach_notes" = "library"
+"ux_compose.author" = "library"
+"ux_compose.brand" = "library"
+"ux_compose.build" = "library"
+"ux_compose.component" = "library"
+"ux_compose.doctor" = "library"
+"ux_compose.dom" = "library"
+"ux_compose.helpers" = "library"
+"ux_compose.hmr" = "library"
+"ux_compose.htmx" = "library"
+"ux_compose.live_client" = "library"
+"ux_compose.placeholder" = "library"
+"ux_compose.progressive" = "library"
+"ux_compose.scaffold" = "library"
+"ux_compose.surfaces" = "library"
+"ux_compose.surfaces_host" = "library"
+"ux_compose.tailwind" = "library"
+"ux_compose.visitor" = "library"
+"ux_compose.cli" = "cli"
+"ux_compose.dx" = "dx"
+"ux_compose.routing" = "routing"
+"ux_compose.wire" = "wire"
+
+[tool.codemap.layer_rules]
+library = ["dx", "routing", "wire"]
+routing = ["library"]
+wire = ["library"]
+dx = []

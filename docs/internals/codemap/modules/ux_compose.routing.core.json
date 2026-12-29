@@ -1,0 +1,697 @@
+{
+ "ux_compose.routing.core": {
+  "consumers": [],
+  "doc": "Product page-unit routing — filesystem → RouteRecord.",
+  "exported_as": [
+   "ux_compose:DirectoryRoutes",
+   "ux_compose:RouterHooks"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.build",
+    "ux_compose.doctor",
+    "ux_compose.surfaces",
+    "ux_compose.surfaces_host"
+   ],
+   "module_level": [
+    "ux_compose.build",
+    "ux_compose.routing",
+    "ux_compose.routing.asgi",
+    "ux_compose.routing.fastapi",
+    "ux_compose.routing.host",
+    "ux_compose.surfaces"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {
+    "stdlib": [
+     "asyncio",
+     "codecs"
+    ],
+    "ux-dom": [
+     "ux_dom.response"
+    ]
+   },
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "contextvars",
+     "dataclasses",
+     "dis",
+     "hashlib",
+     "importlib",
+     "importlib._bootstrap",
+     "importlib.util",
+     "inspect",
+     "linecache",
+     "logging",
+     "os",
+     "pathlib",
+     "re",
+     "sys",
+     "sysconfig",
+     "threading",
+     "time",
+     "typing",
+     "weakref"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.component",
+    "ux_compose.dom"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "routing",
+  "path": "src/ux_compose/routing/core.py",
+  "public": [
+   "AcceptSymbol",
+   "DirectoryRoutes",
+   "DirectoryRoutesError",
+   "OnRoute",
+   "ResolveUnit",
+   "RouteRecord",
+   "RouterHooks",
+   "apply_html_document",
+   "http_path",
+   "is_json_payload",
+   "is_stream_payload",
+   "module_exports",
+   "pick_page_type"
+  ],
+  "symbols": {
+   "AcceptSymbol": {
+    "bases": [
+     "Protocol"
+    ],
+    "decorators": [
+     "runtime_checkable"
+    ],
+    "doc": "(name, obj, module) → bool. False skips the symbol; raise → error.",
+    "kind": "class",
+    "methods": {
+     "__call__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, name: str, obj: Any, module: Any) -> bool"
+     }
+    },
+    "public": true
+   },
+   "BuildLockTimeout": {
+    "bases": [
+     "TimeoutError"
+    ],
+    "doc": "Another thread is still importing this package name.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, package: str, timeout: float) -> None"
+     }
+    },
+    "public": false
+   },
+   "DirectoryRoutes": {
+    "bases": [],
+    "decorators": [
+     "dataclass"
+    ],
+    "doc": "Discover page units under base_directory. No framework imports.",
+    "kind": "class",
+    "methods": {
+     "_emit": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, rec: RouteRecord, hooks: RouterHooks) -> None"
+     },
+     "discover": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> list"
+     },
+     "route_table": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> list"
+     }
+    },
+    "public": true
+   },
+   "DirectoryRoutesError": {
+    "bases": [
+     "RuntimeError"
+    ],
+    "doc": "Fail-closed routing errors (ambiguous page, invalid export, etc.).",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "OnRoute": {
+    "bases": [
+     "Protocol"
+    ],
+    "decorators": [
+     "runtime_checkable"
+    ],
+    "doc": "(record) → None. record = {method, path, name}. Raise → error if fail_closed.",
+    "kind": "class",
+    "methods": {
+     "__call__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, record: dict) -> None"
+     }
+    },
+    "public": true
+   },
+   "PackageImportConflict": {
+    "bases": [
+     "RuntimeError"
+    ],
+    "doc": "A module under this name is in use from a different folder.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, module: str, loaded_from: Path, building: Path) -> None"
+     }
+    },
+    "public": false
+   },
+   "ResolveUnit": {
+    "bases": [
+     "Protocol"
+    ],
+    "decorators": [
+     "runtime_checkable"
+    ],
+    "doc": "(cls, path, name) → instance | None. None → caller falls back to cls().",
+    "kind": "class",
+    "methods": {
+     "__call__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, cls: type, path: str, name: str) -> Any"
+     }
+    },
+    "public": true
+   },
+   "RouteRecord": {
+    "bases": [],
+    "decorators": [
+     "dataclass"
+    ],
+    "doc": "Pure route record — host adapters bind callables to framework routes.",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "RouterHooks": {
+    "bases": [],
+    "doc": "Generic extension sockets — host-agnostic.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, resolve_unit: Optional[ResolveUnit]=None, accept_symbol: Optional[AcceptSymbol]=None, on_route: Optional[OnRoute]=None)"
+     }
+    },
+    "public": true
+   },
+   "_PackageBuildLock": {
+    "bases": [],
+    "doc": "",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "acquire": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, timeout: float | None=None) -> bool"
+     },
+     "depth_of_current": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> int"
+     },
+     "generation": {
+      "doc": "How many times a thread newly acquired this lock.",
+      "kind": "function",
+      "signature": "(self) -> int"
+     },
+     "owner": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> int | None"
+     },
+     "release": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "waiters": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> set[int]"
+     }
+    },
+    "public": false
+   },
+   "_PinnedPackageFinder": {
+    "bases": [],
+    "doc": "Resolve one package name to one directory, ignoring sys.path order.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, package: str, root: Path) -> None"
+     },
+     "find_spec": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, fullname: str, path: object=None, target: object=None)"
+     }
+    },
+    "public": false
+   },
+   "_clear_linecache": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(paths: list[Path], root: Path | None=None) -> None"
+   },
+   "_detached_module_name": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(resolved: Path) -> str"
+   },
+   "_exact_other_owner": {
+    "doc": "True when another thread holds the import lock for this exact module.",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str) -> bool"
+   },
+   "_exec_registered": {
+    "doc": "Run module code without holding ``package_import_lock``.",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str, mod: Any, resolved: Path) -> Any"
+   },
+   "_foreign_import_owners": {
+    "doc": "Other threads holding an import lock for ``names`` or a child.",
+    "kind": "function",
+    "public": false,
+    "signature": "(names: list[str]) -> set[int]"
+   },
+   "_forget_module": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str) -> list[Path]"
+   },
+   "_import_wait_seconds": {
+    "doc": "Seconds to wait for another thread's import. ``None`` waits until it ends.",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> float | None"
+   },
+   "_importers_need_name_lock": {
+    "doc": "True when an importer is waiting on ``lock`` or already holds it.",
+    "kind": "function",
+    "public": false,
+    "signature": "(lock: _PackageBuildLock, names: list[str]) -> bool"
+   },
+   "_installed_roots_resolved": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> tuple[Path, ...]"
+   },
+   "_is_installed_module": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any) -> bool"
+   },
+   "_is_installed_path": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path) -> bool"
+   },
+   "_is_on_stack": {
+    "doc": "True when ``mod`` is executing, or is a package of a module that is.",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any) -> bool"
+   },
+   "_is_package_shell": {
+    "doc": "The app ``__init__.py`` and route-package ``__init__.py`` files.",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path, root: Path) -> bool"
+   },
+   "_is_route_file": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path, root: Path) -> bool"
+   },
+   "_is_this_folder_route": {
+    "doc": "True when every origin of ``mod`` is a route file inside ``root``.",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any, root: Path) -> bool"
+   },
+   "_is_under": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path, root: Path) -> bool"
+   },
+   "_keep_helper": {
+    "doc": "Helpers stay for the next rebuild. Route files and package shells do not.",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any, root: Path) -> bool"
+   },
+   "_lift_package_pins": {
+    "doc": "Take this build's finder off ``sys.meta_path`` for the wait.",
+    "kind": "function",
+    "public": false,
+    "signature": "(package: str, root: Path) -> list[_PinnedPackageFinder]"
+   },
+   "_load_named_or_detached": {
+    "doc": "Choose a module object. Caller holds ``package_import_lock``.",
+    "kind": "function",
+    "public": false,
+    "signature": "(module: str, resolved: Path) -> tuple[str, Any, str]"
+   },
+   "_loaded_from_other_folder": {
+    "doc": "Directory of a module under ``name`` that is not inside ``root``.",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str, root: Path, keys: list[str]) -> Path | None"
+   },
+   "_module_file_in_tree": {
+    "doc": "True when this folder has a file for ``module``.",
+    "kind": "function",
+    "public": false,
+    "signature": "(root: Path, package: str, module: str) -> bool"
+   },
+   "_module_matches_file": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any, file: Path) -> bool"
+   },
+   "_module_paths": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any) -> list[Path]"
+   },
+   "_no_page": {
+    "doc": "Why a file with components has no page; None when it has none (a helper module).",
+    "kind": "function",
+    "public": false,
+    "signature": "(route_file: Any, exported: list, file: Path) -> str | None"
+   },
+   "_non_identifier_param": {
+    "doc": "First ``{name}`` that cannot be a ``re`` group, else None.",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: str) -> str | None"
+   },
+   "_note_build_module": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str, mod: Any) -> None"
+   },
+   "_other_thread_importing": {
+    "doc": "True when another thread holds the import lock for ``name`` or a child.",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str) -> bool"
+   },
+   "_package_name_on_sys_path": {
+    "doc": "True when a normal import of ``package`` could already see a file.",
+    "kind": "function",
+    "public": false,
+    "signature": "(package: str) -> bool"
+   },
+   "_path_roots": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(*keys: str) -> tuple[Path, ...]"
+   },
+   "_reacquire_name_lock": {
+    "doc": "Take ``lock`` ``depth`` times. The first wait uses ``timeout``.",
+    "kind": "function",
+    "public": false,
+    "signature": "(lock: _PackageBuildLock, depth: int, timeout: float | None) -> bool"
+   },
+   "_register_module": {
+    "doc": "Insert a new module object. Caller holds ``package_import_lock``.",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str, resolved: Path) -> Any"
+   },
+   "_reload_module": {
+    "doc": "Re-exec ``path`` into ``mod`` without requiring parent packages.",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any, path: Path) -> Any"
+   },
+   "_remember_source": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any, path: Path) -> None"
+   },
+   "_resolved": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path) -> Path | None"
+   },
+   "_resolved_origins": {
+    "doc": "File locations for ``mod``. Skips names and parent-folder guesses.",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any) -> list[Path]"
+   },
+   "_restore_package_pins": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(finders: list[_PinnedPackageFinder]) -> None"
+   },
+   "_returns_nothing": {
+    "doc": "True for a plain ``render`` that can only return None: its ``return`` was forgotten.",
+    "kind": "function",
+    "public": false,
+    "signature": "(render: Any) -> bool"
+   },
+   "_should_replace": {
+    "doc": "Replace only a module whose file resolves to a different directory.",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any, root: Path) -> bool"
+   },
+   "_stem_key": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(stem: str) -> str"
+   },
+   "_stream_text": {
+    "doc": "One stream chunk under the HTML sink contract.",
+    "kind": "function",
+    "public": false,
+    "signature": "(chunk: Any, decoder: Any) -> Any"
+   },
+   "_top_package_dir": {
+    "doc": "Directory of the top package, from a module file that belongs to it.",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any, module_name: str) -> Path | None"
+   },
+   "_wait_for_import_or_name_lock": {
+    "doc": "``None`` when those imports release. ``False`` when ``timeout`` elapses.",
+    "kind": "function",
+    "public": false,
+    "signature": "(names: list[str], lock: _PackageBuildLock, timeout: float | None) -> bool | None"
+   },
+   "_wait_for_other_importers": {
+    "doc": "Poll until those imports release. Do not acquire the import lock.",
+    "kind": "function",
+    "public": false,
+    "signature": "(names: list[str], timeout: float | None) -> bool"
+   },
+   "apply_html_document": {
+    "doc": "Put an HTML fragment into the Document shell. Never drop the payload.",
+    "kind": "function",
+    "public": true,
+    "signature": "(document: Any, payload: Any) -> Any"
+   },
+   "begin_build_import_wait": {
+    "doc": "Remember this build's import wait. ``None`` waits until the import ends.",
+    "kind": "function",
+    "public": false,
+    "signature": "(timeout: float | None) -> contextvars.Token[Any]"
+   },
+   "begin_build_module_notes": {
+    "doc": "Start a per-build list of sys.modules entries this build creates.",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> None"
+   },
+   "end_build_import_wait": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(token: contextvars.Token[Any]) -> None"
+   },
+   "end_build_module_notes": {
+    "doc": "Drop path-unique modules this build registered.",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> None"
+   },
+   "http_path": {
+    "doc": "Filesystem relative to ``routes/`` → URL.",
+    "kind": "function",
+    "public": true,
+    "signature": "(*segments: str) -> str"
+   },
+   "import_route_module": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(module: str, file: Path) -> Any"
+   },
+   "is_json_payload": {
+    "doc": "True when the return value is a JSON body, not an HTML tree.",
+    "kind": "function",
+    "public": true,
+    "signature": "(obj: Any) -> bool"
+   },
+   "is_renderable_unit": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(klass: type) -> bool"
+   },
+   "is_stream_payload": {
+    "doc": "True when the return value is a body stream, not a buffered tree.",
+    "kind": "function",
+    "public": true,
+    "signature": "(obj: Any) -> bool"
+   },
+   "isolate_package_imports": {
+    "doc": "Reuse this directory's modules. Drop an idle module from another one.",
+    "kind": "function",
+    "public": false,
+    "signature": "(package_dir: str | Path) -> None"
+   },
+   "load_detached_module": {
+    "doc": "Load ``file`` under a name unique to its resolved path.",
+    "kind": "function",
+    "public": false,
+    "signature": "(file: str | Path) -> Any"
+   },
+   "lock_timeout_from_env": {
+    "doc": "``UX_COMPOSE_BUILD_LOCK_TIMEOUT``, or 60 when that variable is unset.",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> float | None"
+   },
+   "module_exports": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(route_file: Any) -> list"
+   },
+   "open_html_stream": {
+    "doc": "Sanitized stream with its first piece already computed.",
+    "kind": "async function",
+    "public": false,
+    "signature": "(payload: Any) -> Any"
+   },
+   "package_build_lock": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(package: str) -> _PackageBuildLock"
+   },
+   "parse_lock_timeout": {
+    "doc": "Seconds, or None to wait until done.",
+    "kind": "function",
+    "public": false,
+    "signature": "(value: Any, *, where: str) -> float | None"
+   },
+   "pick_page_type": {
+    "doc": "Select the page unit: renderable class whose name matches the file stem.",
+    "kind": "function",
+    "public": true,
+    "signature": "(route_file: Any, exported: list, file_stem: str, *, accept_symbol: Optional[Callable[..., bool]]=None, fail_closed: bool=True)"
+   },
+   "pin_package_finder": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(package_dir: Path) -> _PinnedPackageFinder"
+   },
+   "refresh_cached_module": {
+    "doc": "Return the same module object. Re-exec only when ``file`` changed.",
+    "kind": "function",
+    "public": false,
+    "signature": "(mod: Any, file: str | Path) -> Any"
+   },
+   "release_build_package_modules": {
+    "doc": "Drop another folder's modules. Keep this folder's routes and helpers.",
+    "kind": "function",
+    "public": false,
+    "signature": "(package_dir: str | Path, before: dict[str, int]) -> None"
+   },
+   "sanitize_stream_payload": {
+    "doc": "Generator route body → ``sanitize_html_stream`` of its text.",
+    "kind": "function",
+    "public": false,
+    "signature": "(payload: Any) -> Any"
+   },
+   "snapshot_package_modules": {
+    "doc": "Identity of ``sys.modules`` entries for this folder name, before import.",
+    "kind": "function",
+    "public": false,
+    "signature": "(package_dir: str | Path) -> dict[str, int]"
+   },
+   "unpin_package_finder": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(finder: _PinnedPackageFinder) -> None"
+   }
+  }
+ }
+}

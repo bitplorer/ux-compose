@@ -1,0 +1,314 @@
+{
+ "ux_compose.cli.serve_dev": {
+  "consumers": [],
+  "doc": "What ``uxcompose serve dev`` starts.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.cli.serve"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {
+    "httpx": [
+     "httpx"
+    ],
+    "starlette": [
+     "starlette.applications",
+     "starlette.responses",
+     "starlette.routing",
+     "starlette.websockets"
+    ],
+    "stdlib": [
+     "ctypes"
+    ],
+    "uvicorn": [
+     "uvicorn"
+    ],
+    "watchfiles": [
+     "watchfiles"
+    ],
+    "websockets": [
+     "websockets"
+    ]
+   },
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "asyncio",
+     "collections.abc",
+     "contextlib",
+     "hashlib",
+     "hmac",
+     "http.client",
+     "ipaddress",
+     "json",
+     "os",
+     "re",
+     "secrets",
+     "signal",
+     "socket",
+     "subprocess",
+     "sys",
+     "threading",
+     "time",
+     "typing",
+     "urllib.parse"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.cli.tunnel",
+    "ux_compose.doctor",
+    "ux_compose.hmr",
+    "ux_compose.tailwind"
+   ],
+   "module_level": [
+    "ux_compose.cli.serve_channel",
+    "ux_compose.cli.serve_restart",
+    "ux_compose.cli.serve_state"
+   ],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "cli",
+  "path": "src/ux_compose/cli/serve_dev.py",
+  "public": [
+   "CHANNEL_PATH_PREFIX",
+   "CHANNEL_URL_ENV",
+   "IDENT_PATH",
+   "NONCE_HEADER",
+   "NOTE_PATH",
+   "NO_COMPONENTS_CSS_ENV",
+   "RELOAD_EXCLUDES",
+   "RELOAD_INCLUDES",
+   "STOP_WAIT_S",
+   "UI_URL_ENV",
+   "Worker",
+   "channel_worker",
+   "dev_session_env",
+   "host_refused",
+   "listen_loopback",
+   "make_origin_asgi",
+   "run",
+   "ui_command",
+   "ui_worker",
+   "worker_bind",
+   "worker_for",
+   "worker_state"
+  ],
+  "symbols": {
+   "_StopSignals": {
+    "bases": [],
+    "doc": "SIGINT, SIGTERM and SIGHUP end ``run`` through its ``finally``.",
+    "kind": "class",
+    "methods": {
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "_on_signal": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, signum, frame) -> None"
+     },
+     "held": {
+      "decorators": [
+       "contextmanager"
+      ],
+      "doc": "Hold a stop until this spawn returns, so its Popen is not lost.",
+      "kind": "function",
+      "signature": "(self)"
+     },
+     "ignore": {
+      "doc": "Teardown runs once. A second Ctrl-C does not cut it short.",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "install": {
+      "doc": "Take each stop signal, except one the parent ignores (``nohup``).",
+      "kind": "function",
+      "signature": "(self) -> None"
+     },
+     "restore": {
+      "doc": "Put the old handlers back, then end by SIGTERM or SIGHUP as before.",
+      "kind": "function",
+      "signature": "(self) -> None"
+     }
+    },
+    "public": false
+   },
+   "_Stopped": {
+    "bases": [
+     "Exception"
+    ],
+    "doc": "A stop signal arrived. ``run`` unwinds into its ``finally``.",
+    "kind": "class",
+    "methods": {},
+    "public": false
+   },
+   "_ask_loaded": {
+    "doc": "What the Channel worker runs and how much is open there. None: it does not answer.",
+    "kind": "function",
+    "public": false,
+    "signature": "(port: int, key: str) -> dict[str, Any] | None"
+   },
+   "_children_job": {
+    "doc": "Windows: a Job Object that kills its members when its last handle",
+    "kind": "function",
+    "public": false,
+    "signature": "()"
+   },
+   "_from_here": {
+    "doc": "Does the browser run on this computer? A tunnel also connects from here, but says for whom.",
+    "kind": "function",
+    "public": false,
+    "signature": "(conn) -> bool"
+   },
+   "_identity": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(key: str, port: int, nonce: str) -> bytes"
+   },
+   "_join_job": {
+    "doc": "Put ``proc`` in the job (Windows); ``resume`` starts a suspended one.",
+    "kind": "function",
+    "public": false,
+    "signature": "(proc: subprocess.Popen | None, *, resume: bool=False) -> None"
+   },
+   "_killpg": {
+    "doc": "Send ``sig`` to the group ``proc`` leads. False when the group is empty.",
+    "kind": "function",
+    "public": false,
+    "signature": "(proc: subprocess.Popen, sig: int) -> bool"
+   },
+   "_note_slow": {
+    "doc": "Say a worker is still starting; return when to say it again (30s).",
+    "kind": "function",
+    "public": false,
+    "signature": "(what: str, started: float) -> float"
+   },
+   "_nt_resume": {
+    "doc": "NtResumeProcess on ``handle``; its NTSTATUS, negative on failure.",
+    "kind": "function",
+    "public": false,
+    "signature": "(handle) -> int"
+   },
+   "_sendable_close": {
+    "doc": "A close code that may go in a close frame (RFC 6455 §7.4.1).",
+    "kind": "function",
+    "public": false,
+    "signature": "(code: int | None) -> int"
+   },
+   "_spawn": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(cmd: list[str], *, cwd: str, extra_env: dict[str, str] | None=None, pass_fds: tuple[int, ...]=()) -> subprocess.Popen"
+   },
+   "_stop": {
+    "doc": "SIGTERM each child's process group, wait, then SIGKILL what is left.",
+    "kind": "function",
+    "public": false,
+    "signature": "(*procs: subprocess.Popen | None, timeout: float=3.0) -> None"
+   },
+   "_stop_windows": {
+    "doc": "``taskkill /T /F`` each child's tree, the ui reloader's worker too.",
+    "kind": "function",
+    "public": false,
+    "signature": "(live: list[subprocess.Popen]) -> None"
+   },
+   "_url_from_env": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str) -> str"
+   },
+   "_watch_workers": {
+    "doc": "If a worker dies after bind, stop the origin process too.",
+    "kind": "function",
+    "public": false,
+    "signature": "(ui: subprocess.Popen, channel_holder: list, restarting: threading.Event, stopping: threading.Event) -> None"
+   },
+   "_with_identity": {
+    "doc": "Answer ``IDENT_PATH`` with proof of the session key; pass the rest on.",
+    "kind": "function",
+    "public": false,
+    "signature": "(inner)"
+   },
+   "channel_worker": {
+    "doc": "uvicorn factory for the channel: the app, able to prove it is ours and to say what it runs.",
+    "kind": "function",
+    "public": true,
+    "signature": "()"
+   },
+   "dev_session_env": {
+    "doc": "Env both workers get for one serve dev session.",
+    "kind": "function",
+    "public": true,
+    "signature": "(environ: Mapping[str, str]) -> dict[str, str]"
+   },
+   "host_refused": {
+    "doc": "Why this ``Host`` gets no answer, or None.",
+    "kind": "function",
+    "public": true,
+    "signature": "(headers: list[tuple[bytes, bytes]], named: Collection[str]) -> str | None"
+   },
+   "listen_loopback": {
+    "doc": "Bind and listen on 127.0.0.1:0. Keep the socket — do not close it.",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> socket.socket"
+   },
+   "make_origin_asgi": {
+    "doc": "ASGI the browser hits. Reads worker URLs from the environment.",
+    "kind": "function",
+    "public": true,
+    "signature": "(*, ui_url: str | None=None, channel_url: str | None=None, hosts: Collection[str]=(), gate: Gate | None=None)"
+   },
+   "run": {
+    "doc": "Start the css watcher + both workers, then block on the origin process.",
+    "kind": "function",
+    "public": true,
+    "signature": "(*, app_ref: str, host: str, port: int, reload_dirs: list[str], cwd: str | None=None, css_watch: bool=True, tunnel: str='none', tunnel_token: str | None=None, health_path: str='/', health_timeout: float=30.0, allow_hosts: Collection[str]=()) -> int"
+   },
+   "ui_command": {
+    "doc": "The ui worker: ``hmr:asgi_factory`` under a ``*.py`` reloader.",
+    "kind": "function",
+    "public": true,
+    "signature": "(py: str, bind: list[str], reload_dirs: list[str]) -> list[str]"
+   },
+   "ui_worker": {
+    "doc": "uvicorn factory for the ui: ``hmr:asgi_factory`` that can prove it is ours.",
+    "kind": "function",
+    "public": true,
+    "signature": "()"
+   },
+   "worker_bind": {
+    "doc": "uvicorn bind args and ``pass_fds`` for the worker on ``sock``.",
+    "kind": "function",
+    "public": true,
+    "signature": "(sock: socket.socket) -> tuple[list[str], tuple[int, ...]]"
+   },
+   "worker_for": {
+    "doc": "Which worker answers this URL path.",
+    "kind": "function",
+    "public": true,
+    "signature": "(path: str) -> Worker"
+   },
+   "worker_state": {
+    "doc": "Does our worker answer on ``port``? It must sign a fresh nonce with the session key.",
+    "kind": "function",
+    "public": true,
+    "signature": "(port: int, key: str) -> Literal['ours', 'foreign', 'closed']"
+   }
+  }
+ }
+}

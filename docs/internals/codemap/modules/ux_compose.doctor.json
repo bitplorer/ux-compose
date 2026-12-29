@@ -1,0 +1,335 @@
+{
+ "ux_compose.doctor": {
+  "consumers": [],
+  "doc": "Doctor — protective coach for ux-compose.",
+  "exported_as": [
+   "ux_compose:DoctorResult",
+   "ux_compose:doctor"
+  ],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.app",
+    "ux_compose.cli.doctor",
+    "ux_compose.cli.package",
+    "ux_compose.cli.product_build",
+    "ux_compose.cli.serve",
+    "ux_compose.cli.serve_dev",
+    "ux_compose.tailwind"
+   ],
+   "module_level": [
+    "ux_compose",
+    "ux_compose.cli.package"
+   ],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {
+    "stdlib": [
+     "argparse",
+     "hashlib"
+    ],
+    "ux-behavior": [
+     "ux_behavior.wire"
+    ]
+   },
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "ast",
+     "collections.abc",
+     "dataclasses",
+     "errno",
+     "importlib.machinery",
+     "importlib.util",
+     "json",
+     "os",
+     "pathlib",
+     "posixpath",
+     "re",
+     "socket",
+     "sys",
+     "typing"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.attach_notes",
+    "ux_compose.dx.probe",
+    "ux_compose.routing.core",
+    "ux_compose.scaffold"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/doctor.py",
+  "public": [
+   "DoctorResult",
+   "IsolationViolation",
+   "doctor",
+   "scan_cek_host",
+   "scan_fastapi_docs_collision",
+   "scan_isolation",
+   "scan_product_readiness",
+   "scan_render_chrome",
+   "scan_shared_content",
+   "scan_store_clone",
+   "scan_store_precedence",
+   "secret_readiness",
+   "stdlib_shadows"
+  ],
+  "symbols": {
+   "DoctorResult": {
+    "bases": [],
+    "decorators": [
+     "dataclass"
+    ],
+    "doc": "",
+    "kind": "class",
+    "methods": {
+     "raise_if_failed": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self)"
+     }
+    },
+    "public": true
+   },
+   "IsolationViolation": {
+    "bases": [
+     "Exception"
+    ],
+    "doc": "Raised when product code imports the wire or violates a hard law.",
+    "kind": "class",
+    "methods": {},
+    "public": true
+   },
+   "_app_root": {
+    "doc": "The directory on ``sys.path`` when ``path``'s modules run.",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: str | Path) -> Path"
+   },
+   "_call_name": {
+    "doc": "The name in ``name``, ``name(...)`` and ``module.name(...)``, else \"\".",
+    "kind": "function",
+    "public": false,
+    "signature": "(node: ast.expr) -> str"
+   },
+   "_detect_capabilities": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> dict"
+   },
+   "_docker_regex": {
+    "doc": "moby/patternmatcher: ``**`` spans directories; ``*``/``?`` stay in one.",
+    "kind": "function",
+    "public": false,
+    "signature": "(pattern: str) -> re.Pattern[str]"
+   },
+   "_dockerignored": {
+    "doc": "Docker's ``.dockerignore`` reading: last matching line wins, ``!`` re-includes.",
+    "kind": "function",
+    "public": false,
+    "signature": "(dockerignore: Path, path: str) -> bool"
+   },
+   "_dotenv_row": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(root: Path) -> str"
+   },
+   "_is_forbidden": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(name: str) -> bool"
+   },
+   "_is_routes_file": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path) -> bool"
+   },
+   "_lines": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path) -> list[str]"
+   },
+   "_norm": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path | str) -> str"
+   },
+   "_port_row": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(host: str, port: int) -> str"
+   },
+   "_render_chunks": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(src: str) -> list[str]"
+   },
+   "_row": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(mark: str, name: str, detail: str) -> str"
+   },
+   "_stack_diagnostics": {
+    "doc": "Hard diagnostics when a pinned specialist is missing.",
+    "kind": "function",
+    "public": false,
+    "signature": "(caps: dict) -> list[str]"
+   },
+   "_teaching_for_level": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(level: int, caps: dict) -> list[str]"
+   },
+   "_walk_py": {
+    "doc": "``*.py`` under ``root`` outside skipped dirs; ``notes`` gets one line per changed bundle.",
+    "kind": "function",
+    "public": false,
+    "signature": "(root: Path, notes: list[str] | None=None) -> list[Path]"
+   },
+   "bundle_changes": {
+    "doc": "What in a ``uxcompose build --package`` bundle that tool did not write; None if not one.",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: str | Path, *, allow_venv: bool=True) -> list[str] | None"
+   },
+   "components_dir": {
+    "doc": "The folder of the installed ux-components, or None. Runs nothing of it.",
+    "kind": "function",
+    "public": false,
+    "signature": "() -> Path | None"
+   },
+   "doctor": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(paths: Optional[Iterable[str | Path]]=None, *, fail: bool=True, bundle: Any=None, app: Any=None) -> DoctorResult"
+   },
+   "imports_components": {
+    "doc": "Does a file of the app import ux_components, in any form and at any depth?",
+    "kind": "function",
+    "public": false,
+    "signature": "(root: str | Path) -> bool"
+   },
+   "is_bundle": {
+    "doc": "True when ``path`` is a bundle ``uxcompose build --package`` wrote and nobody changed.",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: str | Path, *, allow_venv: bool=True) -> bool"
+   },
+   "is_hard": {
+    "doc": "A ``doctor`` diagnostic that fails the run (the rest are teaching).",
+    "kind": "function",
+    "public": false,
+    "signature": "(diagnostic: str) -> bool"
+   },
+   "is_skipped_dir": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: Path, root: Path) -> bool"
+   },
+   "is_venv": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(path: str | Path) -> bool"
+   },
+   "main": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(argv: Optional[List[str]]=None) -> int"
+   },
+   "port_problem": {
+    "doc": "Why uvicorn cannot bind here. SO_REUSEADDR as in uvicorn, so TIME_WAIT does not count.",
+    "kind": "function",
+    "public": false,
+    "signature": "(host: str, port: int) -> str | None"
+   },
+   "scan_cek_host": {
+    "doc": "Fail-loud when cek=require and Channel is live but the Cap Host does not check its Caps.",
+    "kind": "function",
+    "public": true,
+    "signature": "(app: Any) -> list[str]"
+   },
+   "scan_dual_document": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(paths: Iterable[str | Path]) -> list[str]"
+   },
+   "scan_fastapi_docs_collision": {
+    "doc": "Residual: surface URL collides with FastAPI OpenAPI defaults.",
+    "kind": "function",
+    "public": true,
+    "signature": "(paths: Iterable[str | Path], *, route_paths: Iterable[str] | None=None) -> list[str]"
+   },
+   "scan_isolation": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(paths: Iterable[str | Path]) -> list[str]"
+   },
+   "scan_product_readiness": {
+    "doc": "``doctor --prod`` rows: ``[OK  |WARN|FAIL] name: detail``.",
+    "kind": "function",
+    "public": true,
+    "signature": "(root: str | Path, *, env: Mapping[str, str] | None=None, port: int | None=None, host: str='0.0.0.0') -> list[str]"
+   },
+   "scan_render_chrome": {
+    "doc": "Teach: the brand bar belongs on ``wrap=``, not inside ``routes/*.py`` render().",
+    "kind": "function",
+    "public": true,
+    "signature": "(paths: Iterable[str | Path]) -> list[str]"
+   },
+   "scan_shared_content": {
+    "doc": "Teach: a component belongs into the ``content()`` of one panel.",
+    "kind": "function",
+    "public": true,
+    "signature": "(paths: Iterable[str | Path]) -> list[str]"
+   },
+   "scan_store_clone": {
+    "doc": "Ownership Law: Channel owns StateStore. Compose must not clone it.",
+    "kind": "function",
+    "public": true,
+    "signature": "(paths: Iterable[str | Path]) -> list[str]"
+   },
+   "scan_store_precedence": {
+    "doc": "Fail-loud when both store envs are set.",
+    "kind": "function",
+    "public": true,
+    "signature": "() -> list[str]"
+   },
+   "secret_readiness": {
+    "doc": "One line when Channel attach would refuse the secret config, else None.",
+    "kind": "function",
+    "public": true,
+    "signature": "(env: Mapping[str, str] | None=None) -> str | None"
+   },
+   "stdlib_shadows": {
+    "doc": "One line naming every top-level app module that shadows a stdlib module, else None.",
+    "kind": "function",
+    "public": true,
+    "signature": "(root: str | Path) -> str | None"
+   }
+  }
+ }
+}

@@ -1,0 +1,124 @@
+{
+ "ux_compose.cli.tunnel": {
+  "consumers": [],
+  "doc": "Public tunnel helpers for ``uxcompose serve dev --tunnel``.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.cli.serve",
+    "ux_compose.cli.serve_dev"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "dataclasses",
+     "json",
+     "os",
+     "re",
+     "shutil",
+     "subprocess",
+     "time",
+     "typing",
+     "urllib.error",
+     "urllib.request"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "cli",
+  "path": "src/ux_compose/cli/tunnel.py",
+  "public": [
+   "Provider",
+   "TunnelHandle",
+   "local_probe_host",
+   "parse_provider",
+   "provider_available",
+   "start_tunnel",
+   "wait_for_health"
+  ],
+  "symbols": {
+   "TunnelHandle": {
+    "bases": [],
+    "decorators": [
+     "dataclass"
+    ],
+    "doc": "",
+    "kind": "class",
+    "methods": {
+     "close": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, timeout: float=5.0) -> None"
+     }
+    },
+    "public": true
+   },
+   "_ngrok_url_from_api": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(timeout: float=20.0) -> str"
+   },
+   "_start_cloudflare": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(port: int, token: Optional[str], *, target_host: str='127.0.0.1') -> TunnelHandle"
+   },
+   "_start_ngrok": {
+    "doc": "",
+    "kind": "function",
+    "public": false,
+    "signature": "(port: int, token: Optional[str], *, target_host: str='127.0.0.1') -> TunnelHandle"
+   },
+   "browse_host": {
+    "doc": "``local_probe_host`` for a URL: an IPv6 address keeps its brackets.",
+    "kind": "function",
+    "public": false,
+    "signature": "(bind_host: str) -> str"
+   },
+   "local_probe_host": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(bind_host: str) -> str"
+   },
+   "parse_provider": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(value: Optional[str]) -> Provider"
+   },
+   "provider_available": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(provider: Provider) -> bool"
+   },
+   "start_tunnel": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(provider: Provider, port: int, *, token: Optional[str]=None, host: str='127.0.0.1') -> Optional[TunnelHandle]"
+   },
+   "wait_for_health": {
+    "doc": "",
+    "kind": "function",
+    "public": true,
+    "signature": "(port: int, *, host: str='127.0.0.1', path: str='/', timeout: float=30.0, interval: float=0.25) -> str"
+   }
+  }
+ }
+}

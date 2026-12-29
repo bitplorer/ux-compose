@@ -1,0 +1,50 @@
+{
+ "ux_compose.surfaces_host": {
+  "consumers": [],
+  "doc": "Host bind for page routes — boundary only.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [
+    "ux_compose.surfaces"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "logging",
+     "pathlib",
+     "typing"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [
+    "ux_compose.routing.core",
+    "ux_compose.routing.host"
+   ],
+   "module_level": [],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/surfaces_host.py",
+  "public": [
+   "attach_page_router",
+   "logger"
+  ],
+  "symbols": {
+   "attach_page_router": {
+    "doc": "Attach filesystem page routes to ``asgi_app``. Returns route_table or None.",
+    "kind": "function",
+    "public": true,
+    "signature": "(*, asgi_app: Any, package_dir: str | Path, base_directory: str, unit_registry: dict, fail_closed: bool=True, host: str='auto', document: Any=None, wrap: Any=None) -> Optional[list]"
+   }
+  }
+ }
+}

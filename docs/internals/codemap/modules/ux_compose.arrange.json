@@ -1,0 +1,92 @@
+{
+ "ux_compose.arrange": {
+  "consumers": [],
+  "doc": "Arrange a widget's data and chrome: fill slots, build its heading, wrap it in a card.",
+  "exported_as": [],
+  "features": [],
+  "imported_by": {
+   "function_level": [],
+   "module_level": [],
+   "type_checking": []
+  },
+  "imports_external": {
+   "function_level": {},
+   "module_level": {
+    "stdlib": [
+     "__future__",
+     "typing"
+    ],
+    "ux-behavior": [
+     "ux_behavior.fields"
+    ]
+   },
+   "type_checking": {}
+  },
+  "imports_internal": {
+   "function_level": [],
+   "module_level": [
+    "ux_compose.dom"
+   ],
+   "type_checking": []
+  },
+  "is_public": true,
+  "layer": "library",
+  "path": "src/ux_compose/arrange.py",
+  "public": [
+   "HEADING_KICKER",
+   "HEADING_LEDE",
+   "HEADING_TITLE",
+   "arrange_slots",
+   "build_heading",
+   "wrap_in_card"
+  ],
+  "symbols": {
+   "_RenderSlots": {
+    "bases": [],
+    "doc": "A render copy's behavior: these state fields read from the copy, not from the visitor.",
+    "kind": "class",
+    "methods": {
+     "__getattr__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, name: str) -> Any"
+     },
+     "__init__": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, behavior: Any, fields: set[str]) -> None"
+     },
+     "plane_get": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, plane: str, inst: Any, fld: Field) -> Any"
+     },
+     "ref_get": {
+      "doc": "",
+      "kind": "function",
+      "signature": "(self, inst: Any, fld: Field) -> Any"
+     }
+    },
+    "public": false
+   },
+   "arrange_slots": {
+    "doc": "Write documented render slots onto ``inst``. Return effective ``shell``.",
+    "kind": "function",
+    "public": true,
+    "signature": "(inst: Any, *, seams: Mapping[str, str] | None=None, shell: bool | None=None, **slots: Any) -> bool"
+   },
+   "build_heading": {
+    "doc": "Build the kicker / title / lede nodes; ``owner.class_*`` overrides the tokens.",
+    "kind": "function",
+    "public": true,
+    "signature": "(kicker: Any, title: Any, lede: Any, *, owner: Any=None) -> tuple[Any, ...]"
+   },
+   "wrap_in_card": {
+    "doc": "When ``shell`` is on, the card is the preface nodes and then the unit.",
+    "kind": "function",
+    "public": true,
+    "signature": "(inst: Any, *unit: Any, heading: tuple[Any, ...] | list[Any]=(), preface: tuple[Any, ...] | list[Any]=(), **attrs: Any)"
+   }
+  }
+ }
+}

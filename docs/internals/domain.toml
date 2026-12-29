@@ -1,0 +1,283 @@
+# What ux-compose owns, what it does not, and which names of other packages it uses.
+# Curated; scripts/codemap.py checks it and folds it into codemap/index.json. The law is
+# docs/OWNERSHIP.md; `owns` is the table "Concern -> file" of docs/ARCHITECTURE.md
+# (tests/unit/test_codemap.py compares the two).
+
+domain = "ux-compose composes ux-dom, ux-behavior, ux-motion and ux-channel into one app, and owns the product lifecycle: create-app, serve, build, deploy, doctor."
+
+[[owns]]
+concept = "Isolation door"
+modules = ["ux_compose.wire.boot", "ux_compose.wire.caps", "ux_compose.wire.cek"]
+
+[[owns]]
+concept = "Cap mint"
+modules = ["ux_compose.wire.caps"]
+
+[[owns]]
+concept = "Visitor identity"
+modules = ["ux_compose.visitor", "ux_compose.wire.boot"]
+
+[[owns]]
+concept = "Product CLI"
+modules = ["ux_compose.cli"]
+
+[[owns]]
+concept = "Build / CSS"
+modules = ["ux_compose.cli.product_build", "ux_compose.tailwind", "ux_compose.assets"]
+
+[[owns]]
+concept = "Product host"
+modules = ["ux_compose.routing.host", "ux_compose.routing.fastapi", "ux_compose.routing.asgi", "ux_compose.routing.core"]
+
+[[owns]]
+concept = "Composition"
+modules = ["ux_compose.app", "ux_compose.component", "ux_compose.helpers"]
+
+[[owns]]
+concept = "Surfaces / scan"
+modules = ["ux_compose.surfaces", "ux_compose.surfaces_host", "ux_compose.build"]
+
+[[owns]]
+concept = "Stand-in for missing data"
+modules = ["ux_compose.placeholder"]
+
+[[owns]]
+concept = "Doctor"
+modules = ["ux_compose.doctor"]
+
+[[owns]]
+concept = "Component copy"
+modules = ["ux_compose.cli.copy_component"]
+
+[[owns]]
+concept = "Author helpers on copies"
+modules = ["ux_compose.arrange"]
+
+[[owns]]
+concept = "HMR"
+modules = ["ux_compose.hmr"]
+
+[[owns]]
+concept = "HTMX (opt-in)"
+modules = ["ux_compose.htmx"]
+
+[[owns]]
+concept = "Channel scripts"
+modules = ["ux_compose.live_client"]
+
+[[owns]]
+concept = "Serve-dev clocks"
+modules = ["ux_compose.cli.serve_dev", "ux_compose.cli.serve_channel", "ux_compose.cli"]
+
+[[owns]]
+concept = "Store lifecycle"
+modules = ["ux_compose.cli.serve_state"]
+
+[[owns]]
+concept = "Probe"
+modules = ["ux_compose.dx.probe"]
+
+[[owns]]
+concept = "Scaffold"
+modules = ["ux_compose.scaffold"]
+
+[[owns]]
+concept = "Brand bar"
+modules = ["ux_compose.brand"]
+
+[[owns]]
+concept = "Tunnel"
+modules = ["ux_compose.cli.tunnel"]
+
+[[owns]]
+concept = "Runnable bundle"
+modules = ["ux_compose.cli.package"]
+
+[[owns]]
+concept = "Deploy"
+modules = ["ux_compose.cli.deploy"]
+
+[[owns]]
+concept = "Channel restart"
+modules = ["ux_compose.cli.serve_restart"]
+
+[[owns]]
+concept = "Author helpers"
+modules = ["ux_compose.author"]
+
+[[owns]]
+concept = "Progressive levels"
+modules = ["ux_compose.progressive"]
+
+[[owns]]
+concept = "Tag re-exports"
+modules = ["ux_compose.dom"]
+
+[[owns]]
+concept = "Attach notes"
+modules = ["ux_compose.attach_notes"]
+
+[[non_goals]]
+concept = "components"
+owner = "ux-components"
+keywords = ["widget"]
+
+[[non_goals]]
+concept = "dom-serialize"
+owner = "ux-dom"
+keywords = ["serialize", "serializer"]
+
+[[non_goals]]
+concept = "behavior-state"
+owner = "ux-behavior"
+keywords = ["morphstate", "refstate"]
+
+[[non_goals]]
+concept = "wire-codecs-and-stores"
+owner = "ux-channel"
+keywords = ["codec", "statestore"]
+
+[[non_goals]]
+concept = "motion-ir"
+owner = "ux-motion"
+keywords = ["plan_ir", "keyframe"]
+
+# The names of our own libraries stand one by one: that list is what a new pin can break.
+
+[[depends_on]]
+distribution = "fastapi"
+imports = "fastapi"
+names = [
+  "fastapi:*",
+]
+
+[[depends_on]]
+distribution = "httpx"
+imports = "httpx"
+names = [
+  "httpx:*",
+]
+
+[[depends_on]]
+distribution = "packaging"
+imports = "packaging"
+names = [
+  "packaging.markers:*",
+  "packaging.requirements:*",
+  "packaging.utils:*",
+]
+
+[[depends_on]]
+distribution = "pytailwindcss"
+imports = "pytailwindcss"
+names = [
+  "pytailwindcss:*",
+]
+
+[[depends_on]]
+distribution = "starlette"
+imports = "starlette"
+names = [
+  "starlette.applications:*",
+  "starlette.middleware.exceptions:*",
+  "starlette.middleware:*",
+  "starlette.requests:*",
+  "starlette.responses:*",
+  "starlette.routing:*",
+  "starlette.staticfiles:*",
+  "starlette.websockets:*",
+]
+
+[[depends_on]]
+distribution = "uvicorn"
+imports = "uvicorn"
+names = [
+  "uvicorn:*",
+]
+
+[[depends_on]]
+distribution = "ux-behavior"
+imports = "ux_behavior"
+names = [
+  "ux_behavior.action:ActionMethod",
+  "ux_behavior.fields:Field",
+  "ux_behavior.fields:MISSING",
+  "ux_behavior.ops:Op",
+  "ux_behavior.validate:bind_action_args",
+  "ux_behavior.wire:OWN_SETTINGS",
+  "ux_behavior.wire:attach_secret_problem",
+  "ux_behavior.wire:debug_requests_dev",
+  "ux_behavior:Behavior",
+  "ux_behavior:Component",
+  "ux_behavior:MorphState",
+  "ux_behavior:RefState",
+  "ux_behavior:ValidationError",
+  "ux_behavior:action",
+  "ux_behavior:bind",
+  "ux_behavior:notify",
+  "ux_behavior:update",
+]
+
+[[depends_on]]
+distribution = "ux-channel"
+imports = "ux_channel"
+names = [
+  "ux_channel.host:no_visitor",
+  "ux_channel.host:reading_as",
+  "ux_channel.security:client_ip_from_scope",
+  "ux_channel:ActionError",
+  "ux_channel:ActionPolicy",
+  "ux_channel:Channel",
+  "ux_channel:ChannelConfig",
+  "ux_channel:Intent",
+  "ux_channel:Principal",
+]
+
+[[depends_on]]
+distribution = "ux-dom"
+imports = "ux_dom"
+names = [
+  "ux_dom.dom:*",
+  "ux_dom.plugins.csp:get_nonce",
+  "ux_dom.plugins.csp:resolve_nonce",
+  "ux_dom.response.serialize:extract_by_id",
+  "ux_dom.response.serialize:to_html_bytes",
+  "ux_dom.response.starlette:HTMLResponse",
+  "ux_dom.response.starlette:StreamingResponse",
+  "ux_dom.response:HtmlStreamOverflow",
+  "ux_dom.response:extract_by_id",
+  "ux_dom.response:sanitize_html",
+  "ux_dom.response:sanitize_html_stream",
+  "ux_dom.response:to_html_bytes",
+  "ux_dom:Csp",
+  "ux_dom:Document",
+  "ux_dom:XElement",
+]
+
+[[depends_on]]
+distribution = "ux-motion"
+imports = "ux_motion"
+names = [
+  "ux_motion",
+  "ux_motion:Motion",
+  "ux_motion:MotionChannel",
+  "ux_motion:fade",
+  "ux_motion:rise",
+  "ux_motion:scene",
+  "ux_motion:slide",
+  "ux_motion:tokens",
+]
+
+[[depends_on]]
+distribution = "watchfiles"
+imports = "watchfiles"
+names = [
+  "watchfiles:*",
+]
+
+[[depends_on]]
+distribution = "websockets"
+imports = "websockets"
+names = [
+  "websockets:*",
+]

@@ -294,30 +294,40 @@ def _requirement_lines(root: Path) -> dict[int, str]:
 
 
 def _resolved(root: Path, warnings: list[str]) -> dict:
-    """The ux-compose line in requirements.txt must be the ux-compose this build runs.
+    """What requirements.txt pins, ux-compose or the ux-components that brings it, must be what this build runs.
 
     Specialists come with that line, so their commits are the ones this
     interpreter checked the app with.
     """
     from ux_compose.scaffold import (
+        KIT,
         ComposeRefError,
         compose_requirement,
         scan_requirements,
     )
 
     lines = _requirement_lines(root)
-    pinned = lines[int(scan_requirements(root / "requirements.txt").names["ux-compose"].rpartition(":")[2])]
+    names = scan_requirements(root / "requirements.txt").names
+    pinned = lines[int(names.get(KIT, names.get("ux-compose")).rpartition(":")[2])]
     try:
         running, note = compose_requirement()
     except ComposeRefError as exc:
         raise PackageError(str(exc)) from None
-    if pinned != running:
+    commit = running.rpartition("@")[2].partition("#")[0]
+    if KIT in names:
+        kit = _installed(KIT)["vcs_commit"] if any(metadata.distributions(name=KIT)) else None
+        if not kit or kit not in pinned or commit not in " ".join(metadata.requires(KIT) or ()):
+            raise PackageError(
+                f"requirements.txt pins {pinned!r}; this build runs {KIT} at {kit or 'no known commit'} "
+                f"with ux-compose at {commit}. The bundle would install code this build did not check: "
+                "install from requirements.txt, then build"
+            )
+    elif pinned != running:
         raise PackageError(
             f"requirements.txt pins {pinned!r}; this build runs {running!r}. "
             "The bundle would install code this build did not check: "
             "pin the running ux-compose (push that commit first), or build with the pinned one"
         )
-    commit = running.rpartition("@")[2].partition("#")[0]
     if checkout := _dirty_checkout():
         warnings.append(
             f"WARNING: the ux-compose checkout {checkout} has uncommitted changes. "

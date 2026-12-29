@@ -1,256 +1,167 @@
-"""uxcompose add — shadcn-style ownable copy from the kit."""
+"""uxcompose add: copies a component of the installed ux_components into the app.
+
+The kit here is a tiny one, so ux-compose is tested without the real package.
+"""
 from __future__ import annotations
 
 import ast
+import importlib
 import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "src"))
-
 from ux_compose.cli import main
-from ux_compose.cli.registry import CATALOG
 from ux_compose.cli.copy_component import KitCopyError, copy_component, find_app_root
 
+KIT = {
+    "__init__.py": "",
+    "catalog.py": '''
+def _row(name, stem, description):
+    return {"name": name, "stem": stem, "module": f"ux_components.{stem}", "description": description, "css": False, "page": False}
 
-def _fake_app(tmp_path: Path) -> Path:
-    (tmp_path / "app.py").write_text("# app\n", encoding="utf-8")
-    (tmp_path / "routes").mkdir()
-    (tmp_path / "routes" / "__init__.py").write_text("", encoding="utf-8")
-    css = tmp_path / "assets" / "css"
-    css.mkdir(parents=True)
-    (css / "input.css").write_text(
-        '@import "tailwindcss";\n@source "../../**/*.{py,html}";\n',
-        encoding="utf-8",
-    )
-    return tmp_path
-
-
-def test_catalog_has_login():
-    assert "login" in CATALOG
-    assert CATALOG["login"]["module"] == "ux_compose.components.login"
-    assert CATALOG["login"]["css"] is False
-    for stem, meta in CATALOG.items():
-        assert meta["css"] is False, stem
-        assert meta["stem"] == stem or meta["stem"] == meta["name"].lower()
+CATALOG = {"card": _row("Card", "card", "A card"), "panel": _row("Panel", "panel", "A panel")}
+PORTS = {"counter": _row("Counter", "counter", "A counter")}
+list_components = lambda: list(CATALOG.values())
+resolve = {**CATALOG, **PORTS}.__getitem__
+''',
+    "card.py": '''"""A card."""
+from ux_compose import Component, div
+from ux_compose.arrange import wrap_in_card
 
 
-def test_copy_tabs_into_app(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    written = copy_component("tabs", root=root)
+class Card(Component):
+    id = "card"
+
+    def render(self):
+        return wrap_in_card(self, div("in the card"), id=self.id)
+''',
+    "panel.py": '"""A panel."""\nfrom ux_components.edge import EDGE\nfrom ux_compose import Component\n\n\nclass Panel(Component):\n    id = "panel"\n    edge = EDGE\n',
+    "edge.py": '"""Shared by panels."""\nfrom ux_components.base import BASE\n\nEDGE = BASE + 1\n',
+    "base.py": '"""Shared by edges."""\nBASE = 1\n',
+    "counter.py": '"""A counter."""\n',
+}
+
+
+def _forget(*packages):
+    for name in [n for n in sys.modules if n.partition(".")[0] in packages]:
+        del sys.modules[name]
+
+
+@pytest.fixture
+def no_kit(monkeypatch):
+    _forget("ux_components")
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if not Path(p, "ux_components").exists()])
+
+
+@pytest.fixture
+def kit(tmp_path, monkeypatch):
+    folder = tmp_path / "site" / "ux_components"
+    folder.mkdir(parents=True)
+    for name, text in KIT.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    _forget("ux_components")
+    monkeypatch.syspath_prepend(str(folder.parent))
+    yield folder
+    _forget("ux_components")
+
+
+@pytest.fixture
+def root(tmp_path):
+    root = tmp_path / "shop"
+    (root / "routes").mkdir(parents=True)
+    (root / "app.py").write_text("# app\n", encoding="utf-8")
+    return root
+
+
+def test_without_the_kit_it_says_where_to_get_it(no_kit, root, capsys):
+    for argv in (["add", "card", "--root", str(root)], ["add", "--list"]):
+        assert main(argv) == 1
+        err = capsys.readouterr().err
+        assert "ux-components, and it is not installed" in err
+        assert "https://github.com/bitplorer/ux-components" in err
+    assert not (root / "components").exists()
+
+
+def test_a_kit_that_is_broken_is_not_called_missing(kit, root):
+    (kit / "catalog.py").write_text("import a_module_that_is_not_there\n", encoding="utf-8")
+    with pytest.raises(ModuleNotFoundError, match="a_module_that_is_not_there"):
+        copy_component("card", root=root)
+
+
+def test_a_copy_is_the_apps_own_and_keeps_the_library_imports(kit, root):
+    written = copy_component("card", root=root)
     text = written["py"].read_text(encoding="utf-8")
-    assert "class Tabs" in text
-    assert "rounded-3xl" in text
-    assert "border-stone-200" in text
+    assert text.startswith('"""Ownable copy of ux_components.card')
+    assert "from ux_compose.arrange import wrap_in_card" in text
+    assert "A card." in text
+    assert written["page"] is None and (root / "components" / "__init__.py").is_file()
     ast.parse(text)
-    assert written["css"] is None
-    assert written["base"] is None
-    inp = (root / "assets" / "css" / "input.css").read_text(encoding="utf-8")
-    assert '@import "./kit.css"' not in inp
-    assert '@import "./tabs.css"' not in inp
 
 
-def test_copy_refuses_without_dom(tmp_path: Path, monkeypatch):
+def test_what_a_component_imports_from_the_kit_comes_along(kit, root):
+    written = copy_component("panel", root=root)
+    assert "from .edge import EDGE" in written["py"].read_text(encoding="utf-8")
+    assert "from .base import BASE" in written["edge"].read_text(encoding="utf-8")
+    assert "uxcompose add panel" in written["base"].read_text(encoding="utf-8")
+    assert not (root / "components" / "card.py").exists()
+
+
+def test_a_changed_copy_stays_until_force(kit, root):
+    copy_component("panel", root=root)
+    mine = {name: root / "components" / f"{name}.py" for name in ("panel", "edge")}
+    for path in mine.values():
+        path.write_text("# mine\n", encoding="utf-8")
+    with pytest.raises(KitCopyError, match="use --force"):
+        copy_component("panel", root=root)
+    mine["panel"].unlink()
+    copy_component("panel", root=root)
+    assert mine["edge"].read_text(encoding="utf-8") == "# mine\n"
+    copy_component("panel", root=root, force=True)
+    assert all("# mine" not in path.read_text(encoding="utf-8") for path in mine.values())
+
+
+def test_the_page_shows_the_copy(kit, root, monkeypatch):
+    copy_component("card", root=root, as_page=True)
+    monkeypatch.syspath_prepend(str(root))
+    _forget("components", "routes")
+    try:
+        page = importlib.import_module("routes.card")
+        assert "in the card" in str(page.Card().render())
+        assert page.Card.__mro__[1].__module__ == "components.card"
+    finally:
+        _forget("components", "routes")
+
+
+def test_force_leaves_the_apps_own_page_alone(kit, root):
+    page = root / "routes" / "card.py"
+    page.write_text("# mine\n", encoding="utf-8")
+    copy_component("card", root=root, force=True)
+    assert page.read_text(encoding="utf-8") == "# mine\n"
+
+
+def test_without_ux_dom_nothing_is_copied(kit, root, monkeypatch):
     monkeypatch.setattr("ux_compose.cli.copy_component.HAS_DOM", False)
-    root = _fake_app(tmp_path)
-    with pytest.raises(KitCopyError, match=r"requires ux-dom"):
-        copy_component("toast", root=root)
-    with pytest.raises(KitCopyError, match=r"requires ux-dom"):
-        copy_component("tabs", root=root)
+    with pytest.raises(KitCopyError, match="requires ux-dom"):
+        copy_component("card", root=root)
+    assert not (root / "components").exists()
 
 
-def test_copy_login_into_app(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    written = copy_component("login", root=root)
-    py = written["py"]
-    assert py is not None and py.is_file()
-    text = py.read_text(encoding="utf-8")
-    assert "class Login" in text
-    assert "def authenticate" in text
-    assert "from ux_compose.components import" not in text
-    assert "from ux_compose import" in text
-    assert "Ownable copy" in text
-    ast.parse(text)
-    css = written["css"]
-    assert css is None
-    assert "rounded-3xl" in text
-    assert "class_card" in text
-    inp = (root / "assets" / "css" / "input.css").read_text(encoding="utf-8")
-    assert '@import "./login.css"' not in inp
-    assert (root / "components" / "__init__.py").is_file()
-    assert written["page"] is None  # --page not set; existing route not invented
+def test_the_app_is_found_from_a_folder_in_it(root):
+    assert find_app_root(root / "routes") == root.resolve()
 
 
-def test_copy_refuses_overwrite(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    copy_component("login", root=root)
-    with pytest.raises(KitCopyError):
-        copy_component("login", root=root)
-    copy_component("login", root=root, force=True)
-
-
-def test_copy_page_unit(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    written = copy_component("login", root=root, as_page=True)
-    page = written["page"]
-    assert page is not None and page.is_file()
-    text = page.read_text(encoding="utf-8")
-    assert "from components.login import Login as LoginCard" in text
-    assert "class Login(LoginCard)" in text
-
-
-@pytest.mark.parametrize("stem", ("dialog", "sheet", "actionsheet", "alertdialog"))
-def test_copy_overlay_widgets_copy_kit_sibling(tmp_path: Path, stem: str):
-    """Rewritten ``from .overlay import`` must land overlay.py — overlay is not in CATALOG."""
-    assert "overlay" not in CATALOG
-    root = _fake_app(tmp_path)
-    written = copy_component(stem, root=root)
-    py = written["py"].read_text(encoding="utf-8")
-    assert "from ux_compose.components.overlay import" not in py
-    assert "from .overlay import" in py
-    overlay = root / "components" / "overlay.py"
-    assert overlay.is_file()
-    overlay_text = overlay.read_text(encoding="utf-8")
-    assert "class OverlayEdge" in overlay_text
-    assert "def overlay" in overlay_text
-    ast.parse(py)
-    ast.parse(overlay_text)
-    assert written.get("overlay") == overlay
-    assert f"uxcompose add {stem}" in overlay_text
-    assert written.get("page") is None
-    assert not (root / "routes" / "overlay.py").exists()
-
-
-def test_copy_command_does_not_invent_overlay(tmp_path: Path):
-    """Command is popover family. Ownable copy must not copy overlay.py."""
-    assert "overlay" not in CATALOG
-    root = _fake_app(tmp_path)
-    written = copy_component("command", root=root)
-    py = written["py"].read_text(encoding="utf-8")
-    assert "from ux_compose.components.overlay import" not in py
-    assert "from .overlay import" not in py
-    assert "overlay_chrome" not in py
-    assert not (root / "components" / "overlay.py").exists()
-    ast.parse(py)
-    assert written.get("overlay") is None
-
-
-@pytest.mark.parametrize("stem", ("fab", "dialog"))
-def test_copy_keeps_arrange_library_import(tmp_path: Path, stem: str):
-    """ux_compose.arrange stays a library import after ownable copy."""
-    root = _fake_app(tmp_path)
-    written = copy_component(stem, root=root)
-    text = written["py"].read_text(encoding="utf-8")
-    assert "from ux_compose.arrange import" in text
-    assert "from .arrange import" not in text
-    assert "kit_construct" not in text
-    ast.parse(text)
-
-
-def test_copy_login_does_not_invent_overlay(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    copy_component("login", root=root)
-    assert not (root / "components" / "overlay.py").exists()
-
-
-def test_existing_overlay_survives_add_without_force(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    dest_dir = root / "components"
-    dest_dir.mkdir()
-    (dest_dir / "__init__.py").write_text("", encoding="utf-8")
-    overlay = dest_dir / "overlay.py"
-    overlay.write_text("# author-owned overlay\n", encoding="utf-8")
-    copy_component("dialog", root=root)
-    assert overlay.read_text(encoding="utf-8") == "# author-owned overlay\n"
-
-
-def test_force_regenerates_overlay_sibling(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    dest_dir = root / "components"
-    dest_dir.mkdir()
-    (dest_dir / "__init__.py").write_text("", encoding="utf-8")
-    overlay = dest_dir / "overlay.py"
-    overlay.write_text("# stale\n", encoding="utf-8")
-    copy_component("dialog", root=root, force=True)
-    text = overlay.read_text(encoding="utf-8")
-    assert "class OverlayEdge" in text
-    assert "# stale" not in text
-
-
-def test_copy_toast_page_teaches_sealed_args(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    written = copy_component("toast", root=root, as_page=True)
-    page = written["page"]
-    assert page is not None and page.is_file()
-    text = page.read_text(encoding="utf-8")
-    assert "from components.toast import Toast as ToastCard" in text
-    assert "sealed-args" in text or "sealed args" in text
-    assert "data-channel-args" in text
-    py = written["py"].read_text(encoding="utf-8")
-    assert "sealed-args" in py or "sealed args" in py
-    assert "Push is public" not in py
-    from ux_compose.cli.registry import CATALOG
-
-    blurb = CATALOG["toast"]["description"]
-    assert "sealed-args" in blurb
-    assert "public" not in blurb.lower()
-
-
-def test_force_without_page_preserves_existing_route(tmp_path: Path):
-    """Lumen-style: product page unit (desk, channelize) must survive --force."""
-    root = _fake_app(tmp_path)
-    page = root / "routes" / "login.py"
-    marker = "# product page unit — desk + channelize\n"
-    page.write_text(marker, encoding="utf-8")
-    written = copy_component("login", root=root, force=True, as_page=False)
-    assert page.read_text(encoding="utf-8") == marker
-    assert written["py"].is_file()
-    assert "class Login" in written["py"].read_text(encoding="utf-8")
-
-
-def test_find_app_root_from_nested(tmp_path: Path):
-    root = _fake_app(tmp_path)
-    nested = root / "routes"
-    assert find_app_root(nested) == root.resolve()
-
-
-def test_copy_unknown():
-    with pytest.raises(KitCopyError):
-        copy_component("not-a-real-widget", root=Path("/tmp"))
-
-
-def test_cli_add_list(capsys, tmp_path: Path):
+def test_the_command_lists_and_copies(kit, root, capsys):
     assert main(["add", "--list"]) == 0
     out = capsys.readouterr().out
-    assert "login" in out
-    assert "Sign-in" in out or "sign" in out.lower()
-
-
-def test_cli_add_login(tmp_path: Path, capsys):
-    root = _fake_app(tmp_path)
-    assert main(["add", "login", "--root", str(root)]) == 0
+    assert all(text in out for text in ("A card", "A panel", "A counter"))
+    assert main(["add", "panel", "--root", str(root)]) == 0
     out = capsys.readouterr().out
-    assert "wrote py:" in out
-    assert (root / "components" / "login.py").is_file()
-
-
-def test_cli_add_dialog_writes_overlay(tmp_path: Path, capsys):
-    root = _fake_app(tmp_path)
-    assert main(["add", "dialog", "--root", str(root)]) == 0
-    out = capsys.readouterr().out
-    assert "wrote overlay:" in out
-    assert (root / "components" / "overlay.py").is_file()
-
-
-def test_cli_add_unknown(capsys):
-    assert main(["add", "nope"]) == 1
-    err = capsys.readouterr().err
-    assert "unknown" in err.lower()
+    assert "wrote py:" in out and "wrote edge:" in out
+    assert main(["add", "nope", "--root", str(root)]) == 1
+    assert "unknown kit component 'nope'; choose from card, counter, panel" in capsys.readouterr().err
 
 
 def test_help_mentions_add(capsys):
     assert main(["--help"]) == 0
-    out = capsys.readouterr().out
-    assert "uxcompose add" in out
+    assert "uxcompose add" in capsys.readouterr().out

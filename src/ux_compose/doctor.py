@@ -642,7 +642,7 @@ def scan_product_readiness(
     elif scan.unchecked:
         rows.append(_row("WARN", "requirements", "not checked: " + "; ".join(scan.unchecked)))
     else:
-        rows.append(_row("OK", "requirements", "one line per distribution; names ux-compose"))
+        rows.append(_row("OK", "requirements", "one line per distribution; brings ux-compose"))
     if refused := secret_readiness(source):
         rows.append(_row("FAIL", "secret", f"{refused} — set UX_CHANNEL_SECRET on the host"))
     else:

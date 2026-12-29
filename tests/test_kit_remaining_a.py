@@ -17,7 +17,6 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose import App, HAS_DOM
 from ux_compose.cli.registry import CATALOG, resolve
-from ux_compose.cli.copy_component import copy_component
 
 
 KIT_DIR = ROOT / "src" / "ux_compose" / "components"
@@ -361,15 +360,3 @@ def test_kit_capped_actions_fail_closed_at_runtime():
         app.add(cls)
         with pytest.raises(AuthorityError):
             app.dispatch(f"{cls.id}.{fn}")
-
-
-@pytest.mark.skipif(not HAS_DOM, reason="ux-dom")
-def test_copy_presence_a_stems(tmp_path: Path):
-    (tmp_path / "app.py").write_text("# app\n", encoding="utf-8")
-    (tmp_path / "routes").mkdir()
-    for stem in CHROME_A:
-        written = copy_component(stem, root=tmp_path)
-        assert written["py"].is_file(), stem
-        ast.parse(written["py"].read_text(encoding="utf-8"))
-        assert "from ux_compose.components import" not in written["py"].read_text(encoding="utf-8")
-        assert "ux_channel" not in written["py"].read_text(encoding="utf-8")

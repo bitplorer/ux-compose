@@ -4,18 +4,14 @@ Isolation: this file never imports ux_channel. No Cap kernel / cek-runtime / law
 """
 from __future__ import annotations
 
-import ast
 import sys
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose import App, HAS_DOM
 from ux_compose.cli.registry import CATALOG, resolve
-from ux_compose.cli.copy_component import copy_component
 
 
 P0 = (
@@ -309,12 +305,3 @@ def test_table_row_click_is_not_select_all():
     assert "table.toggle_row" in html
     row_tag = html[html.find('id="row-oak-02"'):html.find(">", html.find('id="row-oak-02"'))]
     assert "table.toggle_row" not in row_tag
-
-
-@pytest.mark.skipif(not HAS_DOM, reason="ux-dom")
-def test_copy_new_kit(tmp_path: Path):
-    (tmp_path / "app.py").write_text("# app\n", encoding="utf-8")
-    (tmp_path / "routes").mkdir()
-    written = copy_component("navbar", root=tmp_path)
-    assert written["py"].is_file()
-    ast.parse(written["py"].read_text(encoding="utf-8"))

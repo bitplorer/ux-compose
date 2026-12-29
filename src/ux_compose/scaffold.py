@@ -287,6 +287,7 @@ REQUIREMENTS = dedent('''\
 
 
 SPECIALISTS = ("ux-dom", "ux-channel", "ux-behavior", "ux-motion")
+KIT = "ux-components"  # pins its own ux-compose, so a file that names it names no other
 # pip's requirements-file syntax (pip/_internal/req/req_file.py): comments are
 # '#' at line start or after whitespace (not a URL fragment), a trailing '\\'
 # continues the line, and a line's options start at its first '-' token.
@@ -401,7 +402,7 @@ def _url_identity(url: str, base: Path) -> str | None:
     if (
         repo
         and repo.group(1).lower() == "bitplorer"
-        and (name := canonicalize_name(repo.group(2))) in (*SPECIALISTS, "ux-compose")
+        and (name := canonicalize_name(repo.group(2))) in (*SPECIALISTS, "ux-compose", KIT)
     ):
         return name
     if filename.endswith((".tar.gz", ".zip")) and (not repo or "/releases/download/" in parts.path):
@@ -507,8 +508,9 @@ def _one_install(a: _Line | None, b: _Line | None) -> bool:
 def scan_requirements(path: Path) -> RequirementsScan:
     """Read ``requirements.txt`` the way pip does and check create-app's rule.
 
-    Rule: one line per distribution, ux-compose named, no specialist pinned
-    beside it (a second ux-dom line is the file pip and uv refuse). Every
+    Rule: one line per distribution, ux-compose named or brought by
+    ux-components, never both, no specialist pinned beside it (a second
+    ux-dom line is the file pip and uv refuse). Every
     form is named by what it installs (``_distribution``), so a specialist
     wheel, sdist, repo URL or local checkout fails like a named pin. Lines
     pip installs as one (markers that never hold together, or extras of the
@@ -576,8 +578,13 @@ def scan_requirements(path: Path) -> RequirementsScan:
         return None
 
     problem = scan(path, ())
-    if problem is None and "ux-compose" not in names:
+    if problem is None and "ux-compose" not in names and KIT not in names:
         problem = f"{path.name} does not name ux-compose"
+    if problem is None and "ux-compose" in names and KIT in names:
+        problem = (
+            f"ux-compose ({names['ux-compose']}) beside {KIT} ({names[KIT]}); {KIT} brings the "
+            f"ux-compose it was tested with, so remove the ux-compose line and write {KIT}[serve]"
+        )
     pinned = [f"{name} ({names[name]})" for name in SPECIALISTS if name in names]
     if problem is None and pinned:
         problem = (

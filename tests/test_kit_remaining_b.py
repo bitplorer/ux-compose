@@ -4,7 +4,6 @@ Isolation: this file never imports ux_channel. No Cap kernel / cek-runtime / law
 """
 from __future__ import annotations
 
-import ast
 import sys
 from pathlib import Path
 
@@ -16,7 +15,6 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose import App, HAS_DOM
 from ux_compose.cli.registry import CATALOG, resolve
-from ux_compose.cli.copy_component import copy_component
 
 
 PRODUCT_B = ("chat", "questionnaire")
@@ -138,13 +136,3 @@ def test_product_b_caps():
     assert "caps=(" not in rest.replace('@action(caps=("chat.peer",))', "")
     quiz_src = (kit / "questionnaire.py").read_text(encoding="utf-8")
     assert "form.submit" in quiz_src
-
-
-@pytest.mark.skipif(not HAS_DOM, reason="ux-dom")
-def test_copy_product_b(tmp_path: Path):
-    (tmp_path / "app.py").write_text("# app\n", encoding="utf-8")
-    (tmp_path / "routes").mkdir()
-    for stem in PRODUCT_B:
-        written = copy_component(stem, root=tmp_path)
-        ast.parse(written["py"].read_text(encoding="utf-8"))
-        assert "ux_channel" not in written["py"].read_text(encoding="utf-8")

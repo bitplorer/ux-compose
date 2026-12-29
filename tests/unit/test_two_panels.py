@@ -64,18 +64,44 @@ def test_doctor_names_both_panels_the_component_and_the_fix(tmp_path):
         "",
         # A class and an id of its own.
         VOTE.replace("class Vote", "class VoteLogin(LoginCard):\n    id = 'vote_login'\n\nclass Vote").replace("LoginCard())", "VoteLogin())"),
+        # A class of its own has an id of its own, also without a line for it.
+        VOTE.replace("class Vote", "class VoteLogin(LoginCard):\n    pass\n\nclass Vote").replace("LoginCard())", "VoteLogin())"),
         # Not a panel of the kit.
         VOTE.replace("class Vote(Base)", "class Vote"),
     ],
-    ids=["one panel", "own class and id", "no panel"],
+    ids=["one panel", "own class and id", "own class", "no panel"],
 )
 def test_doctor_is_silent(tmp_path, second):
     assert _warnings(_app(tmp_path, login=LOGIN, sign_in=SIGN_IN, vote=second)) == []
 
 
-def test_a_second_class_without_an_id_of_its_own_is_the_same_component(tmp_path):
-    same = VOTE.replace("class Vote", "class VoteLogin(LoginCard):\n    pass\n\nclass Vote").replace("LoginCard())", "VoteLogin())")
-    assert len(_warnings(_app(tmp_path, login=LOGIN, sign_in=SIGN_IN, vote=same))) == 1
+def test_the_page_paints_a_second_class_without_an_id_line():
+    class Login(Component):
+        id = "login"
+
+        def render(self):
+            return div(id=self.id)
+
+    class VoteLogin(Login):
+        pass
+
+    assert (Login.id, VoteLogin.id) == ("login", "votelogin")  # so doctor has nothing to say
+
+
+def test_doctor_is_silent_when_the_name_stands_for_two_classes(tmp_path):
+    """Two apps in one folder, each with its own Login."""
+    for app, panel in (("one", SIGN_IN), ("two", VOTE)):
+        (tmp_path / app).mkdir()
+        _app(tmp_path / app, login=LOGIN, panel=panel)
+    assert _warnings(tmp_path) == []
+
+
+def test_doctor_is_silent_when_only_a_base_stands_for_two_classes(tmp_path):
+    files = {"badge": LOGIN.replace("Login", "Shape").replace("MorphState(", "str(") + "\nclass Badge(Shape):\n    pass\n",
+             "other": LOGIN.replace("Login", "Shape")}
+    panels = {name: text.replace("components.login", "components.badge").replace("Login", "Badge") for name, text in
+              {"sign_in": SIGN_IN, "vote": VOTE}.items()}
+    assert scan_shared_content(sorted(_app(tmp_path, **files, **panels).rglob("*.py"))) == []
 
 
 def test_a_component_without_state_and_actions_may_be_in_both(tmp_path):

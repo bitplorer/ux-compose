@@ -356,11 +356,12 @@ def _call_name(node: ast.expr) -> str:
 def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
     """Teach: a component belongs into the ``content()`` of one panel.
 
-    Read from the source. A component is its class name, or the class that its ``id``
-    comes from. What ``content()`` gets from a variable or a helper is not seen.
+    Read from the source. Each class has an ``id`` of its own, so a component is its
+    class name. Not seen: a name that two files define, and what ``content()`` gets from a
+    variable or a helper.
     """
     bases: dict[str, set[str]] = {}
-    with_id: set[str] = set()
+    defined_in: dict[str, set[Path]] = {}
     live: set[str] = set()  # has state or actions
     contents: list[tuple[Path, str, ast.AST, dict[str, str]]] = []
     todo_files = list(map(Path, paths))
@@ -379,6 +380,7 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
         for node in ast.walk(tree):
             if not isinstance(node, ast.ClassDef):
                 continue
+            defined_in.setdefault(node.name, set()).add(raw.resolve())
             bases.setdefault(node.name, set()).update(real.get(n, n) for n in map(_call_name, node.bases))
             for item in node.body:
                 if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -386,11 +388,8 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
                         live.add(node.name)
                     if item.name == "content":
                         contents.append((raw, node.name, item, real))
-                elif isinstance(item, (ast.Assign, ast.AnnAssign)):
-                    targets = item.targets if isinstance(item, ast.Assign) else [item.target]
-                    if "id" in map(_call_name, targets):
-                        with_id.add(node.name)
-                    if item.value is not None and _call_name(item.value) in ("MorphState", "RefState"):
+                elif isinstance(item, (ast.Assign, ast.AnnAssign)) and item.value is not None:
+                    if _call_name(item.value) in ("MorphState", "RefState"):
                         live.add(node.name)
 
     def family(name: str) -> set[str]:
@@ -401,16 +400,6 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
                 todo.extend(bases.get(one, ()))
         return found
 
-    def owner_of_id(name: str) -> str:
-        seen = {name}
-        while name not in with_id:
-            above = sorted(bases.get(name, set()) - seen - {"Component"})
-            if not above:
-                break
-            name = above[0]
-            seen.add(name)
-        return name
-
     held: dict[str, dict[str, Path]] = {}
     for path, panel, body, real in contents:
         if not family(panel) & _CONTENT_PANELS:
@@ -419,8 +408,9 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
             if not isinstance(call, ast.Call) or call.args or call.keywords:
                 continue  # one with state takes no arguments in a page
             name = real.get(_call_name(call), _call_name(call))
-            if family(name) & live:
-                held.setdefault(owner_of_id(name), {})[panel] = path
+            classes = family(name)
+            if classes & live and all(len(defined_in.get(one, ())) < 2 for one in classes):
+                held.setdefault(name, {})[panel] = path
     return [
         f"residual in {', '.join(sorted({str(p) for p in panels.values()}))}: {' and '.join(sorted(panels))} hold the "
         f"same component, {name}. A page with both open stops with an error. Keep it in one panel, or give the second "

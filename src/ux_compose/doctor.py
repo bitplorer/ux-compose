@@ -775,7 +775,7 @@ def _teaching_for_level(level: int, caps: dict) -> list[str]:
             "App.mount is the page-unit scan step, not a second product."
         )
     lines.append((
-            "One catalog: ux_compose.components. Import a component, or "
+            "One catalog: the package ux-components. Import a component, or "
             "uxcompose add copies it into components/ for the app to own."
         ))
     try:

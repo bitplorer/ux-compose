@@ -53,6 +53,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import html
 import http.client
 import ipaddress
 import json
@@ -271,8 +272,9 @@ def make_origin_asgi(
         if not (reports and wants_page and _from_here(request)):
             return None
         nonce = secrets.token_urlsafe(16)
+        problems = html.escape(json.dumps([_with_editor(p) for p in reports.problems()]))
         page = (
-            '<!doctype html><html lang="en" data-uxcompose-failed><meta charset="utf-8">'
+            f'<!doctype html><html lang="en" data-uxcompose-failed="{problems}"><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark">'
             "<title>Error</title><body></body></html>"
         )

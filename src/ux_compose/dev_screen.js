@@ -35,10 +35,12 @@
   ].join("\n");
 
   var KINDS = { load: "The app does not load", page: "Error in a page", action: "Error in an action", task: "Error in the background" };
-  var all = [];
+  // This page itself did not come: serve dev sent these problems in its place.
+  var first = document.documentElement.getAttribute("data-uxcompose-failed");
+  var all = first ? JSON.parse(first) : [];
   var gone = {};        // ids that were sent away from the badge
   var small = {};       // ids that were closed: only the badge shows them
-  var failed = !!document.documentElement.hasAttribute("data-uxcompose-failed");  // this page itself did not come
+  var failed = first !== null;
   var at = 0;
   var dialog, badge, open;
 
@@ -172,4 +174,5 @@
     loadFails: function () { return all.some(function (p) { return p.kind === "load"; }); },
     pageFailed: function (yes) { failed = yes; show(); }
   };
+  show();
 })();

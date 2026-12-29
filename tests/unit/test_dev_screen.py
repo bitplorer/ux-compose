@@ -1,6 +1,7 @@
 """The error screen and the terminal of ``serve dev``: what they show, to whom, and what never."""
 from __future__ import annotations
 
+import html
 import io
 import json
 import logging
@@ -90,18 +91,24 @@ def test_no_value_of_a_variable(tmp_path):
 def test_the_form_of_the_action_is_left_out(tmp_path):
     from ux_channel import Intent
 
-    source = "def run(intent):\n    int(intent.form['age'])\n"
-    exc, owns = _broken(tmp_path, source, "run", Intent(action="a.b", form={"age": "born in May"}))
+    source = "def run(intent):\n    int(intent.form['age'] + ' ' + intent.args['card'])\n"
+    exc, owns = _broken(tmp_path, source, "run", Intent(action="a.b", form={"age": "born in May"}, args={"card": "4111"}))
     p = problem(exc, owns, kind="action")
-    assert "born in May" not in json.dumps(p) and p["title"].startswith("ValueError: invalid literal")
+    assert "born in May" not in json.dumps(p) and "4111" not in json.dumps(p) and p["title"].startswith("ValueError: invalid literal")
 
 
-def test_a_page_that_fails_gets_the_screen_with_a_strict_csp(reports, monkeypatch):
+def test_a_page_that_fails_gets_the_screen_with_a_strict_csp(reports, monkeypatch, tmp_path):
+    text = """</script><img src=x onerror=alert(1)>"' data-x=\""""
+    exc, owns = _broken(tmp_path, "def run(text):\n    raise ValueError(text)\n", "run", text)
+    _failed(reports, exc, owns)
     page = _site(reports, monkeypatch).get("/shop", headers={"accept": "text/html"})
     policy = page.headers["content-security-policy"]
     nonce = policy.split("'nonce-")[1].split("'")[0]
     assert page.status_code == 500 and page.headers["cache-control"] == "no-store"
     assert "default-src 'none'" in policy and "unsafe" not in policy and "frame-ancestors 'none'" in policy
+    assert "<img" not in page.text and "data-x=\"" not in page.text
+    inside = page.text.split('data-uxcompose-failed="')[1].split('"')[0]
+    assert json.loads(html.unescape(inside))[0]["title"] == f"ValueError: {text}"
     assert page.text.count("<script") == 1 and f'<script nonce="{nonce}"' in page.text
 
 

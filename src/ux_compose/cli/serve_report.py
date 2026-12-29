@@ -62,12 +62,13 @@ def carried_by(scope: dict[str, Any]) -> list[str]:
 
 
 def _typed(exc: BaseException) -> list[str]:
-    """The form fields of the action that raised ``exc``."""
+    """What the browser sent to the action that raised ``exc``."""
     out: list[str] = []
     for frame, _ in traceback.walk_tb(exc.__traceback__):
         for value in frame.f_locals.values():
-            if type(value).__name__ == "Intent" and isinstance(getattr(value, "form", None), dict):
-                out += [str(field) for field in value.form.values()]
+            if type(value).__name__ == "Intent":
+                for sent in (value.form, value.args):
+                    out += [str(field) for field in (sent or {}).values()]
     return out
 
 
@@ -93,8 +94,10 @@ def problem(
     exc: BaseException, owns: Callable[[str], bool], *, kind: str, path: str = "", who: str = "", carried: Iterable[str] = ()
 ) -> dict[str, Any]:
     """What the screen and the terminal show of ``exc``. ``owns``: is this file part of the app?"""
-    while exc.__cause__ is not None:  # build() wraps the author's error in one of its own
+    seen = {exc}
+    while exc.__cause__ is not None and exc.__cause__ not in seen:  # build() wraps the author's error in one of its own
         exc = exc.__cause__
+        seen.add(exc)
     carried = [*carried, *_typed(exc)]
     told = traceback.TracebackException.from_exception(exc)
     frames = [(f.filename, f.lineno or 0, f.name) for f in told.stack]

@@ -14,8 +14,8 @@ from ux_compose import (
     div,
     p,
     raw,
-    span,
 )
+from ux_dom.dom import Fragment, HTMLElement
 from ux_dom.response import sanitize_html
 
 
@@ -48,30 +48,26 @@ def test_an_update_reaches_a_component_whose_author_gave_no_id():
     assert "box" in str(sent.get("target")) and 'id=\\"box\\"' in str(browser_post(asgi, ann, "box.inc").text)
 
 
-@pytest.mark.parametrize(
-    "tree",
-    [
-        lambda self: div("x", id="box"),
-        lambda self: div(p("title"), div("x", id="box")),
-    ],
-    ids=["outer", "a tag in it"],
-)
-def test_an_id_that_is_there_is_not_written_twice(tree):
-    html = _html(tree)
-    assert html.count("id=") == 1
+def test_an_id_that_is_there_is_not_written_twice():
+    assert _html(lambda self: div("x", id="box")).count("id=") == 1
+
+
+COMMENT = '<p id="box">hi</p>'
 
 
 @pytest.mark.parametrize(
     "written",
-    [lambda: p("a comment: id=box , nice"), lambda: raw(sanitize_html('<p id="box">hi</p>')), lambda: raw('<p id="box">x</p>')],
-    ids=["text", "cleaned markup", "markup"],
+    [
+        lambda: p("a comment: id=box , nice"),
+        lambda: raw(sanitize_html(COMMENT)),
+        lambda: Fragment(COMMENT),
+        lambda: HTMLElement(COMMENT),
+        lambda: p("x", id="box"),
+    ],
+    ids=["text", "raw", "Fragment", "HTMLElement", "a tag"],
 )
-def test_text_and_markup_do_not_decide_about_the_id(written):
+def test_what_is_in_the_outer_tag_does_not_decide_about_its_id(written):
     assert _html(lambda self: div(written())).startswith('<div id="box">')
-
-
-def test_an_id_that_only_starts_alike_does_not_count():
-    assert 'id="box"' in _html(lambda self: div(span("x", id="box-title"), raw('<i id="boxes">x</i>')))
 
 
 def test_another_id_of_the_author_stays():

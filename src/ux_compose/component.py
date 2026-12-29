@@ -77,7 +77,7 @@ class Component(_BehaviorComponent):
 
           return div(h1(self.count))
 
-      The outer tag gets ``id=self.id``, unless a tag in it has that id: an update replaces that one.
+      The outer tag gets ``id=self.id`` if the author gave it no id.
       Return a new tag each time, not one that is kept.
 
     - @action(caps=...) methods return None | list[Op] | Result
@@ -287,18 +287,11 @@ def _render_copy(inst):
 
 
 def _with_id(inst: Any, node: Any) -> Any:
-    """An update finds a component by its id, so the outer tag gets it if the author gave it to none."""
+    """An update finds a component by its id, so the outer tag has one. What is in it does not count: it may be a visitor's."""
     if type(inst)._ux_live and isinstance(node, _dom_tag) and type(node).__name__ != "html":
-        if "id" not in node.attributes and not _has_id(node, str(inst.id)):
+        if "id" not in node.attributes:
             node["id"] = inst.id
     return node
-
-
-def _has_id(node: Any, cid: str) -> bool:
-    # Real tags only: a text or raw markup may come from a visitor.
-    return isinstance(node, _dom_tag) and (
-        node.attributes.get("id") == cid or any(_has_id(child, cid) for child in node.children)
-    )
 
 
 def _bind_render(fn):

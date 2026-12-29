@@ -21,11 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `content()` in a subclass. The panel then keeps only its closing button. See
   "A component inside a dialog" in `docs/guides/UI.md` (#248).
 - Popover, HoverCard, Dropdown, Select, MultiSelect, Menubar, NavMenu, UserMenu,
-  Fab, DatePicker and Tooltip close on Escape, and all but the
+  ContextMenu, Fab, DatePicker and Tooltip close on Escape, and all but the
   Tooltip on a click outside, which now also does its own thing. **Breaking:** the
   invisible button over the page (`class_scrim`) is gone: the panel names its opener in
   `data-channel-popover`. The opener closes it too.
   **Breaking:** `MultiSelect.close` and `Menubar.close` are gone, the opener does the same.
+  A long press leaves ContextMenu open, however long the finger stays down (#263).
 
 ### Security
 
@@ -355,9 +356,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     **Security, breaking:** what an action sends is filtered (`morph_html_policy="strict"`, ux-channel #306): a patch loses `script`, `iframe`, `template` and the like, and `navigate` leaves the site only for a host in `navigate_allowed_hosts`. `channel_settings=` sets both. Every POST route of the Channel refuses a post from another site, in development too (ux-channel #300), and a form post without `X-Channel: 1` needs an allowed Origin (ux-channel #310). **Breaking:** a push is painted as for nobody, so `ctx.principal` is `None` in it, and `render` runs in a thread after an `async def` action (ux-channel #298).
     **Security, breaking:** production refuses a secret that can be guessed, such as 32 equal letters (ux-channel #355), and `UX_CHANNEL_ENV` decides over `DEBUG` when it is set (ux-channel #361, ux-behavior #42); `serve dev` stays development. A second submit during the first one is sent, and typed text stays (ux-channel #346).
     **Breaking:** `set_attr` with `False` removes the attribute, and on `aria-*`, `translate`, `autocomplete` and the like a boolean writes its word (ux-channel #311, #378); `/batch` takes its list only as `intents` (ux-channel #314); `ops` that are not a list are refused (ux-channel #357); a page read by an agent counts in its call budget (ux-channel #352). A cancelled request ends at once and its action is finished on its own (ux-channel #345), so FastAPI can close a database session from a dependency while a sync action still uses it: open the session inside the action. A `ContextVar` set in an action no longer reaches the caller of `async_dispatch`. **Security:** a WebSocket message has the limits of an HTTP body (ux-channel #326), and the trace and the recorder keep no Caps (ux-channel #325).
+    **Breaking:** `ux_channel.components` is gone (ux-channel #397). `ch.wrap`, `ch.control(extra=...)` and the other
+    functions that write attributes read names and values as `set_attr` and ux-dom do, and raise for a name that HTML
+    cannot have or one given twice (ux-channel #402, #407). **Security, breaking:** the `X-Channel` check accepts only `1`
+    (ux-channel #412), and the widgets show a value of the app as text: pass markup as `{"html": ...}` (ux-channel #394).
+    **Security:** the widget libraries and the LiveKit client load with a hash (ux-channel #384, #388), and the JSON of a
+    plugin bag cannot end its script (ux-channel #390).
+    A widget survives a paint around it, and what a visitor does in it can run an action (ux-channel #401). The client
+    paints HTML with a refused attribute without that attribute, and no longer empties the region (ux-channel #405).
     A refused value no longer uses up a Cap that works one time (ux-channel #367). Live updates go on after a lost connection (ux-channel #354). Field errors mark the form that was sent (ux-channel #364). For your own components: `<dialog open data-channel-modal>`, `data-channel-popover` and `data-channel-reveal` for a password (ux-channel #356, #363).
   - ux-behavior @ `81516d8`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). `@action(once=True)`: each Cap for the action works one time (#41). **Breaking:** `dispatch()` raises `ValidationError` for arguments that do not fit, and an action can raise it with a message and fields; the visitor gets a failed Result with both, no morph to an `…-error` id that no page had (#43). **Breaking:** `RefState(shared=True)` lives in the Channel's state store, so every worker and `serve dev`'s page show one value and a restart keeps it; it takes text, numbers, lists and dicts, and a change in place is lost (#44). **Security:** a Cap must name its action (#32).
   - ux-dom @ `334ed98` (#142: UTF-8 sources, `system()` removed). **Breaking:** `True` and `False` write the word on `aria-*`, `data-*`, `draggable`, `translate`, `autocomplete` and the like: `aria_expanded=False` renders `aria-expanded="false"`. Pass `None` to leave one out (#147, #149). New `dialog` tag (#151). **Security:** `str()` of a parsed tree escapes its text and values (#144).
+    A component in a `Fragment` gets the attributes of the group as a tag does (#156). **Breaking:** two `x-data` that
+    cannot be merged raise (#154), a `ReactiveComponent` keeps no tags and takes no children or attributes from outside
+    (#157), and a `render()` that returns a `dict` of attributes raises (#164). `hx_on__after_request` and
+    `tag["hx_on_click"] = ...` write the names that htmx knows (#160, #166).
   - ux-motion @ `b190eea` (#22: the player strips unsafe HTML from `html=` payloads; #24: `set_attr` with `False` or `None` removes the attribute).
 - **Breaking:** an action refuses values with `raise ValidationError("Check the fields",
   fields={"email": "Enter an email"})`, now also exported here. The form comes back one time with the

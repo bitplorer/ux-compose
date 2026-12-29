@@ -188,7 +188,7 @@ def test_what_the_page_would_get_wrong_raises_with_the_line_to_write():
             page.render()
     app.add(Tasks)
     Page.child = staticmethod(lambda: [Tasks(), Tasks()])
-    with pytest.raises(ValueError, match=r"class SecondTasks\(Tasks\): id = 'second_tasks'"):
+    with pytest.raises(ValueError, match=r"Tasks\(id='second_tasks'\)"):
         page.render()
     Page.child = staticmethod(lambda: Other())
     with pytest.raises(LookupError, match="id 'tasks' of Other belongs to another component, Tasks"):
@@ -268,7 +268,7 @@ def test_arguments_belong_to_app_add():
     home = app.behavior.get("home")
     assert "onetwo" in home.__render__()
     Home.given = True
-    with pytest.raises(TypeError, match=r"app\.add\(Tabs\(\.\.\.\)\)"):
+    with pytest.raises(TypeError, match=r"tabs = Tabs\(\.\.\.\), write app\.add\(tabs\)"):
         home.render()
 
 

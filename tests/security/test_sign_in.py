@@ -27,6 +27,7 @@ from ux_compose import (
     sign_in,
     sign_out,
 )
+from ux_compose import visitor
 from ux_compose.components.login import Login
 from ux_compose.helpers import bind, update_with
 from ux_compose.visitor import SignIns, _load, _own_name, current_address, current_subject
@@ -456,22 +457,87 @@ def test_a_sign_out_ends_both_sign_ins_of_two_tabs(browser, desk):
         assert "user=None" in tab.get("/").text
 
 
-def test_of_many_sign_ins_the_newest_counts_and_three_are_looked_up(desk, monkeypatch):
+@pytest.fixture
+def work(monkeypatch):
+    """What the requests cost: how often the header is read, a signature checked, the store asked."""
+    done = {"read": 0, "sign": 0, "user": 0}
+
+    def count(owner, name, what):
+        real = getattr(owner, name)
+
+        def counted(*args):
+            done[what] += 1
+            return real(*args)
+
+        monkeypatch.setattr(owner, name, counted)
+
+    count(visitor, "_sent", "read")
+    count(visitor, "_sign", "sign")
+    count(SignIns, "user", "user")
+    return done
+
+
+def test_of_many_sign_ins_the_newest_counts_and_three_are_checked(desk, work):
     _app, asgi, _inst = desk
     sign_ins = next(m.kwargs["sign_ins"] for m in asgi.user_middleware if "sign_ins" in m.kwargs)
     opened = [sign_ins.open(user, 1000) for user in range(1, 101)]
     many = [f"{_own_name(subject)}={value}" for subject, value in opened]
     planted = [f"uxc_sign_in_{n:08x}=in:x.y" for n in range(100)]
-    asked, real = [], SignIns.user
-    monkeypatch.setattr(SignIns, "user", lambda self, sub: asked.append(sub) or real(self, sub))
-    r = asgi_get(asgi, "/", headers={"cookie": "; ".join(many + planted)})
+    work.update(read=0, sign=0, user=0)
+    r = asgi_get(asgi, "/", headers={"cookie": "; ".join(planted + many)})
     assert "user=100" in r.text
-    assert asked == [subject for subject, _ in opened[-3:]]
+    assert work == {"read": 1, "sign": 3, "user": 3}
     gone = [c.partition("=")[0] for c in _cookies(r) if c.endswith("; Max-Age=0")]
     assert len(gone) == 197  # the browser has three left
     assert not {c.partition("=")[0] for c in many[-3:]} & set(gone)
     # The other order: again the last one.
     assert "user=1 " in asgi_get(asgi, "/", headers={"cookie": f"{many[1]}; {many[0]}"}).text
+
+
+def test_forged_sign_ins_cost_three_checks_and_no_store(desk, work):
+    _app, asgi, _inst = desk
+    forged = "; ".join(f"uxc_sign_in_{n:08x}=in:x.y" for n in range(1000))
+    r = _post_with(asgi, asgi_get(asgi, "/").text, "desk.write", cookie=forged)
+    assert r.status_code == 401
+    work.update(read=0, sign=0, user=0)
+    _post_with(asgi, asgi_get(asgi, "/", headers={"cookie": forged}).text, "desk.write", cookie=forged)
+    # The page: one read, three checks, and one signature for its new visitor. The click: again three.
+    assert work == {"read": 2, "sign": 7, "user": 0}
+
+
+def test_an_ordinary_request_costs_one_check(desk, work):
+    _app, asgi, _inst = desk
+    cookie, _ = visit(asgi)
+    signed_in = _click(asgi, cookie, "enter")
+    for sent, asked in ((cookie, 0), (signed_in, 1)):
+        work.update(read=0, sign=0, user=0)
+        visit(asgi, sent)
+        assert work == {"read": 1, "sign": 1, "user": asked}
+
+
+def test_other_cookies_do_not_hide_ours(desk):
+    _app, asgi, _inst = desk
+    cookie, _ = visit(asgi)
+    signed_in = _click(asgi, cookie, "enter")
+    around = f'a="x; y"; b[1]=2; (bad)=\\;no-value; {signed_in} ;my_{cookie}; =; z=1'
+    assert "user=7" in visit(asgi, around)[1]
+    assert "user=None" in asgi_get(asgi, "/", headers={"cookie": f"my_{signed_in}; x{signed_in}"}).text
+
+
+def test_a_second_sign_in_in_one_action_still_deletes_the_old_cookie():
+    class Twice(Desk):
+        id = "desk"
+
+        @action(caps=())
+        def leave(self):
+            sign_in(8)
+            return sign_in(9)
+
+    _app, asgi, _inst = boot(Twice)
+    client = _browser(asgi)
+    _act(client, "enter")
+    _act(client, "leave")
+    assert len(client.cookies) == 1 and "user=9" in client.get("/").text
 
 
 def test_a_browser_does_not_collect_sign_ins(browser):

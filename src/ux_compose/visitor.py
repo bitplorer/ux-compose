@@ -42,7 +42,6 @@ import time
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from http.cookies import CookieError, SimpleCookie
 from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional, Union
 from urllib.parse import quote
 
@@ -52,7 +51,7 @@ COOKIE = "uxc_visitor"
 HOST_COOKIE = "__Host-" + COOKIE
 SIGN_IN_COOKIE = "uxc_sign_in"  # and _ with the start of the subject's hash
 _GONE = ("", 0)
-_MOST = 3  # sign-ins looked up for one request; a browser has more than one only after tabs that signed in at once
+_MOST = 3  # sign-ins checked for one request; a browser has more than one only after tabs that signed in at once
 SCOPE_KEY = "ux_compose.visit"
 _ANON = "anon:"
 _IN = "in:"
@@ -222,7 +221,7 @@ def _end(visit: Visit, sign_ins: "SignIns") -> None:
             end(subject)
     if live:
         visit.subject, value = new_visitor(sign_ins.key)
-        visit.user, visit.cookies = None, {COOKIE: (value, None)}
+        visit.user, visit.cookies[COOKIE] = None, (value, None)
     visit.cookies.update(dict.fromkeys(visit.came, _GONE))
     visit.came = {}
 
@@ -325,30 +324,28 @@ def cookie_name(scope: Mapping[str, Any], name: str = COOKIE) -> str:
     return "__Host-" + name if https else name
 
 
-def _jar(scope: Mapping[str, Any]) -> dict[str, str]:
-    jar = SimpleCookie()
-    try:
-        jar.load("; ".join(_header(scope, b"cookie")))
-    except CookieError:
-        return {}
-    return {name: morsel.value for name, morsel in jar.items()}
+def _sent(scope: Mapping[str, Any]) -> dict[str, str]:
+    """Our own cookies of the request. Not ``SimpleCookie``: that is slow, and gives up at a cookie it cannot read."""
+    ours = rf"(?:^|;)[ \t]*{cookie_name(scope, '')}({COOKIE}|{SIGN_IN_COOKIE}_[0-9a-f]{{8}})=([^;]*)"
+    return {name: value.strip() for name, value in re.findall(ours, ";".join(_header(scope, b"cookie")))}
 
 
-def _visitor_of(key: bytes, scope: Mapping[str, Any]) -> Optional[str]:
-    subject = verify(key, _jar(scope).get(cookie_name(scope)))
-    return subject if subject and subject.startswith(_ANON) else None
+def _read(key: bytes, scope: Mapping[str, Any]) -> tuple[Optional[str], dict[str, Optional[str]]]:
+    """What the cookies say: the anonymous visitor, and the sign-ins, name -> subject.
 
-
-def _sign_ins_of(key: bytes, scope: Mapping[str, Any]) -> dict[str, Optional[str]]:
-    """The sign-in cookies of the request: name -> subject, None if it is not genuine. ``SignIns.user`` knows if it ended."""
-    found = {}
-    start = cookie_name(scope, SIGN_IN_COOKIE)
-    for sent, value in _jar(scope).items():
-        if re.fullmatch(re.escape(start) + "_[0-9a-f]{8}", sent):
-            subject = verify(key, value)
-            name = sent.removeprefix("__Host-")
-            found[name] = subject if subject and subject.startswith(_IN) and _own_name(subject) == name else None
-    return found
+    The subject is None for a cookie that is not genuine, or older than the newest
+    ``_MOST``. ``SignIns.user`` knows if one has ended.
+    """
+    sent = _sent(scope)
+    value = sent.pop(COOKIE, None)
+    came: dict[str, Optional[str]] = dict.fromkeys(sent)
+    for name in list(sent)[-_MOST:]:
+        subject = verify(key, sent[name])
+        if subject and subject.startswith(_IN) and _own_name(subject) == name:
+            came[name] = subject
+    # Beside a sign-in the anonymous visitor does not count.
+    subject = None if came else verify(key, value)
+    return subject if subject and subject.startswith(_ANON) else None, came
 
 
 def identity(scope: Mapping[str, Any]) -> Optional[str]:
@@ -361,21 +358,18 @@ def identity(scope: Mapping[str, Any]) -> Optional[str]:
     return None
 
 
-def resolve(key: bytes, scope: Mapping[str, Any], sign_ins: Optional[SignIns] = None) -> Visit:
-    """Who a request is from. Reads the store for a signed-in visitor, so not on the event loop."""
+def resolve(key: bytes, scope: Mapping[str, Any], sign_ins: Optional[SignIns] = None, read: Any = None) -> Visit:
+    """Who a request is from. ``read`` is what ``_read`` said. Reads the store for a signed-in visitor, so not on the event loop."""
     peer = scope.get("client")
     if host_user := identity(scope):
         return Visit(host_user, host_user, peer, by_host=True)
-    visit = Visit(peer=peer, by_host=scope.get("user") is not None, came=_sign_ins_of(key, scope))
-    if not visit.came:
-        visit.subject = _visitor_of(key, scope)
-        return visit
-    genuine = [name for name, subject in visit.came.items() if subject]
-    # With a host's own sign-in, one from before it counts as ended.
-    asked = genuine[-_MOST:] if sign_ins is not None and not visit.by_host else []
-    for name in genuine:
-        subject = visit.came[name]
-        user = sign_ins.user(subject) if name in asked else None
+    anonymous, came = read or _read(key, scope)
+    visit = Visit(anonymous, None, peer, by_host=scope.get("user") is not None, came=came)
+    for name, subject in came.items():
+        if subject is None:
+            continue
+        # With a host's own sign-in, one from before it counts as ended.
+        user = sign_ins.user(subject) if sign_ins is not None and not visit.by_host else None
         if user is None:
             visit.came[name] = None
         else:
@@ -454,10 +448,12 @@ class VisitorMiddleware:
         try:
             if again:
                 visit = outer
-            elif any(_sign_ins_of(self.key, scope).values()):
-                visit = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins)
             else:
-                visit = resolve(self.key, scope)
+                read = _read(self.key, scope)
+                if any(read[1].values()):
+                    visit = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins, read)
+                else:
+                    visit = resolve(self.key, scope, read=read)
         except Exception:
             logger.exception("the store cannot say who is signed in")
             if http:
@@ -492,7 +488,9 @@ class VisitorMiddleware:
                         for name, subject in visit.came.items():
                             if subject is None:
                                 visit.cookies.setdefault(name, _GONE)
-                    headers += [_cookie_header(scope, name, *cookie) for name, cookie in visit.cookies.items()]
+                    if visit.cookies:
+                        start = cookie_name(scope, "")
+                        headers += [_cookie_header(start + name, *cookie) for name, cookie in visit.cookies.items()]
                 message = {**message, "headers": _uncached(headers, visit, page)}
             with self._bound(None):
                 await send(message)
@@ -502,8 +500,7 @@ class VisitorMiddleware:
             await self.app(scope, receive_as_nobody, send_page)
 
 
-def _cookie_header(scope: Mapping[str, Any], name: str, value: str, max_age: Optional[int]) -> tuple[bytes, bytes]:
-    name = cookie_name(scope, name)
+def _cookie_header(name: str, value: str, max_age: Optional[int]) -> tuple[bytes, bytes]:
     attrs = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax"
     if max_age is not None:
         attrs += f"; Max-Age={max_age}"

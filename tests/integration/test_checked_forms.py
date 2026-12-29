@@ -83,9 +83,9 @@ def site(request, tmp_path, monkeypatch):
     return build(routes.parent, name="shop", host=request.param, live="auto", document=document).asgi
 
 
-def send(site, cookie, action="letter.join", **typed):
+def send(site, cookie, action="letter.join", path="/", **typed):
     """What the script sends for the form on this visitor's page, with *typed* in it."""
-    intent = browser_intent(visit(site, cookie)[1], action)
+    intent = browser_intent(visit(site, cookie, path)[1], action)
     return post(site, cookie, {**intent, "form": {**intent["form"], **typed}}).json()
 
 
@@ -195,11 +195,12 @@ def test_the_guide_works_as_written(tmp_path, monkeypatch):
     newsletter, password = re.findall(r"```python\n(.*?)```", guide, re.S)
     routes = tmp_path / "forms_guide_shop" / "routes"
     routes.mkdir(parents=True)
-    (routes / "index.py").write_text(newsletter + "\n\n" + password, encoding="utf-8")
+    (routes / "newsletter.py").write_text(newsletter + "\n\n" + password, encoding="utf-8")
     site = build(routes.parent, name="shop", host="asgi", live="auto").asgi
-    cookie, page = visit(site)
-    action = re.search(r'data-action="([^"]+\.join)"', page)[1]
-    refused = send(site, cookie, action, email="ada@example.com", age="3")
+    path = "/newsletter"
+    cookie, page = visit(site, path=path)
+    action = re.search(r'data-channel-action="([^"]+\.join)"', page)[1]
+    refused = send(site, cookie, action, path, email="ada@example.com", age="3")
     assert told(refused["ops"][0]["html"]) == {"age": "You have to be 18 or older."}
-    assert send(site, cookie, action, email="ada@example.com", age="36")["ok"] is True
-    assert "ada@example.com is on the list." in visit(site, cookie)[1]
+    assert send(site, cookie, action, path, email="ada@example.com", age="36")["ok"] is True
+    assert "ada@example.com is on the list." in visit(site, cookie, path)[1]

@@ -5,7 +5,7 @@
 
 Write the rules of a form one time, as a dataclass with
 [ux-valio](https://github.com/bitplorer/ux-valio) fields, and give the action that type.
-ux-valio is there already: ux-dom brings it.
+ux-valio is there already: ux-dom brings it. As `routes/newsletter.py` this is a page:
 
 ```python
 from dataclasses import dataclass

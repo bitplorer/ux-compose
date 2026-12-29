@@ -7,7 +7,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from tests import visitor_flow
-from tests.integration.test_form_door import ORIGIN, Forms
+from tests.visitor_flow import ORIGIN, Forms
 from ux_compose.components.coupon import Coupon
 from ux_compose.components.formlayout import FormLayout
 from ux_compose.components.login import Login

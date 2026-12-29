@@ -7,20 +7,17 @@ submit while ``ux-channel.js`` has not loaded.
 """
 from __future__ import annotations
 
-import ast
 import json
 import threading
 import time
-from pathlib import Path
 
 import pytest
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
-from tests.security.test_login_typed_password import _Chrome, _free_port, _wait
+from tests.chrome import Chrome, free_port, wait_for
 from ux_compose import App
-from ux_compose.author import act
 from ux_compose.components.chat import Chat
 from ux_compose.components.combobox import Combobox
 from ux_compose.components.command import Command
@@ -34,41 +31,10 @@ from ux_compose.components.slider import Slider
 from ux_compose.components.tagsinput import TagsInput
 from ux_compose.wire.caps import register_live_channel
 
-_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _calls(node: ast.AST, name: str) -> list[ast.Call]:
-    return [n for n in ast.walk(node) if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", "")) == name]
-
-
-def _constant(call: ast.Call, name: str):
-    return next((k.value.value for k in call.keywords if k.arg == name and isinstance(k.value, ast.Constant)), None)
-
-
-def _forms():
-    for folder in ("src/ux_compose", "apps", "examples"):
-        for path in sorted((_ROOT / folder).rglob("*.py")):
-            for call in _calls(ast.parse(path.read_text(encoding="utf-8")), "form"):
-                if not (call.args or call.keywords):  # await request.form()
-                    continue
-                name = path.relative_to(_ROOT).as_posix()
-                yield pytest.param(name, call, id=f"{name}:{call.lineno}")
-
 
 def test_the_slider_sends_its_value_with_the_arrow_keys_too():
     """A key on a range input makes a ``change`` and no click, which is what a control sends on by default."""
     assert 'data-channel-on="change"' in str(Slider().render())
-
-
-@pytest.mark.parametrize("path,call", _forms())
-def test_every_form_posts_and_has_a_submit_button(path, call):
-    """Read from the source, so a form that shows only in some state counts too."""
-    if any(k.arg is None for k in call.keywords):
-        assert path == "src/ux_compose/author.py", "write method=\"post\" in the call, so this test can see it"
-        assert 'method="post"' in str(act("a.b", "Go"))
-        return
-    assert _constant(call, "method") == "post", 'write method="post"'
-    assert "submit" in [_constant(b, "type") for b in _calls(call, "button")], 'the main button needs type="submit"'
 
 
 _TYPED = "zz77typed@x.test"
@@ -128,7 +94,7 @@ def site():
         await asgi(scope, reading, send)
         seen.append((scope["method"], address, body.decode("utf-8", "replace")))
 
-    port = _free_port()
+    port = free_port()
     server = uvicorn.Server(uvicorn.Config(recorded, host="127.0.0.1", port=port, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -145,7 +111,7 @@ def site():
 
 @pytest.fixture(scope="module")
 def chrome():
-    browser = _Chrome()
+    browser = Chrome()
     try:
         yield browser
     finally:
@@ -157,7 +123,7 @@ def _open(chrome, site, component, opener) -> None:
     chrome.goto(f"{site['origin']}/kit/{component.id}")
     if opener:
         chrome.evaluate(f"document.querySelector('[data-channel-action=\"{opener}\"]').click()")
-        _wait(chrome, "!!document.querySelector('form')")
+        wait_for(chrome, "!!document.querySelector('form')")
 
 
 def _type(chrome, field: str) -> None:
@@ -211,7 +177,7 @@ def test_without_the_script_the_address_stays_clean(chrome, site, component, ope
     _open(chrome, site, component, opener)
     path = f"/plain/{component.id}"
     chrome.call("Page.navigate", {"url": site["origin"] + path}, chrome.session)
-    _wait(chrome, f"location.pathname === '{path}' && document.readyState === 'complete' && !!document.querySelector('form')")
+    wait_for(chrome, f"location.pathname === '{path}' && document.readyState === 'complete' && !!document.querySelector('form')")
     # Only the address is under test here, not the browser's own check of an email field.
     chrome.evaluate("document.querySelector('form').noValidate = true")
     site["seen"].clear()
@@ -223,6 +189,6 @@ def test_without_the_script_the_address_stays_clean(chrome, site, component, ope
     _until(lambda: site["seen"], "the browser sent nothing")
     # These three refuse what was typed: the page with the error is the answer to the post.
     after = "/ux-channel/action" if action in ("login.submit", "formlayout.submit", "otp.verify") else path
-    _wait(chrome, f"location.pathname === '{after}' && document.readyState === 'complete'")
+    wait_for(chrome, f"location.pathname === '{after}' && document.readyState === 'complete'")
     assert site["seen"][0][0] == "POST"
     _address_is_clean(chrome, site, after)

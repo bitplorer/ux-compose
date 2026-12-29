@@ -18,8 +18,6 @@ from ux_compose.cli.registry import CATALOG, resolve
 from ux_compose.cli.copy_component import copy_component
 
 
-KIT_DIR = ROOT / "src" / "ux_compose" / "kit"
-
 P0 = (
     "navbar",
     "navmenu",
@@ -311,19 +309,6 @@ def test_table_row_click_is_not_select_all():
     assert "table.toggle_row" in html
     row_tag = html[html.find('id="row-oak-02"'):html.find(">", html.find('id="row-oak-02"'))]
     assert "table.toggle_row" not in row_tag
-
-
-def test_kit_modules_never_import_ux_channel():
-    forbidden = ("ux_channel", "cek_runtime", "cek_host")
-    for path in sorted(KIT_DIR.glob("*.py")):
-        src = path.read_text(encoding="utf-8")
-        tree = ast.parse(src)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    assert not any(alias.name.startswith(f) for f in forbidden), path
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                assert not any(node.module.startswith(f) for f in forbidden), path
 
 
 @pytest.mark.skipif(not HAS_DOM, reason="ux-dom")

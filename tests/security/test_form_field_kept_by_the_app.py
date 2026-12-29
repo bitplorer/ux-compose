@@ -1,6 +1,8 @@
 """A field that an app makes once and shows to every visitor keeps nothing of any of them."""
 from __future__ import annotations
 
+import pytest
+
 from tests.visitor_flow import boot, browser_post, visit
 from ux_compose import (
     Component,
@@ -48,4 +50,33 @@ def test_what_one_visitor_typed_is_not_on_the_page_of_the_next():
     refused = browser_post(asgi, ann, "ask.send", typed=typed).text
     for hers in ("ann-private", "ann-secret", "Not this one.", "checked", "selected"):
         assert hers in refused
+    assert _fields(visit(asgi)[1]) == _fields(before)
+
+
+class AskInABlock(Ask):
+    id = "ask"
+
+    def render(self):
+        with div(id=self.id) as box:
+            post_form(FIELDS, button("Send", type="submit", **bind(self.send)))
+        return box
+
+
+class AskAdded(Ask):
+    id = "ask"
+
+    def render(self):
+        with div(id=self.id) as box:
+            box.add(post_form(FIELDS, button("Send", type="submit", **bind(self.send))))
+        return box
+
+
+@pytest.mark.parametrize("cls", [AskInABlock, AskAdded])
+def test_a_refused_form_in_a_with_block_is_complete_and_there_once(cls):
+    _app, asgi, _inst = boot(cls)
+    ann, before = visit(asgi)
+    refused = browser_post(asgi, ann, "ask.send", typed={"who": "ann-private"}).text
+    assert refused.count("<form") == 1
+    for part in ("ann-private", "Not this one.", "_ux_action", "_ux_cap", "action="):
+        assert part in refused
     assert _fields(visit(asgi)[1]) == _fields(before)

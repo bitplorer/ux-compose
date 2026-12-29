@@ -623,6 +623,8 @@ class VisitorMiddleware:
         async def send_page(message: dict) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
+                if b"x-content-type-options" not in {k.lower() for k, _ in headers}:
+                    headers.append((b"x-content-type-options", b"nosniff"))
                 if not again:
                     visit.answered = True
                     # fresh without reads: a refused form read its page again.

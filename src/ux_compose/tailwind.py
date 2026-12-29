@@ -27,6 +27,7 @@ Never copies library JS. CSS output stays in the app WebAssets tree.
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import http.client
 import os
@@ -35,6 +36,7 @@ import shutil
 import signal
 import stat
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -50,6 +52,7 @@ __all__ = [
     "TailwindResolution",
     "argv_with_io",
     "cache_dir",
+    "css_entry",
     "discover_css_io",
     "resolve_tailwind",
     "resolve_tailwind_argv",
@@ -467,6 +470,26 @@ def discover_css_io(root: Path) -> Optional[tuple[Path, Path]]:
     return input_css, wa.output_css
 
 
+def css_entry(input_css: Path, folder: Path) -> Path:
+    """What Tailwind compiles: ``input_css``, plus the classes of an installed ux-components.
+
+    The package lies outside the app, at another path on each machine, so its path
+    goes into a file in ``folder`` (a temp folder) and never into the app.
+    """
+    from ux_compose.doctor import components_dir
+
+    kit = components_dir()
+    if kit is None:
+        return input_css
+    entry = folder / "input.css"
+    # Forward slashes: CSS reads a backslash as an escape.
+    entry.write_text(
+        f'@import "{input_css.absolute().as_posix()}";\n@source "{kit.absolute().as_posix()}/**/*.py";\n',
+        encoding="utf-8",
+    )
+    return entry
+
+
 def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
     """Sibling Tailwind --watch. Lives here, not in cli.py or hmr.py.
 
@@ -495,9 +518,11 @@ def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
         )
         return None
     output_css.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="uxcompose-css-")  # read again at each change of input.css
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     cmd = argv_with_io(
         hit.argv,
-        input_css=input_css,
+        input_css=css_entry(input_css, Path(tmp)),
         output_css=output_css,
         minify=False,
         watch=True,

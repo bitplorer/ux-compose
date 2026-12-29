@@ -21,6 +21,7 @@ Product path::
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -204,60 +205,61 @@ def run_product_build(
                 report.steps.append(BuildStep("tailwind", False, str(exc)))
             else:
                 use_minify = bool(minify) and not watch
-                cmd = argv_with_io(
-                    hit.argv,
-                    input_css=input_css,
-                    output_css=output_css,
-                    minify=use_minify,
-                    watch=bool(watch) and not use_minify,
-                )
-                env = _tailwind_env(root)
-                if watch and not use_minify:
-                    print(
-                        f"tailwind --watch  ({hit.source})\n"
-                        f"  in  {input_css.relative_to(root)}\n"
-                        f"  out {output_css.relative_to(root)}\n"
-                        "  Ctrl-C to stop",
-                        flush=True,
+                with tempfile.TemporaryDirectory(prefix="uxcompose-css-") as tmp:
+                    cmd = argv_with_io(
+                        hit.argv,
+                        input_css=_css_entry(root, input_css, Path(tmp)),
+                        output_css=output_css,
+                        minify=use_minify,
+                        watch=bool(watch) and not use_minify,
                     )
-                    proc = subprocess.run(cmd, cwd=str(root), env=env)
-                    report.steps.append(
-                        BuildStep(
-                            "tailwind",
-                            proc.returncode == 0,
-                            f"{hit.source} watch exit {proc.returncode}",
+                    env = _tailwind_env(root)
+                    if watch and not use_minify:
+                        print(
+                            f"tailwind --watch  ({hit.source})\n"
+                            f"  in  {input_css.relative_to(root)}\n"
+                            f"  out {output_css.relative_to(root)}\n"
+                            "  Ctrl-C to stop",
+                            flush=True,
                         )
-                    )
-                else:
-                    try:
-                        proc = subprocess.run(
-                            cmd,
-                            cwd=str(root),
-                            capture_output=True,
-                            text=True,
-                            encoding="utf-8",
-                            errors="replace",
-                            timeout=TAILWIND_TIMEOUT,
-                            env=env,
-                        )
-                    except OSError as exc:
+                        proc = subprocess.run(cmd, cwd=str(root), env=env)
                         report.steps.append(
-                            BuildStep("tailwind", False, f"{hit.source}: cannot run {hit.argv[0]}: {exc.strerror or exc}")
-                        )
-                    except subprocess.TimeoutExpired as exc:
-                        report.steps.append(
-                            BuildStep("tailwind", False, f"{hit.source}: did not finish within {exc.timeout:g}s")
+                            BuildStep(
+                                "tailwind",
+                                proc.returncode == 0,
+                                f"{hit.source} watch exit {proc.returncode}",
+                            )
                         )
                     else:
-                        out = ((proc.stdout or "") + (proc.stderr or "")).strip()
-                        ok = proc.returncode == 0
-                        detail = f"{hit.source} exit {proc.returncode}"
-                        if out:
-                            detail += f" · {out[:200]}"
-                        if ok and output_css.is_file():
-                            detail += f" · wrote {output_css.relative_to(root)}"
-                            report.output_css = output_css
-                        report.steps.append(BuildStep("tailwind", ok, detail))
+                        try:
+                            proc = subprocess.run(
+                                cmd,
+                                cwd=str(root),
+                                capture_output=True,
+                                text=True,
+                                encoding="utf-8",
+                                errors="replace",
+                                timeout=TAILWIND_TIMEOUT,
+                                env=env,
+                            )
+                        except OSError as exc:
+                            report.steps.append(
+                                BuildStep("tailwind", False, f"{hit.source}: cannot run {hit.argv[0]}: {exc.strerror or exc}")
+                            )
+                        except subprocess.TimeoutExpired as exc:
+                            report.steps.append(
+                                BuildStep("tailwind", False, f"{hit.source}: did not finish within {exc.timeout:g}s")
+                            )
+                        else:
+                            out = ((proc.stdout or "") + (proc.stderr or "")).strip()
+                            ok = proc.returncode == 0
+                            detail = f"{hit.source} exit {proc.returncode}"
+                            if out:
+                                detail += f" · {out[:200]}"
+                            if ok and output_css.is_file():
+                                detail += f" · wrote {output_css.relative_to(root)}"
+                                report.output_css = output_css
+                            report.steps.append(BuildStep("tailwind", ok, detail))
 
     if check or package or archive:
         # The package step imports a copy of the bundle alone (stricter, and it
@@ -350,6 +352,17 @@ def _tailwind_env(root: Path) -> dict[str, str]:
     return env
 
 
+def _css_entry(root: Path, input_css: Path, folder: Path) -> Path:
+    """``css_entry`` for an app that imports ux-components. One that copied from it has the classes in its own files."""
+    from ux_compose.doctor import _walk_py
+    from ux_compose.tailwind import css_entry
+
+    uses = re.compile(rb"^\s*(?:from|import)\s+ux_components\b", re.M)
+    if any(uses.search(path.read_bytes()) for path in _walk_py(root)):
+        return css_entry(input_css, folder)
+    return input_css
+
+
 def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -> BuildStep:
     """Is ``output.css`` what ``uxcompose build`` would write now? Compiles to a temp file."""
     from ux_compose.tailwind import TailwindIntegrityError, argv_with_io, resolve_tailwind
@@ -370,7 +383,8 @@ def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -
         )
     with tempfile.TemporaryDirectory(prefix="uxcompose-check-") as tmp:
         fresh = Path(tmp) / output_css.name
-        cmd = argv_with_io(hit.argv, input_css=input_css, output_css=fresh, minify=minify)
+        entry = _css_entry(root, input_css, Path(tmp))
+        cmd = argv_with_io(hit.argv, input_css=entry, output_css=fresh, minify=minify)
         try:
             proc = subprocess.run(
                 cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",

@@ -277,6 +277,7 @@ def test_a_refused_sign_in_keeps_the_typed_text_and_the_focus(chrome, login_orig
         document.querySelector('#login-email').value = "nope";
         const pw = document.querySelector('#login-password');
         pw.value = {json.dumps(_PASSWORD)};
+        document.querySelector('[data-channel-reveal]').click();
         pw.focus();
         """
     )
@@ -291,6 +292,8 @@ def test_a_refused_sign_in_keeps_the_typed_text_and_the_focus(chrome, login_orig
             invalid: document.querySelector("#login-email").getAttribute("aria-invalid"),
             email: document.querySelector("#login-email").value,
             password: document.querySelector("#login-password").value,
+            type: document.querySelector("#login-password").type,
+            shown: document.querySelector("[data-channel-reveal]").getAttribute("aria-pressed"),
             focus: document.activeElement.id,
         })"""
     )
@@ -299,6 +302,8 @@ def test_a_refused_sign_in_keeps_the_typed_text_and_the_focus(chrome, login_orig
         "invalid": "true",
         "email": "nope",
         "password": _PASSWORD,
+        "type": "password",
+        "shown": "false",
         "focus": "login-password",
     }
 

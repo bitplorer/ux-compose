@@ -142,8 +142,8 @@ Windows differences, all inside `serve_dev.py`:
 - workers bind `--port N` on 127.0.0.1, not an inherited `--fd`. The
   port is free for a moment first (and the channel's each time its
   worker is replaced), so origin only routes to a worker that proves
-  this run's key; if another process took the port, `serve dev` stops
-  with one line saying so;
+  this run's key; if another process took the port, `serve dev` says
+  so and stops, or at a restart waits until the port is free;
 - `watchfiles` (part of `[serve]`, required on Windows) reloads the ui
   worker on `*.py`;
 - Ctrl-C or Ctrl-Break stops origin, which ends each child tree with

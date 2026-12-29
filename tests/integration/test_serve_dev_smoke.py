@@ -253,7 +253,8 @@ def test_a_broken_first_start_is_repaired_and_a_dead_channel_comes_back(tmp_path
 
             os.kill(channels()[0], signal.SIGTERM)
             if WINDOWS:  # elsewhere origin holds the port
-                with _taken(_ports(log)[0][1], log, proc):
+                at = re.search(r"channel worker restarted http://127\.0\.0\.1:(\d+)", log.read_text(errors="replace"))
+                with _taken(int(at[1]), log, proc):
                     waits = "The new worker starts when it is free"
                     _wait(lambda: waits in log.read_text(errors="replace"), HANG, "the wait", log, proc)
                     assert len(channels()) == 1

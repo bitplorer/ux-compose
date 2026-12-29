@@ -691,15 +691,28 @@ Of two doubles with one id (Table and DataTable, Progress and ProgressMeter, Sli
 | A refused form keeps nothing in the app's node | ux-compose `fix/form-keeps-typed-text` | #293, reviewed |
 | An action writes state fields, by assignment | ux-behavior `fix/undeclared-state` | #52, on main |
 | `MorphState(shared=True)`, one read of the record | ux-behavior `feat/shared-morph-state`, on top of the one above | #53, on main |
-| Two components with one id raise; `bind` on a class raises | ux-behavior `fix/one-id-one-component` | #54, reviewed |
-| A notice paints as well | ux-behavior `fix/notice-paints` | #55, after #54 |
+| Two components with one id raise; `bind` on a class raises | ux-behavior `fix/one-id-one-component` | #54, on main |
+| A notice paints as well | ux-behavior `fix/notice-paints` | #55, on main |
 | The outer tag gets the id | ux-compose `fix/root-id` | #294, reviewed |
 | `id=`, `Content`, a shadowed input raises, `bind` of an object that was not added raises | ux-compose `feat/component-inputs` | #295, reviewed |
 
 The recipe, the test that holds it and the list by batch are in ux-components #8 (draft, waits for the pin): `CONTRIBUTING.md`,
 `tests/unit/test_component_style.py`, `tests/to_convert.txt`. That branch needs all seven above, pinned.
 
-**The pin needs two more changes in ux-compose.** `build.py` and two tests of `test_package_import_isolation.py` name
+**Batches.** Batch 1 (choosing) is ux-components #11, batch 2 (floating) is being written on another branch, both on top of #8.
+
+**What the first batch and its reviews changed in the recipe**
+
+- One visitor can have two pages open, and the state is one. So a deed carries what its button showed, and does nothing if that has
+  changed. What the main branch had of this is ux-components #9.
+- What `bind` sends is text. An action parameter that is an `int` or a list is refused when a button sends it, so it is `str`.
+- `return notify()` does not paint if no state changed. An old page gets its paint from `update_with(self)`.
+- Neither Channel nor the components handle the arrow keys. So no `tabindex="-1"`: Tab reaches each option. Arrow keys for radio
+  groups, tabs and lists would be a feature of ux-channel.
+- What leads to another page is a link, not an action.
+- HoverCard and Popover are doubles too (coordinator: leave HoverCard).
+
+**The pin needs two more changes in ux-compose.** They are on `chore/fifth-pin`. `build.py` and two tests of `test_package_import_isolation.py` name
 `COMPONENT_REPLACE`, which is gone. And `tests/integration/test_bridge_arguments.py` has two cases that fail with the main
 of ux-behavior already, so without any of these branches.
 

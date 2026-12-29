@@ -7,6 +7,7 @@ from starlette.testclient import TestClient
 
 from tests.visitor_flow import CHANNEL, browser_intent
 from ux_compose.build import build
+from ux_compose.visitor import current_subject
 
 UNIT = """\
 from ux_compose import Component, MorphState, action, bind, button, div, sign_in
@@ -54,6 +55,7 @@ def browser(request, tmp_path, monkeypatch):
         "/own-button": lambda request: HTMLResponse(str(note.render()), headers={"cache-control": "public, max-age=60"}),
         "/stream": lambda request: StreamingResponse(iter(["<p>", note.text]), media_type="text/html"),
         "/json": lambda request: JSONResponse({"text": note.text}),
+        "/who": lambda request: JSONResponse({"new": current_subject() is not None}),
     }
     for path, answer in answers.items():
         asgi.add_route(path, answer)
@@ -86,4 +88,18 @@ def test_a_page_of_a_signed_in_user_is_not_stored(browser):
 
 
 def test_the_apps_own_header_and_an_answer_that_is_no_page_stay(browser):
+    browser.get("/")
     assert _caching(browser, "/own", "/json") == ["public, max-age=60", None]
+
+
+@pytest.mark.parametrize(("path", "first", "then"), [
+    ("/own", "private, no-store", "public, max-age=60"),
+    ("/who", "private, no-cache", None),
+])
+def test_an_answer_that_brings_a_visitor_its_cookie_is_for_that_visitor(browser, path, first, then):
+    answer = browser.get(path)
+    assert "uxc_visitor" in answer.headers["set-cookie"]
+    assert answer.headers.get_list("cache-control") == [first]
+    answer = browser.get(path)
+    assert "set-cookie" not in answer.headers
+    assert answer.headers.get("cache-control") == then

@@ -657,10 +657,11 @@ def _cookie_header(name: str, value: str, max_age: Optional[int]) -> tuple[bytes
 
 
 def _uncached(headers: list, visit: Visit, page: Optional[Page]) -> list:
-    if page is not None and (page.has_caps or _is_html_stream(headers)):
-        # A shared cache would hand the Caps of one visitor to another.
+    own = b"cache-control" in {k.lower() for k, _ in headers}
+    if page is not None and (page.has_caps or _is_html_stream(headers)) or own and visit.cookies:
+        # A shared cache would hand the Caps or the cookie of one visitor to another.
         return [h for h in headers if h[0].lower() != b"cache-control"] + [(b"cache-control", b"private, no-store")]
-    if _is_html(headers) and b"cache-control" not in {k.lower() for k, _ in headers}:
+    if not own and (visit.cookies or _is_html(headers)):
         # A page can show what is only this visitor's, also without a Cap. After a sign-out
         # the Back button must not show the page of the user again.
         return [*headers, (b"cache-control", b"private, no-cache" if visit.user is None else b"no-store")]

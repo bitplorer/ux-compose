@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   backdrop is a `backdrop:` class of the panel. Confirm and ConfirmModal
   keep their resting content under the question.
 - `ux_compose.dialog` is the HTML element.
+- Dialog, Sheet, Popover, HoverCard and Card take a component or tags: write
+  `content()` in a subclass. The panel then keeps only its closing button. See
+  "A component inside a dialog" in `docs/guides/UI.md` (#248).
 - Popover, HoverCard, Dropdown, Select, MultiSelect, Menubar, NavMenu, UserMenu,
   Fab, DatePicker and Tooltip close on Escape, and all but the
   Tooltip on a click outside, which now also does its own thing. **Breaking:** the
@@ -381,6 +384,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#256). Before, a request was lost when another program held the answer file for
   a second, it waited for as long as files were saved, and two commands at once
   lost each other's answer. Each command now has files of its own.
+- A page answers GET and HEAD also when a route with other methods has its path
+  (#252). With `host="asgi"` such a route made GET a 405. Both hosts now answer the
+  same: HEAD on a page is a 200 (it was a 405 with `host="fastapi"`), another method on
+  a page is a 405 (it was a 404 with `host="asgi"`), and the `Allow` of a 405 names
+  every method that something on the path takes. Where a route of yours answers GET, the
+  page does not answer HEAD.
 - Every button of the example apps sends its click once, to a route that exists
   (#222). In the Atelier studio they did nothing (404), and in Pulseboard each
   click ran its action twice. `pulseboard.js` now only applies the theme.

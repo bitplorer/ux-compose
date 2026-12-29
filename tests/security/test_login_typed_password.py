@@ -24,6 +24,7 @@ from websockets.sync.client import connect
 from tests.chrome import chrome_bin
 from ux_compose import App
 from ux_compose.components.login import Login
+from ux_compose.components.passwordfield import PasswordField
 from ux_compose.wire.caps import register_live_channel
 
 _EMAIL = "you@atelier.test"
@@ -57,7 +58,7 @@ def _page(inst) -> str:
 @pytest.fixture(scope="module", params=(False, True), ids=("strict-caps-off", "strict-caps-on"))
 def login_origin(request):
     app = App.boot(f"LoginTyped{int(request.param)}", strict_caps=request.param)
-    app.add(Gate)
+    app.add(Gate, PasswordField)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
     inst = app.behavior.get("login")
@@ -66,6 +67,10 @@ def login_origin(request):
     @asgi.get("/")
     def home():
         return HTMLResponse(_page(inst))
+
+    @asgi.get("/password")
+    def password():
+        return HTMLResponse(_page(app.behavior.get("password")))
 
     async def _with_channel(scope, receive, send):
         # use_channel sets the live channel on this context. The request
@@ -290,6 +295,7 @@ def test_a_refused_sign_in_keeps_the_typed_text_and_the_focus(chrome, login_orig
         document.querySelector('#login-email').value = "nope";
         const pw = document.querySelector('#login-password');
         pw.value = {json.dumps(_PASSWORD)};
+        document.querySelector('[data-channel-reveal]').click();
         pw.focus();
         """
     )
@@ -304,6 +310,8 @@ def test_a_refused_sign_in_keeps_the_typed_text_and_the_focus(chrome, login_orig
             invalid: document.querySelector("#login-email").getAttribute("aria-invalid"),
             email: document.querySelector("#login-email").value,
             password: document.querySelector("#login-password").value,
+            type: document.querySelector("#login-password").type,
+            shown: document.querySelector("[data-channel-reveal]").getAttribute("aria-pressed"),
             focus: document.activeElement.id,
         })"""
     )
@@ -312,5 +320,25 @@ def test_a_refused_sign_in_keeps_the_typed_text_and_the_focus(chrome, login_orig
         "invalid": "true",
         "email": "nope",
         "password": _PASSWORD,
+        "type": "password",
+        "shown": "false",
         "focus": "login-password",
     }
+
+
+@pytest.mark.parametrize("path, field", [("", "login-password"), ("password", "password-secret")])
+def test_show_and_hide_the_typed_password_in_the_browser_alone(chrome, login_origin, path, field):
+    chrome.new_visitor()
+    chrome.goto(login_origin["origin"] + path)
+    seen = chrome.evaluate(
+        f"""(() => {{
+            const pw = document.getElementById({json.dumps(field)});
+            const button = document.querySelector("[data-channel-reveal]");
+            pw.value = {json.dumps(_PASSWORD)};
+            return [button.hasAttribute("data-channel-action"), ...[1, 2].map(() => {{
+                button.click();
+                return [pw.type, pw.value, button.getAttribute("aria-pressed")];
+            }})];
+        }})()"""
+    )
+    assert seen == [False, ["text", _PASSWORD, "true"], ["password", _PASSWORD, "false"]]

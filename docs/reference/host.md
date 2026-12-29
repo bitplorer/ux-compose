@@ -510,13 +510,15 @@ the same result shape, never a 500. There is no separate status for this key.
 Every request has a subject, and every page Cap is minted for it
 (`sub=`), so a Cap runs only for the visitor whose page it was painted on.
 
-- **Signed in** with `sign_in(user_id)` ([how-to](../guides/SIGN_IN.md)): `in:<hash>`.
-  Its cookie `uxc_sign_in_<8 hex digits>` holds a random secret and the subject is its hash, so a Cap, a
-  ticket or a log line cannot open the sign-in. The Channel's state store keeps
-  who it is, under `sign-in/<subject>`; only a request with a sign-in cookie asks the store. The
+- **Signed in** with `sign_in(user_id)` ([how-to](../guides/SIGN_IN.md)): `in:<user>.<sign-in>`, two hashes.
+  Its cookie `uxc_sign_in_<8 hex digits>` holds a random secret and the second is its hash, so a Cap, a
+  ticket or a log line cannot open the sign-in. The first is of the user's id with a key from the app's
+  secret: it is the same for each sign-in of a user and does not tell the id. The Channel's state store keeps
+  one record for each user, under `sign-ins/in:<user>`; only a request with a sign-in cookie asks the store. The
   Channel principal carries the user as its `user_id` claim, which an audit
-  record names. `sign_out()` deletes the record and calls
-  `ch.revoke_subject(subject, for_good=True)`. HTML pages of a signed-in visitor
+  record names. `sign_out()` takes the sign-in out of the record and calls
+  `ch.revoke_subject(subject, for_good=True)`. `sign_out_everywhere(user_id)` takes out all of them in
+  one atomic write, which also notes whose connections must still close, then calls it for each. HTML pages of a signed-in visitor
   go out with `Cache-Control: no-store`, unless they set their own; a page with
   Caps always has `private, no-store`.
   The digits belong to that one sign-in, so the late answer of an older page

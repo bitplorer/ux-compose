@@ -17,6 +17,7 @@ from tests.security.test_visitor_identity import _boot, _click, _visit
 from tests.counter import Counter
 from tests.asgi_http import asgi_get
 from tests.visitor_flow import boot, browser_post, visit
+from ux_compose import Component, RefState, div
 from ux_compose.visitor import COOKIE, current_subject
 
 _NUM = re.compile(r'class="num"[^>]*>(\d+)<')
@@ -206,3 +207,21 @@ def test_a_visitor_keeps_their_state_while_the_answer_is_sent_and_after_it():
 
     assert asyncio.run(_request(asgi, "/streamed", cookie=cookie)) == b"1True;" * 3
     assert after == [(1, True)]
+
+
+def test_a_paint_reads_the_store_once_for_all_shared_fields(monkeypatch):
+    class Board(Component):
+        id = "board"
+        cut = RefState(("oak",), shared=True)
+        keep = RefState(("elm",), shared=True)
+
+        def render(self):
+            return div(*self.cut, *self.keep, id=self.id)
+
+    app, asgi, _inst = boot(Board)
+    shared = app._behavior._shared
+    reads = []
+    read = shared.read
+    monkeypatch.setattr(shared, "read", lambda cid: reads.append(cid) or read(cid))
+    visit(asgi)
+    assert reads == ["board"]

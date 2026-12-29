@@ -50,7 +50,7 @@ def free_port() -> int:
 
 class Chrome:
     def __init__(self):
-        self.profile = tempfile.mkdtemp(prefix="ux-login-")
+        self.profile = tempfile.mkdtemp(prefix="ux-chrome-")
         # After a sign-in Chrome looks the password up in known breaches. Its warning
         # blocks the tab: no key or click arrives any more.
         prefs = Path(self.profile, "Default", "Preferences")
@@ -157,8 +157,4 @@ def wait_for(chrome: Chrome, predicate: str, timeout: float = 8):
         if chrome.evaluate(predicate):
             return
         time.sleep(0.05)
-    text = chrome.evaluate("document.body.innerText")
-    value = chrome.evaluate(
-        "document.querySelector('#login-password') && document.querySelector('#login-password').value"
-    )
-    raise AssertionError(f"timed out. password={value!r}\n{text}")
+    raise AssertionError(f"timed out: {predicate}\n{chrome.evaluate('document.body.innerText')}")

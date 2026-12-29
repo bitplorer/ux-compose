@@ -98,7 +98,8 @@ tries of all, until you
 
 ## 2. The login page
 
-Copy the card with `uxcompose add login`. Then `routes/login.py`:
+Install [ux-components](https://github.com/bitplorer/ux-components) and copy the card with
+`uxcompose add login`. Then `routes/login.py`:
 
 ```python
 import users

@@ -7,8 +7,7 @@ from pathlib import Path
 
 
 def main(argv: list[str]) -> int:
-    from ux_compose.cli.registry import list_components
-    from ux_compose.cli.copy_component import KitCopyError, copy_component
+    from ux_compose.cli.copy_component import KitCopyError, copy_component, kit_catalog
 
     p = argparse.ArgumentParser(prog="uxcompose add")
     p.add_argument(
@@ -32,8 +31,13 @@ def main(argv: list[str]) -> int:
     args = p.parse_args(argv)
 
     if args.list or not args.name:
+        try:
+            catalog = kit_catalog()
+        except KitCopyError as e:
+            print(str(e), file=sys.stderr)
+            return 1
         print("uxcompose kit (ownable copies — edit the dropped file)")
-        for it in list_components():
+        for it in catalog.list_components():
             extras = []
             if it.get("css"):
                 extras.append("css")
@@ -41,11 +45,9 @@ def main(argv: list[str]) -> int:
                 extras.append("page")
             extra = f"  [{', '.join(extras)}]" if extras else ""
             print(f"  · {it['stem']:<12} {it['description']}{extra}")
-        from ux_compose.cli.registry import PORTS
-
         print("")
-        print("example ports (ux_compose.components, from examples/)")
-        for it in PORTS.values():
+        print("example ports (ux_components, from examples/)")
+        for it in catalog.PORTS.values():
             print(f"  · {it['stem']:<12} {it['description']}")
         if not args.name:
             print("")

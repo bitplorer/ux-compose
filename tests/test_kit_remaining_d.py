@@ -4,18 +4,14 @@ Isolation: this file never imports ux_channel. No Cap kernel / cek-runtime / law
 """
 from __future__ import annotations
 
-import ast
 import sys
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose import App, HAS_DOM
 from ux_compose.cli.registry import CATALOG, resolve
-from ux_compose.cli.copy_component import copy_component
 
 
 P2_D = (
@@ -222,12 +218,3 @@ def test_a11y_and_caps_p2_d():
         src = (kit / f"{stem}.py").read_text(encoding="utf-8")
         assert "ux_channel" not in src
         assert "cek_runtime" not in src
-
-
-@pytest.mark.skipif(not HAS_DOM, reason="ux-dom")
-def test_copy_p2_d(tmp_path: Path):
-    (tmp_path / "app.py").write_text("# app\n", encoding="utf-8")
-    (tmp_path / "routes").mkdir()
-    for stem in P2_D:
-        written = copy_component(stem, root=tmp_path)
-        ast.parse(written["py"].read_text(encoding="utf-8"))

@@ -54,6 +54,17 @@ def _scan(tmp_path, text, **others):
         ("ux-compose\nnot a requirement!\n", "requirements.txt:2: not a requirement: 'not a requirement!'"),
         ("ux-compose\n--index-url 'https://x\n", "requirements.txt:2: cannot read options (No closing quotation)"),
         ("fastapi\n", "requirements.txt does not name ux-compose"),
+        ("ux-components @ git+https://x/k.git@abc\n", None),
+        ("git+https://github.com/bitplorer/ux-components.git@abc\n", None),
+        (
+            "ux-compose @ git+https://x/c.git@abc\nux-components @ git+https://x/k.git@abc\n",
+            "ux-compose (requirements.txt:1) beside ux-components (requirements.txt:2); ux-components brings the "
+            "ux-compose it was tested with, so remove the ux-compose line and write ux-components[serve]",
+        ),
+        (
+            "ux-components\nux-dom\n",
+            "ux-dom (requirements.txt:2) pinned beside ux-compose; specialists come with the ux-compose line",
+        ),
     ],
 )
 def test_one_line_per_distribution(tmp_path, text, problem):

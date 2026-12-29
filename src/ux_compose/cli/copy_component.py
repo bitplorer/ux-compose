@@ -13,22 +13,33 @@ from pathlib import Path
 from typing import Optional
 
 from ux_compose.dom import HAS_DOM, require_dom
-from ux_compose.cli.registry import CATALOG, PORTS, list_components, resolve
 
 
 class KitCopyError(RuntimeError):
     pass
 
 
-# ``ux_compose.components.X`` imports become siblings.
-_KIT_MODULE_IMPORT = re.compile(r"from ux_compose\.components\.([a-zA-Z0-9_]+) import")
+# ``ux_components.X`` imports become siblings.
+_KIT_MODULE_IMPORT = re.compile(r"from ux_components\.([a-zA-Z0-9_]+) import")
 _IMPORT_REWRITES = [
     (_KIT_MODULE_IMPORT, r"from .\1 import"),
-    (re.compile(r"from ux_compose\.components import"), "from . import"),
+    (re.compile(r"from ux_components import"), "from . import"),
 ]
 # Widget helpers live in ``ux_compose.arrange``. Copies keep that library import.
-# Registry/copier live in cli/, so no tooling stems sit beside the widgets.
-_TOOLING_STEMS: frozenset[str] = frozenset()
+
+
+def kit_catalog():
+    """The installed kit's list. ux-compose does not depend on the kit, and downloads nothing."""
+    try:
+        return import_module("ux_components.catalog")
+    except ModuleNotFoundError as exc:
+        if exc.name != "ux_components":
+            raise
+        # The page, not a command: the kit's README has the line with its commit.
+        raise KitCopyError(
+            "The components are a package of their own, ux-components, and it is not installed. "
+            "How to install it: https://github.com/bitplorer/ux-components"
+        ) from None
 
 
 def find_app_root(start: Optional[Path] = None) -> Path:
@@ -60,7 +71,7 @@ def _sibling_stems(text: str) -> tuple[str, ...]:
     stems: list[str] = []
     for match in _KIT_MODULE_IMPORT.finditer(text):
         stem = match.group(1)
-        if stem in _TOOLING_STEMS or stem in seen:
+        if stem in seen:
             continue
         seen.add(stem)
         stems.append(stem)
@@ -107,7 +118,7 @@ def _copy_rewritten_siblings(
         src = kit_dir / f"{stem}.py"
         if not src.is_file():
             raise KitCopyError(
-                f"rewrote import of ux_compose.components.{stem} but "
+                f"rewrote import of ux_components.{stem} but "
                 f"{src.name} is not a kit module"
             )
         original = src.read_text(encoding="utf-8")
@@ -116,7 +127,7 @@ def _copy_rewritten_siblings(
             _write_ownable_copy(
                 src,
                 dest,
-                module=f"ux_compose.components.{stem}",
+                module=f"ux_components.{stem}",
                 stem=parent_stem,
             )
             written[stem] = dest
@@ -135,7 +146,7 @@ def _ensure_pkg(path: Path) -> None:
     init = path / "__init__.py"
     if not init.exists():
         init.write_text(
-            '"""App-local components (copied from ux_compose.components — edit freely)."""\n',
+            '"""App-local components (copied from ux_components — edit freely)."""\n',
             encoding="utf-8",
         )
 
@@ -176,10 +187,11 @@ def copy_component(
     ``uxcompose build`` scans ``**/*.py``. ``as_page=True`` also writes
     ``routes/{stem}.py``.
     """
+    catalog = kit_catalog()
     try:
-        meta = resolve(name)
+        meta = catalog.resolve(name)
     except KeyError as exc:
-        known = ", ".join(sorted({**CATALOG, **PORTS}))
+        known = ", ".join(sorted({**catalog.CATALOG, **catalog.PORTS}))
         raise KitCopyError(
             f"unknown kit component {name!r}; choose from {known}"
         ) from exc
@@ -234,5 +246,5 @@ __all__ = [
     "KitCopyError",
     "copy_component",
     "find_app_root",
-    "list_components",
+    "kit_catalog",
 ]

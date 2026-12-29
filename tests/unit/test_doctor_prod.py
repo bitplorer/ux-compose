@@ -95,7 +95,7 @@ def test_requirements_without_ux_compose_fails(app):
 
 def test_requirements_naming_ux_compose_ok(app):
     assert _row(scan_product_readiness(app, env=PROD), "requirements") == (
-        "[OK  ] requirements: one line per distribution; names ux-compose"
+        "[OK  ] requirements: one line per distribution; brings ux-compose"
     )
 
 
@@ -141,7 +141,7 @@ def test_requirements_pip_syntax_ok(app):
     (app / "extra.txt").write_text("idna==3.10\n", encoding="utf-8")
     (app / "constraints.txt").write_text("idna==3.10\n", encoding="utf-8")
     assert _row(scan_product_readiness(app, env=PROD), "requirements") == (
-        "[OK  ] requirements: one line per distribution; names ux-compose"
+        "[OK  ] requirements: one line per distribution; brings ux-compose"
     )
 
 

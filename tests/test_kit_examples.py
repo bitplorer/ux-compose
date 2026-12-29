@@ -105,3 +105,13 @@ def test_protected_actions_fail_closed_offline():
     loose = App.boot("Ex", strict_caps=False)
     loose.add(Stepper)
     assert isinstance(loose.dispatch("stepper.finish"), list)
+
+
+def test_the_motion_example_paints_first_and_plays_then():
+    from examples.motion_xor import MotionBox
+    from ux_compose.wire.caps import ops_to_wire
+
+    app = App.boot("Ex", strict_caps=False).use_behavior().use_motion()
+    app.add(MotionBox)
+    names = [op["op"] for op in ops_to_wire(app.dispatch("motionbox.hop"))]
+    assert names.index("morph") < names.index("transition.play")

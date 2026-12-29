@@ -1,7 +1,4 @@
-"""CTO gate: kit copy refuses without ux-dom; render() is DOM-only.
-
-Hard-deps: HAS_DOM is True on a complete install. Monkeypatching it False
-must fail loud at ``uxcompose add`` — no HTML-string fallback.
+"""CTO gate: a kit component's render() is DOM-only.
 
 Isolation: this file never imports ux_channel. No Cap kernel edits.
 """
@@ -11,13 +8,10 @@ import importlib
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ux_compose.cli.registry import CATALOG
-from ux_compose.cli.copy_component import KitCopyError, copy_component
 
 from tests.feature.morph import (
     KERNEL_SSOT_ID,
@@ -69,12 +63,3 @@ def test_kits_render_dom_trees_as_fragments():
         assert not isinstance(tree, str), stem
         html = _serialize(tree)
         _assert_kit_fragment(html, target_id=stem)
-
-
-def test_copy_refuses_loud_when_has_dom_false(tmp_path, monkeypatch):
-    monkeypatch.setattr("ux_compose.cli.copy_component.HAS_DOM", False)
-    (tmp_path / "app.py").write_text("# app\n", encoding="utf-8")
-    (tmp_path / "routes").mkdir()
-    for stem in ("toast", "login", "tabs"):
-        with pytest.raises(KitCopyError, match=r"requires ux-dom"):
-            copy_component(stem, root=tmp_path)

@@ -415,8 +415,6 @@ def test_planted_cookies_go_twenty_at_a_time(desk):
 @pytest.mark.parametrize("change, first", [
     ("enter", ["uxc_sign_in_", "uxc_visitor=;"]), ("leave", ["uxc_visitor=anon:"]),
 ])
-
-
 def test_among_planted_cookies_a_change_does_what_matters_first(desk, change, first):
     _app, asgi, _inst = desk
     good = _browser(asgi)
@@ -721,8 +719,6 @@ def test_beside_a_hosts_sign_in_nobody_signs_in_here(desk):
     (("192.0.2.1", 5000), "192.0.2.1"), (("2001:db8::1:2", 5000), "2001:db8::/64"),
     (("::ffff:192.0.2.1", 5000), "192.0.2.1"), (("testclient", 1), "testclient"), (None, ""),
 ])
-
-
 def test_the_address_to_count_by(monkeypatch, peer, address):
     monkeypatch.setattr("ux_compose.visitor.current_peer", lambda: peer)
     assert current_address() == address
@@ -733,7 +729,5 @@ def test_the_address_to_count_by(monkeypatch, peer, address):
     ("//evil.test", "/"), ("https://evil.test", "/"), ("/\\evil.test", "/"),
     ("javascript:alert(1)", "/"), ("/\t/evil.test", "/"), ("desk", "/"),
 ])
-
-
 def test_it_only_goes_to_a_path_of_this_site(to, goes):
     assert _load(to).payload == {"href": goes}

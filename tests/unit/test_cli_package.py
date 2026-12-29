@@ -80,7 +80,9 @@ def _stub_smoke_import(request, monkeypatch):
 def app(tmp_path, monkeypatch):
     root = create_app(tmp_path / "demo", name="demo")
     monkeypatch.chdir(root)
-    assert main(["add", "login"]) == 0
+    (root / "components").mkdir()
+    for name in ("__init__.py", "login.py"):
+        (root / "components" / name).write_text("# the app's own\n", encoding="utf-8")
     return root
 
 
@@ -1084,6 +1086,46 @@ def test_refuses_a_compose_pin_this_build_did_not_run(app, capsys):
     assert "[FAIL] package: requirements.txt pins " in out
     assert "this build runs" in out
     assert not (app / "dist" / "demo").exists()
+
+
+_KIT = "ux-components[serve] @ git+https://github.com/bitplorer/ux-components.git@"
+
+
+@pytest.mark.parametrize(
+    "line, installed, brings, ok",
+    [
+        (_KIT + "a" * 40, "a", None, True),
+        (_KIT + "a" * 40, "b", None, False),
+        (_KIT + "a" * 40, "a", "c" * 40, False),
+        (_KIT + "a" * 40, None, None, False),
+        # Lines that hold the right commit and can install something else, or nothing.
+        (f"{_KIT}{'a' * 40} ; sys_platform == 'win32'\n{_KIT}{'b' * 40} ; sys_platform != 'win32'", "a", None, False),
+        (f"{_KIT}{'a' * 40} ; python_version < '3'", "a", None, False),
+        (f"{_KIT}main#{'a' * 40}", "a", None, False),
+        (_KIT.replace("[serve]", "") + "a" * 40, "a", None, False),
+    ],
+)
+def test_an_app_that_pins_the_kit_ships_what_this_build_ran(app, tmp_path, capsys, monkeypatch, line, installed, brings, ok):
+    """``ux-components`` brings its ux-compose, so its line stands for both."""
+    req = app / "requirements.txt"
+    ours, *rest = req.read_text(encoding="utf-8").splitlines()
+    req.write_text("\n".join([line, *rest]) + "\n", encoding="utf-8")
+    if installed:
+        record = tmp_path / "site" / "ux_components-0.1.0.dist-info"
+        record.mkdir(parents=True)
+        commit = brings or ours.rpartition("@")[2]
+        (record / "METADATA").write_text(
+            f"Metadata-Version: 2.1\nName: ux-components\nVersion: 0.1.0\nRequires-Dist: ux-compose @ git+https://x/c.git@{commit}\n",
+            encoding="utf-8",
+        )
+        (record / "direct_url.json").write_text(json.dumps({"vcs_info": {"commit_id": installed * 40}}), encoding="utf-8")
+        monkeypatch.syspath_prepend(str(record.parent))
+    assert _package() == (0 if ok else 1)
+    out = capsys.readouterr().out
+    assert ("[FAIL] package: requirements.txt pins " in out) is not ok
+    if ok:
+        manifest = json.loads((app / "dist" / "demo" / "MANIFEST.json").read_text(encoding="utf-8"))
+        assert manifest["resolved"]["ux-components"] == {"version": "0.1.0", "vcs_commit": "a" * 40}
 
 
 def test_refuses_on_doctor_prod_fail_row(app, capsys, monkeypatch):

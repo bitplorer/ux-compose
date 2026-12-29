@@ -17,7 +17,6 @@ from ux_compose import App, HAS_DOM
 from ux_compose.component import Component
 from ux_compose.helpers import _serialize_tree
 from ux_compose.cli.registry import CATALOG
-from ux_compose.cli.copy_component import copy_component
 from ux_compose.components.dialog import Dialog
 from ux_compose.components.fab import Fab
 from ux_compose.components.hovercard import HoverCard
@@ -170,23 +169,6 @@ def test_catalog_zero_arg_still_renders():
         assert f'id="{cls.id}"' in html, stem
 
 
-@pytest.mark.skipif(not HAS_DOM, reason="ux-dom")
-def test_add_fab_unchanged(tmp_path: Path):
-    (tmp_path / "app.py").write_text("# app\n", encoding="utf-8")
-    (tmp_path / "routes").mkdir()
-    written = copy_component("fab", root=tmp_path)
-    text = written["py"].read_text(encoding="utf-8")
-    ast.parse(text)
-    assert written["css"] is None
-    assert written["base"] is None
-    assert "from ux_compose.components import" not in text
-    assert "ux_channel" not in text
-    assert not (tmp_path / "components" / "base.py").exists()
-    for stem in ("fab.py", "dialog.py"):
-        src = (ROOT / "src" / "ux_compose" / "components" / stem).read_text(encoding="utf-8")
-        assert "from ux_compose.arrange import" in src
-
-
 def test_demo_framing_covers_catalog():
     missing = set(CATALOG) - set(DEMO_FRAMING) - {"overlay"}
     assert not missing, f"DEMO_FRAMING missing stems: {sorted(missing)}"
@@ -242,7 +224,7 @@ def test_hovercard_popover_render_copy():
 
 def test_kit_modules_never_import_ux_channel():
     forbidden = ("ux_channel", "cek")
-    kit = sorted((ROOT / "src" / "ux_compose" / "components").glob("*.py"))
+    kit = sorted((ROOT / "src" / "ux_compose" / "components").rglob("*.py"))
     assert kit
     for path in [ROOT / "src" / "ux_compose" / "arrange.py", *kit]:
         tree = ast.parse(path.read_text(encoding="utf-8"))

@@ -21,7 +21,7 @@ Author  →  ux_compose (this package root)
               ├─ product host     create-app → serve dev → build → serve prod
               ├─ catalog scan     App.mount  (scan_surfaces / Behavior)
               ├─ HTTP path law    DirectoryRoutes.discover  (called by build())
-              ├─ catalog          ux_compose.components  +  uxcompose add
+              ├─ catalog          ux_compose.components (moves to ux_components); uxcompose add reads ux_components
               └─ wire/            only importer of channel / CEK
 ```
 
@@ -89,7 +89,7 @@ usually library ∩ CLI, or library imports that copies must keep.
 | Folder | Law | Must not live here |
 |--------|-----|--------------------|
 | `wire/` | only `ux_channel` / CEK import | product / kit / helpers |
-| `components/` | ownable components, one per module. `uxcompose add` rewrites `from ux_compose.components.X` → `from .X` and copies `X.py`. Helpers in `arrange.py`; registry/copier in `cli/` | library helpers, CLI internals |
+| `components/` | ownable components, one per module. `uxcompose add` does not read them: it copies from the package `ux_components` and rewrites `from ux_components.X` → `from .X`. Helpers in `arrange.py`; registry/copier in `cli/` | library helpers, CLI internals |
 | `routing/` | Clock A host pair (FastAPI ≠ DirectoryASGI) | compatibility shims |
 | `cli/` | product argv and command bodies. Library does not import it | author algebra (`doctor.py`, `build.py`, `scaffold.py`, `tailwind.py`) |
 | `dx/` | slang leftover (one probe file for doctor) | a second DX product |

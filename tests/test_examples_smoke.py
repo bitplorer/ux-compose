@@ -67,8 +67,6 @@ def test_examples_no_document_absent_or_unlock_soft():
     "package, path, action",
     [("page_unit_demo", "/hello", "hello.inc"), ("live_asgi_app", "/", "livecounter.inc")],
 )
-
-
 def test_the_button_of_a_page_unit_example_counts(package, path, action):
     """The page signs an action the app has, and its args survive the HTML."""
     res = _press(ROOT / "examples" / package, path, action)

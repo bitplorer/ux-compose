@@ -172,8 +172,6 @@ def test_only_the_refused_form_of_several_shows_the_error(site):
     (lambda: JSONResponse({"no": 1}, 403), 403),
     (lambda: HTMLResponse("gone", 404), 404),
 ])
-
-
 def test_the_page_checks_access_again(site, answer, status):
     form = Forms(site.get("/shop").text).of("bag.send")
     site.asgi.state.page = answer

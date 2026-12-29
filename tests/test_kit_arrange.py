@@ -224,7 +224,7 @@ def test_hovercard_popover_render_copy():
 
 def test_kit_modules_never_import_ux_channel():
     forbidden = ("ux_channel", "cek")
-    kit = sorted((ROOT / "src" / "ux_compose" / "components").glob("*.py"))
+    kit = sorted((ROOT / "src" / "ux_compose" / "components").rglob("*.py"))
     assert kit
     for path in [ROOT / "src" / "ux_compose" / "arrange.py", *kit]:
         tree = ast.parse(path.read_text(encoding="utf-8"))

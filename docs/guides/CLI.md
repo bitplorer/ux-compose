@@ -264,8 +264,8 @@ dist/<name>/run.sh
   entry, no `PYTHONPATH`), `README.RUN.txt`, and `MANIFEST.json`
   (`generator`, `name`, `entrypoint`, `static_model:
   single_copy_from_site_packages`, each file's `path` / `sha256` / `bytes`,
-  and `resolved`: `version` and `vcs_commit` for ux-compose and the four
-  specialists). No file names the build machine: no absolute path, no
+  and `resolved`: `version` and `vcs_commit` for ux-compose, the four
+  specialists, and ux-components if the app pins it). No file names the build machine: no absolute path, no
   timestamp. Library JS is not vendored; the installed packages serve
   `/ux-dom/static/x_element.js`.
 - The bundle also FAILs (and is not written) when:

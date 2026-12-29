@@ -76,7 +76,7 @@ Ports: 54 non-clashing classes become `kit/<name.lower()>.py`. `examples/*.py` s
 
 - The 54 ports were byte-identical to their example copies, so the example copy is deleted and the example imports the port.
 - The 16 clashes (plus the example `Drawer`, which clashed with the kit `Drawer` alias of `Sheet`) resolve to the kit class. Each example copy was diffed against `components/` first. None carried a fix for the kit class: each was an older, smaller design (for example, the example `Stepper` was a quantity stepper and the example `Calendar` booked days under a Cap). Those demo behaviours are removed with the copies. The demos, `examples/catalog.py` text and tests now use the kit verbs (`stepper.next`, `calendar.pick(day=...)`, `timeline.choose`, `popover.toggle`, `sheet.open_sheet`, `rating.choose`).
-- The Cap demo that used `calendar.book` now uses `stepper.finish` (`tests/test_examples_smoke.py`, the Atelier Studio REFUSE list).
+- The Cap demo that used `calendar.book` now uses `stepper.finish` (`tests/test_kit_examples.py`, the Atelier Studio REFUSE list).
 
 
 ## 5b. Kit: what it is, current structure, proposed structure

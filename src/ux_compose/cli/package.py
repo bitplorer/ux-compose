@@ -315,12 +315,17 @@ def _resolved(root: Path, warnings: list[str]) -> dict:
         raise PackageError(str(exc)) from None
     commit = running.rpartition("@")[2].partition("#")[0]
     if KIT in names:
+        from packaging.requirements import Requirement
+
         kit = _installed(KIT)["vcs_commit"] if any(metadata.distributions(name=KIT)) else None
-        if not kit or kit not in pinned or commit not in " ".join(metadata.requires(KIT) or ()):
+        wanted = f"{KIT}[serve] @ git+https://github.com/bitplorer/{KIT}.git@{kit or '<commit>'}"
+        needs = [Requirement(line) for line in metadata.requires(KIT) or ()] if kit else []
+        brings = {str(need.url).rpartition("@")[2] for need in needs if need.name == "ux-compose"}
+        if pinned != wanted or brings != {commit}:
             raise PackageError(
                 f"requirements.txt pins {pinned!r}; this build runs {KIT} at {kit or 'no known commit'} "
                 f"with ux-compose at {commit}. The bundle would install code this build did not check: "
-                "install from requirements.txt, then build"
+                f"write the line {wanted!r}, install from requirements.txt, then build"
             )
     elif pinned != running:
         raise PackageError(
@@ -336,7 +341,7 @@ def _resolved(root: Path, warnings: list[str]) -> dict:
         )
     elif note:
         warnings.append(note)
-    resolved = {name: _installed(name) for name in DISTS}
+    resolved = {name: _installed(name) for name in (*DISTS, *({KIT} & names.keys()))}
     resolved["ux-compose"]["vcs_commit"] = commit
     return resolved
 

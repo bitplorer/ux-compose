@@ -136,13 +136,25 @@ CLIENT_JS = r"""
       taken.push(el);
     });
     if (!taken.length) throw new Error("hmr-no-target");
-    var ops = taken.map(function (el) {
+    var ops = [];
+    taken.forEach(function (el) {
+      // Alone, as HTML text, a part of an svg would become an HTML element.
+      if (el.parentElement.closest("svg, math")) {
+        document.getElementById(el.id).replaceWith(document.importNode(el, true));
+        return;
+      }
       var html = el.outerHTML;
-      // It would refuse a part, such as a script: then only a new page is right.
+      // Channel would leave a part out, such as an onclick: then only a new page is right.
       if (window.uxChannel.guardedHtml(html) !== html) throw new Error("hmr-refused");
-      return { op: "morph", target: "#" + CSS.escape(el.id), html: html };
+      ops.push({ op: "morph", target: "#" + CSS.escape(el.id), html: html });
     });
-    return window.uxChannel.applyResult({ v: "1", ok: true, ops: ops });
+    // applyResult reports a paint that fails, it does not throw.
+    var failed = false;
+    var off = window.uxChannel.on("channel:opError", function () { failed = true; });
+    return window.uxChannel.applyResult({ v: "1", ok: true, ops: ops }).then(function () {
+      off();
+      if (failed) throw new Error("hmr-paint");
+    });
   }
 
   function morphLive(html) {

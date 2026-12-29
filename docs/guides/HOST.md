@@ -148,6 +148,21 @@ After a refusal the page is painted again with status 422: the message is in the
 form, the error at its field, and the typed text is kept (never a password, a
 one-time code, card data or a file).
 
+To refuse values, raise `ValidationError` before you change state:
+
+```python
+from ux_compose import ValidationError
+
+@action(caps=("note.write",))
+def save(self, note: str = ""):
+    if not note.strip():
+        raise ValidationError("Check the note", fields={"note": "Write something."})
+```
+
+With the script the component is painted again, without it the page: the same message, the
+same error at the same field. Nothing of it is stored, so it is gone with the next success
+or reload. A form has one action button; put a second action in its own `act(...)`.
+
 - **The page can run once more after a refused form.** It is a GET of the same
   visitor through the whole app, so your login and access checks run again, and a
   redirect or an error of the page is what the visitor gets. A page that counts its
@@ -160,8 +175,9 @@ one-time code, card data or a file).
   second click gets the first answer. Several workers need `REDIS_URL` for that; without
   it a production app warns at boot.
 - A page with Caps goes out with `Cache-Control: private, no-store`.
-- A page that never ends (a live stream) cannot be painted again this way. Give Channel
-  a painter of your own with `channel.form_page(fn)`.
+- A page that takes more than 10 seconds, such as a live stream, is not painted again: the
+  visitor gets a short page with the message. For another answer give Channel a painter of
+  your own with `channel.form_page(fn)`.
 
 A bare `app.dispatch` has no visitor, so it cannot write per-visitor
 (session) state. Keep it for tests and scripts.

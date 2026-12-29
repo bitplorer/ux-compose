@@ -134,7 +134,7 @@ def serve_dev(tmp_path, request):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
     port = _free_port()
     log = tmp_path / "serve.log"
-    env = {**os.environ, "UX_CHANNEL_SECRET": "s" * 32}
+    env = {**os.environ, "UX_CHANNEL_SECRET": "only-for-tests-0123456789-abcdefghijklmnop"}
     env.pop("DEBUG", None)
     with log.open("wb") as out:
         proc = subprocess.Popen(
@@ -229,7 +229,7 @@ def test_sigterm_during_channel_respawn_leaves_no_descendant(serve_dev):
     channel = next(
         pid
         for pid, cmd in _alive(seen).items()
-        if "uvicorn app:asgi" in cmd
+        if "serve_dev:channel_worker" in cmd
     )
     write_restart_request(str(proc.app_root), "ab" * 16)
     deadline = time.time() + 10

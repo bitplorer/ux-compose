@@ -491,25 +491,36 @@ def _lines(path: Path) -> list[str]:
     return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()]
 
 
-def _port_row(host: str, port: int) -> str:
-    """The bind uvicorn makes: SO_REUSEADDR, so TIME_WAIT does not count.
+def port_problem(host: str, port: int) -> str | None:
+    """Why uvicorn cannot bind here. SO_REUSEADDR as in uvicorn, so TIME_WAIT does not count.
 
     Windows: SO_EXCLUSIVEADDRUSE, since SO_REUSEADDR there binds over a live listener.
     macOS binds 0.0.0.0 beside a 127.0.0.1 listener, which then answers localhost: probe both.
+    A host name without an IPv4 address raises ``socket.gaierror``.
     """
     for addr in (host, "127.0.0.1") if host == "0.0.0.0" else (host,):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        with socket.socket(socket.AF_INET6 if ":" in addr else socket.AF_INET, socket.SOCK_STREAM) as s:
             s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", socket.SO_REUSEADDR), 1)
             try:
                 s.bind((addr, port))
             except socket.gaierror:
-                return _row("WARN", f"port:{port}", f"cannot resolve host {host}")
+                raise
             except OSError as exc:
                 if exc.errno == errno.EADDRINUSE:
-                    return _row("WARN", f"port:{port}", f"in use on {addr}:{port}")
+                    return f"in use on {addr}:{port}"
                 if addr == host:  # macOS lets a user bind 0.0.0.0:80 but not 127.0.0.1:80
-                    return _row("WARN", f"port:{port}", f"cannot bind {addr}:{port} ({exc.strerror})")
-    return _row("OK", f"port:{port}", f"free on {host}:{port}")
+                    return f"not free: cannot bind {addr}:{port} ({exc.strerror})"
+    return None
+
+
+def _port_row(host: str, port: int) -> str:
+    try:
+        problem = port_problem(host, port)
+    except socket.gaierror:
+        problem = f"cannot resolve host {host}"
+    if problem is None:
+        return _row("OK", f"port:{port}", f"free on {host}:{port}")
+    return _row("WARN", f"port:{port}", problem.removeprefix("not free: "))
 
 
 def _docker_regex(pattern: str) -> re.Pattern[str]:
@@ -637,8 +648,9 @@ def scan_product_readiness(
     else:
         rows.append(_row("OK", "secret", "Channel attach can boot"))
     if debug_requests_dev(source):
+        name = "UX_CHANNEL_ENV" if source.get("UX_CHANNEL_ENV") else "DEBUG"
         rows.append(
-            _row("FAIL", "DEBUG", f"DEBUG={source.get('DEBUG')!r} is dev mode — unset it for prod")
+            _row("FAIL", "DEBUG", f"{name}={source.get(name)!r} is dev mode — unset it for prod")
         )
     else:
         rows.append(_row("OK", "DEBUG", "prod mode"))
@@ -688,7 +700,7 @@ def scan_cek_host(app: Any) -> list[str]:
         "Cap Host identity violation: cek=require with live Channel but "
         f"registry._caps is {name!r} (kernel_ssot={ssot!r}); "
         "expected CekHostCapService / kernel_ssot='cek-runtime'. "
-        "Install ux-channel @ d9ecea3 (floor 985e58a) and cek-host>=0.2.0."
+        "Install ux-channel @ 851f59a (floor 985e58a) and cek-host>=0.2.0."
     ]
 
 

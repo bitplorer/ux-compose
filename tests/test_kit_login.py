@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ux_compose import App, HAS_DOM
+from ux_compose import App, HAS_DOM, ValidationError
 from ux_compose.components import Login
 
 
@@ -26,33 +26,6 @@ def _html(app) -> str:
     if HAS_DOM:
         return inst.__render__(pretty=False)
     return str(inst.render())
-
-
-def test_toggle_morphs_without_keeping_the_password():
-    app = _boot(strict_caps=False)
-    ops = app.dispatch(
-        "login.toggle_password",
-        email="you@atelier.test",
-        password="password12",
-    )
-    assert isinstance(ops, list)
-    html = _html(app)
-    assert 'id="login"' in html
-    assert "password12" not in html
-    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
-    assert 'type="text"' in html
-    assert "Hide" in html
-
-
-def test_toggle_hide_paints_no_value():
-    app = _boot(strict_caps=False)
-    app.dispatch("login.toggle_password", password="password12", email="a@b.co")
-    app.dispatch("login.toggle_password", password="password12", email="a@b.co")
-    html = _html(app)
-    assert "password12" not in html
-    assert "password12" not in repr(vars(app.behavior.get("login")))  # never stored
-    assert 'type="password"' in html
-    assert "Show" in html
 
 
 def test_set_mode_keeps_typed_values():
@@ -82,11 +55,15 @@ def test_set_mode_keeps_typed_values():
     assert 'id="login-p-signup"' in html
 
 
+def _refused(app, **typed) -> ValidationError:
+    with pytest.raises(ValidationError) as refused:
+        app.dispatch("login.submit", **typed)
+    return refused.value
+
+
 def test_submit_validates():
     app = _boot(strict_caps=False)
-    app.dispatch("login.submit", email="bad", password="short")
-    html = _html(app)
-    assert "valid email" in html.lower() or "Email" in html
+    assert set(_refused(app, email="bad", password="short").fields) == {"email", "password"}
     inst = app.behavior.get("login")
     assert not bool(inst.authed)
 
@@ -102,7 +79,10 @@ def _authenticate_saw(password: str) -> list[str]:
         return real(email=email, password=password, name=name, signup=signup)
 
     inst.authenticate = spy
-    app.dispatch("login.submit", email="you@atelier.test", password=password)
+    try:
+        app.dispatch("login.submit", email="you@atelier.test", password=password)
+    except ValidationError:
+        assert seen == []
     return seen
 
 
@@ -113,12 +93,11 @@ def test_empty_password_asks_for_a_password():
     of spaces is not missing.
     """
     app = _boot(strict_caps=False)
-    app.dispatch("login.submit", email="you@atelier.test", password="")
+    refused = _refused(app, email="you@atelier.test", password="")
     inst = app.behavior.get("login")
     assert not bool(inst.authed)
-    assert str(inst.err_password) == "Enter your password."
+    assert refused.fields == {"password": "Enter your password."}
     assert not hasattr(inst, "password")
-    assert "8" not in str(inst.err_password)
 
 
 def test_short_whitespace_password_gets_the_length_error():
@@ -127,10 +106,10 @@ def test_short_whitespace_password_gets_the_length_error():
     The intended message is ``Password must be at least 8 characters.``
     """
     app = _boot(strict_caps=False)
-    app.dispatch("login.submit", email="you@atelier.test", password="   ")
+    refused = _refused(app, email="you@atelier.test", password="   ")
     inst = app.behavior.get("login")
     assert not bool(inst.authed)
-    assert str(inst.err_password) == "Password must be at least 8 characters."
+    assert refused.fields == {"password": "Password must be at least 8 characters."}
     assert _authenticate_saw("   ") == []
 
 
@@ -173,14 +152,9 @@ def test_password_with_edge_spaces_is_not_trimmed():
 
 def test_blocked_account_fail_closed():
     app = _boot(strict_caps=False)
-    app.dispatch(
-        "login.submit",
-        email="you@blocked.test",
-        password="password12",
-    )
-    inst = app.behavior.get("login")
-    assert not bool(inst.authed)
-    assert "not allowed" in str(inst.err_form)
+    refused = _refused(app, email="you@blocked.test", password="password12")
+    assert "not allowed" in refused.message
+    assert not bool(app.behavior.get("login").authed)
 
 
 def test_submit_accepts_and_clears_secret():
@@ -208,7 +182,7 @@ def test_subclass_authenticate_seam():
 
     app = App.boot("Gate", strict_caps=False)
     app.add(Gate)
-    app.dispatch("login.submit", email="ada@atelier.test", password="password12")
+    assert _refused(app, email="ada@atelier.test", password="password12").message == "Unknown"
     inst = app.behavior.get("login")
     assert not bool(inst.authed)
     app.dispatch("login.submit", email="ada@atelier.test", password="let-ada-in")

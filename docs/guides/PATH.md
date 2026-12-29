@@ -62,7 +62,8 @@ create-app → author routes/ → serve dev → dispatch / doctor
 Product CSS is `uxcompose build` (`ux_compose.tailwind` finds the CLI).
 
 ```bash
-python3.14 -m venv .venv && source .venv/bin/activate
+python3.14 -m venv .venv      # Windows: python -m venv .venv
+source .venv/bin/activate     # Windows (PowerShell): .venv\Scripts\Activate.ps1
 pip install -e ".[serve]"    # from this repo; pulls pinned hard-deps
 
 uxcompose create-app myapp --name Shop --host auto
@@ -79,6 +80,7 @@ myapp/
   app.py              # composition root: build(host=, live=, level=, document=)
   README.md
   requirements.txt
+  .gitignore          # secrets, dev files, .venv
   assets/css/input.css
   routes/
     __init__.py
@@ -153,7 +155,8 @@ class Hello(Component):
 ```
 
 Page-unit law: `routes/hello.py` exports class `Hello`. The stem matches the
-class. `render()` is a fragment; the host wraps Document. Authors should still
+class; `my_page.py` has `MyPage`. A file with components and no such class stops
+the start with the name it expects; `_parts.py` is not a page. `render()` is a fragment; the host wraps Document. Authors should still
 write fragment `render()` — `update_with` strips a nested `#target` subtree
 from a full-shell `render()` as a safety net, not as a license to return a
 document. Host adapters are chosen in `build(host=)`, not here. HTML / JSON /
@@ -178,7 +181,7 @@ def main(*, use_htmx: bool = False):
         name="Shop",
         host="auto",      # auto | fastapi | asgi
         live="auto",      # auto | channel | null
-        level=1,          # pin offline until Channel is a decision
+        level="auto",     # 1 has no Channel: clicks do nothing
         base="routes",
         use_htmx=use_htmx,
         document=document,
@@ -222,7 +225,7 @@ HMR and tunnel are **delivery features of `serve`**. They are not Document APIs.
 
 ```bash
 uxcompose serve dev
-# origin + ui (reload *.py) + channel (stable)
+# origin + ui (reload *.py) + channel (new code when nothing is open)
 # WebSocket /__uxcompose/hmr — ui death → morph [id]; hard reload on fail
 # sibling Tailwind --watch + HEAD /css/output.css
 
@@ -231,7 +234,7 @@ uxcompose serve prod
 ```
 
 Clocks live on `serve dev`. There is no `--hmr` / `--no-reload` / `--css-watch`.
-`uxcompose serve restart-channel` drops Channel RAM once; it is not a clock.
+`uxcompose serve restart-channel` replaces the Channel once; it is not a clock.
 `attach_hmr` runs inside the ui worker via `asgi_factory`.
 
 Optional client tag for shells that skip `attach_hmr`:

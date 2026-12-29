@@ -11,10 +11,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-UX_DOM_SHA = "d6004277d7a0f0c4a912dc01a585a193d512f59c"
-UX_CHANNEL_SHA = "d9ecea3fbcabab64c339dcafe41aa05920b2dd43"
-UX_BEHAVIOR_SHA = "0d7f67487fc03026228c5f8efadf048d7164d238"
-UX_MOTION_SHA = "8873b6c5150352fef80b0c4205e5376792caf0d8"
+UX_DOM_SHA = "334ed9832087ac6e55a7b19dcbbfaf0218161122"
+UX_CHANNEL_SHA = "851f59a89554796fd04c39abc313cebc788fdf95"
+UX_BEHAVIOR_SHA = "81516d82cd85b695f27016c88878120c833f6bc3"
+UX_MOTION_SHA = "b190eea81469e5dba5465acfb3aeee9ea974ac91"
 
 
 def test_pyproject_requires_314_and_pins_specialists():
@@ -89,7 +89,7 @@ def test_pins_agree_in_all_four_places(tmp_path):
     compose = [ln for ln in req.splitlines() if ln.startswith("ux-compose")]
     assert len(compose) == 1, req
     pinned = re.fullmatch(
-        r"ux-compose @ git\+https://github\.com/bitplorer/ux-compose\.git@([0-9a-f]{40})",
+        r"ux-compose\[serve\] @ git\+https://github\.com/bitplorer/ux-compose\.git@([0-9a-f]{40})",
         compose[0],
     )
     assert pinned, compose

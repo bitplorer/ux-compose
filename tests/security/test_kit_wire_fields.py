@@ -52,7 +52,6 @@ _KITS = (
 )
 # Form fields an action writes into public state. Anything else is not stored.
 _KEEPS = {
-    ("login", "toggle_password"): frozenset({"email"}),  # the password is never stored
     ("login", "submit"): frozenset({"email"}),
     ("newsletter", "subscribe"): frozenset({"email"}),
     ("combobox", "type_query"): frozenset({"q"}),
@@ -330,11 +329,10 @@ def _kit_row(kit, method, **sealed):
 
 
 def test_login_set_field_keeps_the_email_never_the_password():
-    for field, lost in (("email", ["password"]), ("password", ["email", "password"])):
-        row = _kit_row("login", "set_field", field=field)
-        assert row["status"] == 200, row["body"]
-        assert sorted(row["missing"]) == lost, row
-        assert row["authed"] is False
+    row = _kit_row("login", "set_field", field="email")
+    assert row["status"] == 200, row["body"]
+    assert row["missing"] == ["password"], row
+    assert row["authed"] is False
 
 
 def test_login_submit_keeps_email_and_clears_password():

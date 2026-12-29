@@ -88,7 +88,7 @@ def _start(tmp_path: Path):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
     port = _free_port()
     log = tmp_path / "serve.log"
-    env = {**os.environ, "UX_CHANNEL_SECRET": "s" * 32, "PYTHONUNBUFFERED": "1"}
+    env = {**os.environ, "UX_CHANNEL_SECRET": "only-for-tests-0123456789-abcdefghijklmnop", "PYTHONUNBUFFERED": "1"}
     env.pop("DEBUG", None)
     with log.open("wb") as out:
         proc = subprocess.Popen(
@@ -134,7 +134,7 @@ def _ports(log: Path) -> tuple[list[int], int]:
     text = log.read_text(errors="replace")
     ports = [int(p) for p in re.findall(r"(?:ui|channel) http://127\.0\.0\.1:(\d+)", text)]
     assert len(ports) == 2, text
-    return ports, int(re.search(r"\(stable, pid (\d+)\)", text).group(1))
+    return ports, int(re.search(r"nothing is open, pid (\d+)\)", text).group(1))
 
 
 def test_serve_dev_click_reload_and_clean_stop(tmp_path):
@@ -145,7 +145,7 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             _wait(lambda: client.get("/").status_code == 200, HANG, "GET / 200", log, proc)
             ports, channel_pid = _ports(log)
 
-            def click() -> None:
+            def click() -> str:
                 page = client.get("/hello")
                 assert page.status_code == 200
                 intent = intent_from_control(page.text, "hello.inc")
@@ -156,46 +156,51 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
                     headers={"content-type": "application/ux-channel+json"},
                 )
                 assert hit.status_code == 200, hit.text
+                return re.search(r"tabular-nums[^>]*>(\d+)<", client.get("/hello").text).group(1)
 
-            click()
+            def said(text: str):
+                return lambda: text in log.read_text(errors="replace")
 
-            hello = root / "routes" / "hello.py"
-            hello.write_text(
-                hello.read_text(encoding="utf-8").replace('"+1"', '"+1 reloaded"'),
-                encoding="utf-8",
-            )
-            _wait(
-                lambda: "+1 reloaded" in client.get("/hello").text,
-                HANG,
-                "ui worker reload after a hello.py edit",
-                log,
-                proc,
-            )
-            # ADR 0005: a ui reload never touches the channel worker.
-            assert _pid_alive(channel_pid), log.read_text(errors="replace")
-            assert "channel worker restarted" not in log.read_text(errors="replace")
-            click()
-
-            # restart-channel is the one explicit way to restart it.
-            with _held(channel_pid):
-                done = subprocess.run(
-                    [sys.executable, "-m", "ux_compose.cli", "serve", "restart-channel"],
+            def restart_channel(*args: str) -> subprocess.CompletedProcess:
+                return subprocess.run(
+                    [sys.executable, "-m", "ux_compose.cli", "serve", "restart-channel", *args],
                     cwd=root,
                     env=env,
                     capture_output=True,
                     text=True,
                     timeout=HANG,
                 )
-                assert done.returncode == 0, done.stdout + done.stderr
-                _wait(
-                    lambda: "channel worker restarted" in log.read_text(errors="replace"),
-                    HANG,
-                    "channel restart",
-                    log,
-                    proc,
-                )
+
+            assert click() == "1"
+
+            # A save changes the page and the action. Nothing is open: a new Channel, the same state.
+            hello = root / "routes" / "hello.py"
+            good = hello.read_text(encoding="utf-8")
+            better = good.replace('"+1"', '"+10"').replace("int(self.n or 0) + 1", "int(self.n or 0) + 10")
+            with _held(channel_pid):
+                hello.write_text(better, encoding="utf-8")
+                _wait(said("channel worker restarted"), HANG, "a Channel with the new code", log, proc)
                 assert not _pid_alive(channel_pid)
-            click()
+            _wait(lambda: "+10" in client.get("/hello").text, HANG, "the new page", log, proc)
+            assert click() == "11"
+
+            # Code that does not start leaves the Channel up; the command says why.
+            hello.write_text(better + "\nnope\n", encoding="utf-8")
+            _wait(said("The new code does not start. NameError"), HANG, "the reason", log, proc)
+            assert client.get("/ux-channel/static/ux-channel.js").status_code == 200
+            failed = restart_channel()
+            assert failed.returncode == 1, failed.stdout + failed.stderr
+            assert "name 'nope' is not defined" in failed.stderr and "hello.py, line" in failed.stderr
+            assert restart_channel("--fresh").returncode == 1  # and the state stays, see "21"
+
+            hello.write_text(better, encoding="utf-8")
+            _wait(lambda: client.get("/hello").status_code == 200, HANG, "the repaired page", log, proc)
+            done = restart_channel()
+            assert done.returncode == 0, done.stdout + done.stderr
+            assert click() == "21"  # it answers at once, with the state
+            done = restart_channel("--fresh")
+            assert done.returncode == 0, done.stdout + done.stderr
+            assert click() == "10"
     finally:
         stopped = _stop(proc)
     assert stopped, f"serve dev did not stop\n{log.read_text(errors='replace')}"

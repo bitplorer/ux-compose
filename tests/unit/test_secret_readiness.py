@@ -1,6 +1,7 @@
 """A refused channel secret is one clear line, and serve dev shares one secret."""
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -14,6 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import pytest
 
+from ux_compose.cli.serve_channel import STANDBY_ENV
 from ux_compose.cli.serve_dev import dev_session_env
 from ux_compose.cli.serve_restart import write_restart_request
 from ux_compose.doctor import secret_readiness
@@ -28,8 +30,8 @@ _MISSING = (
     "UX_BEHAVIOR_SECRET outside dev; the public dev secret is not accepted"
 )
 _SHORT = (
-    "Channel secret refused: ux_channel refuses the channel secret: ChannelConfig.production requires "
-    "secret length >= 32 and not a known weak placeholder. Generate with: secrets.token_urlsafe(48)"
+    "Channel secret refused: ux_channel refuses the channel secret: The secret can be guessed. Production "
+    'needs 32 or more random characters: python -c "import secrets; print(secrets.token_urlsafe(48))"'
 )
 
 
@@ -46,7 +48,9 @@ _SHORT = (
         ({"DEBUG": "false", "UX_CHANNEL_SECRET": SECRET}, None),
         ({"UX_BEHAVIOR_SECRET": SECRET}, None),
         ({"UX_CHANNEL_SECRET": "x" * 31}, _SHORT),
-        ({"UX_CHANNEL_SECRET": "x" * 32}, None),
+        ({"UX_CHANNEL_SECRET": "x" * 32}, _SHORT),
+        ({"DEBUG": "1", "UX_CHANNEL_ENV": "production"}, _MISSING),
+        ({"UX_CHANNEL_ENV": "development"}, None),
     ],
 )
 def test_secret_readiness_truth_table(env, line):
@@ -83,7 +87,7 @@ def test_secret_readiness_defaults_to_process_env(monkeypatch):
 
 def test_dev_session_env_mints_one_secret_for_both_workers():
     env = dev_session_env({})
-    assert env["DEBUG"] == "1"
+    assert (env["DEBUG"], env["UX_CHANNEL_ENV"]) == ("1", "development")
     assert len(env["UX_CHANNEL_SECRET"]) >= 16
     # One dict per serve dev session: ui and channel both get this one.
     assert dev_session_env({})["UX_CHANNEL_SECRET"] != env["UX_CHANNEL_SECRET"]
@@ -92,7 +96,7 @@ def test_dev_session_env_mints_one_secret_for_both_workers():
 @pytest.mark.parametrize("name", ["UX_CHANNEL_SECRET", "UX_BEHAVIOR_SECRET"])
 def test_dev_session_env_keeps_an_explicit_secret(name):
     env = dev_session_env({name: SECRET})
-    assert env == {"DEBUG": "1"}
+    assert env == {"DEBUG": "1", "UX_CHANNEL_ENV": "development"}
 
 
 def _free_port() -> int:
@@ -117,7 +121,7 @@ def test_serve_prod_without_secret_exits_2_with_one_line(tmp_path):
     assert "Traceback" not in out
 
 
-def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False, exit_code=lambda n: None):
+def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False, exit_code=lambda n: None, **options):
     """serve_dev.run with fake workers; ``fake_origin(spawned)`` stands in for the origin.
 
     ``exit_code(n)`` is what the n-th spawned worker's ``poll()`` returns (None: alive).
@@ -140,8 +144,13 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
             return self.returncode
 
     def fake_spawn(cmd, *, cwd, extra_env=None, pass_fds=()):
-        spawned.append((cmd, dict(extra_env or {})))
-        return _Proc(len(spawned))
+        env = dict(extra_env or {})
+        spawned.append((cmd, env))
+        proc = _Proc(len(spawned))
+        if STANDBY_ENV in env and proc.returncode is None:  # it has loaded the app
+            with socket.create_connection(("127.0.0.1", int(env[STANDBY_ENV])), timeout=5) as line:
+                line.sendall(json.dumps({"key": env[serve_dev.WORKER_KEY_ENV], "error": "", "files": {}}).encode() + b"\n")
+        return proc
 
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)
     monkeypatch.setattr(serve_dev, "_stop", lambda *procs: None)
@@ -150,6 +159,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     monkeypatch.setattr(serve_dev, "prepare_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "drop_shared_state", lambda root: None)
     monkeypatch.setattr(serve_dev, "clear_shared_state", lambda: True)
+    monkeypatch.setattr(serve_dev, "_ask_loaded", lambda port: None)
 
     def origin(*_a, **kwargs):
         assert kwargs["reset_contextvars"] is True
@@ -159,12 +169,12 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     try:
         rc = serve_dev.run(
             app_ref="app:asgi", host="127.0.0.1", port=_free_port(),
-            reload_dirs=["."], cwd=str(tmp_path), css_watch=css_watch,
+            reload_dirs=["."], cwd=str(tmp_path), css_watch=css_watch, **options,
         )
     finally:
         # A restart thread outliving its test would call the next test's patched hooks.
         for t in threading.enumerate():
-            if t.name in ("serve-dev-restart-channel", "serve-dev-restart-poll"):
+            if t.name == "serve-dev-channel":
                 t.join(timeout=10)
     return rc, spawned
 
@@ -178,6 +188,29 @@ def _wait_spawns(spawned, n: int) -> None:
 def _ask_restart(tmp_path) -> None:
     """Ask for one channel restart, as `serve restart-channel` does: a new request token."""
     write_restart_request(str(tmp_path), "ab" * 16)
+
+
+def test_origin_answers_for_the_tunnel_and_the_names_the_developer_gave(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from ux_compose.cli import serve_dev, tunnel
+
+    handle = SimpleNamespace(
+        provider="ngrok", process=None, public_url="https://ab12.ngrok.example", close=lambda: None
+    )
+    monkeypatch.setattr(tunnel, "wait_for_health", lambda *a, **k: "/")
+    monkeypatch.setattr(tunnel, "start_tunnel", lambda *a, **k: handle)
+    answered = []
+    monkeypatch.setattr(serve_dev, "make_origin_asgi", lambda *, hosts, gate: answered.append(hosts))
+
+    def fake_origin(spawned):
+        deadline = time.monotonic() + 5
+        while "ab12.ngrok.example" not in answered[0] and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    rc, _ = _run_serve_dev(tmp_path, monkeypatch, fake_origin, tunnel="ngrok", allow_hosts=["MyPC.local"])
+    assert rc == 0
+    assert answered == [{"127.0.0.1", "mypc.local", "ab12.ngrok.example"}]
 
 
 def test_run_gives_both_workers_and_the_respawn_one_session_env(tmp_path, monkeypatch):
@@ -212,19 +245,20 @@ def _jumping_clock(monkeypatch) -> None:
 
 
 def _restart_done(monkeypatch):
-    """An Event set when serve_dev releases a channel restart (after its last print)."""
+    """An Event set when serve_dev has answered a restart request (after its last print)."""
     import threading
 
     from ux_compose.cli import serve_dev
 
     done = threading.Event()
-    release = serve_dev.release_channel_restart
+    write = serve_dev.write_restart_result
 
-    def released(*args):
-        release(*args)
-        done.set()
+    def written(cwd, token, status):
+        write(cwd, token, status)
+        if status != "started":
+            done.set()
 
-    monkeypatch.setattr(serve_dev, "release_channel_restart", released)
+    monkeypatch.setattr(serve_dev, "write_restart_result", written)
     return done
 
 
@@ -285,7 +319,7 @@ def test_a_channel_that_dies_during_its_restart_ends_the_wait(tmp_path, monkeypa
     )
     err = capsys.readouterr().err
     assert rc == 0, err
-    assert "serve-dev: channel worker exited 3 on restart" in err
+    assert "It ended with exit code 3" in err
 
 
 def _watch(monkeypatch, ui_poll, restarting: bool) -> list:
@@ -347,7 +381,7 @@ def test_a_channel_restart_alone_does_not_stop_the_origin(monkeypatch):
 
 
 def test_a_stale_request_token_does_not_restart_the_channel(tmp_path, monkeypatch):
-    """The polled request file may hold a token from an earlier session. Only a new token restarts the channel, which clears the sqlite bag."""
+    """The polled request file may hold a token from an earlier session. Only a new token restarts the channel."""
     write_restart_request(str(tmp_path), "ab" * 16)
 
     def fake_origin(spawned):

@@ -10,7 +10,7 @@ pytest.importorskip("fastapi")
 from starlette.testclient import TestClient
 
 from tests.integration.test_example_posts import APPS, _takes_post
-from tests.integration.test_form_door import Forms
+from tests.visitor_flow import Forms
 from ux_compose.live_client import CHANNEL_ENDPOINT
 from ux_compose.wire.caps import live_channel, register_live_channel
 

@@ -57,8 +57,7 @@ def test_update_with_enforces_no_html_on_plan_when_morph_present():
             assert "html" not in plan_body
 
 
-def test_dispatch_morph_then_play_real_behavior():
-    """End-to-end: @action returns ordered morph + transition.play under real Behavior stamp."""
+def _flip():
     from ux_compose import App, Component, MorphState, action, update_with, notify
     from ux_motion import scene, rise
 
@@ -77,7 +76,12 @@ def test_dispatch_morph_then_play_real_behavior():
 
     app = App.boot("T", strict_caps=False).use_behavior().use_motion()
     app.add(Region)
-    ops = app.dispatch("region.flip")
+    return app.dispatch("region.flip")
+
+
+def test_dispatch_morph_then_play_real_behavior():
+    """End-to-end: @action returns ordered morph + transition.play under real Behavior stamp."""
+    ops = _flip()
     assert ops
     names = []
     for o in ops:
@@ -101,20 +105,15 @@ def test_hop_ops_json_wire_ordered():
     """Host can ship Morph-then-Play as JSON without a second authoring language."""
     import json
 
-    from ux_compose import App
     from ux_compose.wire.caps import ops_to_wire
-    from examples.motion_xor import MotionBox
 
-    app = App.boot("T", strict_caps=False).use_behavior().use_motion()
-    app.add(MotionBox)
-    ops = app.dispatch("motionbox.hop")
-    wire = ops_to_wire(ops)
+    wire = ops_to_wire(_flip())
     blob = json.dumps(wire)
     names = [w.get("op") for w in wire]
     assert "morph" in names
     assert "transition.play" in names
     assert names.index("morph") < names.index("transition.play")
-    assert "#motionbox-face" in blob
+    assert "#region" in blob
     assert "html" not in (wire[names.index("transition.play")].get("plan") or {})
 
 

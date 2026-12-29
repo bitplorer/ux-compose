@@ -20,12 +20,12 @@ from pathlib import Path
 
 import pytest
 
-from tests.security.test_login_typed_password import _Chrome, _free_port
+from tests.chrome import Chrome, free_port
 from ux_compose.scaffold import create_app
 
 
-class _Browser(_Chrome):
-    """``_Chrome`` that counts main-frame navigations while it waits."""
+class _Browser(Chrome):
+    """``Chrome`` that counts main-frame navigations while it waits."""
 
     navigations = 0
 
@@ -67,7 +67,7 @@ def _app_processes(root: Path) -> list[int]:
 @pytest.fixture
 def serve_dev(tmp_path):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
-    port = _free_port()
+    port = free_port()
     log = tmp_path / "serve.log"
     env = {**os.environ, "UX_CHANNEL_SECRET": "only-for-tests-0123456789-abcdefghijklmnop"}
     env.pop("DEBUG", None)

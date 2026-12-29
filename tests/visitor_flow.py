@@ -16,6 +16,7 @@ from typing import Any, Iterator
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
+from starlette.testclient import TestClient
 
 from tests.asgi_http import asgi_get, asgi_post_json
 from ux_compose import App
@@ -198,6 +199,50 @@ def browser_post(asgi: Any, cookie: str, action: str, sealed: dict | None = None
     """GET this visitor's page, then fire *action*'s control exactly as the browser does."""
     cookie, html = visit(asgi, cookie)
     return post(asgi, cookie, browser_intent(html, action, sealed, typed))
+
+
+ORIGIN = {"origin": "http://testserver"}  # a browser sends it with every form post
+
+
+class Forms(HTMLParser):
+    """The forms of a page: action, and name → value of what a submit sends."""
+
+    def __init__(self, html: str):
+        super().__init__()
+        self.forms: list[dict] = []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "form":
+            self.forms.append({"to": attrs.get("action"), "method": attrs.get("method"), "fields": {}})
+        elif tag == "input" and self.forms and attrs.get("name"):
+            self.forms[-1]["fields"][attrs["name"]] = attrs.get("value", "")
+
+    def of(self, name: str, **args) -> dict:
+        return next(
+            f for f in self.forms
+            if f["fields"].get("_ux_action") == name
+            and all(json.loads(f["fields"].get("_ux_args", "{}")).get(k) == v for k, v in args.items())
+        )
+
+
+def without_script(component: Any) -> TestClient:
+    """A browser on the page of *component* that did not get ux-channel.js."""
+    _app, asgi, _inst = boot(component)
+    return TestClient(asgi, follow_redirects=False, headers={"accept": "text/html", **ORIGIN})
+
+
+def send_form(client: TestClient, page: str, name: str, **typed: str) -> Any:
+    """The browser posts the form of *name* itself."""
+    form = Forms(page).of(name)
+    return client.post(form["to"], data={**form["fields"], **typed})
+
+
+def next_cookie(cookie: str, response: Any) -> str:
+    """The cookie the browser sends after *response*."""
+    fresh = response.headers.get("set-cookie")
+    return fresh.split(";", 1)[0] if fresh else cookie
 
 
 @contextmanager

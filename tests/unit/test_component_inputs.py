@@ -128,3 +128,49 @@ def test_an_input_without_a_tag_is_not_copied():
     seen, rows = [], [("a", {"b": 1})]
     Box(rows).render()
     assert seen[0] is rows
+
+
+def test_a_tag_given_as_a_parameter_of_render_is_in_every_paint():
+    class Tabs(Component):
+        def render(self, title="", items=()):
+            title["data-seen"] = title.attributes.get("data-seen", "") + "x"
+            return div(title, *items)
+
+    tabs = Tabs(title=p("Hello"), items=[p("one")])
+    first, second = tabs.render(), tabs.render()
+    assert str(first) == str(second)
+    assert "Hello" in str(first) and "one" in str(first) and 'data-seen="x"' in str(first)
+
+
+def test_an_input_may_contain_itself():
+    class Tree(Component):
+        def __init__(self, root):
+            super().__init__()
+            self.root = root
+
+        def render(self):
+            return div(self.root["name"])
+
+    root = {"name": p("top")}
+    root["children"] = [{"parent": root}]
+    assert "top" in str(Tree(root).render())
+
+
+def test_a_component_with_render_parameters_takes_an_id():
+    class Tabs(Component):
+        def render(self, title="Title"):
+            return div(title, id=self.id)
+
+    class Live(Component):
+        n = MorphState(0)
+
+        def render(self, title="Title", **attrs):
+            return div(title, id=self.id, **attrs)
+
+    class Plain(Component):
+        def render(self, **attrs):
+            return div(**attrs)
+
+    for cls in (Tabs, Live, Plain):
+        assert cls(id="second").id == "second"
+        assert 'id="second"' in str(cls(id="second").render())

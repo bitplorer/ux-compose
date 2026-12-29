@@ -211,6 +211,10 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
     if args or kwargs:
         meta = type(self).render.__ux_meta__
         name = type(self).__name__
+        if "id" in kwargs and "id" not in meta.names:
+            self.id = kwargs["id"]
+            if type(self)._ux_live or not meta.var_kw:  # else it is an attribute as well, for **attrs of render
+                del kwargs["id"]
         if meta.simple:
             _, self._ux_kwargs = _to_kwargs(name, meta, args, kwargs)
         else:
@@ -295,15 +299,18 @@ def _paint(inst: Any) -> Iterator[Any]:
         _painted.reset(painted)
 
 
-def _own_tags(value: Any) -> Any:
+def _own_tags(value: Any, inside: tuple[int, ...] = ()) -> Any:
     """A tag is in one tree only: without a copy, an input that is a tag would leave the page painted before."""
+    if id(value) in inside:
+        return value  # data that contains itself
+    inside = (*inside, id(value))
     if isinstance(value, _dom_tag):
         return copy.deepcopy(value)
     if type(value) in (list, tuple):
-        new = type(value)(map(_own_tags, value))
+        new = type(value)([_own_tags(item, inside) for item in value])
         return value if all(map(operator.is_, new, value)) else new
     if type(value) is dict:
-        new = {key: _own_tags(item) for key, item in value.items()}
+        new = {key: _own_tags(item, inside) for key, item in value.items()}
         return value if all(new[key] is value[key] for key in value) else new
     return value
 
@@ -361,6 +368,7 @@ def _bind_render(fn):
         if d.get("_ux_in_render"):
             # super().render(...) inside an outer render: pass through untouched.
             return fn(self, *args, **kwargs)
+        stored = _own_tags(stored)
         if meta.simple:
             if args:
                 args, kwargs = _to_kwargs(type(self).__name__, meta, args, kwargs)
@@ -374,7 +382,7 @@ def _bind_render(fn):
                     return render_missing(self, missing)
         else:
             if not args:
-                args = d.get("_ux_args", ())
+                args = _own_tags(d.get("_ux_args", ()))
             if stored:
                 kwargs = {**stored, **kwargs}
             if required:

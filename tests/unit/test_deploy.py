@@ -141,7 +141,7 @@ def test_force_keeps_the_gitignore_of_the_app(tmp_path, monkeypatch):
 def test_the_image_does_not_run_as_root():
     runtime = _DOCKERFILE.split("FROM python:3.14-slim")[1].splitlines()
     assert runtime.index("USER app") < next(i for i, line in enumerate(runtime) if line.startswith("CMD"))
-    assert runtime.index("COPY . .") < runtime.index("RUN useradd --system app && chmod 1777 /app")  # it cannot replace the code
+    assert runtime.index("COPY . .") < runtime.index("RUN useradd --system app && chmod 1777 /app")  # it cannot delete the image's files
 
 
 def test_the_vps_unit_listens_on_this_machine_only(tmp_path, monkeypatch):

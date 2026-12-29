@@ -79,7 +79,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \\
 COPY --from=build /opt/venv /opt/venv
 COPY . .
 # The app runs as this user. It may add files to /app, such as users.db, but not change or
-# replace the code: root keeps the folder, and 1 is the sticky bit.
+# delete the files of the image: root keeps the folder, and 1 is the sticky bit.
 RUN useradd --system app && chmod 1777 /app
 
 # CSS: run `uxcompose build` before `docker build` so output.css is in COPY.

@@ -103,7 +103,7 @@ Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
   vps), `.railwayignore`, and for render `.gitignore`. A file that is there
   already is kept; `--force` replaces it, except a `.gitignore`.
 - The image runs as the user `app`, who may add files to `/app` and cannot
-  change the code. The vps unit listens on `127.0.0.1`: nginx or Caddy on
+  change the files of the image. The vps unit listens on `127.0.0.1`: nginx or Caddy on
   that server takes the visitors.
 - `uxcompose deploy` says which proxies uvicorn believes about a visitor's
   address, see [host reference](../reference/host.md#visitor-address-behind-a-proxy).

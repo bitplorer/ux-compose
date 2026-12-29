@@ -13,7 +13,7 @@ Four functions from `ux_compose` cover it:
 | `current_user()` | In a page or an action: the id you gave to `sign_in`, or `None` |
 
 ux-compose keeps who is signed in. You keep the users and their passwords.
-Below is a whole login with a SQLite table and the kit's Login card.
+Below is a whole login with a SQLite table and the Login card of ux-components.
 
 ## 1. The users
 

@@ -10,7 +10,7 @@ UX_MOTION_SHA = b190eea81469e5dba5465acfb3aeee9ea974ac91
 UX_CHANNEL_SHA = 5160750099f9dc2033f8f810b2624dbc55223ad5
 UX_DOM_SHA = 6f56db795db080f12205a775f6efe588cff8d934
 
-.PHONY: test test-matrix coverage test314 venv314 specialists examples doctor shop studio pulse pulseboard nook test-cto test-cto-fragment-law cek-repro-morph-shell
+.PHONY: test test-matrix coverage test314 venv314 specialists examples doctor shop pulse pulseboard nook test-cto test-cto-fragment-law cek-repro-morph-shell
 
 venv314:
 	python3.14 -m venv --without-pip $(VENV) || true
@@ -61,20 +61,8 @@ test314:
 	cd $(CURDIR) && PYTHONPATH=src:. $(PY314) -m pytest tests/ -q
 
 examples:
-	$(PY314) examples/foundation.py
-	$(PY314) examples/chrome.py
-	$(PY314) examples/shell.py
-	$(PY314) examples/forms.py
-	$(PY314) examples/fields.py
-	$(PY314) examples/lists.py
-	$(PY314) examples/feeds.py
-	$(PY314) examples/commerce_more.py
-	$(PY314) examples/ops.py
 	$(PY314) examples/pulseboard.py
-	$(PY314) examples/live_caps.py
-	$(PY314) examples/motion_xor.py
 	$(PY314) examples/cart.py
-	$(PY314) examples/document_boot.py
 	$(PY314) examples/live_asgi.py
 	$(PY314) examples/cart_document.py
 
@@ -83,13 +71,10 @@ doctor:
 
 # Dev by default, so they start without UX_CHANNEL_SECRET, and only on this machine.
 # No PYTHONPATH=...: make on Windows may run recipes in cmd.exe.
-shop studio pulse nook pulseboard: export DEBUG ?= 1
+shop pulse nook pulseboard: export DEBUG ?= 1
 
 shop:
 	$(PY314) -m uvicorn apps.atelier_shop.server:app --reset-contextvars --host 127.0.0.1 --port 8080
-
-studio:
-	$(PY314) -m uvicorn apps.atelier_studio.server:app --reset-contextvars --host 127.0.0.1 --port 8080
 
 pulse:
 	$(PY314) -m uvicorn apps.pulse.server:app --reset-contextvars --host 127.0.0.1 --port 8080

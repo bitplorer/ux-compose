@@ -35,10 +35,11 @@ Do not invent a sixth product. `ux-app` is retired.
 
 Folders are import/copy laws. Full table: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) **Folder law**.
 
-- `components/` moves to the package `ux_components`. `uxcompose add` copies from that package and rewrites `ux_components.X`.
+- Components are made in the repository `ux-components`, never here. `uxcompose add` copies
+  from the installed package `ux_components` and rewrites `ux_components.X`.
   `arrange.py` stays **next to** `component.py` so copies keep the
-  library import. Do not move it under `components/`. `kit/` and
-  `kit_construct.py` were removed in 0.2.0; do not recreate them.
+  library import. `components/`, `kit/` and `kit_construct.py` were
+  removed; do not recreate them.
 - `cli/` is the product command layer. `cli/__init__.py` is argv dispatch only.
   Library modules do not import `ux_compose.cli`. `doctor.py`, `build.py`,
   `scaffold.py`, and `tailwind.py` stay at the package root (public algebra).

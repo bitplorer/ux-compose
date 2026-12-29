@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.skeleton — edit freely.
+"""Ownable copy of ux_components.skeleton — edit freely.
 
 Copied by ``uxcompose add skeleton``. Regenerate with ``uxcompose add skeleton --force``.
 

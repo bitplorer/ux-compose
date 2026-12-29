@@ -21,7 +21,7 @@ Author  →  ux_compose (this package root)
               ├─ product host     create-app → serve dev → build → serve prod
               ├─ catalog scan     App.mount  (scan_surfaces / Behavior)
               ├─ HTTP path law    DirectoryRoutes.discover  (called by build())
-              ├─ catalog          ux_compose.components (moves to ux_components); uxcompose add reads ux_components
+              ├─ components       the package ux-components, not here; uxcompose add copies from it
               └─ wire/            only importer of channel / CEK
 ```
 
@@ -59,8 +59,8 @@ This table is the module map. Do **not** add `docs/MODULE_MAP.md`.
 | Composition | `app.py`, `component.py`, `helpers.py` | clone MorphState / Cap |
 | Surfaces / scan | `surfaces.py`, `surfaces_host.py`, `build.py` | second HTTP pipeline; fold `scan_surfaces` into `DirectoryRoutes.discover` |
 | Doctor | `doctor.py` (laws: `scan_*`; `--prod`: `scan_product_readiness`) | residual scan as kill; importing the app for readiness |
-| Component catalog / copy | `cli/registry.py`, `cli/copy_component.py` | overlay in CATALOG |
-| Author helpers on copies | `arrange.py` (outside `components/`) | move under `components/` |
+| Component copy | `cli/copy_component.py` (the list is `ux_components.catalog`) | a component, a list of them |
+| Author helpers on copies | `arrange.py` | move to ux-components |
 | HMR | `hmr.py` | `Document.use` HMR |
 | HTMX (opt-in) | `htmx.py` (scripts with SRI, partial GET, middleware, `HtmxRoutes`) | htmx URLs or `HX-*` headers in any other module |
 | Channel scripts | `live_client.py` | fold into `hmr.py`; synthesized HTML shell for fragments |
@@ -89,12 +89,15 @@ usually library ∩ CLI, or library imports that copies must keep.
 | Folder | Law | Must not live here |
 |--------|-----|--------------------|
 | `wire/` | only `ux_channel` / CEK import | product / kit / helpers |
-| `components/` | ownable components, one per module. `uxcompose add` does not read them: it copies from the package `ux_components` and rewrites `from ux_components.X` → `from .X`. Helpers in `arrange.py`; registry/copier in `cli/` | library helpers, CLI internals |
 | `routing/` | Clock A host pair (FastAPI ≠ DirectoryASGI) | compatibility shims |
 | `cli/` | product argv and command bodies. Library does not import it | author algebra (`doctor.py`, `build.py`, `scaffold.py`, `tailwind.py`) |
 | `dx/` | slang leftover (one probe file for doctor) | a second DX product |
 
-Do **not** add `helpers/`, `kit/`, `kit_construct.py`, or `docs/MODULE_MAP.md`.
+Components live in the repository `ux-components`. `uxcompose add` copies from
+the installed package `ux_components` and rewrites `from ux_components.X` →
+`from .X`.
+
+Do **not** add `components/`, `helpers/`, `kit/`, `kit_construct.py`, or `docs/MODULE_MAP.md`.
 Library modules do not import `ux_compose.cli`.
 
 ### Why `arrange.py` is next to `component.py`
@@ -112,7 +115,7 @@ from ux_compose.arrange import arrange_slots, wrap_in_card
 ```
 
 the same way they keep `from ux_compose.component import Component`.
-If this file moved under `components/`, copy would rewrite the import to
+If this file moved to ux-components, copy would rewrite the import to
 `from .arrange import` and drop a fork into every app. That is the
 inorganic tree.
 
@@ -158,7 +161,7 @@ ux-dom. Do not merge stale encyclopedia plans #73/#76/#77/#80.
 ## OverlayEdge — edge overlays
 
 Dialog, Sheet, and ActionSheet take ids, dismiss grammar, and the open
-plan from `components/overlay.py`. Markup and Tailwind stay on the widget.
+plan from `overlay.py` of ux-components. Markup and Tailwind stay on the widget.
 Swipe lives on dismiss / handle, never the root.
 
 The panel is a `<dialog open data-channel-modal="{id}-dismiss">`
@@ -177,8 +180,8 @@ click outside clicks that opener once, so it must close what it opened, and have
 panel off.
 
 Command paints the same kind of dialog but owns its ids:
-`components/command.py` owns local `{id}-panel` / `{id}-dismiss`. It
-must not import `components/overlay.py`. Anchored popovers are a different family.
+`command.py` owns local `{id}-panel` / `{id}-dismiss` and must not
+import `overlay.py`. Anchored popovers are a different family.
 
 ---
 

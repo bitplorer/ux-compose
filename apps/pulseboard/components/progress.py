@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.progress — edit freely.
+"""Ownable copy of ux_components.progress — edit freely.
 
 Copied by ``uxcompose add progress``. Regenerate with ``uxcompose add progress --force``.
 

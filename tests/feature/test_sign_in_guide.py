@@ -12,6 +12,44 @@ from tests.visitor_flow import browser_intent, post
 from ux_compose.build import build
 
 GUIDE = Path(__file__).resolve().parents[2] / "docs/guides/SIGN_IN.md"
+# What the guide uses of the Login card of ux-components, which tests its own.
+CARD = """
+from types import SimpleNamespace
+
+from ux_compose import (
+    Component, MorphState, ValidationError, action, bind, button, div, input_, post_form, sign_in, update_with,
+)
+
+
+class Login(Component):
+    mode = MorphState("login")
+
+    @staticmethod
+    def Accept(user_id):
+        return SimpleNamespace(user_id=user_id)
+
+    @staticmethod
+    def Reject(message):
+        raise ValidationError(message)
+
+    def render(self):
+        fields = [input_(name=name) for name in ("email", "password", "name")]
+        return div(
+            button("Sign up", type="button", **bind(self.set_mode, mode="signup")),
+            post_form(*fields, button("Go", type="submit", **bind(self.submit))),
+            id=self.id,
+        )
+
+    @action(caps=())
+    def set_mode(self, mode="login"):
+        self.mode = mode
+        return update_with(self)
+
+    @action(caps=())
+    def submit(self, email="", password="", name=""):
+        user = self.authenticate(email=email, password=password, name=name, signup=self.mode == "signup")
+        return sign_in(user.user_id, to=self.after)
+"""
 ANN = {"email": "Ann@example.test", "password": "correct horse 1"}
 
 
@@ -20,7 +58,7 @@ def site(tmp_path, monkeypatch):
     users, login, desk = re.findall(r"```python\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.S)
     files = {
         "users.py": users.replace("n=2**16", "n=2**4"),  # the real cost is for real servers
-        "components/login.py": "from ux_compose.components.login import Login\n",
+        "components/login.py": CARD,
         "routes/__init__.py": "",
         "routes/login.py": login,
         "routes/desk.py": desk,

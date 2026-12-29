@@ -50,7 +50,7 @@ def test_private_guard_catches(module):
     assert _private(module)
 
 
-@pytest.mark.parametrize("module", ["ux_dom.dom", "ux_dom", "importlib._bootstrap", "ux_compose.cli._ports"])
+@pytest.mark.parametrize("module", ["ux_dom.dom", "ux_dom", "importlib._bootstrap", "ux_compose._x"])
 def test_private_guard_ignores(module):
     assert not _private(module)
 
@@ -122,7 +122,7 @@ def test_no_tombstone_prose_in_src():
 
 
 def test_the_removed_kit_package_is_not_described():
-    """#134: wording describes components/ as it is, not the ``ux_compose.kit`` it replaced."""
+    """#134: wording says what there is, not the ``ux_compose.kit`` it replaced."""
     texts = [*sorted(SRC.rglob("*.py")), *sorted((ROOT / "docs" / "adr").glob("*.md"))]
     hits = [
         f"{path.relative_to(ROOT)}:{n}"

@@ -22,7 +22,7 @@ Against the mission kill criteria and Composition Laws (mental model frozen).
 - Live Cap mint path: `App.mint_cap` / `App.submit_intent` — checkout succeeds only with a real Channel Cap
 - Channel FastAPI host: `Behavior.attach(asgi)` owns `Channel.boot`; never `attach(Channel)` (include_router)
 - CEK door via `wire/cek.py` (`App.use_cek`) — Isolation-safe, raises when the Channel runs on another Cap service
-- Product apps: `apps/atelier_shop`, `apps/atelier_studio`, `apps/nook`, `apps/pulse`
+- Product apps: `apps/atelier_shop`, `apps/nook`, `apps/pulse`, `apps/pulseboard`
 - Presence continuity cookbook: `cookbooks/PRESENCE.md`
 - GitHub Actions CI: full-stack py3.14 only (specialists are hard dependencies)
 - create-app scaffold emits settings.py + document.py + assets/css/input.css + progressive L1–L3 app (`build(document=)`)
@@ -36,4 +36,4 @@ Against the mission kill criteria and Composition Laws (mental model frozen).
 
 ## Recommendation
 
-**Ship 0.1.0** under the frozen mental model. Live Cap + Isolation-safe FastAPI attach + four product apps now exist (`apps/atelier_shop`, `atelier_studio`, `nook`, `pulse`). Do not reopen the mental model.
+**Ship 0.1.0** under the frozen mental model. Live Cap + Isolation-safe FastAPI attach + four product apps now exist (`apps/atelier_shop`, `nook`, `pulse`, `pulseboard`). Do not reopen the mental model.

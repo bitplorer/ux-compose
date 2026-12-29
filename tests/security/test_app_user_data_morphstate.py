@@ -1,6 +1,6 @@
 """A visitor's own data in the apps and the taught carts is per-visitor MorphState.
 
-The same check as for the kit (``test_kit_user_data_morphstate.py``), over Channel's JSON store.
+The same check as ux-components has for its own, over Channel's JSON store.
 """
 from __future__ import annotations
 

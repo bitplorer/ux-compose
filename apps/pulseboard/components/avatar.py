@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.avatar — edit freely.
+"""Ownable copy of ux_components.avatar — edit freely.
 
 Copied by ``uxcompose add avatar``. Regenerate with ``uxcompose add avatar --force``.
 

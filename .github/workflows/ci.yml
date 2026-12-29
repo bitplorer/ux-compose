@@ -117,25 +117,6 @@ jobs:
         env:
           UX_KEEP_VALUE_REQUIRE_BROWSER: "1"
         run: python -m pytest tests/ -q -p no:randomly
-      - name: X1 Chrome keep-value
-        env:
-          UX_KEEP_VALUE_REQUIRE_BROWSER: "1"
-        run: |
-          python -m pytest tests/security/test_login_typed_password.py -v -rs --tb=short --junitxml=/tmp/x1-chrome.xml
-          python << 'PY'
-          import xml.etree.ElementTree as ET
-          root = ET.parse("/tmp/x1-chrome.xml").getroot()
-          suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-          tests = skipped = failures = errors = 0
-          for suite in suites:
-              tests += int(suite.get("tests", "0"))
-              skipped += int(suite.get("skipped", "0"))
-              failures += int(suite.get("failures", "0"))
-              errors += int(suite.get("errors", "0"))
-          passed = tests - skipped - failures - errors
-          print(f"X1 Chrome: {passed} passed, {skipped} skipped")
-          raise SystemExit(0 if skipped == 0 and failures == 0 and errors == 0 and passed == 8 else 1)
-          PY
       - name: Nested-shell fragment-law
         run: python -m pytest tests/feature -q -m cto_red --tb=short -p no:randomly
       - name: Host import isolation
@@ -143,3 +124,96 @@ jobs:
           for seed in 1 2 3 42 12345; do
             python -m pytest tests/unit/test_host.py -q -p randomly --randomly-seed="$seed" --tb=line
           done
+
+  # The components are a repository of their own and pin one ux-compose commit. This runs
+  # their tests on this branch. It only reports: a PR may break them on purpose, and their
+  # own CI blocks when they raise the pin.
+  kit:
+    name: ux-components on this branch (reports only)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      outcome: ${{ steps.tests.outcome }}
+      failed: ${{ steps.tests.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: bitplorer/ux-components
+          ref: bc4b3d94835693d4e0953ee63fe9720b202186f0
+          path: ux-components
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install uv
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+          enable-cache: false
+      - name: Install this branch, and ux-components without its own pin
+        run: |
+          cutoff=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          uv venv "$RUNNER_TEMP/venv" --python "$(python -c 'import sys; print(sys.executable)')"
+          uv pip install --python "$RUNNER_TEMP/venv" --exclude-newer "$cutoff" -e ".[dev]"
+          uv pip install --python "$RUNNER_TEMP/venv" --exclude-newer "$cutoff" --no-deps -e ./ux-components
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Tests of ux-components
+        id: tests
+        continue-on-error: true
+        shell: bash # with pipefail
+        working-directory: ux-components
+        run: |
+          code=0
+          python -m pytest -q -rfE --tb=short -p no:randomly | tee "$RUNNER_TEMP/kit.txt" || code=$?
+          end="end-$(python -c 'import secrets; print(secrets.token_hex(16))')"
+          {
+            echo "failed<<$end"
+            grep -E '^(FAILED|ERROR) ' "$RUNNER_TEMP/kit.txt" | cut -c1-300 | head -n 40 || true
+            tail -n 1 "$RUNNER_TEMP/kit.txt" | cut -c1-300
+            echo "$end"
+          } >> "$GITHUB_OUTPUT"
+          exit "$code"
+
+  # Apart from the tests, because it may write: it runs no code of the branch.
+  kit-report:
+    name: comment on ux-components
+    needs: kit
+    # A PR from a fork gets no right to write; its log has the result.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: One comment, written anew each time
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ needs.kit.outputs.outcome }}
+          FAILED: ${{ needs.kit.outputs.failed }}
+        run: |
+          mark='<!-- ux-components -->'
+          old=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$mark\"))) | .id")
+          if [ "$OUTCOME" = success ]; then
+            [ -n "$old" ] || exit 0
+            printf '%s\nThe tests of ux-components pass on %s.\n' "$mark" "$HEAD" > body.md
+          else
+            printf '%s\nTests of ux-components fail on %s. This does not block. If the change is meant, ux-components needs a PR that raises its pin. [Log](%s)\n\n~~~~text\n%s\n~~~~\n' \
+              "$mark" "$HEAD" "$RUN" "$FAILED" > body.md
+          fi
+          if [ -n "$old" ]; then
+            gh api --silent -X PATCH "repos/$REPO/issues/comments/${old%%$'\n'*}" -F body=@body.md
+          else
+            gh api --silent "repos/$REPO/issues/$PR/comments" -F body=@body.md
+          fi

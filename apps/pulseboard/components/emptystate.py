@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.emptystate — edit freely.
+"""Ownable copy of ux_components.emptystate — edit freely.
 
 Copied by ``uxcompose add emptystate``. Regenerate with ``uxcompose add emptystate --force``.
 

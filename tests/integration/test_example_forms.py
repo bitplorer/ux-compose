@@ -44,12 +44,8 @@ def test_only_channel_takes_a_post(app):
     assert not _takes_post(asgi, "/act/cart.add") and not _takes_post(asgi, "/action/cart.add")
 
 
-SHOPS = [("atelier_shop", "/"), ("atelier_studio", "/shop")]
-
-
-@pytest.mark.parametrize("app, page", SHOPS)
-def test_an_order_without_the_script(visit, app, page):
-    shop = visit(app, page)
+def test_an_order_without_the_script(visit):
+    shop = visit("atelier_shop", "/")
     shop.click("cart.add", sku="linen-01")
     assert "Place this order" in shop.click("cart.open_checkout").text
     assert "Place this order" not in shop.click("cart.close_checkout").text
@@ -59,9 +55,8 @@ def test_an_order_without_the_script(visit, app, page):
     assert "The bag is empty" in shop.read()
 
 
-@pytest.mark.parametrize("app, page", SHOPS)
-def test_checkout_asks_who_the_visitor_is_when_the_page_is_already_open(visit, app, page, monkeypatch):
-    shop = visit(app, page)
+def test_checkout_asks_who_the_visitor_is_when_the_page_is_already_open(visit, monkeypatch):
+    shop = visit("atelier_shop", "/")
     shop.click("cart.add", sku="linen-01")
     shop.click("cart.open_checkout")
     form = Forms(shop.read()).of("cart.checkout")
@@ -74,9 +69,3 @@ def test_checkout_asks_who_the_visitor_is_when_the_page_is_already_open(visit, a
 def test_a_visitor_sees_only_their_own_bag(visit):
     visit("atelier_shop", "/").click("cart.add", sku="oak-02")
     assert "The bag is empty" in visit("atelier_shop", "/").read()
-
-
-def test_no_page_offers_the_house_reply_of_the_chat(visit):
-    """``chat.peer_done`` writes the room that everyone sees."""
-    page = visit("atelier_studio", "/p/chat").read()
-    assert "chat.send" in page and "chat.peer_done" not in page

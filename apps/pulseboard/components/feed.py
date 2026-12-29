@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.feed — edit freely.
+"""Ownable copy of ux_components.feed — edit freely.
 
 Copied by ``uxcompose add feed``. Regenerate with ``uxcompose add feed --force``.
 

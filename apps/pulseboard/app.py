@@ -46,7 +46,7 @@ def _has_route(asgi, prefix: str) -> bool:
 
 
 def register_board(app, bundle=None):
-    """Add kit companions and bind the live registry (studio + product)."""
+    """Add kit companions and bind the live registry."""
     return _register_board(app, bundle)
 
 

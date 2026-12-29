@@ -1,0 +1,6 @@
+- **Breaking:** `ux_compose.components` is gone: the components are the package `ux-components`, in a repository of its own (#238). Write `ux_components` in place of `ux_compose.components` in your imports, and the `ux-components[serve]` line in `requirements.txt`. An app with copies from `uxcompose add` changes nothing. `make studio` and most of `examples/` moved too.
+- `uxcompose doctor` reads the components that an app imports from `ux_components` when it looks for one that two panels hold (#238).
+- Three more changes that came with the ux-channel of #266:
+  - **Breaking:** `ch.media.plugin(mode="sfu")` and `POST /sfu/token` take a room name of letters, digits and `. _ -`, 1 to 64 (ux-channel #390).
+  - **Security, breaking:** load `ux-channel.js` before `ux-peer-dom-drivers.js`: without it the drivers refuse HTML (ux-channel #396).
+  - HTML that the client refuses as a whole leaves the old content in place, and the op counts as failed: `channel:opError` (ux-channel #405).

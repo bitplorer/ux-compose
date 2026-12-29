@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from tests.visitor_flow import boot, browser_post, reading, visit
+from tests.visitor_flow import as_visitor, boot, browser_post, visit
 from ux_behavior import DictBackend
 from ux_compose import App, Component, MorphState, RefState, action, bind, button, div, update_with
 from ux_compose.arrange import arrange_slots
@@ -56,8 +56,7 @@ def test_each_visitor_starts_from_the_constructor_slot_and_keeps_their_own():
 
     assert [step(alice), step(alice), step(bob)] == ["3", "4", "3"]
     visit(asgi)  # a third visitor's page
-    with reading(app, alice):
-        assert inst.at == 4
+    assert as_visitor(app, alice, lambda: inst.at) == 4
 
 
 def test_a_slot_that_an_action_emptied_stays_empty():
@@ -73,8 +72,7 @@ def test_an_action_walks_the_steps_it_was_given():
     alice, _html = visit(asgi)
     for _ in range(5):
         browser_post(asgi, alice, "walk.next")
-    with reading(app, alice):
-        assert inst.at == 5
+    assert as_visitor(app, alice, lambda: inst.at) == 5
 
 
 def test_render_does_not_put_a_constructor_slot_back():

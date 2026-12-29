@@ -1,4 +1,4 @@
-"""ux-components gets its CSS (#269): Tailwind also reads the installed package."""
+"""An app that imports ux-components gets its CSS (#269): Tailwind also reads the installed package."""
 from __future__ import annotations
 
 import subprocess
@@ -58,12 +58,18 @@ def app(tmp_path, monkeypatch):
     return root
 
 
-# No file of the app imports the package here: another installed package may, and the page needs its CSS too.
+def _import_kit(app: Path, line: str = "from ux_components.badge import CLASSES") -> None:
+    # In a function: nothing runs it, and the package refuses to be run.
+    (app / "page.py").write_text(f"def page():\n    {line}\n", encoding="utf-8")
+
+
 @pytest.mark.parametrize("package", [False, True])
-def test_build_has_the_classes_of_the_installed_components(app, monkeypatch, package):
+def test_build_has_the_classes_of_imported_components(app, monkeypatch, package):
     _install_kit(monkeypatch, app.parent / "site [1]")
+    _import_kit(app)
     out = app.parent / "out"
-    assert main(["build", "--skip-import", *(["--package", "--name", "demo", "--out", str(out)] if package else [])]) == 0
+    bundle = ["--package", "--name", "demo", "--out", str(out)] if package else []
+    assert main(["build", "--skip-import", *bundle]) == 0
     assert (app / CSS).read_text(encoding="utf-8") == "app-own kit-badge"
     assert main(["build", "--check"]) == 0
     # The package's path is this machine's: it may stand in no file of the app or the bundle.
@@ -72,8 +78,57 @@ def test_build_has_the_classes_of_the_installed_components(app, monkeypatch, pac
             assert not path.is_file() or b"site [1]" not in path.read_bytes(), path
 
 
+@pytest.mark.parametrize(
+    "line, counts",
+    [
+        ("import os, ux_components", True),
+        ("import ux_components.badge as badge", True),
+        ("from ux_components import badge", True),
+        ("import ux_components_extra", False),
+        ("from .ux_components import badge", False),
+        ("pass  # import ux_components", False),
+    ],
+)
+def test_every_form_of_an_import_counts(tmp_path, line, counts):
+    _import_kit(tmp_path, line)
+    assert import_module("ux_compose.doctor").imports_components(tmp_path) is counts
+
+
+def test_installed_but_not_imported_gives_the_same_css(app, monkeypatch):
+    """``uxcompose add`` needs the package; the CSS must not depend on it."""
+    assert main(["build", "--skip-import"]) == 0
+    before = (app / CSS).read_bytes()
+    _install_kit(monkeypatch, app.parent / "site")
+    assert main(["build", "--check"]) == 0
+    assert main(["build", "--skip-import"]) == 0
+    assert (app / CSS).read_bytes() == before == b"app-own"
+
+
+def test_imported_but_not_installed_fails(app, monkeypatch, capsys):
+    monkeypatch.setattr(import_module("ux_compose.doctor"), "find_spec", lambda name: None)
+    _import_kit(app)
+    assert main(["build", "--skip-import"]) == 1
+    assert "imports ux_components, and it is not installed" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("known", ["", "1"])
+def test_the_first_import_during_serve_dev_asks_for_a_restart(app, monkeypatch, capsys, known):
+    from ux_compose import hmr
+    from ux_compose.cli import serve_dev
+
+    monkeypatch.setenv(serve_dev.NO_COMPONENTS_CSS_ENV, known)
+    monkeypatch.setattr(hmr, "asgi_factory", lambda: None)
+    monkeypatch.setattr(serve_dev, "_with_identity", lambda inner: inner)
+    serve_dev.ui_worker()
+    assert "Stop serve dev" not in capsys.readouterr().err
+    _import_kit(app)
+    serve_dev.ui_worker()
+    assert ("Stop serve dev" in capsys.readouterr().err) is bool(known)
+
+
 def test_serve_dev_has_the_same_classes_as_build(app, monkeypatch):
     _install_kit(monkeypatch, app.parent / "site")
+    _import_kit(app)
     seen = []
     with monkeypatch.context() as patch:
         patch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.append((cmd, kw)))
@@ -87,6 +142,7 @@ def test_serve_dev_has_the_same_classes_as_build(app, monkeypatch):
 def test_a_path_that_tailwind_reads_as_a_pattern_is_refused(app, monkeypatch, capsys):
     """Tailwind would find nothing there and say nothing."""
     _install_kit(monkeypatch, app.parent / "site {a,b}")
+    _import_kit(app)
     for args in (["build", "--skip-import"], ["build", "--check"]):
         (app / CSS).parent.mkdir(parents=True, exist_ok=True)
         (app / CSS).touch()
@@ -96,8 +152,7 @@ def test_a_path_that_tailwind_reads_as_a_pattern_is_refused(app, monkeypatch, ca
     assert "cannot read a path with { } in it" in capsys.readouterr().err
 
 
-def test_without_the_package_input_css_is_compiled_as_it_is(app, monkeypatch):
-    monkeypatch.setattr(import_module("ux_compose.doctor"), "find_spec", lambda name: None)
+def test_without_an_import_input_css_is_compiled_as_it_is(app, monkeypatch):
     seen = []
     monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.append(cmd))
     start_tailwind_watch(cwd=str(app))

@@ -359,6 +359,22 @@ def components_dir() -> Path | None:
     return Path(spec.origin).parent if spec and spec.origin else None
 
 
+def imports_components(root: str | Path) -> bool:
+    """Does a file of the app import ux_components, in any form and at any depth?"""
+    for path in _walk_py(Path(root)):
+        try:
+            tree = ast.parse(path.read_bytes())
+        except Exception:
+            continue  # scan_isolation says so
+        for node in ast.walk(tree):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module or ""]
+            if any(name.split(".")[0] == "ux_components" for name in names):
+                return True
+    return False
+
+
 def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
     """Teach: a component belongs into the ``content()`` of one panel.
 

@@ -470,17 +470,24 @@ def discover_css_io(root: Path) -> Optional[tuple[Path, Path]]:
     return input_css, wa.output_css
 
 
-def css_entry(input_css: Path) -> Path:
-    """What Tailwind compiles: ``input_css``, plus the classes of an installed ux-components.
+def css_entry(root: Path, input_css: Path) -> Path:
+    """What Tailwind compiles: ``input_css``, plus the classes of ux-components if the app imports it.
 
+    The app's sources decide, not what is installed: ``uxcompose add`` needs the
+    package too, and its copies have their classes in the app.
     The package lies outside the app, at another path on each machine, so its path
     goes into a temp file, removed at exit, and never into the app.
     """
-    from ux_compose.doctor import components_dir
+    from ux_compose.doctor import components_dir, imports_components
 
+    if not imports_components(root):
+        return input_css
     kit = components_dir()
     if kit is None:
-        return input_css
+        raise ValueError(
+            "the app imports ux_components, and it is not installed, so its components have no CSS. "
+            "How to install it: https://github.com/bitplorer/ux-components"
+        )
     # Forward slashes: CSS reads a backslash as an escape.
     app, package = input_css.absolute().as_posix(), kit.absolute().as_posix()
     # Tailwind has no escape for these. In the package's path it would find nothing and say nothing.
@@ -514,7 +521,7 @@ def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
     input_css, output_css = io
     try:
         hit = resolve_tailwind(cwd=root, ensure=False)
-        entry = css_entry(input_css)
+        entry = css_entry(root, input_css)
     except (TailwindIntegrityError, FileNotFoundError, ValueError) as exc:
         print(f"CSS: {exc} — skip sibling --watch", file=sys.stderr)
         return None

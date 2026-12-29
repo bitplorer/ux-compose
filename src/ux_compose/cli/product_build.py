@@ -201,7 +201,7 @@ def run_product_build(
             output_css.parent.mkdir(parents=True, exist_ok=True)
             try:
                 hit = resolve_tailwind(cwd=root, ensure=True)
-                entry = css_entry(input_css)
+                entry = css_entry(root, input_css)
             except (TailwindIntegrityError, FileNotFoundError, ValueError) as exc:
                 report.steps.append(BuildStep("tailwind", False, str(exc)))
             else:
@@ -361,7 +361,7 @@ def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -
         return BuildStep("tailwind", False, f"{rel} missing — run uxcompose build")
     try:
         hit = resolve_tailwind(cwd=root, read_only=True)
-        entry = css_entry(input_css)
+        entry = css_entry(root, input_css)
     except (TailwindIntegrityError, FileNotFoundError, ValueError) as exc:
         return BuildStep("tailwind", False, str(exc))
     if hit is None:

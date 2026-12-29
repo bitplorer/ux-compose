@@ -118,11 +118,11 @@ the glob covering `app.py` and `routes/`.
 
 Components imported from [ux-components](https://github.com/bitplorer/ux-components)
 need no line here. The package is installed at another path on each machine, so
-`uxcompose build`, `build --check` and `serve dev` find it and scan all of it, whenever
-it is installed, whoever imports it. An app that only copies with `uxcompose add` gets
-those classes too: to keep them out, uninstall the package before you build. Run
-`build --check` with the same ux-components as the build, or it calls the CSS stale.
-Another installed package with classes of its own is not found.
+`uxcompose build`, `build --check` and `serve dev` find it and scan it too, if a file of
+the app imports `ux_components`. Components copied with `uxcompose add` are files of the
+app, which the glob covers. If only another installed package imports `ux_components`,
+add `import ux_components` to the app. The first import while `serve dev` runs needs a
+restart; the terminal says so. Another package with classes of its own is not found.
 
 A `tailwind.config.js` is optional on
 v4; if you add one, scan the product files, not the library's demo globs:

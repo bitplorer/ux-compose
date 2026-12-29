@@ -77,9 +77,12 @@ jobs:
           has_badge() { grep -qF 'grid-area:card' "$css"; } # a class of Badge, not of the app
           build
           grep -qF 'download exit 0' "$RUNNER_TEMP/build.txt" || fail "not the CLI that uxcompose downloads"
-          if has_badge; then fail "the class is there without ux-components"; fi
-
           uv pip install --python "$RUNNER_TEMP/cooldown-venv" --no-deps "$kit"
+          cp "$css" "$RUNNER_TEMP/before.css"
+          build
+          cmp "$css" "$RUNNER_TEMP/before.css" || fail "ux-components changes the CSS of an app that does not import it"
+          if has_badge; then fail "the class is there without the import"; fi
+
           echo 'from ux_components.badge import Badge' > imported.py
           build
           has_badge || fail "no CSS for the imported component"

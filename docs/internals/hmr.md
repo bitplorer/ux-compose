@@ -207,6 +207,8 @@ softReload() fetches the same URL (HTML, cache: no-store)
     v                                              |
 morphLive(html)                                    v
     |                                   hardReload() = location.reload()
+    +- uxChannel on window? - yes - uxChannel.applyResult(one morph for each outermost [id])
+    | no
     +- Idiomorph on window? - yes - Idiomorph.morph(body, next body)
     | no
     v
@@ -254,16 +256,22 @@ yourself if Python changed.
 
 1. `DOMParser` the fetched HTML. No `body` → throw → hard reload.
 2. Copy `document.title` from the new document if present.
-3. If `window.Idiomorph.morph` exists (Channel often loads it),
-   morph `document.body` onto the new body. That is the full-tree path.
-4. Otherwise walk every `[id]` in the new body. For each id that
+3. If `ux-channel.js` is on the page, `uxChannel.applyResult` paints each
+   outermost `[id]` that both documents have. Only that paint keeps JavaScript
+   widgets and open dialogs working. What stands outside of every `[id]` keeps
+   its old text until the page is loaded again. No such id, HTML that Channel
+   would change (an `onclick`), or a paint that fails: throw, and hard reload.
+   A part of an `svg` whose `svg` has no id is replaced as in step 5.
+4. Else, if `window.Idiomorph.morph` exists, morph `document.body` onto the
+   new body. That is the full-tree path.
+5. Otherwise walk every `[id]` in the new body. For each id that
    already exists in the live document, `replaceWith` a clone of the
    new node. Skip `html`, `body`, and `data-uxcompose-hmr`.
    This is the page-unit path — `Hello.id = "hello"` is the target.
-5. If step 4 matched zero ids → throw `hmr-no-target` → hard reload.
+6. If step 5 matched zero ids → throw `hmr-no-target` → hard reload.
 
-HMR does not import Channel. Idiomorph is used only when the page
-already put it on `window`. Level 1 apps without Channel still morph
+HMR does not import Channel. Channel and Idiomorph are used only when the
+page already put them on `window`. Level 1 apps without Channel still morph
 by id.
 
 ## When hard reload runs
@@ -277,7 +285,9 @@ cannot apply a coherent patch:
 | Soft fetch is not `ok` | `hmr-http` |
 | Response is not `text/html` | `hmr-type` |
 | Parse yields no `body` | `hmr-parse` |
-| No `[id]` targets and no Idiomorph | `hmr-no-target` |
+| No `[id]` targets, and no Idiomorph or with Channel | `hmr-no-target` |
+| Channel would leave out a part of the HTML | `hmr-refused` |
+| A paint of Channel fails | `hmr-paint` |
 | Idiomorph throws | catch → hard reload |
 
 A user navigation closes the HMR socket with code `1000`.

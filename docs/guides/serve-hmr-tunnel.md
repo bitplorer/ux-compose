@@ -68,17 +68,19 @@ with `build` then `serve prod`. Ship with `deploy`.
          → HMR socket drops → wait GET 200
          → late: banner, keep polling
          → fetch this URL
-         → morph matching [id] (Idiomorph if present)
+         → morph matching [id] (through ux-channel.js if present, else Idiomorph)
          → restore focus / selection / scroll (id, else name)
          → on fail: location.reload()
 ```
 
 Morph choice, in order:
 
-1. `window.Idiomorph` exists → morph `document.body`.
-2. Else replace live nodes whose `id` is in the new HTML
+1. `ux-channel.js` is there → it paints each outermost element whose `id` is in the
+   new HTML. JavaScript widgets and open dialogs go on working.
+2. Else `window.Idiomorph` exists → morph `document.body`.
+3. Else replace live nodes whose `id` is in the new HTML
    (`Hello.id = "hello"` is the usual target).
-3. Else hard reload.
+4. Else hard reload.
 
 Hard reload runs when the response is not HTML or parse throws.
 If the worker stays down, the banner stays and polling continues.

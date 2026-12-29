@@ -12,14 +12,13 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from annotationlib import Format
 from contextvars import ContextVar
-from inspect import Parameter, signature
+from inspect import Parameter
 from types import MethodType
 from typing import Any, Mapping, Optional
 
 from ux_behavior import ValidationError
-from ux_behavior.validate import bind_action_args
+from ux_behavior.validate import action_signature, bind_action_args
 
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
@@ -388,15 +387,16 @@ def _note_intent(intent: Any, _args: Any) -> None:
 
 
 def _bridge_handler(behavior: Any, name: str) -> Any:
-    """The Channel handler for one action. Channel reads the action's own signature: it converts the
-    arguments and fills ``principal`` and ``ctx`` when the action asks for them. A ``ValidationError``
-    is a failed Result; its ops paint the component with the errors and the typed text in its form."""
+    """The Channel handler for one action. Channel reads the action's own signature, with the fields of
+    a form in place of the form: it converts the arguments and fills ``principal`` and ``ctx`` when the
+    action asks for them. A ``ValidationError`` is a failed Result; its ops paint the component with the
+    errors and the typed text in its form."""
     from ux_channel import ActionError  # Isolation: only wire/
 
     component_id, method = name.rsplit(".", 1)
     component = behavior.get(component_id)
     action = MethodType(getattr(component, method).__func__, component)
-    sig = signature(action, annotation_format=Format.FORWARDREF)
+    sig = action_signature(action)
     # Not `*args` or `**args`: those are no parameter called `args`.
     named = {p.name for p in sig.parameters.values() if p.kind not in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)}
 
@@ -404,13 +404,18 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
         return {k: v for k, v in kw.items() if k in named or k not in ("principal", "args")}
 
+    def _refusal(exc: ValidationError, intent: Any) -> ActionError:
+        fields = {field: [text] for field, text in exc.fields.items()}
+        with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
+            ops = ops_to_wire(update_with(component))
+        return ActionError("validation", exc.message, ops_list=ops, fields=fields)
+
     def _check(bound: dict[str, Any]) -> None:
         # Channel asks before it spends a once-Cap: a call that cannot run spends none.
         try:
             bind_action_args(action, _posted(bound))
         except ValidationError as exc:
-            fields = {field: [text] for field, text in exc.fields.items()}
-            raise ActionError("validation", exc.message, fields=fields) from exc
+            raise _refusal(exc, _INTENT.get()) from exc
 
     def _handler(**kw: Any) -> list[dict]:
         kw = _posted(kw)
@@ -418,10 +423,7 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         try:
             return ops_to_wire(behavior.dispatch_verified(name, kw))
         except ValidationError as exc:
-            fields = {field: [text] for field, text in exc.fields.items()}
-            with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
-                ops = ops_to_wire(update_with(component))
-            raise ActionError("validation", exc.message, ops_list=ops, fields=fields) from exc
+            raise _refusal(exc, intent) from exc
 
     params = list(sig.parameters.values())
     if not any(param.kind is Parameter.VAR_KEYWORD for param in params):

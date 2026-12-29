@@ -114,11 +114,11 @@ class Loose(Component):
         return div(button("a", **bind(self.star)), button("b", **bind(self.named)), id=self.id)
 
     @action(caps=())
-    def star(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal=None, *args):
+    def star(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal: Principal | None = None, *args):
         got.append((n, size, _admin, principal))
 
     @action(caps=())
-    def named(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal=None, **args):
+    def named(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal: Principal | None = None, **args):
         got.append((n, size, _admin, principal))
 
 

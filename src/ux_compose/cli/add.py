@@ -46,7 +46,7 @@ def main(argv: list[str]) -> int:
             extra = f"  [{', '.join(extras)}]" if extras else ""
             print(f"  · {it['stem']:<12} {it['description']}{extra}")
         print("")
-        print("example ports (ux_components, from examples/)")
+        print("more components, without a demo card")
         for it in catalog.PORTS.values():
             print(f"  · {it['stem']:<12} {it['description']}")
         if not args.name:

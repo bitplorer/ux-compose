@@ -107,8 +107,6 @@ def serve_dev(tmp_path):
     hello.write_text(
         hello.read_text(encoding="utf-8").replace(
             'button("+1"', 'div(data_channel_bridge_id="w", data_channel_bridge_package="w"), button("+1"', 1
-        ).replace("import div, span, button", "import div, input_, span, button").replace(
-            'button("pulse"', 'input_(name="typed"), button("pulse"', 1
         ),
         encoding="utf-8",
     )
@@ -167,9 +165,6 @@ def test_py_save_morphs_open_page_through_origin(serve_dev, browser):
     # A worker that has just started may be gone again: every other answer is a 503.
     browser.evaluate("""
         window.__hmrMark = "kept";
-        const field = document.querySelector("[name=typed]");
-        field.value = "typed text";
-        field.dispatchEvent(new Event("input", {bubbles: true}));
         window.asked = 0;
         const get = window.fetch;
         window.fetch = (...a) => a[0] === location.href && ++asked % 2 ? Promise.resolve(new Response("", {status: 503})) : get(...a);
@@ -187,7 +182,6 @@ def test_py_save_morphs_open_page_through_origin(serve_dev, browser):
     assert browser.evaluate("asked") > 1
     assert browser.navigations == 0
     assert browser.evaluate("window.__hmrMark") == "kept"
-    assert browser.evaluate("document.querySelector('[name=typed]').value") == "typed text"
 
 
 def test_a_save_reaches_a_page_below_a_folder_and_one_of_a_mounted_app(serve_dev, browser):
@@ -265,6 +259,44 @@ def test_a_javascript_widget_lives_on_over_a_save(serve_dev, browser):
     browser.evaluate("window.extra = '<p id=\"note\" onclick=\"1\"></p>'")
     save("again")
     assert browser.evaluate("window.built === undefined")
+
+
+_FORM = """<form>
+<input name='item'><textarea name='note'></textarea><input type='password' name='pw'>
+<input type='checkbox' name='done'>
+<input type='radio' name='way' value='a' checked><input type='radio' name='way' value='b'>
+<select name='size'><option>S<option>M</select><select name='tags' multiple><option>S<option>M<option>L</select>
+</form><select name='untouched'><option>S<option>M</select>"""
+
+
+def test_a_save_keeps_what_is_typed_but_not_sent(serve_dev, browser):
+    root, port = serve_dev
+    hello = root / "routes" / "hello.py"
+    first = hello.read_text(encoding="utf-8").replace("import div,", "import raw, div,", 1)
+
+    def save(label: str, form: str) -> None:
+        hello.write_text(first.replace('button("+1"', f'raw({form!r}), button("+1 {label}"', 1), encoding="utf-8")
+
+    browser.open(f"http://127.0.0.1:{port}/hello")
+    save("form", _FORM)
+    browser.until("document.body.innerText.includes('+1 form')")
+    browser.evaluate("""
+        const at = (name) => document.querySelector(`[name=${name}]`);
+        const change = (el) => ["input", "change"].forEach((e) => el.dispatchEvent(new Event(e, {bubbles: true})));
+        for (const name of ["item", "note", "pw"]) { at(name).value = "typed " + name; change(at(name)); }
+        for (const el of [at("done"), document.querySelector("[name=way][value=b]")]) { el.checked = true; change(el); }
+        at("size").value = "M"; change(at("size"));
+        for (const i of [0, 2]) at("tags").options[i].selected = true;
+        change(at("tags"));
+        0""")
+
+    head, tail = _FORM.rsplit("<option>M", 1)
+    save("again", f"{head}<option selected>M{tail}")
+    browser.until("document.body.innerText.includes('+1 again')")
+    assert browser.evaluate(
+        "JSON.stringify([...document.querySelectorAll('#hello input, #hello textarea, #hello select')].map((el) =>"
+        " /checkbox|radio/.test(el.type) ? el.checked : [...(el.selectedOptions || [el])].map((o) => o.value).join()))"
+    ) == json.dumps(["typed item", "typed note", "typed pw", True, False, True, "M", "S,L", "M"], separators=(",", ":"))
 
 
 def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):

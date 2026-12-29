@@ -1,0 +1,2 @@
+- **Security:** pages and files of an app with a Channel carry `X-Content-Type-Options: nosniff`; an app's own header wins (#284).
+- CI names each GitHub action by its commit, and its jobs may only read unless they say otherwise (#284).

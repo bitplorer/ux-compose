@@ -35,6 +35,7 @@ from ux_compose.build import build as compose_build
 from ux_compose.brand import GET_BRAND_ATTR
 from ux_compose.helpers import _serialize_tree
 from ux_compose.routing.core import apply_html_document
+from ux_behavior.wire import debug_requests_dev
 from ux_dom import Channel, Csp, Document, XElement
 
 PACKAGE = Path(__file__).resolve().parent
@@ -184,18 +185,20 @@ def build():
         tree = _render_surface(app, "home")
         return _html_response(apply_html_document(wrap, tree))
 
-    @asgi.get("/api/doctor")
-    def api_doctor():
-        report = doctor([], fail=False, bundle=getattr(app, "_pulse_bundle", None))
-        return {
-            "ok": report.ok,
-            "level": report.level_available,
-            "capabilities": report.capabilities,
-            "surfaces": report.surfaces,
-            "routes": report.routes,
-            "teaching": report.teaching,
-            "diagnostics": report.diagnostics,
-        }
+    if debug_requests_dev():
+
+        @asgi.get("/api/doctor")
+        def api_doctor():
+            report = doctor([], fail=False, bundle=getattr(app, "_pulse_bundle", None))
+            return {
+                "ok": report.ok,
+                "level": report.level_available,
+                "capabilities": report.capabilities,
+                "surfaces": report.surfaces,
+                "routes": report.routes,
+                "teaching": report.teaching,
+                "diagnostics": report.diagnostics,
+            }
 
     @asgi.get("/api/health")
     def health():

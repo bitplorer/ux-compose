@@ -19,6 +19,7 @@ import copy
 import functools
 import inspect
 import logging
+import operator
 import weakref
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -98,6 +99,8 @@ class Component(_BehaviorComponent):
         # zero-param classes keep the behavior base __init__ (no extra frame).
         if getattr(cls.render, "__ux_meta__", None) is not None and "__init__" not in cls.__dict__:
             cls.__init__ = _param_init
+        if "__init__" not in cls.__dict__:
+            _refuse_shadowed_input(cls)
         # Auto-id when class body omitted id= (behavior base also does this)
         if "id" not in cls.__dict__ and not getattr(cls, "id", ""):
             cls.id = cls.__name__.lower()
@@ -113,6 +116,12 @@ class Component(_BehaviorComponent):
                 raise TypeError(_mro_collision_msg(cls, base))
             if mod.startswith("ux_dom.dom") and base.__name__ in _DOM_TREE_NAMES:
                 raise TypeError(_mro_collision_msg(cls, base))
+
+    def __init__(self, id: str = "") -> None:
+        """``id=``: for a second one of its kind. The class has one already."""
+        super().__init__()
+        if id:
+            self.id = id
 
     def __new__(cls, *args: Any, **kwargs: Any):
         inst = super().__new__(cls)
@@ -149,6 +158,10 @@ class Component(_BehaviorComponent):
         ``streaming_response`` the same way a ``dom_tag`` is.
         """
         yield self.__render__(pretty=pretty)
+
+
+# An input of a component that is shown. A component in it paints with the state of each visitor.
+type Content = str | _dom_tag | Component
 
 
 _P = inspect.Parameter
@@ -214,6 +227,17 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
                 setattr(self, attr, self._ux_kwargs.pop(slot))
 
 
+def _refuse_shadowed_input(cls: type) -> None:
+    """``title = "x"`` in a subclass does nothing if ``title`` is an input: the constructor writes over it."""
+    inputs = inspect.signature(cls.__init__).parameters
+    for name in cls.__dict__:
+        if name in inputs and name != "id":
+            raise TypeError(
+                f"{cls.__qualname__}.{name} would be ignored, as {name} is an input. Write "
+                f"{cls.__mro__[1].__name__}({name}=...), or pass it on: super().__init__({name}=...)"
+            )
+
+
 def _written_as(cls: type) -> tuple[str, str]:
     """Name and file: one file can be imported under two module names, as two classes."""
     codes = (getattr(getattr(v, "__ux_render__", v), "__code__", None) for v in vars(cls).values())
@@ -240,8 +264,8 @@ def _registered(inst: Any) -> Any:
         raise LookupError(f"id {inst.id!r} of {name} belongs to another component, {type(found).__name__}: give {name} another id")
     if "_ux_given" in vars(inst):
         raise TypeError(
-            f"{name}(...) with arguments in a page: its next update would paint without them. "
-            f"Write app.add({name}(...)) after build() and {name}() in the page"
+            f"{name}(...) with arguments in a page: its next update would paint without them. Make it once, "
+            f"{found.id} = {name}(...), write app.add({found.id}) after build(), and use {found.id} in the page"
         )
     return found
 
@@ -257,7 +281,7 @@ def _paint(inst: Any) -> Iterator[Any]:
             where = f" in {first} and in {outer}," if first and first != outer else ""
             raise ValueError(
                 f"{name} is on this page twice,{where} with one id and one state. "
-                f"For a second one write: class Second{name}({name}): id = 'second_{inst.id}'"
+                f"For a second one write: {name}(id='second_{inst.id}')"
             )
         ids[inst.id] = outer
     painted = _painted.set((name, ids))
@@ -271,6 +295,19 @@ def _paint(inst: Any) -> Iterator[Any]:
         _painted.reset(painted)
 
 
+def _own_tags(value: Any) -> Any:
+    """A tag is in one tree only: without a copy, an input that is a tag would leave the page painted before."""
+    if isinstance(value, _dom_tag):
+        return copy.deepcopy(value)
+    if type(value) in (list, tuple):
+        new = type(value)(map(_own_tags, value))
+        return value if all(map(operator.is_, new, value)) else new
+    if type(value) is dict:
+        new = {key: _own_tags(item) for key, item in value.items()}
+        return value if all(new[key] is value[key] for key in value) else new
+    return value
+
+
 def _render_copy(inst):
     """What ``render`` writes on ``self`` belongs to that render.
 
@@ -278,6 +315,7 @@ def _render_copy(inst):
     next visitor's page. A ``render`` called inside it shares its copy.
     """
     inst = copy.copy(inst)
+    vars(inst).update({name: _own_tags(value) for name, value in vars(inst).items()})
     inst._ux_in_render = True
     inst._ux_reads = {}  # ux-behavior: one read of the store per paint, for all shared fields
     return inst
@@ -362,4 +400,4 @@ def _mro_collision_msg(cls: type, base: type) -> str:
     )
 
 
-__all__ = ["Component", "MorphState", "RefState", "ValidationError", "action"]
+__all__ = ["Component", "Content", "MorphState", "RefState", "ValidationError", "action"]

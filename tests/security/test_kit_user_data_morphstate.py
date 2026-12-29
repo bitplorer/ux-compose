@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib
 import re
+from contextlib import nullcontext, suppress
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,7 @@ from apps.atelier_shop.shop import Cart as ShopCart
 from apps.pulse.routes.shop import Shop
 from apps.pulseboard.widgets import PulseSlider, PulseWatchlist
 from tests import visitor_flow
-from ux_compose import App, button, control, div
+from ux_compose import App, ValidationError, button, control, div
 from ux_compose.components.actionsheet import ActionSheet
 from ux_compose.components.attachment import Attachment
 from ux_compose.components.autosave import Autosave
@@ -251,7 +252,7 @@ def test_a_10kb_typed_field_is_stored_capped(case, tmp_path):
     for opener, opener_sealed in openers:
         assert visitor_flow.browser_post(asgi, alice, opener, opener_sealed).status_code == 200
     r = visitor_flow.browser_post(asgi, alice, action, sealed, {field: _LONG})
-    assert r.status_code == 200 and r.json()["ok"] is True, r.text[:300]
+    assert r.status_code in (200, 422), r.text[:300]  # 422: the action stores the text and refuses it
     store = b"".join(p.read_bytes() for p in tmp_path.glob("state.sqlite*")).lower()  # coupon codes are upper-cased
     assert b"z" * cap in store and b"z" * (cap + 1) not in store
 
@@ -291,8 +292,10 @@ def test_an_over_long_email_is_refused_not_cut_down(component, stage, action, ex
     app.add(component)
     inst = app.behavior.get(component.id)
     if not posted:
-        app.dispatch(stage[0], email=email, **stage[1])
-    app.dispatch(action, **({"email": email} if posted else {}), **extra)
+        with suppress(ValidationError):  # SignupForm stores and refuses in one action
+            app.dispatch(stage[0], email=email, **stage[1])
+    with nullcontext() if ok else pytest.raises(ValidationError):
+        app.dispatch(action, **({"email": email} if posted else {}), **extra)
     assert bool(getattr(inst, accepted)) is ok
 
 

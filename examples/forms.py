@@ -1,6 +1,7 @@
 """Forms — field errors, wizard, search/typeahead.
 
-Validation is MorphState (must repaint). Attempt counters are RefState.
+A refused value is a ValidationError: the form shows it one time.
+Attempt counters are RefState.
 The submit that *creates* an account is Cap-protected; checking an email is not.
 
 Wizard: step MorphState as a name, not an int (Channel plane). Payload in RefState.
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 from ux_compose import (
     App,
+    ValidationError,
 )
 
 from ux_compose.components.search import Search
@@ -23,7 +25,10 @@ def demo() -> None:
     app = App.boot("Forms")
     app.add(SignupForm, Wizard, Search)
     with app.trust():
-        print("bad", app.dispatch("signup.submit", email="nope"))
+        try:
+            app.dispatch("signup.submit", email="nope")
+        except ValidationError as exc:
+            print("bad", exc.message, exc.fields)
         print("ok", app.dispatch("signup.submit", email="you@atelier.test"))
     print("wiz", app.dispatch("wizard.next", name="Noor"))
     print("search", app.dispatch("search.type", q="oak"))

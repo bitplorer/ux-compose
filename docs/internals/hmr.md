@@ -15,7 +15,7 @@ matching nodes. `location.reload()` is only the fallback.
 ```bash
 uxcompose serve dev               # origin + ui + channel + CSS watch
 uxcompose serve prod              # one process, clocks off
-uxcompose serve restart-channel   # one-shot Channel RAM drop
+uxcompose serve restart-channel   # a new Channel worker now; --fresh clears its state
 uxcompose build                   # one-shot minify
 uxcompose deploy                  # raw uvicorn — does not call serve
 ```
@@ -28,16 +28,16 @@ There is no flag that changes the process shape.
 One browser URL. Names match what each process owns.
 
 ```text
-browser → origin :8080            serve_dev.origin_asgi  (no reload)
-            /ux-channel*       → channel worker app:asgi (no reload)
+browser → origin :8080            serve_dev.make_origin_asgi  (no reload)
+            /ux-channel*       → channel worker app:asgi (new code when nothing is open)
             everything else    → ui worker hmr:asgi_factory (reload *.py)
 ```
 
 | Process | Code | Owns | Reloads? |
 |---------|------|------|----------|
-| **origin** | `serve_dev.origin_asgi` | the URL the browser hits; forwards HTTP + WebSocket | no |
+| **origin** | `serve_dev.make_origin_asgi` | the URL the browser hits; forwards HTTP + WebSocket | no |
 | **ui** | `hmr:asgi_factory` wrapping `app:asgi` | routes, Document HTML, `/css`, HMR WS `/__uxcompose/hmr` | yes, `*.py` only |
-| **channel** | `app:asgi` | `/ux-channel*` (Intent, morph, session) | no |
+| **channel** | `app:asgi` | `/ux-channel*` (Intent, morph, session) | when its code changed and nothing is open |
 
 `worker_for(path)` is the only router. Env origin reads:
 `UXCOMPOSE_UI_URL`, `UXCOMPOSE_CHANNEL_URL`. Do not set them by hand.
@@ -47,6 +47,12 @@ is unset, compose prepares `UXCOMPOSE_STATE_STORE` (sqlite path) and
 paints the same MorphState Caps wrote on channel. `REDIS_URL` wins
 inside Channel — serve-dev will not export both. Do not send HTML GET
 to channel.
+
+Origin passes the browser's `Host` on, because Channel compares `Origin` with
+it. So it answers only for a `Host` that no other site can point at this
+machine (`host_refused`). `X-Forwarded-Proto` and `X-Forwarded-For` are
+origin's own values; what a client sent in such headers stops there. An event
+stream goes through piece by piece, every other answer in one piece.
 
 `serve_dev.run` binds a held loopback socket (`listen_loopback`) and
 passes uvicorn `--fd`. No probe-and-close port race.
@@ -63,7 +69,31 @@ Windows has no `pass_fds`, `killpg` or SIGHUP. There:
   joins a kill-on-close Job Object that only origin holds, so a
   TerminateProcess on origin ends every worker as well.
 
-Channel never reloads on any OS.
+## New code for the Channel
+
+The rule: **a save never ends a call, a stream or an action that is open.**
+Until 2026-12 that was reached by never reloading the Channel, and an author
+clicked old code without knowing it. Now `serve_channel.py` does this:
+
+1. The worker records each file of the app it runs, with a hash of its content
+   (an audit hook, so modules that leave `sys.modules` count too). Origin
+   compares them with the disk every 0.4 s.
+2. Something changed and nothing is open: origin shuts the `Gate`, so requests
+   to `/ux-channel*` wait. It asks the worker whether an action still runs:
+   the worker counts them itself, because an action can outlive its request.
+   Then it waits until 0.8 s pass without another save.
+3. The new worker loads the app, says that it is ready, and waits. Only then
+   does the old one stop and the new one take the port. Code that does not
+   start never reaches this point: the old worker goes on. The next try comes
+   when a file changes that the old worker or the failed one has run.
+4. Something is open: nothing happens, and origin says so in the terminal and
+   on `/__uxcompose/note`, a socket that the live-reload client listens to.
+   A browser on another computer (`--tunnel`, `--host`) does not get the
+   author's error, only that there is one.
+
+The secret of the session and the state store stay the same, so a used
+once-Cap, a revoked ticket and an ended sign-in stay so. An app that gives the
+Channel a store in memory of its own loses what is in it.
 
 A sibling Tailwind `--watch` writes `output.css`. That is a compiler
 next to the three servers, not a fourth server.
@@ -90,12 +120,13 @@ process. Channel still runs — it just shares the one process.
 Not a fourth clock. The origin writes `.uxcompose-serve-dev.pid`.
 The command writes a token into `.uxcompose-serve-dev.restart`, which
 origin polls. It sends no signal, so a leftover pidfile whose number
-belongs to another process by now hurts nobody. Origin respawns only
-the channel worker on the held `--fd` (Windows: the same port). Ui and
-origin stay up.
+belongs to another process by now hurts nobody. Origin replaces only
+the channel worker, in the same way as after a save, but also when
+something is open. Ui and origin stay up. `--fresh` clears the sqlite
+state when the new code has loaded, so code that does not start keeps it.
 
-Missing or stale pidfile, or no answer → exit 1. Extra flags → exit 2.
-The next `*.py` save still leaves Channel up.
+Exit 0 only when the new worker answers. New code that does not start,
+a missing or stale pidfile, or no answer → exit 1. Extra flags → exit 2.
 
 ## Three clocks (`serve dev` only)
 
@@ -116,13 +147,14 @@ Install `watchfiles` or uvicorn may ignore those excludes.
 ## Why Channel is a separate process
 
 A `.py` save must reload the page class. uvicorn reload kills the
-process that imported that class. Channel in that process dies too.
+process that imported that class. Channel in that process dies too,
+with every call and stream that is open.
 
 `serve dev` keeps Channel in its own process. The ui worker can die.
 Origin keeps forwarding `/ux-channel*` to the living worker.
 
-This is process isolation, not a durable store. Restart the channel
-worker (or the whole `serve dev`) and in-memory Channel state is gone.
+This is process isolation, not a durable store: what the Channel holds
+in memory goes with its worker.
 
 HMR does **not** add Channel attributes. The only HMR marker in HTML
 is the script tag `data-uxcompose-hmr`.
@@ -141,7 +173,8 @@ It does **not** fall back to one uvicorn with reload.
 If a worker dies after bind, origin stops.
 Tailwind missing: CSS watch is skipped, the three processes still run.
 SIGINT, SIGTERM or SIGHUP to origin stops every child's process group
-(SIGTERM, 3 s, then SIGKILL). Ctrl-C exits 0. SIGTERM and SIGHUP end
+(SIGTERM, 3 s, then SIGKILL). Requests that are open get 3 s before that.
+Ctrl-C exits 0. SIGTERM and SIGHUP end
 origin by that signal. A signal the parent ignores (SIGHUP under
 `nohup`) stays ignored. POSIX only. SIGKILL to origin cannot be caught
 and leaves the children running.
@@ -163,7 +196,7 @@ HMR WebSocket /__uxcompose/hmr drops
     |
     v
 client reconnects, waits until GET location.href is 200
-    |                        late → banner "waiting for ui worker"
+    |                        3 s late → bar "waiting for ui worker"
     |                        keep polling; never give up
     v
 softReload() fetches the same URL (HTML, cache: no-store)
@@ -181,13 +214,13 @@ replace live nodes whose [id] exists in the new HTML
     |
     +- zero ids matched -----------------+
     v                                              |
-document stays          channel worker untouched   v
+document stays          open calls untouched       v
 scroll / focus outside  /ux-channel stays          hardReload()
 the replaced unit stay
 ```
 
 Client functions in `src/ux_compose/hmr.py`: `softReload`,
-`morphLive`, `hardReload`, `showFail`, `restoreUi`.
+`morphLive`, `hardReload`, `showBar`, `watchNote`, `restoreUi`.
 There is no `reloadPage`.
 
 **CSS / className save (`serve dev`)**
@@ -253,7 +286,8 @@ That path does not morph and does not reload.
 
 | File | Owns |
 |------|------|
-| `src/ux_compose/cli/serve_dev.py` | origin, `worker_for`, held sockets, supervisor, restart poll, sibling CSS watch + tunnel |
+| `src/ux_compose/cli/serve_dev.py` | origin, `worker_for`, held sockets, supervisor, sibling CSS watch + tunnel |
+| `src/ux_compose/cli/serve_channel.py` | which code the Channel runs, `Gate`, `ChannelKeeper`, the swap with a standby worker |
 | `src/ux_compose/cli/serve_restart.py` | pidfile + one-shot restart request |
 | `src/ux_compose/serve_state.py` | env / path / prepare / clear / drop. Not a store class |
 | `src/ux_compose/hmr.py` | client JS (`softReload` / `morphLive` / `hardReload`), HMR WS, HTML insert |

@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ux_compose import App, HAS_DOM
+from ux_compose import App, HAS_DOM, ValidationError
 from ux_compose.components import (
     Breadcrumb,
     Calendar,
@@ -156,15 +156,16 @@ def test_select_grouped_choose():
 
 def test_otp_attach_and_verify():
     app = _boot(Otp, strict_caps=False)
-    app.dispatch("otp.verify", code="12")
-    html = _html(app, "otp")
-    assert "six digits" in html.lower() or "Enter all six" in html
+    with pytest.raises(ValidationError) as refused:
+        app.dispatch("otp.verify", code="12")
+    assert refused.value.fields == {"code": "Enter all six digits."}
     inst = app.behavior.get("otp")
     assert not bool(inst.ok)
-    app.dispatch("otp.verify", code="000000")
+    with pytest.raises(ValidationError) as refused:
+        app.dispatch("otp.verify", code="000000")
     inst = app.behavior.get("otp")
     assert not bool(inst.ok)
-    assert "not valid" in str(inst.err)
+    assert "not valid" in refused.value.fields["code"]
     app.dispatch("otp.verify", code="123456")
     inst = app.behavior.get("otp")
     assert bool(inst.ok)

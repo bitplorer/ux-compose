@@ -41,7 +41,7 @@ SHARED = {
     PulsePresence: ("peers",),
 }
 PER_VISITOR = {
-    Login: ("email", "name", "err_form"),
+    Login: ("email", "name"),
     Chat: ("draft",),
     NotifyCenter: ("seen", "items"),  # one user's notifications
     PulseSlider: ("value",),
@@ -72,7 +72,8 @@ def test_chat_room_is_shared_and_the_draft_is_not():
     b_page = _get(asgi, _CLIENT_B).text
     assert "Guest: zzshared-hello" in b_page  # neutral author, never "You"
     assert "You:" not in b_page
-    assert "zzshared-hello" in repr(vars(inst))  # app-wide, in the instance
+    assert "Guest: zzshared-hello" in inst.lines  # app-wide, readable with no visitor
+    assert "zzshared-hello" not in repr(vars(inst))  # in the store, so every worker has it
 
     draft = next(c for c in _controls(_get(asgi, _CLIENT_A).text) if c["action"] == "chat.set_field")
     typed = _post(asgi, draft, {"text": "zzdraft-a"}, _CLIENT_A)
@@ -152,13 +153,23 @@ def test_comments_moderation_is_off_unless_the_host_allows_it():
     assert tuple(inst.lines) == before[:-1]
 
 
+def test_a_paint_reads_the_store_once_for_all_shared_fields(monkeypatch):
+    app, asgi, _inst = _boot(Kanban, None)
+    shared = app._behavior._shared
+    reads = []
+    read = shared.read
+    monkeypatch.setattr(shared, "read", lambda cid: reads.append(cid) or read(cid))
+    assert _get(asgi, _CLIENT_A).status_code == 200
+    assert reads == ["kanban"]
+
+
 def test_shared_rows_are_clipped_and_bounded():
     """One visitor cannot grow every page: text is clipped and only the last rows stay."""
     _app, asgi, chat = _boot(Chat, None)
     _click(asgi, _CLIENT_A, "chat.send", {"text": "x" * 5000})
     assert max(len(line) for line in chat.lines) <= len("Guest: ") + Chat.MAX_TEXT
     for i in range(Chat.MAX_ROWS + 5):
-        chat.lines = chat.lines + (f"row {i}",)  # shared: writable with no visitor
+        chat.lines = [*chat.lines, f"row {i}"]  # shared: writable with no visitor
     _click(asgi, _CLIENT_A, "chat.send", {"text": "zzlast"})
     assert len(chat.lines) == Chat.MAX_ROWS
     assert chat.lines[-1] == "Guest: zzlast"

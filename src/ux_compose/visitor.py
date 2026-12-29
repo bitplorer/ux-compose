@@ -13,8 +13,8 @@ response when it minted a new visitor. It must run inside any
 ``AuthenticationMiddleware`` so it sees ``scope["user"]``. ``wire.boot`` resolves the same
 subject as the Channel principal, so the Cap runs only for that visitor.
 
-The request's ``Page`` holds the address that goes into those Caps, and, when a page is
-painted again after a refused form, what ``author.post_form`` shows on it.
+The request's ``Page`` holds the address that goes into those Caps, and, when a page or a
+component is painted again after a refused form, what ``author.post_form`` shows on it.
 
 No ``ux_channel`` import here; the signing key is derived in ``wire/``.
 """
@@ -27,7 +27,7 @@ import hmac
 import secrets
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from http.cookies import CookieError, SimpleCookie
 from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional
 from urllib.parse import quote
@@ -43,10 +43,10 @@ REFUSED = "ux_compose.refused"  # scope key; only wire/ sets it
 
 @dataclass
 class Refused:
-    """A form that the browser posted itself and that was refused."""
+    """A form whose action refused it."""
 
     action: str
-    args: str  # the signed values, as the form holds them
+    args: Optional[dict[str, Any]]  # the signed values
     message: str
     fields: dict[str, list[str]] = field(default_factory=dict)
     typed: dict[str, Any] = field(default_factory=dict)
@@ -67,6 +67,16 @@ _page: ContextVar[Optional[Page]] = ContextVar("ux_compose_page", default=None)
 def current_page() -> Optional[Page]:
     """The page that this request paints, or None outside one."""
     return _page.get()
+
+
+@contextmanager
+def showing(refused: Refused) -> Iterator[None]:
+    """What is painted inside shows *refused* at its form."""
+    token = _page.set(replace(_page.get() or Page(), refused=refused))
+    try:
+        yield
+    finally:
+        _page.reset(token)
 
 
 def _address(scope: Mapping[str, Any]) -> Optional[str]:
@@ -244,5 +254,6 @@ __all__ = [
     "identity",
     "new_visitor",
     "resolve",
+    "showing",
     "verify",
 ]

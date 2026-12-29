@@ -7,7 +7,10 @@ state back as that visitor.
 """
 from __future__ import annotations
 
+import json
+import re
 from contextlib import contextmanager
+from html import escape
 from typing import Any, Iterator
 
 from fastapi import FastAPI
@@ -19,6 +22,37 @@ from ux_compose.visitor import verify
 from ux_compose.wire.boot import visitor_key
 
 CHANNEL = "application/ux-channel+json"
+
+
+_CAP = re.compile(r"((?:[0-9a-f]{2}){20,})\.[0-9a-f]{64}(?![0-9a-f])")
+_NEW_IN_EVERY_CAP = {"iat", "not_after", "jti"}
+
+
+def readable(text: str) -> str:
+    """*text* with every Cap decoded, so a value inside a Cap can be found.
+
+    A Cap is hex, and a page has several. The signature, the times and the
+    ``jti`` are left out: they are new in every Cap, and hold any few digits
+    now and then.
+    """
+
+    def decoded(cap: re.Match) -> str:
+        fields = json.loads(bytes.fromhex(cap[1]))
+        return escape(json.dumps({k: v for k, v in fields.items() if k not in _NEW_IN_EVERY_CAP}, ensure_ascii=False))
+
+    return _CAP.sub(decoded, text)
+
+
+def sightings(html: str, marker: str) -> list[str]:
+    """Each place that shows *marker*: the tag, the attribute (or text), and what is around it."""
+    html = readable(html)
+    found = []
+    for hit in re.finditer(re.escape(marker), html):
+        tag = html[max(html.rfind("<", 0, hit.start()), 0) : hit.start()]
+        attr = re.search(r'([\w:-]+)="[^"]*$', tag)
+        around = html[max(hit.start() - 40, 0) : hit.end() + 40]
+        found.append(f"{tag.split()[0] if tag.split() else ''} {attr[1] if attr else 'text'}: {around!r}")
+    return found
 
 
 def boot(component: Any, name: str = "Visitor") -> tuple[Any, Any, Any]:

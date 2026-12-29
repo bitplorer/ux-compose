@@ -5,7 +5,7 @@ Three processes, one browser URL. Names match what each process owns:
     origin    this module          the URL the browser hits. no reload
     ui        routes + Document    HTML, CSS assets, HMR. reloads on *.py
               + assets + HMR
-    channel   /ux-channel*         wire, session, morph. does not reload
+    channel   /ux-channel*         wire, session, morph. a new one for new code
 
 A sibling Tailwind ``--watch`` writes ``output.css``. That is not a
 fourth server — it is a compiler next to these three. This module
@@ -21,9 +21,8 @@ sends Document GET to ui. When ``REDIS_URL`` is unset, compose prepares
 one sqlite file (``UXCOMPOSE_STATE_STORE`` / ``.uxcompose-serve-dev.state``)
 and ``Channel.boot`` opens Channel's ``FileStateStore`` on that path.
 ``REDIS_URL`` wins inside Channel — serve-dev will not export both.
-A ui reload does not wipe that bag. ``serve restart-channel`` clears
-the sqlite bag (not Redis) and respawns Channel on the same fd. It is
-not a sticky flag and does not change the next ``*.py`` save.
+A ui reload does not wipe that bag, and a new Channel worker finds it as
+it was; ``serve restart-channel --fresh`` clears it (not Redis).
 
 httpx re-issues HTTP from origin to a worker. Starlette is origin's
 ASGI app. websockets forwards HMR and Channel sockets. None of these
@@ -42,8 +41,9 @@ kill of origin ends the workers too. The
 port is free for a moment before a worker binds, so origin routes only
 to a worker that proves this run's key (``worker_state``).
 
-On every OS origin polls the restart-request file for a new token. The
-channel never reloads on any OS; only ``serve restart-channel`` restarts it.
+The Channel worker is replaced when its code changed and no call, stream or
+action is open, or when ``serve restart-channel`` asks for it; see
+``serve_channel``. A call or a stream that is open never ends on a save.
 
 The WebSocket proxy ends when either side closes. The close code and
 reason go to the other side.
@@ -54,7 +54,10 @@ import asyncio
 import hashlib
 import hmac
 import http.client
+import ipaddress
+import json
 import os
+import re
 import secrets
 import signal
 import socket
@@ -62,15 +65,28 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Mapping
-from contextlib import contextmanager
-from typing import Literal
+from collections.abc import Collection, Mapping
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
+from typing import Any, Literal
+from urllib.parse import urlsplit
 
+from ux_compose.cli.serve_channel import (
+    LOADED_PATH,
+    PROOF_HEADER,
+    RELOAD_DIRS_ENV,
+    WORKER_KEY_ENV,
+    ChannelKeeper,
+    Gate,
+    Standby,
+    load_worker,
+    note_for,
+    origin_proof,
+)
 from ux_compose.cli.serve_restart import (
     clear_pid,
     read_restart_request,
-    write_clear_result,
     write_pid,
+    write_restart_result,
 )
 from ux_compose.cli.serve_state import (
     REDIS_URL_ENV,
@@ -81,49 +97,19 @@ from ux_compose.cli.serve_state import (
     redis_url,
 )
 
-def note_shared_clear(cwd: str, token: str) -> bool:
-    """Clear the sqlite bag and leave a result for this restart token."""
-    ok = clear_shared_state()
-    write_clear_result(cwd, ok, token)
-    return ok
-
-
-def claim_channel_restart(restarting: threading.Event, lock: threading.Lock) -> bool:
-    """Claim a restart. A request that arrives during one is ignored."""
-    if not lock.acquire(blocking=False):
-        return False
-    try:
-        if restarting.is_set():
-            return False
-        restarting.set()
-        return True
-    finally:
-        lock.release()
-
-
-def release_channel_restart(restarting: threading.Event, lock: threading.Lock) -> None:
-    with lock:
-        restarting.clear()
-
-
-def restart_channel_worker(*, stop, clear_and_note, spawn) -> None:
-    """Stop the channel, publish the clear, and respawn even if the publish fails."""
-    stop()
-    try:
-        clear_and_note()
-    finally:
-        spawn()
-
 
 Worker = Literal["ui", "channel"]
 
 CHANNEL_PATH_PREFIX = "/ux-channel"
 UI_URL_ENV = "UXCOMPOSE_UI_URL"
 CHANNEL_URL_ENV = "UXCOMPOSE_CHANNEL_URL"
-# Windows workers prove they are ours (see worker_state).
-WORKER_KEY_ENV = "UXCOMPOSE_WORKER_KEY"
 IDENT_PATH = "/__uxcompose/worker"
 NONCE_HEADER = b"x-uxcompose-nonce"
+NOTE_PATH = "/__uxcompose/note"  # origin tells the page what the terminal says
+
+STOP_WAIT_S = 3  # Ctrl-C ends what is still open after this: an event stream, a click that waits for a worker
+
+_gate = Gate()  # origin's server and the thread that replaces the Channel share it
 
 RELOAD_INCLUDES = ["*.py"]
 RELOAD_EXCLUDES = ["*.css", "assets/*", "**/assets/*"]
@@ -132,13 +118,13 @@ RELOAD_EXCLUDES = ["*.css", "assets/*", "**/assets/*"]
 def dev_session_env(environ: Mapping[str, str]) -> dict[str, str]:
     """Env both workers get for one serve dev session.
 
-    serve dev is dev by verb, so ``DEBUG=1``. ui and channel are separate
+    serve dev is dev by verb, also where ``UX_CHANNEL_ENV=production`` is set. ui and channel are separate
     processes, and a Cap minted in one is checked in the other, so they
     need one secret. Without ``UX_CHANNEL_SECRET`` / ``UX_BEHAVIOR_SECRET``
     this mints one for the session. It is never written or printed. An
     explicit secret always wins.
     """
-    env = {"DEBUG": "1"}
+    env = {"DEBUG": "1", "UX_CHANNEL_ENV": "development"}
     if not (environ.get("UX_CHANNEL_SECRET") or environ.get("UX_BEHAVIOR_SECRET")):
         env["UX_CHANNEL_SECRET"] = secrets.token_urlsafe(32)
     return env
@@ -152,6 +138,18 @@ def worker_for(path: str) -> Worker:
     if raw == CHANNEL_PATH_PREFIX or raw.startswith(CHANNEL_PATH_PREFIX + "/"):
         return "channel"
     return "ui"
+
+
+def _from_here(conn) -> bool:
+    """Does the browser run on this computer? A tunnel also connects from here, but says for whom."""
+    here = ("127.0.0.1", "::1", "localhost")
+    forwarded = ("x-forwarded-for", "forwarded", "cf-connecting-ip")
+    return (
+        conn.client is not None
+        and conn.client.host in here
+        and conn.url.hostname in here
+        and not any(name in conn.headers for name in forwarded)
+    )
 
 
 def _url_from_env(name: str) -> str:
@@ -174,13 +172,42 @@ def _sendable_close(code: int | None) -> int:
     return code
 
 
-def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = None):
-    """ASGI the browser hits. Reads worker URLs from the environment."""
+_HOST = re.compile(r"(?:\[([0-9a-f:.]+)\]|([a-z0-9._-]+))(?::[0-9]+)?", re.IGNORECASE)
+
+
+def host_refused(headers: list[tuple[bytes, bytes]], named: Collection[str]) -> str | None:
+    """Why this ``Host`` gets no answer, or None.
+
+    The workers compare ``Origin`` with ``Host``, so ``Host`` must be a name no
+    other site can point at this machine: an IP address, ``localhost`` (and
+    names below it), or a name the developer gave.
+    """
+    sent = [v.decode("latin-1") for k, v in headers if k == b"host"]
+    match = _HOST.fullmatch(sent[0]) if len(sent) == 1 else None
+    if match is None:
+        return "uxcompose: the request needs one valid Host header."
+    name = (match[1] or match[2]).lower()
+    if name == "localhost" or name.endswith(".localhost") or name in named:
+        return None
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return f"uxcompose: serve dev does not answer for {name}. If that name is yours, add: --allow-host {name}"
+    return None
+
+
+def make_origin_asgi(
+    *, ui_url: str | None = None, channel_url: str | None = None, hosts: Collection[str] = (), gate: Gate | None = None
+):
+    """ASGI the browser hits. Reads worker URLs from the environment.
+
+    ``hosts``: the names it answers for besides IP addresses and localhost.
+    """
     import httpx
     from starlette.applications import Starlette
-    from starlette.responses import Response
+    from starlette.responses import PlainTextResponse, Response, StreamingResponse
     from starlette.routing import Route, WebSocketRoute
-    from starlette.websockets import WebSocket, WebSocketState
+    from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
     def ui() -> str:
         return ui_url or _url_from_env(UI_URL_ENV)
@@ -188,8 +215,24 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
     def channel() -> str:
         return channel_url or _url_from_env(CHANNEL_URL_ENV)
 
+    gate = gate or Gate()
+
+    @asynccontextmanager
+    async def counted(conn):
+        """Count what is open at the Channel. Yields False when its new worker did not come."""
+        if worker_for(conn.scope["path"]) != "channel":
+            yield True
+            return
+        end = time.monotonic() + gate.WAIT_S
+        while not (entered := gate.enter()) and time.monotonic() < end:
+            await asyncio.sleep(0.05)
+        try:
+            yield entered
+        finally:
+            if entered:
+                gate.leave()
+
     hop = {
-        "host",
         "content-length",
         "content-encoding",
         "transfer-encoding",
@@ -198,12 +241,14 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
     }
 
     def worker_url(conn) -> str:
-        scope = conn.scope
-        base = channel() if worker_for(scope["path"]) == "channel" else ui()
+        return channel() if worker_for(conn.scope["path"]) == "channel" else ui()
+
+    def target(conn) -> str:
         # raw_path: scope["path"] is decoded, and the worker decodes again.
-        raw = scope["raw_path"].decode("latin-1")
+        raw = conn.scope["raw_path"].decode("latin-1")
+        query = f"?{conn.url.query}" if conn.url.query else ""
         # Without the slash, "@host" in the target would replace the worker's host.
-        return base + (raw if raw.startswith("/") else "/" + raw)
+        return (raw if raw.startswith("/") else "/" + raw) + query
 
     def proto(conn) -> str:
         # Origin's own scheme (its uvicorn already applied trusted proxy headers):
@@ -237,41 +282,93 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         page = f'<!doctype html><meta http-equiv="refresh" content="1"><title>Restarting</title><p>{why}</p>'
         return Response(page, 503, retry, "text/html")
 
+    class EventStream(StreamingResponse):
+        """Frees its connection and its count also when the browser left before the first piece."""
+
+        held: AsyncExitStack
+
+        async def __call__(self, scope, receive, send):
+            async with self.held:
+                await super().__call__(scope, receive, send)
+
+    async def events(r: httpx.Response):
+        """The body of an event stream, piece by piece. It has no end to wait for."""
+        r.request.extensions["timeout"]["read"] = None  # a quiet stream is not a slow page
+        try:
+            async for piece in r.aiter_bytes():
+                yield piece
+        except httpx.TransportError:
+            return  # the worker restarts; EventSource connects again
+
     async def forward_http(request):
-        url = worker_url(request)
-        if request.url.query:
-            url += "?" + request.url.query
+        url = worker_url(request) + target(request)
         # Raw pairs, not dicts: a dict keeps one of two Cookie headers, and
         # httpx joins two Set-Cookie headers with ", " into one broken one.
         headers = [
             (k, v)
             for k, v in request.headers.raw
-            if k.lower().decode("latin-1") not in hop and k.lower() != b"x-forwarded-proto"
+            if k.lower().decode("latin-1") not in hop
+            and not k.lower().startswith(b"x-forwarded-")
+            and k.lower() not in (b"forwarded", b"x-real-ip")
         ]
+        # The worker believes these two from origin, so they are origin's own values.
         headers.append((b"x-forwarded-proto", proto(request).encode("latin-1")))
-        body = await request.body()
+        headers.append((b"x-forwarded-for", request.client.host.encode("latin-1")))
+        body = await request.body()  # before the count: a slow upload is not a running call
         # These retries are for the connect only, so no request is sent twice.
         wait = httpx.AsyncHTTPTransport(retries=2)
-        try:
-            async with httpx.AsyncClient(transport=wait, timeout=answer_limit_s, follow_redirects=False) as client:
-                r = await client.request(request.method, url, headers=headers, content=body)
-        except httpx.TransportError as exc:
-            return no_answer(request, exc)
-        resp = Response(content=r.content, status_code=r.status_code)
+        async with AsyncExitStack() as held:
+            try:
+                if not await held.enter_async_context(counted(request)):
+                    raise httpx.ConnectTimeout("the new worker did not come")
+                client = await held.enter_async_context(
+                    httpx.AsyncClient(transport=wait, timeout=answer_limit_s, follow_redirects=False)
+                )
+                r = await client.send(
+                    client.build_request(request.method, url, headers=headers, content=body), stream=True
+                )
+                if r.headers.get("content-type", "").startswith("text/event-stream"):
+                    resp = EventStream(events(r), status_code=r.status_code)
+                    resp.held = held.pop_all()
+                else:
+                    resp = Response(content=await r.aread(), status_code=r.status_code)
+            except httpx.TransportError as exc:
+                return no_answer(request, exc)
         for k, v in r.headers.raw:
-            if k.lower() == b"location":
-                # FastAPI redirects to an absolute URL, built from the worker's own host.
-                scheme, own, rest = v.partition(b"://" + r.url.netloc)
-                if own and scheme in (b"http", b"https") and rest[:1] in (b"", b"/", b"?", b"#"):
-                    v = f"{request.url.scheme}://{request.url.netloc}".encode("latin-1") + rest
             if k.lower().decode("latin-1") not in hop:
                 resp.raw_headers.append((k.lower(), v))
         return resp
 
+    async def note(ws: WebSocket):
+        """What the page must know: old code still runs, or new code does not start."""
+        origin = ws.headers.get("origin")
+        if origin and urlsplit(origin).netloc != ws.headers.get("host"):
+            await ws.close(code=1008)
+            return
+        await ws.accept()
+        here = _from_here(ws)
+        said = ""
+        gone = asyncio.create_task(ws.receive())
+        try:
+            while not gone.done():
+                if (note := note_for(gate.note, here=here)) != said:
+                    said = note
+                    await ws.send_text(said)
+                await asyncio.wait({gone}, timeout=0.3)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            gone.cancel()
+
     async def forward_ws(ws: WebSocket):
-        dest = "ws" + worker_url(ws).removeprefix("http")  # https -> wss
-        if ws.url.query:
-            dest += "?" + ws.url.query
+        async with counted(ws) as entered:
+            if entered:
+                await pump_ws(ws)
+            else:
+                await ws.close(code=1011)
+
+    async def pump_ws(ws: WebSocket):
+        worker = urlsplit(worker_url(ws))
         try:
             import websockets
         except ImportError:
@@ -286,8 +383,12 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
             extra.append(("Origin", origin))
         try:
             # Accept after the worker does, with the subprotocol it chose.
+            # The URL names the browser's Host; host= and port= are where it connects.
             async with websockets.connect(
-                dest,
+                f"ws://{ws.headers['host']}{target(ws)}",
+                host=worker.hostname,
+                port=worker.port,
+                proxy=None,
                 additional_headers=extra,
                 subprotocols=ws.scope.get("subprotocols") or None,
             ) as up:
@@ -340,8 +441,9 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
                 await ws.close(code=1011)
 
     methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
-    return Starlette(
+    forward = Starlette(
         routes=[
+            WebSocketRoute(NOTE_PATH, note),
             WebSocketRoute("/", forward_ws),
             WebSocketRoute("/{path:path}", forward_ws),
             Route("/", forward_http, methods=methods),
@@ -349,10 +451,16 @@ def make_origin_asgi(*, ui_url: str | None = None, channel_url: str | None = Non
         ]
     )
 
+    async def origin(scope, receive, send):
+        why = None if scope["type"] == "lifespan" else host_refused(scope["headers"], hosts)
+        if why is None:
+            await forward(scope, receive, send)
+        elif scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008, "reason": why})
+        else:
+            await PlainTextResponse(why, 403)(scope, receive, send)
 
-def origin_asgi():
-    """uvicorn --factory target for the origin process."""
-    return make_origin_asgi()
+    return origin
 
 
 class _Stopped(Exception):
@@ -561,9 +669,8 @@ def ui_command(py: str, bind: list[str], reload_dirs: list[str]) -> list[str]:
     There ``watchfiles`` (``--filter python``: ``*.py`` only, so CSS
     writes do not restart it) restarts a plain uvicorn instead.
     """
-    app = ["ux_compose.hmr:asgi_factory", "--factory", "--reset-contextvars", *bind]
+    app = ["ux_compose.cli.serve_dev:ui_worker", "--factory", "--reset-contextvars", *bind]
     if sys.platform == "win32":
-        app[0] = "ux_compose.cli.serve_dev:ui_worker"
         return [
             py, "-m", "watchfiles",
             "--filter", "python",
@@ -635,14 +742,6 @@ def _stop_windows(live: list[subprocess.Popen]) -> None:
         proc.wait()
 
 
-def _port_open(port: int, host: str = "127.0.0.1") -> bool:
-    try:
-        with socket.create_connection((host, port), timeout=0.2):
-            return True
-    except OSError:
-        return False
-
-
 def listen_loopback() -> socket.socket:
     """Bind and listen on 127.0.0.1:0. Keep the socket — do not close it.
 
@@ -698,17 +797,17 @@ def _with_identity(inner):
 
 
 def ui_worker():
-    """uvicorn factory for the Windows ui: ``hmr:asgi_factory`` that can prove it is ours."""
+    """uvicorn factory for the ui: ``hmr:asgi_factory`` that can prove it is ours."""
     from ux_compose.hmr import asgi_factory
 
     return _with_identity(asgi_factory())
 
 
 def channel_worker():
-    """uvicorn factory for the Windows channel: the app, able to prove it is ours."""
+    """uvicorn factory for the channel: the app, able to prove it is ours and to say what it runs."""
     from ux_compose.hmr import APP_ENV, load_asgi
 
-    return _with_identity(load_asgi(os.environ.get(APP_ENV, "app:asgi")))
+    return _with_identity(load_worker(lambda: load_asgi(os.environ.get(APP_ENV, "app:asgi"))))
 
 
 _PORT_TAKEN = "serve-dev: another process took the {} worker port {} before it bound; not routing to it"
@@ -722,15 +821,11 @@ def _note_slow(what: str, started: float) -> float:
 
 
 def worker_state(port: int, key: str) -> Literal["ours", "foreign", "closed"]:
-    """Is our worker serving ``port``? POSIX: it holds the inherited fd, so
-    an open port is ours. Windows: the port was free for a moment, so the
-    worker must answer a fresh nonce with the session key."""
-    if sys.platform != "win32":
-        return "ours" if _port_open(port) else "closed"
-    return _ask_worker(port, key)
+    """Does our worker answer on ``port``? It must sign a fresh nonce with the session key.
 
-
-def _ask_worker(port: int, key: str) -> Literal["ours", "foreign", "closed"]:
+    An open port proves nothing: on POSIX origin holds the listener itself, and on
+    Windows the port was free for a moment.
+    """
     nonce = secrets.token_hex(16)
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
     try:
@@ -747,6 +842,18 @@ def _ask_worker(port: int, key: str) -> Literal["ours", "foreign", "closed"]:
     return "ours" if ok else "foreign"
 
 
+def _ask_loaded(port: int, key: str) -> dict[str, Any] | None:
+    """What the Channel worker runs and how much is open there. None: it does not answer."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+    try:
+        conn.request("GET", LOADED_PATH, headers={PROOF_HEADER.decode(): origin_proof(key)})
+        return json.loads(conn.getresponse().read())
+    except (OSError, http.client.HTTPException, ValueError):
+        return None
+    finally:
+        conn.close()
+
+
 def _watch_workers(
     ui: subprocess.Popen,
     channel_holder: list,
@@ -755,9 +862,10 @@ def _watch_workers(
 ) -> None:
     """If a worker dies after bind, stop the origin process too.
 
-    A planned Channel restart sets ``restarting``: the channel is not
-    checked while it is being replaced, but the ui still is. Teardown
-    sets ``stopping``: workers exit then because the origin stops them.
+    ``restarting`` is set while the channel is replaced, and stays set when
+    its new code ended at the start: the next save can repair it. The ui is
+    checked all the time. Teardown sets ``stopping``: workers exit then
+    because the origin stops them.
     """
     while not stopping.is_set():
         time.sleep(0.4)
@@ -791,6 +899,7 @@ def run(
     tunnel_token: str | None = None,
     health_path: str = "/",
     health_timeout: float = 30.0,
+    allow_hosts: Collection[str] = (),
 ) -> int:
     """Start the css watcher + both workers, then block on the origin process.
 
@@ -823,12 +932,17 @@ def run(
     prepare_shared_state(root)
 
     # The key goes to the workers only: not os.environ, so Tailwind and the tunnel never see it.
-    session_env = {**dev_session_env(os.environ), WORKER_KEY_ENV: worker_key}
+    session_env = {
+        **dev_session_env(os.environ),
+        WORKER_KEY_ENV: worker_key,
+        RELOAD_DIRS_ENV: os.pathsep.join(dict.fromkeys([root, *(os.path.join(root, d) for d in reload_dirs)])),
+    }
     py = sys.executable
     provider = parse_provider(tunnel)
     stop = _StopSignals()
     css_watcher = None
     tunnel_holder: list = [None]
+    hosts = {name.lower() for name in (host, *allow_hosts)}  # the tunnel adds its own
 
     def _tunnel_worker() -> None:
         try:
@@ -844,6 +958,7 @@ def run(
                 # shortcut: joined after start; ngrok and cloudflared are one
                 # native process each. Spawn suspended (like _spawn) if one forks.
                 _join_job(handle.process)
+                hosts.add((urlsplit(handle.public_url).hostname or "").lower())
                 print(f"tunnel[{handle.provider}]: {handle.public_url}")
         except Exception as exc:
             print(f"tunnel failed: {exc}", file=sys.stderr)
@@ -853,103 +968,88 @@ def run(
             target=_tunnel_worker, name="uxcompose-tunnel", daemon=True
         ).start()
 
-    channel_cmd = [py, "-m", "uvicorn", app_ref, "--reset-contextvars", *channel_bind]
-    if sys.platform == "win32":
-        channel_cmd[3:4] = ["ux_compose.cli.serve_dev:channel_worker", "--factory"]
+    channel_app = ["ux_compose.cli.serve_dev:channel_worker", "--factory"]
+    channel_cmd = [py, "-m", "uvicorn", *channel_app, "--reset-contextvars", *channel_bind]
     ui_cmd = ui_command(py, ui_bind, reload_dirs)
 
-    channel_holder: list = [None]
+    channel_holder: list = [None, None]  # the worker, and the next one until it takes over
     ui_proc = None
     restarting = threading.Event()
-    restart_lock = threading.Lock()
     # A respawn that races shutdown either lands before teardown reads
     # channel_holder, or sees ``stopping`` and does not spawn.
     stopping = threading.Event()
     spawn_lock = threading.Lock()
     pid_written = False
 
-    def _respawn_channel() -> None:
-        token = read_restart_request(root)
+    heard: set[str] = set()  # restart requests that have an answer already
 
-        def clear_and_note() -> None:
-            if token:
-                cleared = note_shared_clear(root, token)
-            else:
-                cleared = clear_shared_state()
-            if not cleared:
-                print(
-                    "serve-dev: shared sqlite bag was not cleared",
-                    file=sys.stderr,
-                )
+    def _swap_channel(fresh: bool) -> tuple[str, dict[str, str]]:
+        """Put a new Channel worker in the place of the old one. Returns why not, or "", and what it ran."""
+        not_cleared = "The stored state could not be cleared: look at the terminal"
+        restarting.set()
+        started = time.monotonic()  # a slow start is not a failed one; see the first bind
+        notice = started + 8
 
-        def spawn() -> None:
-            with spawn_lock:
-                if stopping.is_set():
-                    return
-                channel_holder[0] = _spawn(
-                    channel_cmd,
-                    cwd=root,
-                    extra_env=session_env,
-                    pass_fds=channel_fds,
-                )
-            started = time.monotonic()  # a slow restart is not a failed one; see the first bind
-            notice = started + 8
-            while not stopping.is_set():
-                proc = channel_holder[0]
-                if proc.poll() is not None:
-                    print(
-                        f"serve-dev: channel worker exited {proc.returncode} on restart",
-                        file=sys.stderr,
-                    )
-                    return
-                state = worker_state(channel_port, worker_key)
-                if state == "ours":
-                    print(f"serve-dev: channel worker restarted {channel_url}")
-                    return
-                if state == "foreign":
-                    print(_PORT_TAKEN.format("channel", channel_port), file=sys.stderr)
-                    return
-                if time.monotonic() > notice:
-                    notice = _note_slow("channel worker (restart)", started)
-                time.sleep(0.15)
-
-        restart_channel_worker(
-            stop=lambda: _stop(channel_holder[0]),
-            clear_and_note=clear_and_note,
-            spawn=spawn,
-        )
-
-    def _start_restart() -> None:
-        if not claim_channel_restart(restarting, restart_lock):
-            print(
-                "serve-dev: restart already in progress; ignoring this one",
-                file=sys.stderr,
-            )
-            return
-
-        def _run() -> None:
-            try:
-                _respawn_channel()
-            finally:
-                time.sleep(0.2)
-                release_channel_restart(restarting, restart_lock)
+        def tick() -> None:
+            nonlocal notice
+            if (wanted := read_restart_request(root)) and wanted[0] not in heard:
+                heard.add(wanted[0])
+                write_restart_result(root, wanted[0], "started")
+            if time.monotonic() > notice:
+                notice = _note_slow("channel worker (restart)", started)
 
         try:
-            threading.Thread(
-                target=_run, name="serve-dev-restart-channel", daemon=True
-            ).start()
-        except Exception:
-            release_channel_restart(restarting, restart_lock)
-            raise
+            with Standby(worker_key) as standby:
+                with spawn_lock:
+                    if stopping.is_set():
+                        return "serve dev stops", {}
+                    new = channel_holder[1] = _spawn(
+                        channel_cmd,
+                        cwd=root,
+                        extra_env={**session_env, **standby.env},
+                        pass_fds=channel_fds,
+                    )
+                while (error := standby.heard()) is None:
+                    if new.poll() is not None:
+                        error = f"It ended with exit code {new.returncode}: look at the terminal"
+                        break
+                    if stopping.is_set():
+                        return "serve dev stops", {}
+                    tick()
+                ran = standby.files
+                if error:
+                    return error, ran
+                if fresh and not clear_shared_state():
+                    return not_cleared, ran
+                _stop(channel_holder[0])
+                with spawn_lock:
+                    channel_holder[:] = [new, None]
+                # Again: a call that was open in the old worker may have written.
+                if fresh and not clear_shared_state():
+                    print(f"serve-dev: {not_cleared}", file=sys.stderr, flush=True)
+                standby.go()
+            while not stopping.is_set():
+                if new.poll() is not None:
+                    return f"It ended with exit code {new.returncode}: look at the terminal", ran
+                state = worker_state(channel_port, worker_key)
+                if state == "ours":
+                    print(f"serve-dev: channel worker restarted {channel_url}", flush=True)
+                    return "", ran
+                if state == "foreign":
+                    return _PORT_TAKEN.format("channel", channel_port), ran
+                tick()
+                time.sleep(0.15)
+            return "serve dev stops", ran
+        finally:
+            if channel_holder[1] is not None:
+                _stop(channel_holder[1])
+                channel_holder[1] = None
+            if channel_alive():
+                restarting.clear()
 
-    def _poll_restart_requests(seen: str | None) -> None:
-        """A new token in the request file asks for a restart; ``seen`` is an old one."""
-        while not stopping.is_set():
-            time.sleep(0.2)
-            token = read_restart_request(root)
-            if token and token != seen:
-                seen = token
-                _start_restart()
+    def channel_alive() -> bool:
+        proc = channel_holder[0]
+        return proc is not None and proc.poll() is None
 
     stop.install()
     try:
@@ -1008,7 +1108,7 @@ def run(
         print(
             f"serve-dev: origin http://{browse_host(host)}:{port}  "
             f"ui {ui_url} (reload *.py)  "
-            f"channel {channel_url} (stable, pid {channel_holder[0].pid})  "
+            f"channel {channel_url} (new code when nothing is open, pid {channel_holder[0].pid})  "
             f"session {session}"
         )
         try:
@@ -1019,12 +1119,17 @@ def run(
                 "(pip install watchfiles)",
                 file=sys.stderr,
             )
-        threading.Thread(
-            target=_poll_restart_requests,
-            args=(read_restart_request(root),),  # a stale token is not a request
-            name="serve-dev-restart-poll",
-            daemon=True,
-        ).start()
+        keeper = ChannelKeeper(
+            gate=_gate,
+            roots=session_env[RELOAD_DIRS_ENV].split(os.pathsep),
+            ask=lambda: _ask_loaded(channel_port, worker_key),
+            alive=channel_alive,
+            swap=_swap_channel,
+            request=lambda: read_restart_request(root),
+            answer=lambda token, status: write_restart_result(root, token, status),
+            stopping=stopping,
+        )
+        threading.Thread(target=keeper.run, name="serve-dev-channel", daemon=True).start()
         write_pid(root)
         pid_written = True
         threading.Thread(
@@ -1034,12 +1139,11 @@ def run(
             daemon=True,
         ).start()
         uvicorn.run(
-            "ux_compose.cli.serve_dev:origin_asgi",
+            make_origin_asgi(hosts=hosts, gate=_gate),
             host=host,
             port=port,
-            factory=True,
-            reload=False,
             reset_contextvars=True,
+            timeout_graceful_shutdown=STOP_WAIT_S,
         )
         return 0
     except _Stopped:
@@ -1050,7 +1154,7 @@ def run(
             stopping.set()
         if pid_written:
             clear_pid(root)
-        _stop(ui_proc, channel_holder[0], css_watcher)
+        _stop(ui_proc, *channel_holder, css_watcher)
         handle = tunnel_holder[0]
         if handle is not None:
             handle.close()

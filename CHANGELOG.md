@@ -31,7 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
   `dependencies=[Depends(app.csrf_guard)]`. Put it on every POST route that acts
   for the visitor; a route without it has no such check.
-- PasswordField hides what is typed. "Reveal" shows what the visitor types next, until "Hide".
+- PasswordField and Login hide what is typed. Their "Reveal" and "Show" buttons are
+  gone until the browser can show the typed text without a request (ux-channel #363).
+  The password field of Login and the code field of Otp have no action of their own
+  any more: only the submit needs the value.
+- A call with arguments that the action does not take no longer uses up a Cap that
+  works one time.
+- OtpGate marks its input as a one-time code, so a refused code is not painted back.
 - What a visitor types into a kit form no longer ends up in the page address,
   the browser history or the access log. Chat, Combobox, Command, FilterBar,
   FormLayout, Login, Newsletter, Otp, SearchBar and TagsInput now have
@@ -167,6 +173,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interface. Dev mode shows error texts and trace pages, and anyone on the same
   Wi-Fi could open them. For a phone or a container, add `--host 0.0.0.0`.
   `serve prod` still listens on every interface.
+- A page opened as `http://localhost:8080` or by the machine's network address
+  works through `uxcompose serve dev` (#218). Channel refused every click there:
+  the origin did not pass the browser's `Host` on. It does now, for HTTP and
+  WebSocket.
+- **Breaking:** the `uxcompose serve dev` origin answers only under an IP
+  address, `localhost`, `*.localhost`, and the names given with `--host` and
+  `--tunnel`. Any other name is a 403 that says what to add: `--allow-host NAME`.
+- `uxcompose serve dev` delivers server push (`data-channel-push-topic`). The
+  origin waited for the end of the event stream, so no event arrived.
+- A worker behind `uxcompose serve dev` sees the address of a phone on the
+  network, not `127.0.0.1`, and never one that the client wrote in a header.
 - `uxcompose serve dev apps.pulse.server:app` starts from a folder without
   `routes/`. It exited with 1, because `serve dev` watched `./routes` too. It
   watches `.` with everything below it, so `routes/` is still covered.
@@ -175,6 +192,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A page takes a component like a tag: `div(Tasks())` shows it with the state of
+  the visitor who loads the page (#224). `Tasks().render()` in a page does the same; it
+  showed the start values, so a visitor's data looked deleted after a reload. A
+  component that the app does not know, the same one twice, or arguments that its
+  next update would lose raise with the line to write.
+  [Guide](docs/guides/UI.md#several-components-on-one-page)
 - Forms work when `ux-channel.js` did not load: `post_form(...)`, `act(...)` and all kit
   forms post to Channel with the Cap of the page. A refused form comes back on its page
   with the message, the error at its field and the typed text. See `HOST.md`, "Forms".
@@ -289,12 +312,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/blob/d9ecea3/CHANGELOG.md) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/0d7f674/CHANGELOG.md).
-  - ux-channel @ `d9ecea3`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
+- The first hour with a new app stops at the mistake, with one clear message:
+  - A file in `routes/` whose component is not named like the file is an error
+    that names the file and the expected class. The page was missing without a
+    word. `my_page.py` now takes `MyPage`; start the name of a file that is no
+    page with an underscore.
+  - A `render()` that can only return nothing is an error at the start.
+  - `build(base=...)` with a folder that does not exist raises.
+  - A misspelt name in `channel_settings` names the right one.
+  - `serve dev` and `serve prod` say so when the folder has no app or the port
+    is taken, before they print an address.
+- `create-app` writes a `.gitignore` (`.env`, the files of `serve dev`), and its
+  `requirements.txt` has the `[serve]` extra, which `serve dev` needs.
+- The install lines in the docs work in PowerShell too, and the first example
+  no longer turns the Channel off.
+- Sibling pins. **Breaking** where marked; the rest is in the changelogs of ux-channel ([CHANGELOG.md](https://github.com/bitplorer/ux-channel/blob/851f59a/CHANGELOG.md), newer entries in [changelog.d](https://github.com/bitplorer/ux-channel/tree/851f59a/changelog.d)) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/81516d8/CHANGELOG.md).
+  - ux-channel @ `851f59a`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
     **Security, breaking:** what an action sends is filtered (`morph_html_policy="strict"`, ux-channel #306): a patch loses `script`, `iframe`, `template` and the like, and `navigate` leaves the site only for a host in `navigate_allowed_hosts`. `channel_settings=` sets both. Every POST route of the Channel refuses a post from another site, in development too (ux-channel #300), and a form post without `X-Channel: 1` needs an allowed Origin (ux-channel #310). **Breaking:** a push is painted as for nobody, so `ctx.principal` is `None` in it, and `render` runs in a thread after an `async def` action (ux-channel #298).
-  - ux-behavior @ `0d7f674`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). **Security:** a Cap must name its action (#32).
-  - ux-dom @ `d600427` (#142: UTF-8 sources, `system()` removed), ux-motion @ `8873b6c` (#22: the player strips unsafe HTML from `html=` payloads).
+    **Security, breaking:** production refuses a secret that can be guessed, such as 32 equal letters (ux-channel #355), and `UX_CHANNEL_ENV` decides over `DEBUG` when it is set (ux-channel #361, ux-behavior #42); `serve dev` stays development. A second submit during the first one is sent, and typed text stays (ux-channel #346).
+    **Breaking:** `set_attr` with `False` removes the attribute, and on `aria-*`, `translate`, `autocomplete` and the like a boolean writes its word (ux-channel #311, #378); `/batch` takes its list only as `intents` (ux-channel #314); `ops` that are not a list are refused (ux-channel #357); a page read by an agent counts in its call budget (ux-channel #352). A cancelled request ends at once and its action is finished on its own (ux-channel #345), so FastAPI can close a database session from a dependency while a sync action still uses it: open the session inside the action. A `ContextVar` set in an action no longer reaches the caller of `async_dispatch`. **Security:** a WebSocket message has the limits of an HTTP body (ux-channel #326), and the trace and the recorder keep no Caps (ux-channel #325).
+    A refused value no longer uses up a Cap that works one time (ux-channel #367). Live updates go on after a lost connection (ux-channel #354). Field errors mark the form that was sent (ux-channel #364). For your own components: `<dialog open data-channel-modal>`, `data-channel-popover` and `data-channel-reveal` for a password (ux-channel #356, #363).
+  - ux-behavior @ `81516d8`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). `@action(once=True)`: each Cap for the action works one time (#41). **Breaking:** `dispatch()` raises `ValidationError` for arguments that do not fit, and an action can raise it with a message and fields; the visitor gets a failed Result with both, no morph to an `…-error` id that no page had (#43). **Breaking:** `RefState(shared=True)` lives in the Channel's state store, so every worker and `serve dev`'s page show one value and a restart keeps it; it takes text, numbers, lists and dicts, and a change in place is lost (#44). **Security:** a Cap must name its action (#32).
+  - ux-dom @ `334ed98` (#142: UTF-8 sources, `system()` removed). **Breaking:** `True` and `False` write the word on `aria-*`, `data-*`, `draggable`, `translate`, `autocomplete` and the like: `aria_expanded=False` renders `aria-expanded="false"`. Pass `None` to leave one out (#147, #149). New `dialog` tag (#151). **Security:** `str()` of a parsed tree escapes its text and values (#144).
+  - ux-motion @ `b190eea` (#22: the player strips unsafe HTML from `html=` payloads; #24: `set_attr` with `False` or `None` removes the attribute).
+- **Breaking:** an action refuses values with `raise ValidationError("Check the fields",
+  fields={"email": "Enter an email"})`, now also exported here. The form comes back one time with the
+  message, each error at its field and the typed text, with `ux-channel.js` and without. Login,
+  FormLayout, Otp, OtpGate, Newsletter, SignupForm and Coupon work this way: their `err*`, `error`
+  and `errors` fields and the `class_input_err`, `class_hint_err` and `class_alert*` strings are gone.
+  Style the errors with `class_form` and `aria-[invalid=true]:` in `class_input`. Before, the error of
+  Newsletter, OtpGate, SignupForm and Coupon stayed after a reload.
+- **Breaking:** `post_form` refuses a second action button. Without the script every button sent the
+  first one's action. Put the second action in its own `act(...)`.
 - `use_channel()` again with the same `channel_settings=` is no longer refused when ux-channel spells a value its own way, such as `{"cek": " Require "}`.
+- `uxcompose serve dev` gives your actions new code. After a save an action ran
+  its old code, and nothing said so. Now a new Channel worker takes over when
+  nothing is open, and the stored state stays. A call, a stream or an action
+  that is open is not ended: the terminal and the page say that clicks still
+  run the old code. Code that does not start leaves the old worker up, and the
+  page shows the error with its file and line.
+- `uxcompose serve restart-channel` keeps the stored state; `--fresh` clears
+  it. It reports success only when the new worker answers, and says why when it
+  does not start. It reported success before the worker was up.
+- The bar "waiting for ui worker" also appears when the page's code has an
+  error. The page waited for it only after the worker was back.
 
 ### Fixed
 

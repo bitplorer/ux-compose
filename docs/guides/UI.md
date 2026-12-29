@@ -20,7 +20,7 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | A visitor's own data: typed text, picks, lists of ids, a cart as one sku per piece | `MorphState` (per visitor; shows on a page load, survives a reload and a restart) |
 | Errors, dialog copy, search hits, scratch | `RefState` (per visitor, process-local; a page load paints its seed) |
 | Money, stock, anything with authority | Host DB; session holds only references (skus, order ids) |
-| One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)` |
+| One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)`. Text, numbers, lists and dicts; assign a new list, a change in place is lost |
 | Password, OTP code, any secret | not stored: read it from the action argument |
 | One-shot message | `notify(...)` |
 | Protected verb | `@action(caps=("…",))` |
@@ -40,6 +40,41 @@ print(app.dispatch("toggle.flip"))
 print(app.dispatch("tabs.select", tab="make"))
 ```
 
+## Several components on one page
+
+A page takes a component like a tag. Every visitor sees it with their own state,
+also after a reload (its `MorphState`; a `RefState` starts anew on a page load):
+
+```python
+from components.tasks import Tasks
+
+class Desk(Component):
+    id = "desk"
+
+    def render(self):
+        return div(h1("My desk"), Tasks(), id=self.id)
+```
+
+A class in a file under `routes/` belongs to the app by itself. One from
+elsewhere needs a line in `main()` of `app.py`, after `build()`. That gives it no
+page address:
+
+```python
+app.add(Tasks)
+```
+
+- **An action of `Tasks`** paints only `Tasks` again. An action of `Desk` paints
+  both, each as it is now.
+- **Two of the same kind** need two ids, since each id has its own state:
+  `class Work(Tasks): id = "work"`.
+- **Arguments** belong to that line too, as every update needs them:
+  `app.add(Tabs(items=[...]))`, and `Tabs()` in the page.
+- **A component without state and actions** needs none of this. Use it as often
+  as you like, with arguments: `Badge("new")`.
+- **Outside a page and an action**, in a script or a test, `Tasks()` shows its
+  start values. `app.behavior.get("tasks")` is the one that the app uses.
+
+A page that would get one of these wrong raises, and the error names the line to write.
 ---
 
 ## Contents

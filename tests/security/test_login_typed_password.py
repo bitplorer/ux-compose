@@ -1,4 +1,4 @@
-"""A typed Login password survives Show and Hide in that visitor's browser.
+"""A typed Login password survives a repaint in that visitor's browser.
 
 The server still paints ``value=""``. ``data-ux-keep-value`` asks
 ``ux-channel.js`` ``applyMorph`` to copy the live value back after
@@ -7,15 +7,12 @@ The server still paints ``value=""``. ``data-ux-keep-value`` asks
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
-from pathlib import Path
 
 import pytest
 import uvicorn
@@ -23,38 +20,13 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from websockets.sync.client import connect
 
+from tests.chrome import chrome_bin
 from ux_compose import App
 from ux_compose.components.login import Login
 from ux_compose.wire.caps import register_live_channel
 
 _EMAIL = "you@atelier.test"
 _PASSWORD = "password12"
-
-
-def _chrome_bin() -> str:
-    """Real Chrome at major 155 or newer.
-
-    ``scripts/chrome_floor.py`` is the same check CI runs. A missing
-    browser fails the test. ``UX_KEEP_VALUE_REQUIRE_BROWSER=1`` only
-    changes that failure message. The tests fail either way. They do
-    not skip.
-    """
-    found = shutil.which("google-chrome") or shutil.which("google-chrome-stable")
-    if not found:
-        required = os.environ.get("UX_KEEP_VALUE_REQUIRE_BROWSER") == "1"
-        prefix = "UX_KEEP_VALUE_REQUIRE_BROWSER=1 and " if required else ""
-        pytest.fail(f"{prefix}Chrome is not on PATH")
-    script = Path(__file__).resolve().parents[2] / "scripts" / "chrome_floor.py"
-    result = subprocess.run(
-        [sys.executable, str(script), found],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "Chrome is below 155").strip()
-        pytest.fail(detail)
-    return found
 
 
 def _free_port() -> int:
@@ -118,7 +90,7 @@ class _Chrome:
         self.profile = tempfile.mkdtemp(prefix="ux-login-")
         self.proc = subprocess.Popen(
             [
-                _chrome_bin(),
+                chrome_bin(),
                 "--headless=new",
                 "--disable-gpu",
                 "--no-sandbox",
@@ -250,18 +222,9 @@ def _sign_in_after(chrome: _Chrome, page: dict, steps: list[str]) -> str:
         """
     )
     for step in steps:
-        if step == "show":
-            _click_until(
-                chrome,
-                '[data-channel-action="login.toggle_password"]',
-                "document.querySelector('[data-channel-action=\"login.toggle_password\"]').textContent.includes('Hide')",
-            )
-        elif step == "hide":
-            _click_until(
-                chrome,
-                '[data-channel-action="login.toggle_password"]',
-                "document.querySelector('[data-channel-action=\"login.toggle_password\"]').textContent.includes('Show')",
-            )
+        if step == "email":  # its action paints the card again, with the email in it
+            chrome.evaluate("document.querySelector('#login-email').click()")
+            _wait(chrome, f"document.querySelector('#login-email').getAttribute('value') === {json.dumps(_EMAIL)}")
         elif step == "sign":
             # Nothing stores the password, so sign-in has to post the typed one.
             inst.signed_in_with = []
@@ -290,35 +253,46 @@ def _wait(chrome: _Chrome, predicate: str, timeout: float = 8):
     raise AssertionError(f"timed out. password={value!r}\n{text}")
 
 
-def _click_until(chrome: _Chrome, selector: str, predicate: str):
-    """Click until the page changes.
-
-    ux-channel.js drops a second click on the same control for 280ms.
-    Show then Hide is that pair, so one click can be ignored.
-    """
-    deadline = time.time() + 8
-    quoted = json.dumps(selector)
-    while time.time() < deadline:
-        chrome.evaluate(f"document.querySelector({quoted}).click()")
-        try:
-            _wait(chrome, predicate, timeout=0.4)
-            return
-        except AssertionError:
-            continue
-    _wait(chrome, predicate)
-
-
 def _assert_typed_password(page: dict, text: str) -> None:
     assert "You're in" in text
     signed = list(page["inst"].signed_in_with)
     assert signed == [_PASSWORD]
 
 
-def test_typed_password_survives_show_then_sign_in(chrome, login_origin):
-    text = _sign_in_after(chrome, login_origin, ["show", "sign"])
+def test_typed_password_survives_a_repaint_then_sign_in(chrome, login_origin):
+    text = _sign_in_after(chrome, login_origin, ["email", "sign"])
     _assert_typed_password(login_origin, text)
 
 
-def test_typed_password_survives_show_hide_then_sign_in(chrome, login_origin):
-    text = _sign_in_after(chrome, login_origin, ["show", "hide", "sign"])
-    _assert_typed_password(login_origin, text)
+def test_a_refused_sign_in_keeps_the_typed_text_and_the_focus(chrome, login_origin):
+    chrome.new_visitor()
+    chrome.goto(login_origin["origin"])
+    chrome.evaluate(
+        f"""
+        document.querySelector('#login-email').value = "nope";
+        const pw = document.querySelector('#login-password');
+        pw.value = {json.dumps(_PASSWORD)};
+        pw.focus();
+        """
+    )
+    # Enter: the browser itself clicks the submit button, which requestSubmit() does not.
+    key = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+    chrome.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": "\r", **key}, chrome.session)
+    chrome.call("Input.dispatchKeyEvent", {"type": "keyUp", **key}, chrome.session)
+    _wait(chrome, "document.getElementById('login.submit-email-refused') !== null")
+    seen = chrome.evaluate(
+        """({
+            error: document.getElementById("login.submit-email-refused").textContent.trim(),
+            invalid: document.querySelector("#login-email").getAttribute("aria-invalid"),
+            email: document.querySelector("#login-email").value,
+            password: document.querySelector("#login-password").value,
+            focus: document.activeElement.id,
+        })"""
+    )
+    assert seen == {
+        "error": "Enter a valid email address.",
+        "invalid": "true",
+        "email": "nope",
+        "password": _PASSWORD,
+        "focus": "login-password",
+    }

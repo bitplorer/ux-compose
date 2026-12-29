@@ -18,18 +18,52 @@ from __future__ import annotations
 import copy
 import functools
 import inspect
-from typing import Any, AsyncIterator
+import logging
+import weakref
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, AsyncIterator, Iterator
 
 from ux_behavior import (  # type: ignore
     Component as _BehaviorComponent,
     MorphState,
     RefState,
+    ValidationError,
     action,
 )
+from ux_behavior.action import ActionMethod
+from ux_behavior.fields import Field
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
 
 _DOM_TREE_NAMES = frozenset({"Component", "Tags", "dom_tag", "ReactiveComponent", "Fragment"})
+
+
+# The Behavior whose page or action runs here.
+_app: ContextVar[Any] = ContextVar("ux_compose_app", default=None)
+# Ids of the components in the tree that is painted here; None outside a paint.
+_painted: ContextVar[set[str] | None] = ContextVar("ux_compose_painted", default=None)
+
+
+@contextmanager
+def painting_for(behavior: Any) -> Iterator[None]:
+    """``Tasks()`` in here means the component that this Behavior registered."""
+    token = _app.set(behavior)
+    try:
+        yield
+    finally:
+        _app.reset(token)
+
+
+class _AsChild:
+    """``__iter__`` of an instance only: ux-dom takes an iterable as a child, and skips a class that is one."""
+
+    def __get__(self, inst: Any, owner: type) -> Any:
+        if inst is None:
+            raise AttributeError("__iter__")
+        from ux_compose.dom import html_child
+
+        return lambda: iter((html_child(inst.render(), sink=f"{owner.__name__}.render()"),))
 
 
 class Component(_BehaviorComponent):
@@ -67,6 +101,10 @@ class Component(_BehaviorComponent):
         # Auto-id when class body omitted id= (behavior base also does this)
         if "id" not in cls.__dict__ and not getattr(cls, "id", ""):
             cls.id = cls.__name__.lower()
+        # State or actions: its updates come from the instance that the app registered.
+        cls._ux_live = any(
+            isinstance(inspect.getattr_static(cls, name, None), (Field, ActionMethod)) for name in dir(cls)
+        )
         for base in cls.__mro__:
             if base is cls or base is Component or base is _BehaviorComponent or base is object:
                 continue
@@ -75,6 +113,18 @@ class Component(_BehaviorComponent):
                 raise TypeError(_mro_collision_msg(cls, base))
             if mod.startswith("ux_dom.dom") and base.__name__ in _DOM_TREE_NAMES:
                 raise TypeError(_mro_collision_msg(cls, base))
+
+    def __new__(cls, *args: Any, **kwargs: Any):
+        inst = super().__new__(cls)
+        if args or kwargs:
+            inst._ux_given = True
+        return inst
+
+    def bind_behavior(self, behavior: Any) -> None:
+        super().bind_behavior(behavior)
+        type(self)._ux_app = weakref.ref(behavior)
+
+    __iter__ = _AsChild()
 
     def control(self, action_name: str, **args) -> dict:
         """Progressive control attrs. Delegates to helpers.control."""
@@ -164,16 +214,71 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
                 setattr(self, attr, self._ux_kwargs.pop(slot))
 
 
+def _written_as(cls: type) -> tuple[str, str]:
+    """Name and file: one file can be imported under two module names, as two classes."""
+    codes = (getattr(getattr(v, "__ux_render__", v), "__code__", None) for v in vars(cls).values())
+    return cls.__qualname__, next((code.co_filename for code in codes if code), "")
+
+
+def _registered(inst: Any) -> Any:
+    """The app's instance for ``Tasks()`` in a page: that one has the visitor's state."""
+    cls, name = type(inst), type(inst).__name__
+    if not cls._ux_live or getattr(inst, "_behavior", None) is not None:
+        return inst
+    behavior = _app.get()
+    if behavior is None:
+        app = getattr(cls, "_ux_app", lambda: None)()
+        if app is not None and getattr(app, "_wire", None) is not None:
+            logging.getLogger("ux_compose").warning(
+                "%s() is painted outside a page and an action, so it shows its start values, not a visitor's", name
+            )
+        return inst
+    found = behavior.components().get(inst.id)
+    if found is None:
+        raise LookupError(f"{name} is not part of the app: write app.add({name}) after build()")
+    if _written_as(type(found)) != _written_as(cls):
+        raise LookupError(f"id {inst.id!r} of {name} belongs to another component, {type(found).__name__}: give {name} another id")
+    if "_ux_given" in vars(inst):
+        raise TypeError(
+            f"{name}(...) with arguments in a page: its next update would paint without them. "
+            f"Write app.add({name}(...)) after build() and {name}() in the page"
+        )
+    return found
+
+
+@contextmanager
+def _paint(inst: Any) -> Iterator[Any]:
+    """What an outermost ``render`` runs on, and the marks for the components in its tree."""
+    page = _painted.get()
+    ids = set() if page is None else page
+    if type(inst)._ux_live:
+        if inst.id in ids:
+            name = type(inst).__name__
+            raise ValueError(
+                f"{name} is on this page twice, with one id and one state. "
+                f"For a second one write: class Second{name}({name}): id = 'second_{inst.id}'"
+            )
+        ids.add(inst.id)
+    painted = _painted.set(ids)
+    try:
+        with painting_for(getattr(inst, "_behavior", None) or _app.get()):
+            yield _render_copy(inst)
+    except BaseException:
+        ids.discard(inst.id)  # a page may catch this and paint it again
+        raise
+    finally:
+        _painted.reset(painted)
+
+
 def _render_copy(inst):
     """What ``render`` writes on ``self`` belongs to that render.
 
     One instance serves every visitor, so anything left on it would show in the
     next visitor's page. A ``render`` called inside it shares its copy.
     """
-    if inst.__dict__.get("_ux_in_render"):
-        return inst
     inst = copy.copy(inst)
     inst._ux_in_render = True
+    inst._ux_reads = {}  # ux-behavior: one read of the store per paint, for all shared fields
     return inst
 
 
@@ -187,7 +292,10 @@ def _bind_render(fn):
 
         @functools.wraps(fn)
         def render(self):
-            return fn(_render_copy(self))
+            if self.__dict__.get("_ux_in_render"):
+                return fn(self)
+            with _paint(_registered(self)) as inst:
+                return fn(inst)
 
         render.__ux_render__ = fn
         return render
@@ -196,6 +304,8 @@ def _bind_render(fn):
     @functools.wraps(fn)
     def render(self, *args, **kwargs):
         d = self.__dict__
+        if not d.get("_ux_in_render") and (found := _registered(self)) is not self:
+            return found.render(*args, **kwargs)
         stored = d.get("_ux_kwargs")
         if stored is None and "_ux_args" not in d:
             # Hot path: nothing bound on this instance, so nothing to replay.
@@ -205,7 +315,10 @@ def _bind_render(fn):
                     from ux_compose.placeholder import render_missing
 
                     return render_missing(self, missing)
-            return fn(_render_copy(self), *args, **kwargs)
+            if d.get("_ux_in_render"):
+                return fn(self, *args, **kwargs)
+            with _paint(self) as inst:
+                return fn(inst, *args, **kwargs)
         if d.get("_ux_in_render"):
             # super().render(...) inside an outer render: pass through untouched.
             return fn(self, *args, **kwargs)
@@ -232,7 +345,8 @@ def _bind_render(fn):
                     from ux_compose.placeholder import render_missing
 
                     return render_missing(self, missing)
-        return fn(_render_copy(self), *args, **kwargs)
+        with _paint(self) as inst:
+            return fn(inst, *args, **kwargs)
 
     render.__ux_render__ = fn
     render.__ux_meta__ = meta
@@ -247,4 +361,4 @@ def _mro_collision_msg(cls: type, base: type) -> str:
     )
 
 
-__all__ = ["Component", "MorphState", "RefState", "action"]
+__all__ = ["Component", "MorphState", "RefState", "ValidationError", "action"]

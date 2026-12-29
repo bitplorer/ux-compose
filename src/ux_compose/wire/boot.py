@@ -17,13 +17,23 @@ is the include_router soft-fail. This module never does that.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import difflib
 import hashlib
 import hmac
+import json
 import os
-from typing import Any
+import weakref
+from collections.abc import Callable
+from contextlib import contextmanager
+from typing import Any, Iterator
 from urllib.parse import unquote
 
 from ux_compose import visitor
+from ux_compose.component import painting_for
+
+
+_channels: weakref.WeakSet[Any] = weakref.WeakSet()  # those of this process
 
 
 def _is_asgi_app(obj: Any) -> bool:
@@ -54,6 +64,21 @@ def _bridge(behavior: Any, channel: Any) -> None:
     from ux_compose.wire.caps import bridge_actions
 
     bridge_actions(behavior, channel)
+    _channels.add(channel)
+
+
+def count_actions() -> Callable[[], int]:
+    """From now on: how many actions run in this process, also when their request has ended.
+
+    The Channel counts them for ``max_in_flight``: an action keeps its slot until its end.
+    """
+    from ux_channel.security.bulkhead import install_bulkhead
+
+    slots = [
+        getattr(ch.registry, "_bulkhead", None) or install_bulkhead(ch.registry, max_in_flight=2**31 - 1)
+        for ch in _channels
+    ]
+    return lambda: sum(each.stats()["in_flight"] for each in slots)
 
 
 def visitor_key(channel: Any) -> bytes:
@@ -65,7 +90,7 @@ def visitor_key(channel: Any) -> bytes:
     return hmac.new(secret, b"ux-compose/visitor/v1", hashlib.sha256).digest()
 
 
-def _bind_visitors(channel: Any, asgi: Any) -> None:
+def _bind_visitors(channel: Any, asgi: Any, behavior: Any) -> None:
     """Caps run only for the visitor they were minted for.
 
     The Channel principal is the request's subject (``visitor.resolve``):
@@ -83,8 +108,10 @@ def _bind_visitors(channel: Any, asgi: Any) -> None:
     def principal(request: Any) -> Any:
         return principal_for(visitor.resolve(key, getattr(request, "scope", None) or {}))
 
-    def reading(subject: str | None) -> Any:
-        return reading_as(subject) if subject else no_visitor()
+    @contextmanager
+    def reading(subject: str | None) -> Iterator[None]:
+        with painting_for(behavior), reading_as(subject) if subject else no_visitor():
+            yield
 
     channel.registry.auth_resolver = principal
     if asgi is not None:
@@ -153,6 +180,13 @@ def attach_channel(
 
         if own := sorted(OWN_SETTINGS & settings.keys()):
             raise TypeError(f"channel_settings= does not take {', '.join(own)}")
+        known = [field.name for field in dataclasses.fields(ChannelConfig)]
+        for name in settings:
+            if name not in known:
+                near = difflib.get_close_matches(name, known, n=1)
+                raise TypeError(
+                    f"channel_settings= has no setting {name!r}" + (f"; did you mean {near[0]!r}?" if near else "")
+                )
         # Names only ChannelConfig has: attach() takes arguments of its own, such as region=.
         ChannelConfig.development(**settings)
 
@@ -175,7 +209,7 @@ def attach_channel(
         ch = getattr(behavior, "_wire", None)
         _bridge(behavior, ch)
         if ch is not None:
-            _bind_visitors(ch, asgi_app)
+            _bind_visitors(ch, asgi_app, behavior)
             _bind_form_page(ch, asgi_app)
         return ch
 
@@ -193,8 +227,11 @@ def attach_channel(
     ch = Channel.boot(config=config)
     _bind_wire(behavior, ch)
     _bridge(behavior, ch)
-    _bind_visitors(ch, None)
+    _bind_visitors(ch, None, behavior)
     return ch
+
+
+PAINT_S = 10.0  # shortcut: one limit for every app; a slower page needs its own form_page
 
 
 def _bind_form_page(channel: Any, asgi: Any) -> None:
@@ -208,9 +245,13 @@ def _bind_form_page(channel: Any, asgi: Any) -> None:
 
     async def form_page(request: Any, page: str, result: Any, typed: dict[str, Any]) -> Any:
         posted = await request.form()  # Starlette keeps it from the first read
+        try:
+            signed = json.loads(str(posted.get("_ux_args") or "{}"))
+        except ValueError:
+            signed = None  # no form of the page has it
         refused = visitor.Refused(
             action=str(posted.get("_ux_action") or ""),
-            args=str(posted.get("_ux_args") or ""),
+            args=signed,
             message=str(result.error.message),
             fields=result.error.fields or {},
             typed=typed,
@@ -243,8 +284,8 @@ def _bind_form_page(channel: Any, asgi: Any) -> None:
             elif message["type"] == "http.response.body":
                 body.extend(message.get("body", b""))
 
-        # shortcut: waits for the whole page; an app whose page never ends registers its own form_page.
-        await asgi(scope, receive, send)
+        async with asyncio.timeout(PAINT_S):  # a page that never ends
+            await asgi(scope, receive, send)
         if status < 300 and not refused.shown:
             return None
         response = Response(bytes(body), status)

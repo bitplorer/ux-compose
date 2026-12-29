@@ -12,9 +12,9 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.testclient import TestClient
 
+from tests.visitor_flow import readable
 from ux_compose import App, Component, MorphState, action, bind, control, div, input_, button, update_with
 from ux_compose.author import act, field, post_form
-from ux_compose.components.passwordfield import PasswordField
 from ux_dom.dom.src.htmltags import option, select, textarea
 
 EVIL = '<b>"x'
@@ -82,11 +82,22 @@ class Bag(Component):
         return update_with(self)
 
 
+class Secret(Component):
+    id = "secret"
+
+    def render(self):
+        return div(post_form(input_(type="password", name="word"), button("Save", type="submit", **bind(self.save))), id=self.id)
+
+    @action(caps=())
+    def save(self, word: str = ""):
+        return update_with(self)
+
+
 @pytest.fixture
 def site(monkeypatch):
     monkeypatch.setattr(Bag, "placed", 0)
     app = App.boot("Doors", strict_caps=True)
-    app.add(Bag, PasswordField)
+    app.add(Bag, Secret)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
     asgi.state.page = lambda: None
@@ -99,9 +110,9 @@ def site(monkeypatch):
     def plain():
         return HTMLResponse("<p>no form</p>", headers={"cache-control": "public, max-age=60"})
 
-    @asgi.get("/kit")
-    def kit():
-        return HTMLResponse(str(app.behavior.get("password").render()))
+    @asgi.get("/secret")
+    def secret():
+        return HTMLResponse(str(app.behavior.get("secret").render()))
 
     client = TestClient(asgi, follow_redirects=False, headers={"accept": "text/html"})
     client.asgi, client.app_ = asgi, app
@@ -140,10 +151,11 @@ def test_two_clicks_on_add_add_two(site):
 
 def test_a_refused_form_comes_back_with_the_error_and_the_typed_text(site):
     form = Forms(site.get("/shop?q=1").text).of("bag.send")
-    r = submit(site, form, note=EVIL, long=EVIL, size="b", gift="yes", pin="1234", code="999111")
+    r = submit(site, form, note=EVIL, long=EVIL, size="b", gift="yes", pin="31415926535897", code="27182818284590")
     assert r.status_code == 422 and "no-store" in r.headers["cache-control"]
     assert EVIL not in r.text
-    assert "1234" not in r.text and "999111" not in r.text
+    seen = readable(r.text)  # Caps are hex: a value inside one shows only when decoded
+    assert "args_hash" in seen and "31415926535897" not in seen and "27182818284590" not in seen
     again = Forms(r.text).of("bag.send")
     assert again["fields"]["note"] == EVIL
     assert 'aria-invalid="true"' in r.text and 'id="bag.send-note-refused"' in r.text
@@ -239,9 +251,9 @@ def test_pages_with_caps_are_not_stored(site):
 
 
 def test_a_password_is_never_painted_back(site):
-    form = Forms(site.get("/kit").text).of("password.set")
+    form = Forms(site.get("/secret").text).of("secret.save")
     form["fields"]["_ux_cap"] += "x"
-    r = submit(site, form, page="/kit", secret="hunter2-long")
+    r = submit(site, form, page="/secret", word="hunter2-long")
     assert r.status_code == 422 and 'role="alert"' in r.text and "hunter2" not in r.text
 
 

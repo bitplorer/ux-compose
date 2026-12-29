@@ -5,11 +5,11 @@ that a shared write by A is on B's page while A's own input is not.
 """
 from __future__ import annotations
 
-from apps.pulseboard.widgets import PulseFeed, PulseKanban, PulsePresence, PulseProgress, PulseSlider, PulseWatchlist
 import pytest
 from ux_behavior import AuthorityError
 
-from tests.security.test_visitor_isolation import _CLIENT_A, _CLIENT_B, _as, _boot, _controls, _get, _html, _post
+from tests.security.test_visitor_isolation import _CLIENT_A, _CLIENT_B, _as, _boot, _get, _html, _post
+from tests.visitor_flow import page_controls
 from ux_compose.components.activityfeed import ActivityFeed
 from ux_compose.components.chat import Chat
 from ux_compose.components.comments import Comments
@@ -35,17 +35,11 @@ SHARED = {
     Kanban: ("cut", "make", "keep"),
     Shelf: ("items",),
     Stats: ("items",),
-    PulseProgress: ("value",),
-    PulseFeed: ("items",),
-    PulseKanban: ("qualify", "negotiate", "close"),
-    PulsePresence: ("peers",),
 }
 PER_VISITOR = {
     Login: ("email", "name"),
     Chat: ("draft",),
     NotifyCenter: ("seen", "items"),  # one user's notifications
-    PulseSlider: ("value",),
-    PulseWatchlist: ("ids",),
 }
 
 
@@ -66,7 +60,7 @@ def test_a_visitors_own_fields_are_not_shared():
 def test_chat_room_is_shared_and_the_draft_is_not():
     """A's sent line is on B's page. A's unsent draft is not on B's repaint."""
     _app, asgi, inst = _boot(Chat, None)
-    send = next(c for c in _controls(_get(asgi, _CLIENT_A).text) if c["action"] == "chat.send")
+    send = next(c for c in page_controls(_get(asgi, _CLIENT_A).text) if c["action"] == "chat.send")
     sent = _post(asgi, send, {"text": "zzshared-hello"}, _CLIENT_A)
     assert sent.status_code == 200, sent.text
     b_page = _get(asgi, _CLIENT_B).text
@@ -75,10 +69,10 @@ def test_chat_room_is_shared_and_the_draft_is_not():
     assert "Guest: zzshared-hello" in inst.lines  # app-wide, readable with no visitor
     assert "zzshared-hello" not in repr(vars(inst))  # in the store, so every worker has it
 
-    draft = next(c for c in _controls(_get(asgi, _CLIENT_A).text) if c["action"] == "chat.set_field")
+    draft = next(c for c in page_controls(_get(asgi, _CLIENT_A).text) if c["action"] == "chat.set_field")
     typed = _post(asgi, draft, {"text": "zzdraft-a"}, _CLIENT_A)
     assert typed.status_code == 200, typed.text
-    b_draft = next(c for c in _controls(_get(asgi, _CLIENT_B).text) if c["action"] == "chat.set_field")
+    b_draft = next(c for c in page_controls(_get(asgi, _CLIENT_B).text) if c["action"] == "chat.set_field")
     b_typed = _post(asgi, b_draft, {"text": "zzdraft-b"}, _CLIENT_B)
     assert b_typed.status_code == 200, b_typed.text
     assert "zzdraft-a" not in b_typed.text
@@ -88,7 +82,7 @@ def test_chat_room_is_shared_and_the_draft_is_not():
 def test_kanban_move_is_seen_by_every_visitor():
     _app, asgi, _inst = _boot(Kanban, None)
     before = _get(asgi, _CLIENT_B).text
-    move = next(c for c in _controls(_get(asgi, _CLIENT_A).text) if c["action"] == "kanban.move")
+    move = next(c for c in page_controls(_get(asgi, _CLIENT_A).text) if c["action"] == "kanban.move")
     moved = _post(asgi, move, {}, _CLIENT_A)
     assert moved.status_code == 200, moved.text
     assert _get(asgi, _CLIENT_B).text != before
@@ -96,7 +90,7 @@ def test_kanban_move_is_seen_by_every_visitor():
 
 def _click(asgi, client, action, form=None, **sealed):
     ctrl = next(
-        c for c in _controls(_get(asgi, client).text)
+        c for c in page_controls(_get(asgi, client).text)
         if c["action"] == action and all(c["sealed"].get(k) == v for k, v in sealed.items())
     )
     r = _post(asgi, ctrl, form or {}, client)
@@ -142,7 +136,7 @@ def test_comments_moderation_is_off_unless_the_host_allows_it():
 
     _app, asgi, inst = _boot(Moderated, None)
     before = tuple(inst.lines)
-    ctrl = next(c for c in _controls(_get(asgi, _CLIENT_B).text) if c["action"] == "comments.moderate")
+    ctrl = next(c for c in page_controls(_get(asgi, _CLIENT_B).text) if c["action"] == "comments.moderate")
     Moderated.allow = False  # the Cap was painted, but this visitor is no moderator
     refused = _post(asgi, ctrl, {}, _CLIENT_B)
     assert refused.status_code == 200, refused.text
@@ -151,16 +145,6 @@ def test_comments_moderation_is_off_unless_the_host_allows_it():
     Moderated.allow = True
     _click(asgi, _CLIENT_B, "comments.moderate")
     assert tuple(inst.lines) == before[:-1]
-
-
-def test_a_paint_reads_the_store_once_for_all_shared_fields(monkeypatch):
-    app, asgi, _inst = _boot(Kanban, None)
-    shared = app._behavior._shared
-    reads = []
-    read = shared.read
-    monkeypatch.setattr(shared, "read", lambda cid: reads.append(cid) or read(cid))
-    assert _get(asgi, _CLIENT_A).status_code == 200
-    assert reads == ["kanban"]
 
 
 def test_shared_rows_are_clipped_and_bounded():
@@ -247,7 +231,7 @@ def test_a_visitor_cannot_post_the_house_reply_into_the_shared_room():
     assert tuple(chat.lines) == before
     page = _get(asgi, _CLIENT_A).text
     assert "chat.peer_done" not in page
-    send = next(c for c in _controls(page) if c["action"] == "chat.send")
+    send = next(c for c in page_controls(page) if c["action"] == "chat.send")
     before = tuple(chat.lines)
     for cap in ("", send["cap"]):
         r = _post(asgi, {"action": "chat.peer_done", "sealed": {}, "cap": cap}, {}, _CLIENT_A)

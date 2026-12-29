@@ -19,6 +19,7 @@ import copy
 import functools
 import inspect
 import logging
+import re
 import weakref
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -75,7 +76,9 @@ class Component(_BehaviorComponent):
     - RefState fields: silent memory
     - render() → ux-dom tree. Prefer tags::
 
-          return div(h1(f"{self.count}"), id=self.id)
+          return div(h1(self.count))
+
+      The outer tag gets ``id=self.id``, unless a tag in it has that id: an update replaces that one.
 
     - @action(caps=...) methods return None | list[Op] | Result
     - control() via helpers for progressive attrs
@@ -283,6 +286,20 @@ def _render_copy(inst):
     return inst
 
 
+def _with_id(inst: Any, node: Any) -> Any:
+    """An update finds a component by its id, so the outer tag gets it if the author gave it to none."""
+    if type(inst)._ux_live and isinstance(node, _dom_tag) and type(node).__name__ != "html":
+        if "id" not in node.attributes and not _has_id(node, str(inst.id)):
+            node["id"] = inst.id
+    return node
+
+
+def _has_id(node: Any, cid: str) -> bool:
+    if hasattr(node, "attributes"):
+        return node.attributes.get("id") == cid or any(_has_id(child, cid) for child in node.children)
+    return re.search(rf"""\bid=["']?{re.escape(cid)}["'\s>]""", str(node)) is not None  # markup as text
+
+
 def _bind_render(fn):
     """Wrap a subclass ``render`` so stored params replay once and gaps become placeholders.
 
@@ -296,7 +313,7 @@ def _bind_render(fn):
             if self.__dict__.get("_ux_in_render"):
                 return fn(self)
             with _paint(_registered(self)) as inst:
-                return fn(inst)
+                return _with_id(inst, fn(inst))
 
         render.__ux_render__ = fn
         return render
@@ -319,7 +336,7 @@ def _bind_render(fn):
             if d.get("_ux_in_render"):
                 return fn(self, *args, **kwargs)
             with _paint(self) as inst:
-                return fn(inst, *args, **kwargs)
+                return _with_id(inst, fn(inst, *args, **kwargs))
         if d.get("_ux_in_render"):
             # super().render(...) inside an outer render: pass through untouched.
             return fn(self, *args, **kwargs)
@@ -347,7 +364,7 @@ def _bind_render(fn):
 
                     return render_missing(self, missing)
         with _paint(self) as inst:
-            return fn(inst, *args, **kwargs)
+            return _with_id(inst, fn(inst, *args, **kwargs))
 
     render.__ux_render__ = fn
     render.__ux_meta__ = meta

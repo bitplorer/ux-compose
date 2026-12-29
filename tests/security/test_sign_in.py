@@ -1,9 +1,11 @@
 """sign_in / sign_out: one place that says who the visitor is, for the page, the Caps and the tickets."""
 from __future__ import annotations
 
+import copy
 import logging
 import re
 import threading
+import time
 
 import pytest
 from fastapi import Depends, WebSocket
@@ -280,7 +282,7 @@ def test_nothing_the_server_keeps_or_sends_opens_the_sign_in(desk, caplog):
     with caplog.at_level(logging.DEBUG):
         signed_in = _click(asgi, cookie, "enter")
         _c, page = visit(asgi, signed_in)
-    secret = signed_in.split("=", 1)[1].split(".")[0].removeprefix("in:")
+    secret = signed_in.split("=", 1)[1].split(".")[1]
     assert len(secret) >= 40
     for place in (page, repr(vars(app._channel.state)), caplog.text):
         assert secret not in place
@@ -509,7 +511,7 @@ def work(monkeypatch):
 def test_of_many_sign_ins_the_newest_counts_and_three_are_checked(desk, work):
     _app, asgi, _inst = desk
     sign_ins = next(m.kwargs["sign_ins"] for m in asgi.user_middleware if "sign_ins" in m.kwargs)
-    opened = [sign_ins.open(user, 1000) for user in range(1, 101)]
+    opened = [sign_ins.open(user, 1000, time.time()) for user in range(1, 101)]
     many = [f"{_own_name(subject)}={value}" for subject, value in opened]
     planted = [f"{name}=in:x.y" for name in _planted(100)]
     work.update(read=0, sign=0, user=0)
@@ -640,7 +642,7 @@ def test_a_sign_out_the_store_refuses_leaves_the_visitor_signed_in(desk, monkeyp
     cookie, _ = visit(asgi)
     signed_in = _click(asgi, cookie, "enter")
     with monkeypatch.context() as away:
-        away.setattr(app._channel.state, "delete", _broken)
+        away.setattr(app._channel.state, "change", _broken)
         r = browser_post(asgi, signed_in, "desk.leave")
         assert not r.json()["ok"] and "set-cookie" not in r.headers
     assert "user=7" in visit(asgi, signed_in)[1]
@@ -676,15 +678,10 @@ class _Store:
         value, end = self.rows.get(key, (None, 0))
         return value if end > self.clock.now else None
 
-    def set(self, key, value, *, ttl_s):
-        self.rows[key] = (value, self.clock.now + ttl_s)
-
     def change(self, key, mutate, *, ttl_s):
-        value = mutate(self.get(key))
-        self.set(key, value, ttl_s=ttl_s(value))
-
-    def delete(self, key):
-        self.rows.pop(key, None)
+        value = mutate(copy.deepcopy(self.get(key)))
+        self.rows[key] = (value, self.clock.now + ttl_s(value))
+        return copy.deepcopy(value)
 
 
 @pytest.fixture
@@ -700,7 +697,7 @@ def _records(clock, idle_s):
 
 def test_a_sign_in_ends_without_a_visit(clock):
     records = _records(clock, idle_s=100)
-    subject, _value = records.open("ann", 1000)
+    subject, _value = records.open("ann", 1000, clock.now)
     for _ in range(5):
         clock.now += 80
         assert records.user(subject) == "ann"
@@ -711,7 +708,7 @@ def test_a_sign_in_ends_without_a_visit(clock):
 @pytest.mark.parametrize("idle_s", [0, 100])
 def test_a_sign_in_ends_at_the_latest_after_its_days(clock, idle_s):
     records = _records(clock, idle_s)
-    subject, _value = records.open("ann", 1000)
+    subject, _value = records.open("ann", 1000, clock.now)
     for _ in range(12):
         clock.now += 80
         assert records.user(subject) == "ann"
@@ -721,11 +718,12 @@ def test_a_sign_in_ends_at_the_latest_after_its_days(clock, idle_s):
 
 def test_a_visit_at_the_moment_of_the_sign_out_does_not_bring_it_back(clock, monkeypatch):
     records = _records(clock, idle_s=100)
-    subject, _value = records.open("ann", 1000)
+    subject, _value = records.open("ann", 1000, clock.now)
     clock.now += 80
     real = records.store.change
 
     def change(*args, **kw):
+        monkeypatch.setattr(records.store, "change", real)
         records.forget(subject)
         return real(*args, **kw)
 

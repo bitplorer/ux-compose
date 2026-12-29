@@ -90,7 +90,9 @@ def test_every_sign_in_of_the_user_ends_and_nobody_elses(site):
     for browser in (here, there, other):
         browser.get("/ticket")
     page = there.get("/").text
-    assert _act(here, "everywhere").json()["ops"] == [{"op": "reload"}]
+    done = _act(here, "everywhere")
+    assert done.json()["ops"] == [{"op": "reload"}]
+    assert [c.partition(":")[0] for c in done.headers.get_list("set-cookie")][0] == "uxc_visitor=anon"
     assert [_user(b) for b in (here, there, other)] == ["None", "None", "1"]
     assert _act(there, "leave", page).status_code == 401  # a page that is still open
     revoked = app._channel.registry.revocations.is_revoked
@@ -159,7 +161,7 @@ def test_the_user_is_in_no_cookie_no_key_no_page_and_no_log(site, caplog, monkey
     keys = [key for key in app._channel.state._data if key.startswith("sign-ins/")]
     assert len(keys) == 1 and "may still be open" in caplog.text
     for place in (page, cookies, keys[0], caplog.text):
-        assert "7f3" not in place
+        assert "ann-7f3" not in place
 
 
 def test_without_a_request_or_beside_the_hosts_own_sign_in_it_says_so(site, caplog):

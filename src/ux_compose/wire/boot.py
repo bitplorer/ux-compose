@@ -70,7 +70,6 @@ def _bridge(behavior: Any, channel: Any) -> None:
 
 def count_actions() -> Callable[[], int]:
     """From now on: how many actions run in this process, also when their request has ended.
-
     """
     channels = list(_channels)
     return lambda: sum(ch.registry.actions_running() for ch in channels)

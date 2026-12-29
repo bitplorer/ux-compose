@@ -258,7 +258,8 @@ yourself if Python changed.
 2. Copy `document.title` from the new document if present.
 3. If `ux-channel.js` is on the page, `uxChannel.applyResult` paints each
    outermost `[id]` that both documents have. Only that paint keeps JavaScript
-   widgets and open dialogs working. What stands outside of every `[id]` keeps
+   widgets and open dialogs working, and with `keepTyped` the fields that the
+   visitor has changed. What stands outside of every `[id]` keeps
    its old text until the page is loaded again. No such id, HTML that Channel
    would change (an `onclick`), or a paint that fails: throw, and hard reload.
    A part of an `svg` whose `svg` has no id is replaced as in step 5.

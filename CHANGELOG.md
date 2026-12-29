@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Breaking:** the kit Login signs a visitor in for the whole app, and out
+  again. Before, it only remembered on the server that this visitor had filled
+  it in: the app did not know the user, and "Sign out" left the visitor's id,
+  buttons and open connections as they were. `Login.authenticate` now refuses
+  everyone until you write it, `Accept` takes the user's id, and `authed`,
+  `set_field` and `Reject(blocked=...)` are gone. Its card works without the script.
 - A page with Caps goes out with `Cache-Control: private, no-store`, so a shared
   cache cannot give one visitor the Caps of another.
 - `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
@@ -192,6 +198,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `sign_in(user_id)`, `sign_out()` and `current_user()`: who is signed in, for the
+  page, the action, the buttons and the tickets at once. [Guide](docs/guides/SIGN_IN.md)
+  with a users table, password hashing and a limit on wrong passwords.
+- `go(href)` of ux-behavior reaches the browser: an action can return it to load
+  another page.
 - A page takes a component like a tag: `div(Tasks())` shows it with the state of
   the visitor who loads the page (#224). `Tasks().render()` in a page does the same; it
   showed the start values, so a visitor's data looked deleted after a reload. A

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import importlib
 import re
-from contextlib import nullcontext, suppress
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -85,7 +85,8 @@ def _click(asgi, cookie, action, sealed=None, form=None):
     """Type *form* into this visitor's own page, then fire *action* as the browser does."""
     cookie, html = visitor_flow.visit(asgi, cookie)
     r = visitor_flow.post(asgi, cookie, visitor_flow.browser_intent(html, action, sealed, form))
-    assert r.status_code == 200 and r.json()["ok"] is True, (action, r.text[:300])
+    stored = r.json()["ok"] or action == "login.submit"  # it stores the text and refuses it
+    assert stored, (action, r.text[:300])
     return cookie
 
 
@@ -136,9 +137,9 @@ CASES = [
     (Wizard, [("wizard.next", {}, {"name": "Zzada"})], "Hello Zzada"),
     (Wizard, [("wizard.next", {}, {"name": "Zzada"}), ("wizard.choose", {"piece": "wool"}, {})], "Zzada · wool"),
     (CheckoutFlow, [("checkout.next", {}, {"name": "Zzada"})], "Hello Zzada"),
-    (Login, [("login.set_field", {"field": "email"}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
+    (Login, [("login.submit", {}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
     (Login, [("login.set_mode", {"mode": "signup"}, {}),
-             ("login.set_field", {"field": "name"}, {"name": "Zzname"})], 'value="Zzname"'),
+             ("login.submit", {}, {"name": "Zzname"})], 'value="Zzname"'),
     (SearchBar, [("searchbar.set_field", {}, {"q": "zzq"})], 'value="zzq"'),
     (FilterBar, [("filterbar.set_field", {}, {"q": "zzq"})], 'value="zzq"'),
     (Newsletter, [("newsletter.set_field", {}, {"email": "zz@x.test"})], 'value="zz@x.test"'),
@@ -234,8 +235,8 @@ TYPED_CASES = [
     (Coupon, (), "coupon.check", {}, "code", 64),
     (Wizard, (), "wizard.next", {}, "name", 200),
     (CheckoutFlow, (), "checkout.next", {}, "name", 200),
-    (Login, (), "login.set_field", {"field": "email"}, "email", 255),
-    (Login, (("login.set_mode", {"mode": "signup"}),), "login.set_field", {"field": "name"}, "name", 200),
+    (Login, (), "login.submit", {}, "email", 255),
+    (Login, (("login.set_mode", {"mode": "signup"}),), "login.submit", {}, "name", 200),
     (LimitedNote, (), "limited.type", {}, "text", 500),
     (Autosave, (), "autosave.type", {}, "text", 2000),
     (InlineEdit, (("inline.edit", {}),), "inline.save", {}, "text", 200),
@@ -267,11 +268,22 @@ def test_tags_are_bounded_in_count():
     assert len(inst.tags) == TagsInput.MAX_TAGS == 20
 
 
+class _Gate(Login):
+    """Only an address the form accepts gets as far as ``authenticate``."""
+
+    id = "login"
+    asked = False
+
+    def authenticate(self, **_given):
+        self.asked = True
+        return self.Reject("no")
+
+
 @pytest.mark.parametrize(
     "component,stage,action,extra,accepted",
     [(Newsletter, ("newsletter.set_field", {}), "newsletter.subscribe", {}, "done"),
      (SignupForm, ("signup.submit", {}), "signup.submit", {}, "ok"),
-     (Login, ("login.set_field", {"field": "email"}), "login.submit", {"password": "password12"}, "authed")],
+     (_Gate, ("login.submit", {}), "login.submit", {"password": "password12"}, "asked")],
     ids=["newsletter", "signup", "login"],
 )
 @pytest.mark.parametrize(
@@ -292,9 +304,9 @@ def test_an_over_long_email_is_refused_not_cut_down(component, stage, action, ex
     app.add(component)
     inst = app.behavior.get(component.id)
     if not posted:
-        with suppress(ValidationError):  # SignupForm stores and refuses in one action
+        with suppress(ValidationError):  # SignupForm and Login store and refuse in one action
             app.dispatch(stage[0], email=email, **stage[1])
-    with nullcontext() if ok else pytest.raises(ValidationError):
+    with suppress(ValidationError) if ok else pytest.raises(ValidationError):  # _Gate refuses a good one too
         app.dispatch(action, **({"email": email} if posted else {}), **extra)
     assert bool(getattr(inst, accepted)) is ok
 

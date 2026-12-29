@@ -23,7 +23,16 @@ from ux_behavior.validate import bind_action_args
 
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
-from ux_compose.visitor import _ANON, Refused, current_page, current_peer, current_subject, showing
+from ux_compose.visitor import (
+    _ANON,
+    Refused,
+    UserId,
+    current_page,
+    current_peer,
+    current_subject,
+    current_user,
+    showing,
+)
 
 _PROCESS_CHANNEL: Any = None
 _LIVE: ContextVar[Any] = ContextVar("ux_compose_live_channel", default=None)
@@ -185,15 +194,19 @@ def mint_cap(
     return mint(action, dict(args or {}), **kwargs)
 
 
-def principal_for(subject: Optional[str]) -> Any:
+def principal_for(subject: Optional[str], user: Optional[UserId] = None) -> Any:
     """The Channel principal of a visitor, or None without one.
 
+    The id is one sign-in; the ``user_id`` claim says whose, for the audit log.
     An anonymous visitor is a ``guest``: every page opened without a cookie
     gives a new id, so Channel must not give each id a rate limit of its own.
     """
     from ux_channel import Principal  # Isolation: only wire/
 
-    return Principal(id=subject, guest=subject.startswith(_ANON)) if subject else None
+    if not subject:
+        return None
+    claims = {} if user is None else {"user_id": user}
+    return Principal(id=subject, guest=subject.startswith(_ANON), claims=claims)
 
 
 def _visitor() -> dict:
@@ -207,7 +220,7 @@ def _visitor() -> dict:
 
     peer = current_peer()
     return {
-        "principal": principal_for(current_subject()),
+        "principal": principal_for(current_subject(), current_user()),
         "client": client_ip_from_scope({"client": peer}) if peer else None,
     }
 
@@ -278,6 +291,9 @@ def ops_to_wire(ops: Any) -> list[dict]:
                     "level": str(payload.get("level", "info")),
                 }
             )
+        elif fq == "nav.push":
+            href = str(payload.get("href") or "")
+            out.append({"op": "navigate", "href": href} if href else {"op": "reload"})
         elif name == "play" or ns == "transition":
             out.append({"op": "transition.play", "plan": _wire_plan(payload.get("plan", payload))})
         else:

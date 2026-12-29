@@ -148,7 +148,7 @@ def why_not(exc: BaseException, code: LoadedCode) -> str:
     return line
 
 
-def load_worker(load: Callable[[], Any]) -> Any:
+def load_worker(load: Callable[[], Any], records: Any = None) -> Any:
     """In the worker: load the app, wait until origin gives the port, report the files."""
     code = LoadedCode(os.environ.get(RELOAD_DIRS_ENV, ".").split(os.pathsep))
     sys.addaudithook(code.hook)
@@ -156,12 +156,18 @@ def load_worker(load: Callable[[], Any]) -> Any:
         app = load()
         code.report()
     except (Exception, SystemExit) as exc:
-        traceback.print_exc()
+        if records is None:
+            traceback.print_exc()
+        else:
+            records.failed(exc)
         _tell_origin(why_not(exc, code), code)
         raise SystemExit(1) from None
-    from ux_compose.wire.boot import count_actions
+    from ux_compose.wire.boot import count_actions, watch_actions
 
     actions = count_actions()
+    if records is not None:
+        watch_actions(records.tell)
+        records.loaded()
     proof = origin_proof(os.environ[WORKER_KEY_ENV]).encode()
     _tell_origin("", code)
     # Origin asks several times a second: that is not the author's traffic.

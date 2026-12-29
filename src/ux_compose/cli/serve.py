@@ -45,7 +45,7 @@ def _serve_help() -> None:
     print("")
     print("  uxcompose serve dev  [app:asgi] [--host 127.0.0.1] [--port 8080]")
     print("                      [--reload-dir PATH ...] [--tunnel none|ngrok|cloudflare]")
-    print("                      [--allow-host NAME ...]")
+    print("                      [--allow-host NAME ...] [--log quiet|info|debug]")
     print("  uxcompose serve prod [app:asgi] [--host 0.0.0.0] [--port 8080]")
     print("  uxcompose serve restart-channel [--fresh]")
     print("")
@@ -112,6 +112,12 @@ def main(argv: list[str]) -> int:
             default=[],
             metavar="NAME",
             help="also answer for this host name (repeatable); IP addresses, localhost, --host and --tunnel need none",
+        )
+        p.add_argument(
+            "--log",
+            choices=("quiet", "info", "debug"),
+            default="info",
+            help="quiet: errors and warnings; info: also each request and action; debug: also the whole tracebacks",
         )
         p.add_argument("--health-path", default="/")
         p.add_argument("--health-timeout", type=float, default=30.0)
@@ -201,6 +207,7 @@ def main(argv: list[str]) -> int:
             health_path=health_path,
             health_timeout=health_timeout,
             allow_hosts=args.allow_host,
+            log=args.log,
         )
 
     from ux_compose.doctor import secret_readiness

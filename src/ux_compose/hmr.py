@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import importlib
 import os
+from importlib.resources import files
 from typing import Any, Callable
 
 HMR_PATH = "/__uxcompose/hmr"
@@ -42,7 +43,7 @@ CLIENT_JS = r"""
   window.__UXCOMPOSE_HMR__ = true;
 
   function wsUrl() {
-    var u = new URL("__uxcompose/hmr", location.href);
+    var u = new URL("/__uxcompose/hmr", location.href);
     u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     return u.toString();
   }
@@ -56,7 +57,7 @@ CLIENT_JS = r"""
   var away = "";
   var awayTimer = null;
   function showBar() {
-    var msg = note || away;
+    var msg = window.__UXCOMPOSE_SCREEN__.loadFails() ? "" : note || away;  // the screen says more
     var el = document.getElementById("uxcompose-hmr-fail");
     if (!msg) {
       if (el) el.parentNode.removeChild(el);
@@ -93,12 +94,32 @@ CLIENT_JS = r"""
     var opened = isReconnect;
     try { ws = new WebSocket(new URL("/__uxcompose/note", wsUrl()).toString()); }
     catch (e) { return; }
-    ws.onopen = function () { opened = true; note = ""; showBar(); };
-    ws.onmessage = function (ev) { note = String(ev.data); showBar(); };
+    ws.onopen = function () { opened = true; note = ""; showBar(); tellErrors(ws); };
+    ws.onmessage = function (ev) {
+      var said = JSON.parse(ev.data);
+      note = said.note;
+      window.__UXCOMPOSE_SCREEN__.problems(said.problems);
+      showBar();
+    };
     ws.onclose = function () {  // never opened: this page does not come through serve dev
       if (opened) setTimeout(function () { watchNote(true); }, 1000);
     };
   }
+
+  // Errors of this page's JavaScript go to the terminal.
+  var errors = [];
+  var errorsTo = null;
+  function tellErrors(ws) {
+    errorsTo = ws || errorsTo;
+    while (errors.length && errorsTo && errorsTo.readyState === 1) errorsTo.send(errors.shift());
+  }
+  function onError(text, file, line) {
+    if (errors.length > 20) return;
+    errors.push(String(text).slice(0, 300) + (file ? " (" + String(file).split("?")[0].slice(-120) + ":" + line + ")" : ""));
+    tellErrors();
+  }
+  window.addEventListener("error", function (ev) { if (ev.message) onError(ev.message, ev.filename, ev.lineno); });
+  window.addEventListener("unhandledrejection", function (ev) { onError("Unhandled: " + ev.reason); });
 
   function snapshotUi() {
     var a = document.activeElement;
@@ -198,7 +219,9 @@ CLIENT_JS = r"""
     var tick = function () {
       fetch(location.href, { cache: "no-store", credentials: "same-origin" })
         .then(function (r) {
-          if (r.ok) { workerBack(); onReady(); }
+          if (r.ok) { workerBack(); window.__UXCOMPOSE_SCREEN__.pageFailed(false); onReady(); }
+          // The new code runs and this page fails: the next save asks again, not a timer.
+          else if (r.status === 500) { workerBack(); window.__UXCOMPOSE_SCREEN__.pageFailed(true); }
           else retry();
         })
         .catch(retry);
@@ -281,7 +304,8 @@ CLIENT_JS = r"""
 
 def client_script_tag() -> str:
     """HTML tag that boots the live-reload client. Prefer attach_hmr."""
-    return f'<script {HMR_ATTR.decode("ascii")}>\n{CLIENT_JS}\n</script>'
+    screen = files("ux_compose").joinpath("dev_screen.js").read_text(encoding="utf-8")
+    return f'<script {HMR_ATTR.decode("ascii")}>\n{screen}\n{CLIENT_JS}\n</script>'
 
 
 def stamp_script_nonce(script: bytes, nonce: str) -> bytes:

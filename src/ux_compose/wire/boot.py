@@ -75,6 +75,35 @@ def count_actions() -> Callable[[], int]:
     return lambda: sum(ch.registry.actions_running() for ch in channels)
 
 
+def watch_actions(tell: Callable[..., None]) -> None:
+    """From now on ``tell`` hears what each action did: its name, result and time, and what it painted."""
+
+    def after(intent: Any, result: Any) -> Any:
+        painted = [str(op.get("target")) for op in result.ops if op.get("op") in ("morph", "swap")]
+        error = result.error
+        tell(
+            "action",
+            name=intent.action,
+            ok=result.ok,
+            code=str(error.code) if error else "",
+            message=str(error.message) if error else "",
+            ms=float(result.meta.get("duration_ms") or 0),
+            painted=painted,
+        )
+        return result
+
+    for channel in _channels:
+        channel.registry.after(after)
+
+
+def hide_tokens(text: str) -> str:
+    """``text`` without signed tokens, such as a Cap."""
+    # shortcut: a private name of ux-channel; it needs a public one before this lands
+    from ux_channel.devtools.trace import _SIGNED
+
+    return _SIGNED.sub("***", text)
+
+
 def visitor_key(channel: Any) -> bytes:
     """Visitor-cookie signing key, derived from the Channel secret.
 

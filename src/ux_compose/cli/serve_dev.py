@@ -56,6 +56,7 @@ import hmac
 import http.client
 import ipaddress
 import json
+import logging
 import os
 import re
 import secrets
@@ -65,10 +66,10 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from ux_compose.cli.serve_channel import (
     LOADED_PATH,
@@ -77,11 +78,13 @@ from ux_compose.cli.serve_channel import (
     WORKER_KEY_ENV,
     ChannelKeeper,
     Gate,
+    LoadedCode,
     Standby,
     load_worker,
     note_for,
     origin_proof,
 )
+from ux_compose.cli.serve_report import Reports, a_browser_left, watch, watched
 from ux_compose.cli.serve_restart import (
     clear_pid,
     clear_restart_files,
@@ -89,6 +92,7 @@ from ux_compose.cli.serve_restart import (
     write_pid,
     write_restart_result,
 )
+from ux_compose.hmr import client_script_tag, insert_hmr_client, stamp_script_nonce
 from ux_compose.cli.serve_state import (
     REDIS_URL_ENV,
     STATE_STORE_ENV,
@@ -105,6 +109,7 @@ CHANNEL_PATH_PREFIX = "/ux-channel"
 UI_URL_ENV = "UXCOMPOSE_UI_URL"
 CHANNEL_URL_ENV = "UXCOMPOSE_CHANNEL_URL"
 NO_COMPONENTS_CSS_ENV = "UXCOMPOSE_NO_COMPONENTS_CSS"  # Tailwind started without ux-components
+LOG_ENV = "UXCOMPOSE_LOG"
 IDENT_PATH = "/__uxcompose/worker"
 NONCE_HEADER = b"x-uxcompose-nonce"
 NOTE_PATH = "/__uxcompose/note"  # origin tells the page what the terminal says
@@ -199,7 +204,8 @@ def host_refused(headers: list[tuple[bytes, bytes]], named: Collection[str]) -> 
 
 
 def make_origin_asgi(
-    *, ui_url: str | None = None, channel_url: str | None = None, hosts: Collection[str] = (), gate: Gate | None = None
+    *, ui_url: str | None = None, channel_url: str | None = None, hosts: Collection[str] = (), gate: Gate | None = None,
+    reports: Reports | None = None,
 ):
     """ASGI the browser hits. Reads worker URLs from the environment.
 
@@ -259,7 +265,25 @@ def make_origin_asgi(
 
     answer_limit_s = 15.0
 
+    def problem_page(request) -> Response | None:
+        """For a page that did not come: the error screen, only on this computer."""
+        wants_page = request.method == "GET" and "text/html" in request.headers.get("accept", "")
+        if not (reports and wants_page and _from_here(request)):
+            return None
+        nonce = secrets.token_urlsafe(16)
+        page = (
+            '<!doctype html><html lang="en" data-uxcompose-failed><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark">'
+            "<title>Error</title><body></body></html>"
+        )
+        script = stamp_script_nonce(client_script_tag().encode(), nonce)
+        policy = f"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+        headers = {"Content-Security-Policy": policy, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+        return Response(insert_hmr_client(page.encode(), script), 500, headers, "text/html")
+
     def no_answer(request, exc: httpx.TransportError) -> Response:
+        if reports and any(p["kind"] == "load" for p in reports.problems()) and (page := problem_page(request)):
+            return page
         worker = f"uxcompose: the {worker_for(request.scope['path'])} worker"
         if isinstance(exc, httpx.ReadTimeout):
             why = (
@@ -333,7 +357,13 @@ def make_origin_asgi(
                     resp = EventStream(events(r), status_code=r.status_code)
                     resp.held = held.pop_all()
                 else:
-                    resp = Response(content=await r.aread(), status_code=r.status_code)
+                    content = await r.aread()
+                    if b'"request_id"' in content and worker_for(request.scope["path"]) == "channel":
+                        request.scope["uxcompose.told"] = True  # the action has its own line
+                    # Starlette's own words: the app has no error page for this
+                    if r.status_code == 500 and content == b"Internal Server Error" and (page := problem_page(request)):
+                        return page
+                    resp = Response(content=content, status_code=r.status_code)
             except httpx.TransportError as exc:
                 return no_answer(request, exc)
         for k, v in r.headers.raw:
@@ -349,14 +379,22 @@ def make_origin_asgi(
             return
         await ws.accept()
         here = _from_here(ws)
-        said = ""
+        said = {"note": "", "problems": []}
         gone = asyncio.create_task(ws.receive())
         try:
-            while not gone.done():
-                if (note := note_for(gate.note, here=here)) != said:
-                    said = note
-                    await ws.send_text(said)
+            while True:
+                problems = [_with_editor(p) for p in reports.problems()] if reports and here else []
+                if (now := {"note": note_for(gate.note, here=here), "problems": problems}) != said:
+                    said = now
+                    await ws.send_text(json.dumps(said))
                 await asyncio.wait({gone}, timeout=0.3)
+                if gone.done():
+                    word = gone.result()
+                    if word["type"] == "websocket.disconnect":
+                        break
+                    if reports and here:
+                        reports.browser(str(word.get("text") or ""))
+                    gone = asyncio.create_task(ws.receive())
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
@@ -455,7 +493,17 @@ def make_origin_asgi(
 
     async def origin(scope, receive, send):
         why = None if scope["type"] == "lifespan" else host_refused(scope["headers"], hosts)
-        if why is None:
+        if why is None and reports and scope["type"] == "http":
+            started = time.monotonic()
+
+            async def told(message):
+                if message["type"] == "http.response.start" and not scope.get("uxcompose.told"):
+                    took = (time.monotonic() - started) * 1000
+                    reports.request(scope["method"], scope["path"], message["status"], took)
+                await send(message)
+
+            await forward(scope, receive, told)
+        elif why is None:
             await forward(scope, receive, send)
         elif scope["type"] == "websocket":
             await send({"type": "websocket.close", "code": 1008, "reason": why})
@@ -463,6 +511,14 @@ def make_origin_asgi(
             await PlainTextResponse(why, 403)(scope, receive, send)
 
     return origin
+
+
+def _with_editor(problem: dict[str, Any]) -> dict[str, Any]:
+    """The link that opens the file, when serve dev runs in the terminal of VS Code. No route and no process of ours."""
+    file, line = problem.pop("full"), problem["line"]
+    if file and os.environ.get("TERM_PROGRAM") == "vscode":
+        problem["edit"] = f"vscode://file/{quote(file.replace(os.sep, '/').lstrip('/'), safe='/:')}:{line}"
+    return problem
 
 
 class _Stopped(Exception):
@@ -542,7 +598,8 @@ def _spawn(
     env.setdefault("UX_COMPOSE_PLACEHOLDERS", "show")
     if extra_env:
         env.update(extra_env)
-    print("serve-dev:", " ".join(cmd), flush=True)
+    if os.environ.get(LOG_ENV) == "debug":
+        print("serve-dev:", " ".join(cmd), flush=True)
     job = _children_job()
     proc = subprocess.Popen(
         cmd,
@@ -662,7 +719,7 @@ def _join_job(proc: subprocess.Popen | None, *, resume: bool = False) -> None:
         )
 
 
-def ui_command(py: str, bind: list[str], reload_dirs: list[str]) -> list[str]:
+def ui_command(py: str, bind: list[str], reload_dirs: list[str], quiet: Sequence[str] = ()) -> list[str]:
     """The ui worker: ``hmr:asgi_factory`` under a ``*.py`` reloader.
 
     POSIX: uvicorn ``--reload``. Windows: uvicorn ``--reload`` restarts
@@ -671,11 +728,12 @@ def ui_command(py: str, bind: list[str], reload_dirs: list[str]) -> list[str]:
     There ``watchfiles`` (``--filter python``: ``*.py`` only, so CSS
     writes do not restart it) restarts a plain uvicorn instead.
     """
-    app = ["ux_compose.cli.serve_dev:ui_worker", "--factory", "--reset-contextvars", *bind]
+    app = ["ux_compose.cli.serve_dev:ui_worker", "--factory", "--reset-contextvars", *quiet, *bind]
     if sys.platform == "win32":
         return [
             py, "-m", "watchfiles",
             "--filter", "python",
+            *(["--verbosity", "warning"] if quiet else []),
             "--target-type", "function",
             "--args", " ".join(app),
             "uvicorn.main",
@@ -801,8 +859,10 @@ def _with_identity(inner):
 def ui_worker():
     """uvicorn factory for the ui: ``hmr:asgi_factory`` that can prove it is ours."""
     from ux_compose.doctor import imports_components
-    from ux_compose.hmr import asgi_factory
+    from ux_compose.hmr import APP_ENV, attach_hmr, load_asgi
 
+    owns = LoadedCode(os.environ[RELOAD_DIRS_ENV].split(os.pathsep)).owns
+    records = watch("ui", os.environ[WORKER_KEY_ENV], lambda file: owns(os.path.normcase(os.path.abspath(file))))
     # Runs again at each saved .py file.
     if os.environ.get(NO_COMPONENTS_CSS_ENV) and imports_components("."):
         print(
@@ -811,14 +871,22 @@ def ui_worker():
             file=sys.stderr,
             flush=True,
         )
-    return _with_identity(asgi_factory())
+    try:
+        app = load_asgi(os.environ.get(APP_ENV, "app:asgi"))
+    except (Exception, SystemExit) as exc:
+        records.failed(exc)
+        raise SystemExit(1) from None
+    records.loaded()
+    return _with_identity(watched(attach_hmr(app), records))
 
 
 def channel_worker():
     """uvicorn factory for the channel: the app, able to prove it is ours and to say what it runs."""
     from ux_compose.hmr import APP_ENV, load_asgi
 
-    return _with_identity(load_worker(lambda: load_asgi(os.environ.get(APP_ENV, "app:asgi"))))
+    owns = LoadedCode(os.environ[RELOAD_DIRS_ENV].split(os.pathsep)).owns
+    records = watch("channel", os.environ[WORKER_KEY_ENV], lambda file: owns(os.path.normcase(os.path.abspath(file))))
+    return _with_identity(load_worker(lambda: load_asgi(os.environ.get(APP_ENV, "app:asgi")), records))
 
 
 _PORT_TAKEN = "serve-dev: another process took the {} worker port {} before it bound; not routing to it"
@@ -911,6 +979,7 @@ def run(
     health_path: str = "/",
     health_timeout: float = 30.0,
     allow_hosts: Collection[str] = (),
+    log: str = "info",
 ) -> int:
     """Start the css watcher + both workers, then block on the origin process.
 
@@ -944,7 +1013,11 @@ def run(
     prepare_shared_state(root)
 
     # The key goes to the workers only: not os.environ, so Tailwind and the tunnel never see it.
+    reports = Reports(worker_key, level=log)
+    os.environ[LOG_ENV] = log
+    logging.getLogger("asyncio").addFilter(lambda record: not a_browser_left(record))
     session_env = {
+        **reports.env,
         **dev_session_env(os.environ),
         WORKER_KEY_ENV: worker_key,
         RELOAD_DIRS_ENV: os.pathsep.join(dict.fromkeys([root, *(os.path.join(root, d) for d in reload_dirs)])),
@@ -981,8 +1054,10 @@ def run(
         ).start()
 
     channel_app = ["ux_compose.cli.serve_dev:channel_worker", "--factory"]
-    channel_cmd = [py, "-m", "uvicorn", *channel_app, "--reset-contextvars", *channel_bind]
-    ui_cmd = ui_command(py, ui_bind, reload_dirs)
+    # The workers tell origin, which writes the terminal.
+    quiet = [] if log == "debug" else ["--log-level", "warning", "--no-access-log"]
+    channel_cmd = [py, "-m", "uvicorn", *channel_app, "--reset-contextvars", *quiet, *channel_bind]
+    ui_cmd = ui_command(py, ui_bind, reload_dirs, quiet)
 
     channel_holder: list = [None, None]  # the worker, and the next one until it takes over
     ui_proc = None
@@ -1153,11 +1228,13 @@ def run(
             daemon=True,
         ).start()
         uvicorn.run(
-            make_origin_asgi(hosts=hosts, gate=_gate),
+            make_origin_asgi(hosts=hosts, gate=_gate, reports=reports),
             host=host,
             port=port,
             reset_contextvars=True,
             timeout_graceful_shutdown=STOP_WAIT_S,
+            access_log=log == "debug",
+            log_level="info" if log == "debug" else "warning",
         )
         return 0
     except _Stopped:
@@ -1173,6 +1250,7 @@ def run(
         if handle is not None:
             handle.close()
         drop_shared_state(root)
+        reports.close()
         try:
             channel_sock.close()
         except OSError:

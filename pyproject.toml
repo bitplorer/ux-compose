@@ -97,7 +97,7 @@ uxcompose = "ux_compose.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ux_compose = ["py.typed"]
+ux_compose = ["py.typed", "dev_screen.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -445,9 +445,9 @@ def test_the_page_hears_what_the_terminal_says():
     gate.note = OLD_CODE
     client = TestClient(_origin(gate), client=("127.0.0.1", 5000))
     with client.websocket_connect("ws://127.0.0.1/__uxcompose/note", headers={"origin": "http://127.0.0.1"}) as ws:
-        assert ws.receive_text() == OLD_CODE
+        assert ws.receive_json()["note"] == OLD_CODE
         gate.note = ""
-        assert ws.receive_text() == ""
+        assert ws.receive_json()["note"] == ""
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/__uxcompose/note", headers={"origin": "http://evil.example"}):
             pass
@@ -468,7 +468,7 @@ def test_only_this_computer_reads_the_error_of_the_code(host, peer, headers):
         at, who = ("localhost", "127.0.0.1") if here else (host, peer)
         client = TestClient(_origin(gate), client=(who, 5000))
         with client.websocket_connect(f"ws://{at}/__uxcompose/note", headers={} if here else headers) as ws:
-            assert ws.receive_text() == (gate.note if here else serve_channel.FOR_OTHERS)
+            assert ws.receive_json()["note"] == (gate.note if here else serve_channel.FOR_OTHERS)
 
 
 def test_only_origin_reads_the_files_that_the_worker_runs(monkeypatch):

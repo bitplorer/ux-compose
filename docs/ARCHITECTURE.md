@@ -196,11 +196,12 @@ do not leak. This is not a message bus and not part of HMR.
 
 ## Doctor residual (product trees)
 
-`scan_render_chrome` flags this in `routes/*.py`. Teaching, not kill.
+`scan_render_chrome` (in `routes/*.py`) and `scan_shared_content` flag this. Teaching, not kill.
 
 | Found | Prefer |
 |-------|--------|
 | `stunning-root` / nav brand in `render()` | `brand_wrap(document, brand=…)` / `build(wrap=document)` |
+| one component in the `content()` of two panels | one panel, or a second class with its own id |
 
 ## Design rules (do not recreate)
 

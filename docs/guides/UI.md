@@ -113,7 +113,8 @@ button("Sign in", type="button", id="open-sign-in", **control("sign_in.ask"))
   make the component inside `content()`, never once at the start of the app.
 - **Use a component in one panel only.** For a second panel give it a class and an
   id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
-  open for a visitor, and a page with one id twice raises.
+  open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns
+  about it, but it reads only what `content()` names itself, not what depends on the visitor.
 - **The panel keeps only its closing button.** What else can be done belongs to
   the content: no "Delete", no "Done".
 - **A refused form** leaves the panel open and shows its messages.

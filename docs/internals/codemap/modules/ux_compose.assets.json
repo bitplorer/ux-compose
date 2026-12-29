@@ -20,6 +20,7 @@
   "imports_external": {
    "function_level": {
     "starlette": [
+     "starlette.applications",
      "starlette.staticfiles"
     ]
    },
@@ -27,7 +28,7 @@
     "stdlib": [
      "__future__",
      "dataclasses",
-     "email.utils",
+     "os",
      "pathlib",
      "typing"
     ]
@@ -88,30 +89,6 @@
     "kind": "class",
     "methods": {},
     "public": false
-   },
-   "_StaticDirASGI": {
-    "bases": [],
-    "doc": "Serve files under ``prefix`` from a directory. No FastAPI required.",
-    "kind": "class",
-    "methods": {
-     "__call__": {
-      "doc": "",
-      "kind": "async function",
-      "signature": "(self, scope: dict, receive: Any, send: Any) -> None"
-     },
-     "__init__": {
-      "doc": "",
-      "kind": "function",
-      "signature": "(self, inner: Any, directory: Path, prefix: str) -> None"
-     }
-    },
-    "public": false
-   },
-   "_http_send": {
-    "doc": "",
-    "kind": "async function",
-    "public": false,
-    "signature": "(send: Any, status: int, body: bytes, content_type: bytes=b'text/plain; charset=utf-8', extra_headers: Optional[Sequence[tuple[bytes, bytes]]]=None, length: Optional[int]=None) -> None"
    }
   }
  }

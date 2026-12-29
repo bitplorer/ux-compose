@@ -1,0 +1,1 @@
+- The demos answer `/api/doctor` (Pulse, Pulseboard) and `/doctor` (Atelier) in development only (#283).

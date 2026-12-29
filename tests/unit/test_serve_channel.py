@@ -148,6 +148,30 @@ def test_new_code_replaces_an_idle_worker_once_and_keeps_the_state(worker):
     assert worker.gate.enter()
 
 
+def test_a_worker_that_died_is_started_again_without_a_save(worker, capsys):
+    worker.keeper.tick()
+    worker.up = False
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False] and worker.gate.note == ""
+    assert capsys.readouterr().err.count("the channel worker ended. Starting it again.") == 1
+
+
+@pytest.mark.parametrize("repair", ["app.py", "missing.py"])
+def test_a_first_start_that_failed_waits_for_the_repair(worker, repair):
+    app = serve_channel._norm(str(worker.root / "app.py"))
+    worker.up = False
+    worker.keeper.started({}, "ImportError: missing", {app: serve_channel._digest(app)})
+    assert "ImportError: missing. Clicks fail until it does." in worker.gate.note
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == []  # nothing was saved
+    (worker.root / repair).write_text("n = 22\n", encoding="utf-8")
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False] and worker.gate.note == ""
+
+
 def test_many_saves_in_a_row_are_one_restart(worker, monkeypatch):
     texts = iter(["n = 333\n", "n = 4444\n", None, None])
 

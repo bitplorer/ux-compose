@@ -44,6 +44,7 @@ serve dev
   client HEAD-polls /css/output.css and swaps the sheet
   .py save → morph page-unit [id]s; location.reload() only on fail
   ui worker late → banner, keep polling; hide banner on 200
+  error at the first start → the reason in the terminal; a save that repairs it starts the app
 
 serve prod
   browser → one uvicorn (app:asgi)

@@ -199,7 +199,7 @@ def load_worker(load: Callable[[], Any], records: Any = None) -> Any:
 
 def _tell_origin(error: str, code: LoadedCode) -> None:
     port = os.environ.pop(STANDBY_ENV, None)
-    if port is None:  # the first start of this serve dev: nothing to wait for
+    if port is None:
         return
     with socket.create_connection(("127.0.0.1", int(port)), timeout=10) as line:
         ran = {path: digest for path, digest in code.files.items() if digest is not None}
@@ -225,6 +225,9 @@ class Standby:
         return self
 
     def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def close(self) -> None:
         self._listener.close()
         if self._line is not None:
             self._line.close()
@@ -371,6 +374,8 @@ class ChannelKeeper:
             if self.alive() and ((report := self.ask()) is None or report["running"] > 0):
                 self._stays_old(now)
                 return
+            if not self.alive() and self.tried is None:
+                print("serve-dev: the channel worker ended. Starting it again.", file=sys.stderr, flush=True)
             settled = None
             while settled != now:
                 settled = now
@@ -386,7 +391,12 @@ class ChannelKeeper:
             self.gate.reopen()
 
     def _replace(self, now: dict[str, str], fresh: bool) -> None:
-        error, ran = self.swap(fresh)
+        self.started(now, *self.swap(fresh))
+
+    def started(self, now: dict[str, str], error: str, ran: dict[str, str]) -> None:
+        """What came of a start; ``now``: the changes it was for."""
+        if error and ran and not self.alive():  # no other worker says what to look at
+            self.loaded, now = dict(ran), changes(ran, self.roots)
         self.tried, self.failed = (now, ran) if error else (None, {})
         if error:
             rest = "Clicks still run the old code." if self.alive() else "Clicks fail until it does."

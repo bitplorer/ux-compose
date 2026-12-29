@@ -937,27 +937,20 @@ def _ask_loaded(port: int, key: str) -> dict[str, Any] | None:
 
 def _watch_workers(
     ui: subprocess.Popen,
-    channel_holder: list,
-    restarting: threading.Event,
     stopping: threading.Event,
 ) -> None:
-    """If a worker dies after bind, stop the origin process too.
+    """If the ui's reloader dies after bind, stop the origin process too.
 
-    ``restarting`` is set while the channel is replaced, and stays set when
-    its new code ended at the start: the next save can repair it. The ui is
-    checked all the time. Teardown sets ``stopping``: workers exit then
-    because the origin stops them.
+    The ``ChannelKeeper`` starts a Channel worker that died again. Teardown sets
+    ``stopping``: workers exit then because the origin stops them.
     """
     while not stopping.is_set():
         time.sleep(0.4)
         if stopping.is_set():
             continue
-        ui_dead = ui.poll() is not None
-        channel = channel_holder[0] if channel_holder else None
-        ch_dead = not restarting.is_set() and (channel is None or channel.poll() is not None)
-        if ui_dead or ch_dead:
+        if ui.poll() is not None:
             print(
-                "serve-dev: a worker exited — stopping the origin process",
+                "serve-dev: the ui worker exited — stopping the origin process",
                 file=sys.stderr,
             )
             if sys.platform == "win32":
@@ -1028,6 +1021,7 @@ def run(
     provider = parse_provider(tunnel)
     stop = _StopSignals()
     css_watcher = None
+    first = Standby(worker_key)  # a first start that fails says why, and which files can repair it
     tunnel_holder: list = [None]
     hosts = {name.lower() for name in (host, *allow_hosts)}  # the tunnel adds its own
 
@@ -1063,7 +1057,6 @@ def run(
 
     channel_holder: list = [None, None]  # the worker, and the next one until it takes over
     ui_proc = None
-    restarting = threading.Event()
     # A respawn that races shutdown either lands before teardown reads
     # channel_holder, or sees ``stopping`` and does not spawn.
     stopping = threading.Event()
@@ -1073,7 +1066,6 @@ def run(
     def _swap_channel(fresh: bool) -> tuple[str, dict[str, str]]:
         """Put a new Channel worker in the place of the old one. Returns why not, or "", and what it ran."""
         not_cleared = "The stored state could not be cleared: look at the terminal"
-        restarting.set()
         started = time.monotonic()  # a slow start is not a failed one; see the first bind
         notice = started + 8
 
@@ -1118,7 +1110,7 @@ def run(
                     return f"It ended with exit code {new.returncode}: look at the terminal", ran
                 state = worker_state(channel_port, worker_key)
                 if state == "ours":
-                    print(f"serve-dev: channel worker restarted {channel_url}", flush=True)
+                    print(f"serve-dev: channel worker restarted {channel_url} (pid {new.pid})", flush=True)
                     return "", ran
                 if state == "foreign":
                     return _PORT_TAKEN.format("channel", channel_port), ran
@@ -1129,8 +1121,6 @@ def run(
             if channel_holder[1] is not None:
                 _stop(channel_holder[1])
                 channel_holder[1] = None
-            if channel_alive():
-                restarting.clear()
 
     def channel_alive() -> bool:
         proc = channel_holder[0]
@@ -1150,7 +1140,7 @@ def run(
             channel_holder[0] = _spawn(
                 channel_cmd,
                 cwd=root,
-                extra_env=session_env,
+                extra_env={**session_env, **first.env},
                 pass_fds=channel_fds,
             )
         no_components = css_watcher is not None and not imports_components(root)
@@ -1170,8 +1160,12 @@ def run(
         # failed. A worker exit or a foreign port ends the wait; Ctrl-C too.
         started = time.monotonic()
         notice = started + 12
+        why = None
         while True:
-            if channel_holder[0].poll() is not None:
+            ended = channel_holder[0].poll() is not None  # before heard(): its last word counts
+            if why is None and (why := first.heard()) == "":
+                first.go()
+            if ended and not (why and first.files):  # no file of the app ran: no save can repair it
                 print(
                     f"serve-dev: channel worker exited {channel_holder[0].returncode}",
                     file=sys.stderr,
@@ -1188,17 +1182,21 @@ def run(
                 if state == "foreign":
                     print(_PORT_TAKEN.format(name, p), file=sys.stderr)
                     return 1
-            if all(state == "ours" for _, _, state in states):
+            if (why and first.files) or all(state == "ours" for _, _, state in states):
                 break
             if time.monotonic() > notice:
                 waiting = " and ".join(name for name, _, state in states if state != "ours")
                 notice = _note_slow(f"{waiting} worker", started)
             time.sleep(0.15)
+        if why:
+            _stop(channel_holder[0])
+            channel_holder[0] = None
+        pid = "none" if why else channel_holder[0].pid
         session = REDIS_URL_ENV if redis_url() else os.environ.get(STATE_STORE_ENV)
         print(
             f"serve-dev: origin http://{browse_host(host)}:{port}  "
             f"ui {ui_url} (reload *.py)  "
-            f"channel {channel_url} (new code when nothing is open, pid {channel_holder[0].pid})  "
+            f"channel {channel_url} (new code when nothing is open, pid {pid})  "
             f"session {session}"
         )
         try:
@@ -1220,12 +1218,14 @@ def run(
             answer=lambda token, status: write_restart_result(root, token, status),
             stopping=stopping,
         )
+        if why:
+            keeper.started({}, why, first.files)
         threading.Thread(target=keeper.run, name="serve-dev-channel", daemon=True).start()
         write_pid(root)
         pid_written = True
         threading.Thread(
             target=_watch_workers,
-            args=(ui_proc, channel_holder, restarting, stopping),
+            args=(ui_proc, stopping),
             name="serve-dev-workers",
             daemon=True,
         ).start()
@@ -1243,6 +1243,7 @@ def run(
         return 0
     finally:
         stop.ignore()
+        first.close()
         with spawn_lock:
             stopping.set()
         if pid_written:

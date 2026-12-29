@@ -84,8 +84,9 @@ def _wait(fn, timeout: float, what: str, log: Path, proc: subprocess.Popen):
     pytest.fail(f"{what} within {timeout}s\n{log.read_text(errors='replace')}")
 
 
-def _start(tmp_path: Path):
+def _start(tmp_path: Path, change=lambda root: None):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
+    change(root)
     port = _free_port()
     log = tmp_path / "serve.log"
     env = {**os.environ, "UX_CHANNEL_SECRET": "only-for-tests-0123456789-abcdefghijklmnop", "PYTHONUNBUFFERED": "1"}

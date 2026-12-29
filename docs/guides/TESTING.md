@@ -97,7 +97,6 @@ Python ≥3.14 with the pinned specialist stack.
 | Document-path `brand_wrap`: GET brand=1, morph brand=0; no brand in `render()` | `test_cto_brand_wrap.py` | GREEN |
 | GET `/` `/hello` CSS/JS presence | `test_cto_css_js_smoke.py` | GREEN source contract; ASGI GET skips without fastapi |
 | FastAPI `/docs` is Document not Swagger; create-app rejects dest `site` | `test_cto_docs_site_dx.py` | GREEN (Swagger opt-in via `build(openapi=True)` / `settings.OPENAPI`) |
-| Kit copy refuses without ux-dom; render() is DOM-only | `test_cto_kit_has_dom_false.py` | GREEN (`HAS_DOM=False` gate is fail-loud incomplete-stack, not a Document-absent product path) |
 
 The nested-shell tests use an in-repo `FullShellHello` fixture that mirrors the
 broken StunningCek pattern (full shell in `render()`, `update_with` targets
@@ -136,6 +135,11 @@ There is no override. A newer dependency waits out the 14 days, or it gets
 an explicit pin in a reviewed pull request. The cutoff is CI-only. The
 Makefile's local `pip install` targets are not under it.
 The rule is in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+On a pull request, a second job runs the tests of
+[ux-components](https://github.com/bitplorer/ux-components) on the branch, at the commit
+that `ci.yml` names. It does not block. When tests fail, one comment on the pull request
+lists them. Raise the commit in `ci.yml` after ux-components has raised its own pin.
 
 ## CI suggestion
 

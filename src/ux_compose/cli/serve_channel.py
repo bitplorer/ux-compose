@@ -299,7 +299,8 @@ class ChannelKeeper:
         self.gate, self.ask, self.alive, self.swap = gate, ask, alive, swap
         self.roots = [_norm(root) for root in roots]
         self.request, self.answer, self.stopping = request, answer, stopping
-        self.seen = request()  # an old request is not a new one
+        self.seen = self.heard = request()  # an old request is not a new one
+        self.owed: tuple[str, str] | None = None  # the result of a request, until it is written
         self.loaded: dict[str, str | None] = {}
         self.tried: dict[str, str] | None = None  # the changes the last start failed with
         self.failed: dict[str, str] = {}  # the files it ran: a save of one is a reason to try again
@@ -314,21 +315,44 @@ class ChannelKeeper:
                 self.gate.reopen()
 
     def tick(self) -> None:
-        wanted = self.request()
-        if wanted and wanted != self.seen:
-            self.seen = wanted
-            self._on_request(*wanted)
+        self._pay()
+        self.hear()
+        if self.heard != self.seen:
+            self.seen = self.heard
+            self._on_request(*self.seen)
         else:
             self._on_change()
 
+    def hear(self) -> None:
+        """Say "started" to a new request. The swap calls it too, because that can take long."""
+        wanted = self.request()
+        if wanted and wanted != self.heard and self._say(wanted[0], "started"):
+            self.heard = wanted
+
+    def _say(self, token: str, status: str) -> bool:
+        """False: not written, because another program holds the file. The next look tries again."""
+        try:
+            self.answer(token, status)
+        except OSError as exc:
+            print(f"serve-dev: restart-channel has no answer yet, trying again. {exc}", file=sys.stderr, flush=True)
+            return False
+        return True
+
+    def _pay(self) -> None:
+        if self.owed and self._say(*self.owed):
+            self.owed = None
+
     def _on_request(self, token: str, fresh: bool) -> None:
-        self.answer(token, "started")
+        result = "fail The restart broke off: look at the terminal"
         self.gate.shut()
         try:
             self._replace(changes(self.loaded, self.roots), fresh)
+            result = f"fail {self.gate.note}" if self.gate.note else "ok"
         finally:
             self.gate.reopen()
-        self.answer(token, f"fail {self.gate.note}" if self.gate.note else "ok")
+            self.owed = token, result
+            self._pay()
+            self.heard = self.seen  # this result took the place of a "started" for a later request
 
     def _on_change(self) -> None:
         report = self.ask()
@@ -351,6 +375,9 @@ class ChannelKeeper:
             while settled != now:
                 settled = now
                 if self.stopping.wait(QUIET_S):
+                    return
+                self.hear()
+                if self.heard != self.seen:  # it does not wait until the saves end
                     return
                 now = changes(self.loaded, self.roots)
             if now or not self.alive():

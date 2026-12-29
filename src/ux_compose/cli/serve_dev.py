@@ -981,8 +981,6 @@ def run(
     spawn_lock = threading.Lock()
     pid_written = False
 
-    heard: set[str] = set()  # restart requests that have an answer already
-
     def _swap_channel(fresh: bool) -> tuple[str, dict[str, str]]:
         """Put a new Channel worker in the place of the old one. Returns why not, or "", and what it ran."""
         not_cleared = "The stored state could not be cleared: look at the terminal"
@@ -992,9 +990,7 @@ def run(
 
         def tick() -> None:
             nonlocal notice
-            if (wanted := read_restart_request(root)) and wanted[0] not in heard:
-                heard.add(wanted[0])
-                write_restart_result(root, wanted[0], "started")
+            keeper.hear()
             if time.monotonic() > notice:
                 notice = _note_slow("channel worker (restart)", started)
 

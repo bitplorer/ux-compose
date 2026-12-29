@@ -377,6 +377,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `uxcompose serve restart-channel` always gets its answer from a running serve dev
+  (#256). Before, a request was lost when another program held the answer file for
+  a second, and it waited for as long as files were saved.
 - Every button of the example apps sends its click once, to a route that exists
   (#222). In the Atelier studio they did nothing (404), and in Pulseboard each
   click ran its action twice. `pulseboard.js` now only applies the theme.

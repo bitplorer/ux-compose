@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import pytest
 
 from ux_compose.cli.deploy import _DOCKERFILE, format_deploy_result, main, prepare_deploy
+from ux_compose.doctor import DATA_NAMES, KEY_NAMES
 
 
 def test_checklist_needs_app_root(tmp_path, monkeypatch):
@@ -119,6 +120,41 @@ def test_vps_unit_reads_an_environment_file(tmp_path, monkeypatch):
     assert "EnvironmentFile=/etc/demo.env\n" in unit
     assert "sudo install -m 600 /dev/null /etc/demo.env" in result.instructions
     assert any(step.endswith("| sudo tee /etc/demo.env >/dev/null") for step in result.instructions)
+
+
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_every_provider_leaves_private_files_out(tmp_path, monkeypatch, provider):
+    _app(tmp_path, monkeypatch)
+    result = prepare_deploy(provider, app_name="demo")
+    (name,) = [f for f in result.files_written if f.endswith("ignore")]
+    lines = (tmp_path / name).read_text(encoding="utf-8").splitlines()
+    assert {f"**/{private}" for private in KEY_NAMES + DATA_NAMES} <= set(lines)
+
+
+def test_force_keeps_the_gitignore_of_the_app(tmp_path, monkeypatch):
+    _app(tmp_path, monkeypatch)
+    (tmp_path / ".gitignore").write_text("mine\n", encoding="utf-8")
+    prepare_deploy("render", app_name="demo", force=True)
+    assert (tmp_path / ".gitignore").read_text(encoding="utf-8") == "mine\n"
+
+
+def test_the_image_does_not_run_as_root():
+    runtime = _DOCKERFILE.split("FROM python:3.14-slim")[1].splitlines()
+    assert runtime.index("USER app") < next(i for i, line in enumerate(runtime) if line.startswith("CMD"))
+
+
+def test_the_vps_unit_listens_on_this_machine_only(tmp_path, monkeypatch):
+    _app(tmp_path, monkeypatch)
+    prepare_deploy("vps", app_name="demo")
+    unit = (tmp_path / "deploy" / "demo.service").read_text(encoding="utf-8")
+    assert "--host 127.0.0.1 " in unit and "0.0.0.0" not in unit
+
+
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_deploy_says_where_visitors_share_one_rate_limit(tmp_path, monkeypatch, provider):
+    _app(tmp_path, monkeypatch)
+    told = format_deploy_result(prepare_deploy(provider, app_name="demo"))
+    assert ("share one rate limit" in told) == (provider in ("render", "railway"))
 
 
 def test_checklist_names_the_secret(tmp_path, monkeypatch):

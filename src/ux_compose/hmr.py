@@ -151,7 +151,7 @@ CLIENT_JS = r"""
     // applyResult reports a paint that fails, it does not throw.
     var failed = false;
     var off = window.uxChannel.on("channel:opError", function () { failed = true; });
-    return window.uxChannel.applyResult({ v: "1", ok: true, ops: ops }).then(function () {
+    return window.uxChannel.applyResult({ v: "1", ok: true, ops: ops }, { keepTyped: true }).then(function () {
       off();
       if (failed) throw new Error("hmr-paint");
     });
@@ -180,33 +180,27 @@ CLIENT_JS = r"""
     if (!n) throw new Error("hmr-no-target");
   }
 
+  // One request: a worker that goes away again is asked again. To load the page anew would lose
+  // what is typed in it.
   function softReload() {
-    var snap = snapshotUi();
+    var type = "";
     fetch(location.href, { cache: "no-store", credentials: "same-origin" })
       .then(function (r) {
         if (!r.ok) throw new Error("hmr-http");
-        var ct = r.headers.get("content-type") || "";
-        if (ct.indexOf("text/html") === -1) throw new Error("hmr-type");
+        type = r.headers.get("content-type") || "";
         return r.text();
       })
-      .then(morphLive)
-      .then(function () { restoreUi(snap); })
-      .catch(hardReload);
-  }
-
-  function waitUntilWorkerServes(onReady) {
-    var tick = function () {
-      fetch(location.href, { cache: "no-store", credentials: "same-origin" })
-        .then(function (r) {
-          if (r.ok) { workerBack(); onReady(); }
-          else retry();
-        })
-        .catch(retry);
-    };
-    var retry = function () {
-      setTimeout(tick, 100);
-    };
-    tick();
+      .then(function (html) {
+        workerBack();
+        var snap = snapshotUi();
+        Promise.resolve()
+          .then(function () {
+            if (type.indexOf("text/html") === -1) throw new Error("hmr-type");
+            return morphLive(html);
+          })
+          .then(function () { restoreUi(snap); })
+          .catch(hardReload);
+      }, function () { setTimeout(softReload, 100); });
   }
 
   var current;
@@ -219,7 +213,7 @@ CLIENT_JS = r"""
     }
     current = ws;
     ws.onopen = function () {
-      if (isReconnect) waitUntilWorkerServes(softReload);
+      if (isReconnect) softReload();
     };
     ws.onclose = function (ev) {
       if (ev.code === 1000) return;

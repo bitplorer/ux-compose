@@ -196,14 +196,14 @@ ui reloader sees *.py -- ui worker dies
 HMR WebSocket /__uxcompose/hmr drops
     |
     v
-client reconnects, waits until GET location.href is 200
+client reconnects, softReload() gets location.href (cache: no-store) until it is 200
     |                        3 s late → bar "waiting for ui worker"
     |                        keep polling; never give up
     v
-softReload() fetches the same URL (HTML, cache: no-store)
+the same answer is painted
     then restores focus / selection / scroll (id, else name)
     |
-    +-- parse / type / HTTP fail --------------+
+    +-- parse / type fail ---------------------+
     v                                              |
 morphLive(html)                                    v
     |                                   hardReload() = location.reload()
@@ -257,8 +257,8 @@ yourself if Python changed.
 1. `DOMParser` the fetched HTML. No `body` → throw → hard reload.
 2. Copy `document.title` from the new document if present.
 3. If `ux-channel.js` is on the page, `uxChannel.applyResult` paints each
-   outermost `[id]` that both documents have. Only that paint keeps JavaScript
-   widgets and open dialogs working. What stands outside of every `[id]` keeps
+   outermost `[id]` that both documents have. Only that paint keeps typed text,
+   JavaScript widgets and open dialogs. What stands outside of every `[id]` keeps
    its old text until the page is loaded again. No such id, HTML that Channel
    would change (an `onclick`), or a paint that fails: throw, and hard reload.
    A part of an `svg` whose `svg` has no id is replaced as in step 5.
@@ -281,8 +281,7 @@ cannot apply a coherent patch:
 
 | Trigger | Why |
 |---------|-----|
-| Health GET stays non-200 | banner stays; polling continues |
-| Soft fetch is not `ok` | `hmr-http` |
+| The GET fails or is not 200 | no reload: banner stays, polling continues |
 | Response is not `text/html` | `hmr-type` |
 | Parse yields no `body` | `hmr-parse` |
 | No `[id]` targets, and no Idiomorph or with Channel | `hmr-no-target` |

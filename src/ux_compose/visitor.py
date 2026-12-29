@@ -52,6 +52,7 @@ HOST_COOKIE = "__Host-" + COOKIE
 SIGN_IN_COOKIE = "uxc_sign_in"  # and _ with the start of the subject's hash
 _GONE = ("", 0)
 _MOST = 3  # sign-ins checked for one request; a browser has more than one only after tabs that signed in at once
+_MOST_SENT = 20  # cookies set or deleted by one answer: a proxy makes a 502 of too many headers
 SCOPE_KEY = "ux_compose.visit"
 _ANON = "anon:"
 _IN = "in:"
@@ -73,7 +74,8 @@ class Visit:
     sign_ins: Optional["SignIns"] = None
     # The sign-in cookies that came: name -> subject, None for one that is invalid or has ended.
     came: dict[str, Optional[str]] = field(default_factory=dict)
-    cookies: dict[str, tuple[str, Optional[int]]] = field(default_factory=dict)  # to send: name -> (value, max age)
+    # To send: name -> (value, max age), what matters most first: only _MOST_SENT go out.
+    cookies: dict[str, tuple[str, Optional[int]]] = field(default_factory=dict)
     fresh: str = ""  # the cookie value of a visitor minted for this request
     asked: bool = False  # the app read the subject, so the visitor must keep it
     answered: bool = False
@@ -185,7 +187,8 @@ def sign_in(user_id: UserId, *, to: str = "", days: float = 30) -> Any:
     name = _own_name(visit.subject)
     visit.came = {name: visit.subject}
     # The anonymous visitor goes: when the sign-in is over, nothing from before comes back.
-    visit.cookies = {name: (value, int(days * _DAY)), **visit.cookies, COOKIE: _GONE}
+    visit.cookies.pop(COOKIE, None)
+    visit.cookies = {name: (value, int(days * _DAY)), COOKIE: _GONE, **visit.cookies}
     return _load(to)
 
 
@@ -222,7 +225,7 @@ def _end(visit: Visit, sign_ins: "SignIns") -> None:
     if live:
         visit.subject, value = new_visitor(sign_ins.key)
         visit.user, visit.cookies[COOKIE] = None, (value, None)
-    visit.cookies.update(dict.fromkeys(visit.came, _GONE))
+    visit.cookies.update(dict.fromkeys(sorted(visit.came, key=lambda name: visit.came[name] is None), _GONE))
     visit.came = {}
 
 
@@ -485,12 +488,14 @@ class VisitorMiddleware:
                         # Not with a picture or a 404: its answer could replace the cookie of a later page.
                         if visit.fresh:
                             visit.cookies.setdefault(COOKIE, (visit.fresh, None))
-                        for name, subject in visit.came.items():
+                        # The newest first: they stand before a good one. The next page deletes the next ones.
+                        for name, subject in reversed(visit.came.items()):
                             if subject is None:
                                 visit.cookies.setdefault(name, _GONE)
                     if visit.cookies:
                         start = cookie_name(scope, "")
-                        headers += [_cookie_header(start + name, *cookie) for name, cookie in visit.cookies.items()]
+                        send_now = list(visit.cookies.items())[:_MOST_SENT]
+                        headers += [_cookie_header(start + name, *cookie) for name, cookie in send_now]
                 message = {**message, "headers": _uncached(headers, visit, page)}
             with self._bound(None):
                 await send(message)

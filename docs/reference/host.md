@@ -527,7 +527,7 @@ Every request has a subject, and every page Cap is minted for it
   Two tabs that sign in at the same moment leave two of these cookies: the last one
   sent counts, which is the newest, and a sign-out ends both. One request checks
   the newest three at most, so it asks the store three times at most; older ones
-  count as ended and are deleted.
+  count as ended and are deleted, a few with each page.
 - **Logged in by the host:** `scope["user"].identity` when `scope["user"].is_authenticated`
   (Starlette `AuthenticationMiddleware`, the identity port). It wins over the
   cookie. Add it before

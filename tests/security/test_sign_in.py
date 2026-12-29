@@ -457,6 +457,35 @@ def test_a_sign_out_ends_both_sign_ins_of_two_tabs(browser, desk):
         assert "user=None" in tab.get("/").text
 
 
+def _planted(count):
+    return [f"uxc_sign_in_{n:08x}" for n in range(count)]
+
+
+def test_planted_cookies_go_twenty_at_a_time(desk):
+    _app, asgi, _inst = desk
+    client = _browser(asgi, dict.fromkeys(_planted(100), "in:x.y"))
+    for left in (81, 62, 43, 24, 5, 0):  # each answer sets the new visitor's cookie too
+        r = client.get("/")
+        assert len(r.headers.get_list("set-cookie")) <= 20
+        assert len([name for name in client.cookies if name.startswith("uxc_sign_in")]) == left
+    assert _act(client, "enter").json()["ok"] and "user=7" in client.get("/").text
+
+
+@pytest.mark.parametrize("change, first", [
+    ("enter", ["uxc_sign_in_", "uxc_visitor=;"]), ("leave", ["uxc_visitor=anon:"]),
+])
+def test_among_planted_cookies_a_change_does_what_matters_first(desk, change, first):
+    _app, asgi, _inst = desk
+    good = _browser(asgi)
+    _act(good, "enter")
+    [(name, value)] = good.cookies.items()
+    client = _browser(asgi, {**dict.fromkeys(_planted(100), "in:x.y"), name: value})
+    sent = _act(client, change, good.get("/").text).headers.get_list("set-cookie")
+    assert len(sent) == 20
+    assert all(cookie.startswith(start) for cookie, start in zip(sent, [*first, f"{name}=;"]))
+    assert "user=None" in good.get("/").text  # that sign-in has ended
+
+
 @pytest.fixture
 def work(monkeypatch):
     """What the requests cost: how often the header is read, a signature checked, the store asked."""
@@ -482,13 +511,13 @@ def test_of_many_sign_ins_the_newest_counts_and_three_are_checked(desk, work):
     sign_ins = next(m.kwargs["sign_ins"] for m in asgi.user_middleware if "sign_ins" in m.kwargs)
     opened = [sign_ins.open(user, 1000) for user in range(1, 101)]
     many = [f"{_own_name(subject)}={value}" for subject, value in opened]
-    planted = [f"uxc_sign_in_{n:08x}=in:x.y" for n in range(100)]
+    planted = [f"{name}=in:x.y" for name in _planted(100)]
     work.update(read=0, sign=0, user=0)
     r = asgi_get(asgi, "/", headers={"cookie": "; ".join(planted + many)})
     assert "user=100" in r.text
     assert work == {"read": 1, "sign": 3, "user": 3}
     gone = [c.partition("=")[0] for c in _cookies(r) if c.endswith("; Max-Age=0")]
-    assert len(gone) == 197  # the browser has three left
+    assert len(gone) == 20  # the next page deletes the next ones
     assert not {c.partition("=")[0] for c in many[-3:]} & set(gone)
     # The other order: again the last one.
     assert "user=1 " in asgi_get(asgi, "/", headers={"cookie": f"{many[1]}; {many[0]}"}).text

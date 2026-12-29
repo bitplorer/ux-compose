@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Dialog, Sheet, ActionSheet, AlertDialog, Command, Confirm and ConfirmModal
   paint a native `<dialog>`: Escape closes the top one, the page behind is
-  inert, Tab stays inside, and the focus goes back to the opener. The
+  inert, Tab stays inside, and the focus goes back to the opener. **Breaking:** the
   `{id}-scrim` element, `class_scrim`, `class_stage`,
   `OverlayEdge.scrim_id`, `dismiss_on()` and `focus_attrs()` are gone; the
   backdrop is a `backdrop:` class of the panel. Confirm and ConfirmModal
@@ -19,10 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ux_compose.dialog` is the HTML element.
 - Popover, HoverCard, Dropdown, Select, MultiSelect, Menubar, NavMenu, UserMenu,
   ContextMenu, Fab, DatePicker and Tooltip close on Escape, and all but the
-  Tooltip on a click outside, which now also does its own thing. The invisible
-  button over the page (`class_scrim`) is gone: the panel names its opener in
+  Tooltip on a click outside, which now also does its own thing. **Breaking:** the
+  invisible button over the page (`class_scrim`) is gone: the panel names its opener in
   `data-channel-popover`. The opener closes it too, also in ContextMenu.
-  `MultiSelect.close` and `Menubar.close` are gone, the opener does the same.
+  **Breaking:** `MultiSelect.close` and `Menubar.close` are gone, the opener does the same.
 
 ### Security
 

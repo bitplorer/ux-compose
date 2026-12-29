@@ -215,5 +215,5 @@ jobs:
           if [ -n "$old" ]; then
             gh api --silent -X PATCH "repos/$REPO/issues/comments/${old%%$'\n'*}" -F body=@body.md
           else
-            gh pr comment "$PR" -R "$REPO" --body-file body.md
+            gh api --silent "repos/$REPO/issues/$PR/comments" -F body=@body.md
           fi

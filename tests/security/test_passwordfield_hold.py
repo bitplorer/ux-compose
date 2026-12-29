@@ -18,11 +18,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 
-from tests.security.test_login_typed_password import (
-    _Chrome,
-    _free_port,
-    _wait,
-)
+from tests.chrome import Chrome, free_port, wait_for
 from ux_compose import App, Component, MorphState, action, bind, button, dialog, div, update_with
 from ux_compose.components.dialog import Dialog
 from ux_compose.components.login import Login
@@ -112,7 +108,7 @@ def password_origin(request):
         register_live_channel(channel)
         await asgi(scope, receive, send)
 
-    port = _free_port()
+    port = free_port()
     server = uvicorn.Server(
         uvicorn.Config(_with_channel, host="127.0.0.1", port=port, log_level="error")
     )
@@ -134,14 +130,14 @@ def password_origin(request):
 
 @pytest.fixture(scope="module")
 def chrome():
-    browser = _Chrome()
+    browser = Chrome()
     try:
         yield browser
     finally:
         browser.close()
 
 
-def _plain_secret(chrome: _Chrome) -> str:
+def _plain_secret(chrome: Chrome) -> str:
     """Live field values plus visible text. Attribute HTML can stay empty."""
     return str(
         chrome.evaluate(
@@ -156,7 +152,7 @@ def _plain_secret(chrome: _Chrome) -> str:
     )
 
 
-def _secret_input(chrome: _Chrome) -> dict:
+def _secret_input(chrome: Chrome) -> dict:
     return dict(
         chrome.evaluate(
             """
@@ -190,7 +186,7 @@ def test_hold_leaves_no_plain_text_secret(chrome, password_origin, parent):
         """
     )
     chrome.evaluate('document.querySelector(\'[data-channel-action="password.set"]\').click()')
-    _wait(chrome, "document.body.innerText.includes('••••••••')")
+    wait_for(chrome, "document.body.innerText.includes('••••••••')")
     after_hold = _plain_secret(chrome)
     assert _SECRET not in after_hold
     assert _secret_input(chrome)["marked"] is False
@@ -213,6 +209,6 @@ def test_escape_hides_a_shown_password(chrome, password_origin, name):
     for kind in ("keyDown", "keyUp"):
         key = {"type": kind, "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27}
         chrome.call("Input.dispatchKeyEvent", key, chrome.session)
-    _wait(chrome, f"document.getElementById('{name}').innerText === 'closed'")
+    wait_for(chrome, f"document.getElementById('{name}').innerText === 'closed'")
     # The same input as before, not one that a paint made: the client hid it.
     assert chrome.evaluate("field.type") == "password"

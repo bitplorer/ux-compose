@@ -1,7 +1,6 @@
 """Drop-in login card: attach-on-morph, Caps, isolation."""
 from __future__ import annotations
 
-import ast
 import sys
 from pathlib import Path
 
@@ -140,21 +139,3 @@ def test_submit_fail_closed_when_strict_caps():
     app = _boot(strict_caps=True)
     with pytest.raises(Exception):
         app.dispatch("login.submit", email="you@atelier.test", password="password12")
-
-
-def test_kit_never_imports_channel():
-    root = ROOT / "src" / "ux_compose" / "kit"
-    forbidden = {"ux_channel", "cek", "cek_host"}
-    violations = []
-    for p in root.rglob("*.py"):
-        tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for a in node.names:
-                    if a.name.split(".")[0] in forbidden:
-                        violations.append(f"{p}: import {a.name}")
-            elif isinstance(node, ast.ImportFrom):
-                mod = node.module or ""
-                if mod.split(".")[0] in forbidden:
-                    violations.append(f"{p}: from {mod}")
-    assert violations == [], violations

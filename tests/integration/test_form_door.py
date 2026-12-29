@@ -4,44 +4,17 @@ Each test reads the page as a browser does: it takes the form out of the HTML an
 """
 from __future__ import annotations
 
-import json
-from html.parser import HTMLParser
-
 import pytest
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.testclient import TestClient
 
-from tests.visitor_flow import readable
+from tests.visitor_flow import ORIGIN, Forms, readable
 from ux_compose import App, Component, MorphState, action, bind, control, div, input_, button, update_with
 from ux_compose.author import act, field, post_form
 from ux_dom.dom.src.htmltags import option, select, textarea
 
 EVIL = '<b>"x'
-ORIGIN = {"origin": "http://testserver"}  # a browser sends it with every form post
-
-
-class Forms(HTMLParser):
-    """The forms of a page: action, and name → value of what a submit sends."""
-
-    def __init__(self, html: str):
-        super().__init__()
-        self.forms: list[dict] = []
-        self.feed(html)
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if tag == "form":
-            self.forms.append({"to": attrs.get("action"), "method": attrs.get("method"), "fields": {}})
-        elif tag == "input" and self.forms and attrs.get("name"):
-            self.forms[-1]["fields"][attrs["name"]] = attrs.get("value", "")
-
-    def of(self, name: str, **args) -> dict:
-        return next(
-            f for f in self.forms
-            if f["fields"].get("_ux_action") == name
-            and all(json.loads(f["fields"].get("_ux_args", "{}")).get(k) == v for k, v in args.items())
-        )
 
 
 class Bag(Component):
@@ -172,6 +145,7 @@ def test_a_refused_form_of_a_child_comes_back_on_the_page_of_its_parent(site):
     assert r.status_code == 422 and "the shop" in r.text
     assert Forms(r.text).of("bag.send")["fields"]["note"] == EVIL and "bag.send-note-refused" in r.text
 
+
 def test_markup_in_the_error_is_text(site):
     app = site.app_
 
@@ -198,6 +172,8 @@ def test_only_the_refused_form_of_several_shows_the_error(site):
     (lambda: JSONResponse({"no": 1}, 403), 403),
     (lambda: HTMLResponse("gone", 404), 404),
 ])
+
+
 def test_the_page_checks_access_again(site, answer, status):
     form = Forms(site.get("/shop").text).of("bag.send")
     site.asgi.state.page = answer

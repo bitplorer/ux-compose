@@ -11,9 +11,8 @@ import uvicorn
 from fastapi.responses import HTMLResponse
 from starlette.testclient import TestClient
 
-from tests.integration.test_form_door import ORIGIN, Forms
-from tests.security.test_login_typed_password import _Chrome, _free_port, _wait
-from tests.visitor_flow import boot, browser_post, readable, visit
+from tests.chrome import Chrome, free_port, wait_for
+from tests.visitor_flow import ORIGIN, Forms, boot, browser_post, readable, visit
 from ux_compose import (
     App,
     Component,
@@ -274,10 +273,10 @@ def browser(shop):
         register_live_channel(app._channel)  # each request runs in a context of its own
         await asgi(scope, receive, send)
 
-    port = _free_port()
+    port = free_port()
     server = uvicorn.Server(uvicorn.Config(with_channel, host="127.0.0.1", port=port, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
-    chrome = _Chrome()
+    chrome = Chrome()
     try:
         thread.start()
         yield chrome, f"http://127.0.0.1:{port}/live"
@@ -291,7 +290,7 @@ def test_typed_text_and_focus_stay_when_the_dialog_around_is_painted(browser):
     chrome, url = browser
     chrome.goto(url)
     chrome.evaluate("document.querySelector('#open').focus(); document.querySelector('#open').click()")
-    _wait(chrome, "!!document.querySelector('dialog:modal #login-email')")
+    wait_for(chrome, "!!document.querySelector('dialog:modal #login-email')")
     assert chrome.evaluate("document.querySelector('dialog').contains(document.activeElement)")
     chrome.evaluate(
         f"""
@@ -310,13 +309,13 @@ def test_typed_text_and_focus_stay_when_the_dialog_around_is_painted(browser):
 
     # The dialog and all in it is painted again, with another title.
     chrome.evaluate("document.querySelector('#vote').click()")
-    _wait(chrome, "document.querySelector('#sign_in-title').textContent.includes('Sign in to vote')")
+    wait_for(chrome, "document.querySelector('#sign_in-title').textContent.includes('Sign in to vote')")
     assert chrome.evaluate(seen) == typed
 
     chrome.evaluate("document.querySelector('[data-channel-action=\"login.submit\"]').click()")
-    _wait(chrome, "document.body.innerText.includes('Wrong address or password.')")
+    wait_for(chrome, "document.body.innerText.includes('Wrong address or password.')")
     assert chrome.evaluate(seen) == typed
 
     chrome.evaluate(f"document.querySelector('#login-password').value = {json.dumps(GOOD['password'])}")
     chrome.evaluate("document.querySelector('[data-channel-action=\"login.submit\"]').click()")
-    _wait(chrome, "document.readyState === 'complete' && !document.querySelector('dialog')")
+    wait_for(chrome, "document.readyState === 'complete' && !document.querySelector('dialog')")

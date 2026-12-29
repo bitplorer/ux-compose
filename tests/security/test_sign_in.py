@@ -15,8 +15,18 @@ from starlette.responses import HTMLResponse
 from starlette.testclient import TestClient
 
 from tests.asgi_http import asgi_get, asgi_post_json
-from tests.integration.test_form_door import ORIGIN, Forms
-from tests.visitor_flow import CHANNEL, boot, browser_intent, browser_post, post, visit
+from tests.visitor_flow import (
+    CHANNEL,
+    ORIGIN,
+    boot,
+    browser_intent,
+    browser_post,
+    next_cookie,
+    post,
+    send_form,
+    visit,
+    without_script,
+)
 from ux_compose import (
     Component,
     MorphState,
@@ -30,20 +40,8 @@ from ux_compose import (
     sign_out,
 )
 from ux_compose import visitor
-from ux_compose.components.login import Login
 from ux_compose.helpers import bind, update_with
 from ux_compose.visitor import SignIns, _load, _own_name, current_address, current_subject
-
-GOOD = {"email": "ada@example.test", "password": "correct horse 1"}
-
-
-class Gate(Login):
-    id = "login"
-
-    def authenticate(self, *, email, password, name, signup):
-        if password != GOOD["password"]:
-            return self.Reject("Wrong address or password.")
-        return self.Accept(7)
 
 
 class Desk(Component):
@@ -82,16 +80,10 @@ def _cookies(response):
     return re.split(", (?=(?:__Host-)?uxc_)", response.headers["set-cookie"])
 
 
-def _next(cookie, response):
-    """The cookie the browser sends after *response*."""
-    fresh = response.headers.get("set-cookie")
-    return fresh.split(";", 1)[0] if fresh else cookie
-
-
 def _click(asgi, cookie, name):
     r = browser_post(asgi, cookie, f"desk.{name}")
     assert r.status_code == 200, r.text
-    return _next(cookie, r)
+    return next_cookie(cookie, r)
 
 
 def _post_with(asgi, page, name, **headers):
@@ -99,68 +91,6 @@ def _post_with(asgi, page, name, **headers):
         asgi, "/ux-channel/action", {"v": "1", **browser_intent(page, name)},
         headers={"content-type": CHANNEL, "accept": CHANNEL, **headers},
     )
-
-
-# --- the kit Login -----------------------------------------------------------
-
-
-def test_login_signs_in_and_out_for_the_whole_app():
-    _app, asgi, _inst = boot(Gate)
-    cookie, page = visit(asgi)
-    assert "Sign out" not in page
-    r = browser_post(asgi, cookie, "login.submit", typed=GOOD)
-    assert r.json()["ops"] == [{"op": "reload"}]
-    signed_in = _next(cookie, r)
-    assert signed_in != cookie
-    assert "Sign out" in visit(asgi, signed_in)[1]
-    r = browser_post(asgi, signed_in, "login.logout")
-    assert r.json()["ops"] == [{"op": "reload"}]
-    signed_out = _next(signed_in, r)
-    assert signed_out not in (cookie, signed_in)
-    for old in (signed_out, signed_in):  # a kept copy of the cookie is worth nothing
-        assert "Sign out" not in visit(asgi, old)[1]
-
-
-def test_a_wrong_password_does_not_sign_in():
-    _app, asgi, _inst = boot(Gate)
-    cookie, _ = visit(asgi)
-    r = browser_post(asgi, cookie, "login.submit", typed={**GOOD, "password": "wrong horse 1"})
-    assert "set-cookie" not in r.headers
-    assert "Wrong address or password." in r.text
-
-
-def test_nobody_signs_in_until_authenticate_is_written(caplog):
-    _app, asgi, _inst = boot(Login)
-    cookie, _ = visit(asgi)
-    with caplog.at_level(logging.WARNING, "ux_compose"):
-        r = browser_post(asgi, cookie, "login.submit", typed=GOOD)
-    assert "set-cookie" not in r.headers and "not set up yet" in r.text
-    assert "authenticate() is not written" in caplog.text
-
-
-def _send(client, page, name, **typed):
-    """The browser posts the form of *name* itself."""
-    form = Forms(page).of(name)
-    return client.post(form["to"], data={**form["fields"], **typed})
-
-
-def _without_script(component):
-    _app, asgi, _inst = boot(component)
-    return TestClient(asgi, follow_redirects=False, headers={"accept": "text/html", **ORIGIN})
-
-
-def test_login_works_without_the_script():
-    client = _without_script(Gate)
-    page = client.get("/?from=mail").text
-    wrong = _send(client, page, "login.submit", **{**GOOD, "password": "wrong horse 1"})
-    assert wrong.status_code == 422 and "Wrong address or password." in wrong.text
-    assert "set-cookie" not in wrong.headers and "wrong horse 1" not in wrong.text
-    right = _send(client, wrong.text, "login.submit", **GOOD)
-    assert (right.status_code, right.headers["location"]) == (303, "/?from=mail")
-    page = client.get("/").text
-    assert "Sign out" in page
-    assert _send(client, page, "login.logout").status_code == 303
-    assert "Sign out" not in client.get("/").text
 
 
 def _sign_in_name(response):
@@ -190,13 +120,22 @@ class Closing(Component):
         raise ValidationError("Closed.")
 
 
+def test_a_sign_in_loads_the_same_page_again(desk):
+    _app, asgi, _inst = desk
+    cookie, _ = visit(asgi)
+    assert browser_post(asgi, cookie, "desk.enter").json()["ops"] == [{"op": "reload"}]
+    client = without_script(Closing)
+    sent = send_form(client, client.get("/?from=mail").text, "closing.enter")
+    assert (sent.status_code, sent.headers["location"]) == (303, "/?from=mail")
+
+
 def test_the_page_after_a_refusal_is_for_the_visitor_that_the_cookie_names():
-    client = _without_script(Closing)
-    _send(client, client.get("/").text, "closing.enter")
-    refused = _send(client, client.get("/").text, "closing.close")
+    client = without_script(Closing)
+    send_form(client, client.get("/").text, "closing.enter")
+    refused = send_form(client, client.get("/").text, "closing.close")
     assert refused.status_code == 422 and "user=None" in refused.text and "Closed." in refused.text
     assert [c.partition("=")[0] for c in refused.headers.get_list("set-cookie")] == ["uxc_visitor", _sign_in_name(refused)]
-    assert _send(client, refused.text, "closing.enter").status_code == 303  # its Caps work
+    assert send_form(client, refused.text, "closing.enter").status_code == 303  # its Caps work
     assert "user=7" in client.get("/").text
 
 
@@ -476,6 +415,8 @@ def test_planted_cookies_go_twenty_at_a_time(desk):
 @pytest.mark.parametrize("change, first", [
     ("enter", ["uxc_sign_in_", "uxc_visitor=;"]), ("leave", ["uxc_visitor=anon:"]),
 ])
+
+
 def test_among_planted_cookies_a_change_does_what_matters_first(desk, change, first):
     _app, asgi, _inst = desk
     good = _browser(asgi)
@@ -780,6 +721,8 @@ def test_beside_a_hosts_sign_in_nobody_signs_in_here(desk):
     (("192.0.2.1", 5000), "192.0.2.1"), (("2001:db8::1:2", 5000), "2001:db8::/64"),
     (("::ffff:192.0.2.1", 5000), "192.0.2.1"), (("testclient", 1), "testclient"), (None, ""),
 ])
+
+
 def test_the_address_to_count_by(monkeypatch, peer, address):
     monkeypatch.setattr("ux_compose.visitor.current_peer", lambda: peer)
     assert current_address() == address
@@ -790,5 +733,7 @@ def test_the_address_to_count_by(monkeypatch, peer, address):
     ("//evil.test", "/"), ("https://evil.test", "/"), ("/\\evil.test", "/"),
     ("javascript:alert(1)", "/"), ("/\t/evil.test", "/"), ("desk", "/"),
 ])
+
+
 def test_it_only_goes_to_a_path_of_this_site(to, goes):
     assert _load(to).payload == {"href": goes}

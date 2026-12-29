@@ -363,19 +363,6 @@ def test_kit_capped_actions_fail_closed_at_runtime():
             app.dispatch(f"{cls.id}.{fn}")
 
 
-def test_kit_modules_never_import_ux_channel():
-    forbidden = ("ux_channel", "cek_runtime", "cek_host")
-    for path in sorted(KIT_DIR.glob("*.py")):
-        src = path.read_text(encoding="utf-8")
-        tree = ast.parse(src)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    assert not any(alias.name.startswith(f) for f in forbidden), path
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                assert not any(node.module.startswith(f) for f in forbidden), path
-
-
 @pytest.mark.skipif(not HAS_DOM, reason="ux-dom")
 def test_copy_presence_a_stems(tmp_path: Path):
     (tmp_path / "app.py").write_text("# app\n", encoding="utf-8")

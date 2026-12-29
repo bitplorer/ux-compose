@@ -1,0 +1,2 @@
+- A page with a very long address no longer fails or grows: its Caps name the page only while the address is under 500 characters, and a form without JavaScript goes back to `/` otherwise (#281).
+- **Security:** `WebAssets.mount_css` around a plain ASGI app serves `/css` with Starlette's static files, as on both hosts (#281).

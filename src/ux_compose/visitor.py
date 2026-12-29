@@ -135,8 +135,8 @@ def _address(scope: Mapping[str, Any]) -> Optional[str]:
         return None
     path = (scope.get("raw_path") or quote(scope.get("path", "/")).encode()).decode("latin-1")
     query = (scope.get("query_string") or b"").decode("latin-1")
-    # Every Cap of the page carries it.
-    return f"{path}?{query}" if query and len(query) < 500 else path
+    # Every Cap of the page carries it, so a long one is left out: first the query, then all of it.
+    return next((a for a in ((f"{path}?{query}" if query else path), path) if len(a) < 500), None)
 
 
 def current_subject() -> Optional[str]:
@@ -540,7 +540,7 @@ def _unavailable(scope: Mapping[str, Any]) -> list[dict]:
 
 
 def _is_html(headers: list[tuple[bytes, bytes]]) -> bool:
-    return any(k.lower() == b"content-type" and v.startswith(b"text/html") for k, v in headers)
+    return any(k.lower() == b"content-type" and v.lower().startswith(b"text/html") for k, v in headers)
 
 
 def _is_html_stream(headers: list[tuple[bytes, bytes]]) -> bool:
@@ -623,6 +623,8 @@ class VisitorMiddleware:
         async def send_page(message: dict) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
+                if b"x-content-type-options" not in {k.lower() for k, _ in headers}:
+                    headers.append((b"x-content-type-options", b"nosniff"))
                 if not again:
                     visit.answered = True
                     # fresh without reads: a refused form read its page again.
@@ -657,12 +659,14 @@ def _cookie_header(name: str, value: str, max_age: Optional[int]) -> tuple[bytes
 
 
 def _uncached(headers: list, visit: Visit, page: Optional[Page]) -> list:
-    if page is not None and (page.has_caps or _is_html_stream(headers)):
-        # A shared cache would hand the Caps of one visitor to another.
+    own = b"cache-control" in {k.lower() for k, _ in headers}
+    if page is not None and (page.has_caps or _is_html_stream(headers)) or own and visit.cookies:
+        # A shared cache would hand the Caps or the cookie of one visitor to another.
         return [h for h in headers if h[0].lower() != b"cache-control"] + [(b"cache-control", b"private, no-store")]
-    if visit.user is not None and _is_html(headers) and b"cache-control" not in {k.lower() for k, _ in headers}:
-        # After a sign-out the Back button must not show the page again.
-        return [*headers, (b"cache-control", b"no-store")]
+    if not own and (visit.cookies or _is_html(headers)):
+        # A page can show what is only this visitor's, also without a Cap. After a sign-out
+        # the Back button must not show the page of the user again.
+        return [*headers, (b"cache-control", b"private, no-cache" if visit.user is None else b"no-store")]
     return headers
 
 

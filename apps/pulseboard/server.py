@@ -6,6 +6,7 @@ Serve:
 """
 from __future__ import annotations
 
+from ux_behavior.wire import debug_requests_dev
 from ux_compose import doctor
 
 from apps.pulseboard.app import BUNDLE, UX, asgi as _asgi
@@ -30,17 +31,19 @@ def attach_doors(asgi, ux=UX):
             ),
         }
 
-    @asgi.get("/api/doctor")
-    def api_doctor():
-        report = doctor([], fail=False, bundle=BUNDLE, app=ux)
-        return {
-            "ok": report.ok,
-            "level": report.level_available,
-            "capabilities": report.capabilities,
-            "surfaces": report.surfaces,
-            "routes": report.routes,
-            "diagnostics": report.diagnostics,
-        }
+    if debug_requests_dev():
+
+        @asgi.get("/api/doctor")
+        def api_doctor():
+            report = doctor([], fail=False, bundle=BUNDLE, app=ux)
+            return {
+                "ok": report.ok,
+                "level": report.level_available,
+                "capabilities": report.capabilities,
+                "surfaces": report.surfaces,
+                "routes": report.routes,
+                "diagnostics": report.diagnostics,
+            }
 
     return asgi
 

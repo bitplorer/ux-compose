@@ -203,6 +203,52 @@ def test_a_javascript_widget_lives_on_over_a_save(serve_dev, browser):
     assert browser.evaluate("window.built === undefined")
 
 
+_FORM = """<form>
+<input name='item'><textarea name='note'></textarea><input type='password' name='pw'>
+<input type='checkbox' name='done'>
+<input type='radio' name='way' value='a' checked><input type='radio' name='way' value='b'>
+<select name='size'><option>S<option>M</select><select name='tags' multiple><option>S<option>M<option>L</select>
+</form><select name='untouched'><option>S<option>M</select>"""
+
+
+def test_a_save_keeps_what_is_typed_but_not_sent(serve_dev, browser):
+    root, port, log = serve_dev
+    hello = root / "routes" / "hello.py"
+    first = hello.read_text(encoding="utf-8").replace("import div,", "import raw, div,", 1)
+
+    def save(label: str, form: str) -> None:
+        hello.write_text(first.replace('button("+1"', f'raw({form!r}), button("+1 {label}"', 1), encoding="utf-8")
+
+    def until(expression: str) -> None:
+        deadline = time.time() + 60  # a new ui worker, as slow as the first start
+        while not browser.evaluate(expression):
+            assert time.time() < deadline, f"never: {expression}\n{log.read_text()}"
+            time.sleep(0.2)
+
+    browser.goto(f"http://127.0.0.1:{port}/hello")
+    until("window.__UXCOMPOSE_HMR__ === true")
+    time.sleep(0.5)  # let the HMR socket open
+    save("form", _FORM)
+    until("document.body.innerText.includes('+1 form')")
+    browser.evaluate("""
+        const at = (name) => document.querySelector(`[name=${name}]`);
+        const change = (el) => ["input", "change"].forEach((e) => el.dispatchEvent(new Event(e, {bubbles: true})));
+        for (const name of ["item", "note", "pw"]) { at(name).value = "typed " + name; change(at(name)); }
+        for (const el of [at("done"), document.querySelector("[name=way][value=b]")]) { el.checked = true; change(el); }
+        at("size").value = "M"; change(at("size"));
+        for (const i of [0, 2]) at("tags").options[i].selected = true;
+        change(at("tags"));
+        0""")
+
+    head, tail = _FORM.rsplit("<option>M", 1)
+    save("again", f"{head}<option selected>M{tail}")
+    until("document.body.innerText.includes('+1 again')")
+    assert browser.evaluate(
+        "JSON.stringify([...document.querySelectorAll('#hello input, #hello textarea, #hello select')].map((el) =>"
+        " /checkbox|radio/.test(el.type) ? el.checked : [...(el.selectedOptions || [el])].map((o) => o.value).join()))"
+    ) == json.dumps(["typed item", "typed note", "typed pw", True, False, True, "M", "S,L", "M"], separators=(",", ":"))
+
+
 def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):
     root, port, log = serve_dev
     browser.goto(f"http://127.0.0.1:{port}/hello")

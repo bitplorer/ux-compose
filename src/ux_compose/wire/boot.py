@@ -70,16 +70,9 @@ def _bridge(behavior: Any, channel: Any) -> None:
 
 def count_actions() -> Callable[[], int]:
     """From now on: how many actions run in this process, also when their request has ended.
-
-    The Channel counts them for ``max_in_flight``: an action keeps its slot until its end.
     """
-    from ux_channel.security.bulkhead import install_bulkhead
-
-    slots = [
-        getattr(ch.registry, "_bulkhead", None) or install_bulkhead(ch.registry, max_in_flight=2**31 - 1)
-        for ch in _channels
-    ]
-    return lambda: sum(each.stats()["in_flight"] for each in slots)
+    channels = list(_channels)
+    return lambda: sum(ch.registry.actions_running() for ch in channels)
 
 
 def visitor_key(channel: Any) -> bytes:
@@ -101,7 +94,7 @@ def _bind_visitors(channel: Any, asgi: Any, behavior: Any) -> None:
     ``no_visitor`` without one), and sets the cookie. ``sign_in`` keeps its
     records in the Channel's state store.
     """
-    from ux_channel.host.ssr_state import no_visitor, reading_as
+    from ux_channel.host import no_visitor, reading_as
 
     from ux_compose.wire.caps import principal_for
 

@@ -4,9 +4,11 @@ With the script the region is in the failed Result. Without it Channel answers w
 """
 from __future__ import annotations
 
+import re
+
 from tests import visitor_flow
 from tests.visitor_flow import page_controls
-from ux_compose import Component, ValidationError, action, bind, button, div, input_, post_form
+from ux_compose import Component, ValidationError, action, bind, button, div, input_, option, p, post_form, select, textarea
 from ux_compose.author import act
 from ux_compose.wire.caps import live_channel, submit_intent
 
@@ -47,7 +49,7 @@ def test_a_once_cap_is_spent_when_the_action_ran():
 
 
 def test_the_audit_log_names_the_failure_and_no_typed_value():
-    from ux_channel.devtools.enterprise import ActionPolicy
+    from ux_channel import ActionPolicy
 
     app, asgi, _inst = visitor_flow.boot(Once, "Audit")
     registry = app._channel.registry
@@ -108,3 +110,33 @@ def test_only_the_form_that_was_sent_shows_the_error():
         before, after = html.split("Sold out")  # one time
         assert before.count("<form") == nth + 1
         assert ("checked" in after) == bool(nth), "what the visitor chose stays"
+
+
+class Described(Component):
+    id = "described"
+
+    def render(self):
+        return div(
+            post_form(
+                input_(name="city", aria_describedby="city-hint"),
+                p("Where you live", id="city-hint"),
+                textarea(name="note"),
+                select(option("Oak", value="oak"), option("Wool", value="wool"), name="kind"),
+                button("Go", type="submit", **bind(self.go)),
+            ),
+            id=self.id,
+        )
+
+    @action(caps=())
+    def go(self, city: str = "", note: str = "", kind: str = ""):
+        raise ValidationError("No", fields={"city": "Unknown.", "note": "Too short."})
+
+
+def test_an_error_at_a_field_keeps_the_hint_of_that_field():
+    client = visitor_flow.without_script(Described)
+    page = client.get("/").text
+    html = visitor_flow.send_form(client, page, "described.go", city="zz", note="a <b>", kind="wool").text
+    assert 'aria-describedby="city-hint described.go-city-refused"' in html
+    assert 'aria-describedby="described.go-note-refused"' in html
+    assert "a &lt;b&gt;</textarea>" in html
+    assert re.findall(r'<option[^>]*selected[^>]*>(\w+)<', html) == ["Wool"]

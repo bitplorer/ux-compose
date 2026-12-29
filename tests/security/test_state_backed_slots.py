@@ -4,7 +4,7 @@
 """
 from __future__ import annotations
 
-from tests.visitor_flow import boot, browser_post, reading, visit
+from tests.visitor_flow import as_visitor, boot, browser_post, visit
 from ux_compose import Component, MorphState, RefState, action, button, div
 from ux_compose.arrange import arrange_slots
 from ux_compose.helpers import bind, update_with
@@ -51,10 +51,8 @@ def test_arrange_slots_from_an_action_sets_that_visitors_own_state():
     assert "Ann Private" in browser_post(asgi, ann, "badge.rename").text
     assert "Ann Private" in visit(asgi, ann)[1]
     assert "Ann Private" not in visit(asgi, bob)[1]
-    with reading(app, ann):
-        assert (inst.name, inst.note) == ("Ann Private", "secret of Ann")
-    with reading(app, bob):
-        assert (inst.name, inst.note) == ("Guest", "no note")
+    assert as_visitor(app, ann, lambda: (inst.name, inst.note)) == ("Ann Private", "secret of Ann")
+    assert as_visitor(app, bob, lambda: (inst.name, inst.note)) == ("Guest", "no note")
 
 
 def test_a_render_slot_wins_over_the_visitors_state_and_leaves_it():
@@ -76,7 +74,8 @@ def test_a_render_slot_wins_over_the_visitors_state_and_leaves_it():
     app, asgi, inst = boot(Badge())
     ann, _html = visit(asgi)
     assert browser_post(asgi, ann, "badge.rename").status_code == 200
-    with reading(app, ann):
-        html = str(inst.render(name="Grace", note="for one render"))
-        assert "Grace" in html and "for one render" in html
-        assert (inst.name, inst.note) == ("Ann", "hers")
+    html, *kept = as_visitor(
+        app, ann, lambda: (str(inst.render(name="Grace", note="for one render")), inst.name, inst.note)
+    )
+    assert "Grace" in html and "for one render" in html
+    assert kept == ["Ann", "hers"]

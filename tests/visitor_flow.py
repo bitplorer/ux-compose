@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import json
 import re
-from contextlib import contextmanager
 from html import escape
 from html.parser import HTMLParser
-from typing import Any, Iterator
+from typing import Any, Callable
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
@@ -245,27 +244,24 @@ def next_cookie(cookie: str, response: Any) -> str:
     return fresh.split(";", 1)[0] if fresh else cookie
 
 
-@contextmanager
-def reading(app: Any, cookie: str) -> Iterator[str]:
-    """Read state as the visitor *cookie* names (outside a request).
+def as_visitor(app: Any, cookie: str, look: Callable[[], Any]) -> Any:
+    """What *look* returns inside an action of the visitor that *cookie* names.
 
-    Session MorphState reads through ``reading_as``. RefState is keyed by the
-    verified Cap subject, so this also binds a verified Cap for *subject*,
-    as Channel does around an action.
+    RefState is keyed by the verified Cap of the running action, so a real one runs.
     """
-    from ux_channel.host.context import ClientOps, VerifiedContext, _client_ops, _verified
-    from ux_channel.host.ssr_state import reading_as
+    from ux_channel import Intent
+
+    from ux_compose.wire.caps import principal_for
 
     value = cookie.split("=", 1)[-1]  # "name=value" or the bare value; a value has no "="
     subject = verify(visitor_key(app._channel), value)
     assert subject, f"cookie does not verify: {cookie!r}"
-    # A Cap counts only inside the dispatch that verified it.
-    dispatch = ClientOps()
-    ops_token = _client_ops.set(dispatch)
-    token = _verified.set((dispatch, VerifiedContext.from_claims({"action": "test.read", "sub": subject})))
+    registry, seen = app._channel.registry, []
+    registry.register("test.look", lambda: seen.append(look()))
     try:
-        with reading_as(subject):
-            yield subject
+        cap = app._channel.mint("test.look", {}, sub=subject)
+        result = registry.dispatch(Intent(action="test.look", cap=cap), principal=principal_for(subject))
     finally:
-        _verified.reset(token)
-        _client_ops.reset(ops_token)
+        registry.unregister("test.look")
+    assert result.ok, result.error
+    return seen[0]

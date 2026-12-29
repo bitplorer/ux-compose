@@ -524,6 +524,9 @@ Every request has a subject, and every page Cap is minted for it
   With a sign-in cookie that is forged or has ended, a request has no subject,
   even beside a good anonymous cookie: an action is refused with a 401, and the next page
   deletes the cookie and starts a new anonymous visitor.
+  Two tabs that sign in at the same moment leave two of these cookies: the last one
+  sent counts, which is the newest, and a sign-out ends both. One request looks up
+  three at most; older ones count as ended and are deleted.
 - **Logged in by the host:** `scope["user"].identity` when `scope["user"].is_authenticated`
   (Starlette `AuthenticationMiddleware`, the identity port). It wins over the
   cookie. Add it before

@@ -52,6 +52,7 @@ COOKIE = "uxc_visitor"
 HOST_COOKIE = "__Host-" + COOKIE
 SIGN_IN_COOKIE = "uxc_sign_in"  # and _ with the start of the subject's hash
 _GONE = ("", 0)
+_MOST = 3  # sign-ins looked up for one request; a browser has more than one only after tabs that signed in at once
 SCOPE_KEY = "ux_compose.visit"
 _ANON = "anon:"
 _IN = "in:"
@@ -369,13 +370,16 @@ def resolve(key: bytes, scope: Mapping[str, Any], sign_ins: Optional[SignIns] = 
     if not visit.came:
         visit.subject = _visitor_of(key, scope)
         return visit
-    for name, subject in visit.came.items():
-        # With a host's own sign-in, one from before it counts as ended.
-        user = sign_ins.user(subject) if subject and sign_ins is not None and not visit.by_host else None
+    genuine = [name for name, subject in visit.came.items() if subject]
+    # With a host's own sign-in, one from before it counts as ended.
+    asked = genuine[-_MOST:] if sign_ins is not None and not visit.by_host else []
+    for name in genuine:
+        subject = visit.came[name]
+        user = sign_ins.user(subject) if name in asked else None
         if user is None:
             visit.came[name] = None
         else:
-            visit.subject, visit.user = subject, user  # browsers send the newest last
+            visit.subject, visit.user = subject, user  # the last one counts: browsers send the newest last
     # All ended: no subject, so an action is refused and does not run as somebody else.
     return visit
 

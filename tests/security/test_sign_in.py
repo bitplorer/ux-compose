@@ -29,7 +29,7 @@ from ux_compose import (
 )
 from ux_compose.components.login import Login
 from ux_compose.helpers import bind, update_with
-from ux_compose.visitor import SignIns, _load, current_address, current_subject
+from ux_compose.visitor import SignIns, _load, _own_name, current_address, current_subject
 
 GOOD = {"email": "ada@example.test", "password": "correct horse 1"}
 
@@ -454,6 +454,35 @@ def test_a_sign_out_ends_both_sign_ins_of_two_tabs(browser, desk):
     _act(browser, "leave")
     for tab in (browser, *tabs):
         assert "user=None" in tab.get("/").text
+
+
+def test_of_many_sign_ins_the_newest_counts_and_three_are_looked_up(desk, monkeypatch):
+    _app, asgi, _inst = desk
+    sign_ins = next(m.kwargs["sign_ins"] for m in asgi.user_middleware if "sign_ins" in m.kwargs)
+    opened = [sign_ins.open(user, 1000) for user in range(1, 101)]
+    many = [f"{_own_name(subject)}={value}" for subject, value in opened]
+    planted = [f"uxc_sign_in_{n:08x}=in:x.y" for n in range(100)]
+    asked, real = [], SignIns.user
+    monkeypatch.setattr(SignIns, "user", lambda self, sub: asked.append(sub) or real(self, sub))
+    r = asgi_get(asgi, "/", headers={"cookie": "; ".join(many + planted)})
+    assert "user=100" in r.text
+    assert asked == [subject for subject, _ in opened[-3:]]
+    gone = [c.partition("=")[0] for c in _cookies(r) if c.endswith("; Max-Age=0")]
+    assert len(gone) == 197  # the browser has three left
+    assert not {c.partition("=")[0] for c in many[-3:]} & set(gone)
+    # The other order: again the last one.
+    assert "user=1 " in asgi_get(asgi, "/", headers={"cookie": f"{many[1]}; {many[0]}"}).text
+
+
+def test_a_browser_does_not_collect_sign_ins(browser):
+    for _ in range(5):
+        _act(browser, "enter")
+        assert len(browser.cookies) == 1
+        _act(browser, "leave")
+        assert list(browser.cookies) == ["uxc_visitor"]
+    for _ in range(5):  # without a sign-out
+        _act(browser, "enter")
+    assert len(browser.cookies) == 1
 
 
 def test_a_socket_and_a_guarded_route_know_both_cookies(desk):

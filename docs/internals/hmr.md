@@ -259,8 +259,9 @@ yourself if Python changed.
 3. If `ux-channel.js` is on the page, `uxChannel.applyResult` paints each
    outermost `[id]` that both documents have. Only that paint keeps JavaScript
    widgets and open dialogs working. What stands outside of every `[id]` keeps
-   its old text until the page is loaded again. No such id, or HTML that Channel
-   would refuse (a script inside): throw, and hard reload.
+   its old text until the page is loaded again. No such id, HTML that Channel
+   would change (an `onclick`), or a paint that fails: throw, and hard reload.
+   A part of an `svg` whose `svg` has no id is replaced as in step 5.
 4. Else, if `window.Idiomorph.morph` exists, morph `document.body` onto the
    new body. That is the full-tree path.
 5. Otherwise walk every `[id]` in the new body. For each id that
@@ -285,7 +286,8 @@ cannot apply a coherent patch:
 | Response is not `text/html` | `hmr-type` |
 | Parse yields no `body` | `hmr-parse` |
 | No `[id]` targets, and no Idiomorph or with Channel | `hmr-no-target` |
-| Channel would refuse a part of the HTML | `hmr-refused` |
+| Channel would leave out a part of the HTML | `hmr-refused` |
+| A paint of Channel fails | `hmr-paint` |
 | Idiomorph throws | catch → hard reload |
 
 A user navigation closes the HMR socket with code `1000`.

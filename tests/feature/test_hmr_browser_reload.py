@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -173,11 +174,33 @@ def test_a_javascript_widget_lives_on_over_a_save(serve_dev, browser):
     )
     until("(window.built = document.querySelector('[data-channel-bridge-id] b')) !== null")
 
-    hello.write_text(
-        hello.read_text(encoding="utf-8").replace('button("+1"', 'button("+1 HMR"', 1), encoding="utf-8"
-    )
-    until("document.body.innerText.includes('+1 HMR')")
+    # What a document can hold around the page: the server adds ``extra`` from now on.
+    browser.evaluate("""
+        document.body.insertAdjacentHTML("beforeend", '<svg><g id="dot"></g></svg><p id="note"></p>');
+        window.extra = '<svg><g id="dot" class="new"></g></svg>';
+        const get = window.fetch;
+        window.fetch = async (...asked) => {
+            const answer = await get(...asked);
+            if (!(answer.headers.get("content-type") || "").includes("text/html")) return answer;
+            const html = (await answer.text()).replace("</body>", window.extra + "</body>");
+            return new Response(html, {status: answer.status, headers: {"content-type": "text/html"}});
+        };
+        0""")
+
+    def save(label: str) -> None:
+        old = hello.read_text(encoding="utf-8")
+        hello.write_text(re.sub(r'button\("\+1[^"]*"', f'button("+1 {label}"', old, count=1), encoding="utf-8")
+        until(f"document.body.innerText.includes('+1 {label}')")
+
+    save("HMR")
     assert browser.evaluate("document.querySelector('[data-channel-bridge-id] b') === window.built")
+    # A part of an svg stays one, and is the new one.
+    assert browser.evaluate("document.querySelector('#dot.new') instanceof SVGElement")
+
+    # Channel would drop the onclick, so the page is loaded anew.
+    browser.evaluate("window.extra = '<p id=\"note\" onclick=\"1\"></p>'")
+    save("again")
+    assert browser.evaluate("window.built === undefined")
 
 
 def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):

@@ -61,7 +61,7 @@ def test_a_component_with_no_constructor_of_its_own_takes_an_id():
 
 @pytest.mark.parametrize("made", [lambda: Ask(id="other"), lambda: Ask("Mine")], ids=["not added", "made in the page"])
 def test_a_button_of_an_object_that_was_not_added_is_refused(made):
-    app, asgi, desk = boot(_desk())
+    app, *_ = boot(_desk())
     app.add(Ask)
 
     class Page(Component):

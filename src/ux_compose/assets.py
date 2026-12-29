@@ -16,6 +16,7 @@ not a second SSoT.
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Union
@@ -104,6 +105,8 @@ class WebAssets:
 
         class CssFiles(StaticFiles):
             def lookup_path(self, path: str) -> Any:
+                if os.name == "nt" and ":" in path:  # a drive; Starlette before 1.11 asks it
+                    return "", None
                 try:
                     return super().lookup_path(path)
                 except OSError as e:

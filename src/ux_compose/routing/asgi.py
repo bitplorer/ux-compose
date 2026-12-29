@@ -168,7 +168,7 @@ async def _send_stream(send: Callable, iterable: Any, *, content_type: bytes) ->
     """Send a sanitized stream; the status line goes out first.
 
     An error mid-stream is logged and the body ends; its text is not sent.
-    ``HtmlStreamOverflow`` is raised instead (fail closed): the response
+    ``HtmlTooLarge`` is raised instead (fail closed): the response
     gets no final chunk, so the server drops the connection and the client
     sees a cut-off response, not a whole one.
     """
@@ -195,10 +195,10 @@ async def _send_stream(send: Callable, iterable: Any, *, content_type: bytes) ->
                         {"type": "http.response.body", "body": data, "more_body": True}
                     )
     except Exception as exc:
-        from ux_dom.response import HtmlStreamOverflow
+        from ux_dom.response import HtmlTooLarge
 
-        if isinstance(exc, HtmlStreamOverflow):
-            logger.exception("DirectoryASGI stream overflow; response aborted")
+        if isinstance(exc, HtmlTooLarge):
+            logger.exception("DirectoryASGI stream over a limit; response aborted")
             raise
         logger.exception("DirectoryASGI stream failed")
         await send({"type": "http.response.body", "body": b"", "more_body": False})

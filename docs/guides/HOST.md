@@ -180,6 +180,7 @@ or reload. A form has one action button; put a second action in its own `act(...
   it a production app warns at boot.
 - An `async def` action lets other clicks of the same visitor run at each `await`. A limit
   checked before the `await` can be passed by then: check it after, right before you write.
+  With several workers only the store can decide, such as a unique key in your database.
 - A page with Caps goes out with `Cache-Control: private, no-store`.
 - A page that takes more than 10 seconds, such as a live stream, is not painted again: the
   visitor gets a short page with the message. For another answer give Channel a painter of

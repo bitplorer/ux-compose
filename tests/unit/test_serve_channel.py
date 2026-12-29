@@ -103,13 +103,17 @@ class _Worker:
         self.keeper = ChannelKeeper(
             gate=self.gate,
             roots=[str(root)],
-            ask=lambda: {"files": self.code.report(), "running": self.running} if self.up else None,
+            ask=self._ask,
             alive=lambda: self.up,
             swap=self._swap,
             request=self._request,
             answer=lambda token, status: self.answers.append(status),
             stopping=threading.Event(),
         )
+
+    def _ask(self) -> dict:
+        assert self.up, "without a worker the port may be another program's"
+        return {"files": self.code.report(), "running": self.running}
 
     def _request(self) -> tuple[str, bool] | None:
         wanted, self.wanted = self.wanted, None
@@ -172,6 +176,24 @@ def test_a_first_start_that_failed_waits_for_the_repair(worker, repair):
         worker.keeper.tick()
     assert worker.swaps == [False] and worker.gate.note == ""
     assert worker.gate.enter()
+
+
+@pytest.mark.parametrize("repaired", [False, True])
+def test_an_old_worker_that_dies_after_a_broken_save_is_replaced_once(worker, repaired):
+    app = serve_channel._norm(str(worker.root / "app.py"))
+    worker.save("nope\n")
+    worker.error, worker.ran = "NameError: nope", {app: serve_channel._digest(app)}
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False] and "Clicks still run the old code." in worker.gate.note
+
+    worker.up = False
+    worker.error = "" if repaired else worker.error  # what stopped it was outside of the app
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False, False]
+    assert worker.gate.enter() is (True if repaired else None)
+    assert ("Clicks fail until it does." in worker.gate.note) is not repaired
 
 
 def test_open_calls_do_not_keep_a_dead_worker(worker):

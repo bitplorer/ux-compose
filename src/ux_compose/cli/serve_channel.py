@@ -292,15 +292,15 @@ class ChannelKeeper:
         alive: Callable[[], bool],
         # Argument: clear the state. Result: why it failed, or "", and the files the new worker ran.
         swap: Callable[[bool], tuple[str, dict[str, str]]],
-        request: Callable[[], tuple[str, bool] | None],
+        request: Callable[[], tuple[str, bool] | None],  # each one once
         answer: Callable[[str, str], None],
         stopping: threading.Event,
     ) -> None:
         self.gate, self.ask, self.alive, self.swap = gate, ask, alive, swap
         self.roots = [_norm(root) for root in roots]
         self.request, self.answer, self.stopping = request, answer, stopping
-        self.seen = self.heard = request()  # an old request is not a new one
-        self.owed: tuple[str, str] | None = None  # the result of a request, until it is written
+        self.todo: list[tuple[str, bool]] = []  # requests that have not run yet
+        self.owed: dict[str, str] = {}  # token -> what to say to it, until that is written
         self.loaded: dict[str, str | None] = {}
         self.tried: dict[str, str] | None = None  # the changes the last start failed with
         self.failed: dict[str, str] = {}  # the files it ran: a save of one is a reason to try again
@@ -315,32 +315,27 @@ class ChannelKeeper:
                 self.gate.reopen()
 
     def tick(self) -> None:
-        self._pay()
         self.hear()
-        if self.heard != self.seen:
-            self.seen = self.heard
-            self._on_request(*self.seen)
+        if self.todo:
+            self._on_request(*self.todo.pop(0))
         else:
             self._on_change()
 
     def hear(self) -> None:
-        """Say "started" to a new request. The swap calls it too, because that can take long."""
-        wanted = self.request()
-        if wanted and wanted != self.heard and self._say(wanted[0], "started"):
-            self.heard = wanted
-
-    def _say(self, token: str, status: str) -> bool:
-        """False: not written, because another program holds the file. The next look tries again."""
-        try:
-            self.answer(token, status)
-        except OSError as exc:
-            print(f"serve-dev: restart-channel has no answer yet, trying again. {exc}", file=sys.stderr, flush=True)
-            return False
-        return True
+        """Take new requests and say "started" to them. The swap calls it too, because that can take long."""
+        while wanted := self.request():
+            self.todo.append(wanted)
+            self.owed[wanted[0]] = "started"
+        self._pay()
 
     def _pay(self) -> None:
-        if self.owed and self._say(*self.owed):
-            self.owed = None
+        for token, status in list(self.owed.items()):
+            try:
+                self.answer(token, status)
+            except OSError as exc:  # another program holds the file: again at the next look
+                print(f"serve-dev: restart-channel has no answer yet, trying again. {exc}", file=sys.stderr, flush=True)
+            else:
+                del self.owed[token]
 
     def _on_request(self, token: str, fresh: bool) -> None:
         result = "fail The restart broke off: look at the terminal"
@@ -350,9 +345,8 @@ class ChannelKeeper:
             result = f"fail {self.gate.note}" if self.gate.note else "ok"
         finally:
             self.gate.reopen()
-            self.owed = token, result
+            self.owed[token] = result
             self._pay()
-            self.heard = self.seen  # this result took the place of a "started" for a later request
 
     def _on_change(self) -> None:
         report = self.ask()
@@ -377,7 +371,7 @@ class ChannelKeeper:
                 if self.stopping.wait(QUIET_S):
                     return
                 self.hear()
-                if self.heard != self.seen:  # it does not wait until the saves end
+                if self.todo:  # it does not wait until the saves end
                     return
                 now = changes(self.loaded, self.roots)
             if now or not self.alive():

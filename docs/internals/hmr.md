@@ -118,8 +118,9 @@ process. Channel still runs — it just shares the one process.
 ## `serve restart-channel` — one shot
 
 Not a fourth clock. The origin writes `.uxcompose-serve-dev.pid`.
-The command writes a token into `.uxcompose-serve-dev.restart`, which
-origin polls. It sends no signal, so a leftover pidfile whose number
+The command writes `.uxcompose-serve-dev.restart-<token>`, and origin takes
+it by removing it. A command that gives up (10 s, or Ctrl-C) removes it itself,
+so nothing runs after it has said that it failed. It sends no signal, so a leftover pidfile whose number
 belongs to another process by now hurts nobody. Origin replaces only
 the channel worker, in the same way as after a save, but also when
 something is open. Ui and origin stay up. `--fresh` clears the sqlite

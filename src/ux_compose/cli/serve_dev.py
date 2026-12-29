@@ -84,7 +84,8 @@ from ux_compose.cli.serve_channel import (
 )
 from ux_compose.cli.serve_restart import (
     clear_pid,
-    read_restart_request,
+    clear_restart_files,
+    take_restart_request,
     write_pid,
     write_restart_result,
 )
@@ -1115,13 +1116,14 @@ def run(
                 "(pip install watchfiles)",
                 file=sys.stderr,
             )
+        clear_restart_files(root)
         keeper = ChannelKeeper(
             gate=_gate,
             roots=session_env[RELOAD_DIRS_ENV].split(os.pathsep),
             ask=lambda: _ask_loaded(channel_port, worker_key),
             alive=channel_alive,
             swap=_swap_channel,
-            request=lambda: read_restart_request(root),
+            request=lambda: take_restart_request(root),
             answer=lambda token, status: write_restart_result(root, token, status),
             stopping=stopping,
         )

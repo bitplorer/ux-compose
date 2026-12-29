@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from pathlib import Path
 
 import pytest
 import uvicorn
@@ -27,6 +28,13 @@ from ux_compose.wire.caps import register_live_channel
 
 _EMAIL = "you@atelier.test"
 _PASSWORD = "password12"
+
+
+class Gate(Login):
+    id = "login"
+
+    def authenticate(self, *, email, password, name, signup):
+        return self.Accept(email)
 
 
 def _free_port() -> int:
@@ -49,7 +57,7 @@ def _page(inst) -> str:
 @pytest.fixture(scope="module", params=(False, True), ids=("strict-caps-off", "strict-caps-on"))
 def login_origin(request):
     app = App.boot(f"LoginTyped{int(request.param)}", strict_caps=request.param)
-    app.add(Login)
+    app.add(Gate)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
     inst = app.behavior.get("login")
@@ -88,6 +96,14 @@ def login_origin(request):
 class _Chrome:
     def __init__(self):
         self.profile = tempfile.mkdtemp(prefix="ux-login-")
+        # After a sign-in Chrome looks the password up in known breaches. Its warning
+        # blocks the tab: no key or click arrives any more.
+        prefs = Path(self.profile, "Default", "Preferences")
+        prefs.parent.mkdir()
+        prefs.write_text(json.dumps({
+            "credentials_enable_service": False,
+            "profile": {"password_manager_leak_detection": False},
+        }))
         self.proc = subprocess.Popen(
             [
                 chrome_bin(),
@@ -222,9 +238,11 @@ def _sign_in_after(chrome: _Chrome, page: dict, steps: list[str]) -> str:
         """
     )
     for step in steps:
-        if step == "email":  # its action paints the card again, with the email in it
-            chrome.evaluate("document.querySelector('#login-email').click()")
-            _wait(chrome, f"document.querySelector('#login-email').getAttribute('value') === {json.dumps(_EMAIL)}")
+        if step == "tabs":  # each one paints the card again, without the typed text
+            for tab in ("signup", "login"):
+                chrome.evaluate(f"document.querySelector('#login-tab-{tab}').click()")
+                _wait(chrome, f"document.querySelector('#login-tab-{tab}').getAttribute('aria-selected') === 'true'")
+            assert chrome.evaluate("document.querySelector('#login-email').value") == _EMAIL
         elif step == "sign":
             # Nothing stores the password, so sign-in has to post the typed one.
             inst.signed_in_with = []
@@ -260,7 +278,7 @@ def _assert_typed_password(page: dict, text: str) -> None:
 
 
 def test_typed_password_survives_a_repaint_then_sign_in(chrome, login_origin):
-    text = _sign_in_after(chrome, login_origin, ["email", "sign"])
+    text = _sign_in_after(chrome, login_origin, ["tabs", "sign"])
     _assert_typed_password(login_origin, text)
 
 

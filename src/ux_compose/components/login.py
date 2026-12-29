@@ -1,10 +1,12 @@
 """Drop-in login card — MorphState presence and values, Cap on submit.
 
-Tab switches attach live form values onto MorphState *before* the morph, so
-email and name paint with ``value=``. The password is never
-stored: ``submit`` authenticates with the posted value and drops it.
+The browser keeps what is typed over a tab switch (``data-ux-keep-value``). The
+password is never stored: ``submit`` authenticates with the posted value and drops it.
 
-MorphState: ``mode``, ``submitting``, ``authed``.
+Who is signed in is not kept here: ``submit`` calls ``sign_in`` and ``logout``
+calls ``sign_out``, and the card shows what ``current_user()`` says.
+
+MorphState: ``mode``, ``submitting``.
 MorphState (per visitor): ``email``, ``name``.
 Errors: ``submit`` raises ``ValidationError``; ``post_form`` paints them, one time.
 Caps: ``auth.login`` / ``auth.signup`` on ``submit``. Mode is public.
@@ -20,6 +22,7 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 from __future__ import annotations
 
+import logging
 from typing import NamedTuple
 
 from ux_compose.component import Component
@@ -29,7 +32,9 @@ from ux_compose import (
     ValidationError,
     action,
     bind,
-    notify,
+    current_user,
+    sign_in,
+    sign_out,
     update_with,
     div,
     span,
@@ -43,12 +48,15 @@ from ux_compose import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 class AuthDecision(NamedTuple):
     """Return value of ``Login.authenticate``."""
 
     ok: bool
     message: str = ""
-    blocked: bool = False
+    user_id: str | int = ""
 
 
 def _email_ok(value: str) -> bool:
@@ -66,17 +74,17 @@ def _password_ok(value: str, *, signup: bool) -> bool:
 
 
 class Login(Component):
-    """Sign-in / sign-up card. Copy, ``app.add(Login)``, or subclass.
+    """Sign-in / sign-up card. Copy or subclass, and write ``authenticate()``.
 
     Chrome and values are MorphState. Submit
     spends ``auth.login`` / ``auth.signup``. Mode switches are
-    public — they attach typed values, then morph.
+    public.
 
-    Demo stand-in: any valid email/password signs in; ``@blocked.test``
-    fails closed. Override ``authenticate()`` in the product.
+    Until ``authenticate()`` is written nobody can sign in.
     """
 
     id = "login"
+    after = ""  # the path to load after a sign-in; "" is this page again
     _SEAMS = {}
 
     class_card = (
@@ -135,53 +143,47 @@ class Login(Component):
 
     mode = MorphState("login")
     submitting = MorphState(False)
-    authed = MorphState(False)
 
     email = MorphState("", validate=lambda e: str(e)[:255])  # raw, unstripped: length 255 iff cut (RFC 5321 max is 254); submit refuses it
     name = MorphState("", validate=lambda n: str(n)[:200])  # cap per-visitor store
 
     @staticmethod
-    def Accept(message: str = "") -> AuthDecision:
-        return AuthDecision(True, message)
+    def Accept(user_id: str | int) -> AuthDecision:
+        """``user_id`` is what ``current_user()`` gives from now on."""
+        return AuthDecision(True, user_id=user_id)
 
     @staticmethod
-    def Reject(message: str, *, blocked: bool = False) -> AuthDecision:
-        return AuthDecision(False, message, blocked)
+    def Reject(message: str) -> AuthDecision:
+        return AuthDecision(False, message)
 
     def authenticate(self, *, email: str, password: str, name: str, signup: bool) -> AuthDecision:
-        """Host seam. Validation has already passed.
+        """Write this one: look the user up, check the password, ``Accept`` the user's id.
 
-        Demo: ``you@blocked.test`` is refused. Everything else that passed
-        field checks is accepted. Replace with a real authenticator.
+        The form of the values has been checked already. The sign-in guide
+        (docs/guides/SIGN_IN.md) has a whole example.
         """
-        if email.lower().endswith("@blocked.test"):
-            return self.Reject(
-                "This account is not allowed to sign in.",
-                blocked=True,
-            )
-        return self.Accept("Account created" if signup else "Signed in")
+        logger.warning("%s.authenticate() is not written, so nobody can sign in", type(self).__name__)
+        return self.Reject("Signing in is not set up yet.")
+
+    def greeting(self, user_id: str | int) -> str:
+        """The line under "You're in". Show the name here, once you can look it up."""
+        return "You are signed in."
 
     def render(self, *, shell=None, **slots):
         arrange_slots(self, seams=getattr(self, '_SEAMS', {}), shell=shell, **slots)
-        if bool(self.authed):
-            return self._render_success()
+        user = current_user()
+        if user is not None:
+            return self._render_success(user)
         return self._render_card()
 
-    def _render_success(self):
-        email = str(self.email or "")
+    def _render_success(self, user):
         return wrap_in_card(self,
             div(
                 span("In", className=self.class_mark),
                 h1("You're in", className=self.class_title + " mt-4"),
-                p(
-                    f"Signed in as {email}" if email else "Session started.",
-                    className=self.class_lede,
-                ),
-                button(
-                    "Sign out",
-                    type="button",
-                    className=self.class_out,
-                    **bind(self.logout),
+                p(self.greeting(user), className=self.class_lede),
+                post_form(
+                    button("Sign out", type="submit", className=self.class_out, **bind(self.logout)),
                 ),
                 className=self.class_ok,
             ),
@@ -308,6 +310,7 @@ class Login(Component):
         fid = f"login-{name}"
         return div(
             label(caption, className=self.class_label, html_for=fid),
+            # No action of its own: it would post the password too.
             input_(
                 type=input_type,
                 name=name,
@@ -315,8 +318,8 @@ class Login(Component):
                 value=value,
                 placeholder=placeholder,
                 autocomplete=autocomplete,
+                data_ux_keep_value="1",
                 className=self.class_input,
-                **bind(self.set_field, field=name),
             ),
             className=self.class_field,
         )
@@ -324,7 +327,6 @@ class Login(Component):
     def _password_field(self):
         kids = [
             label("Password", className=self.class_label, html_for="login-password"),
-            # No action of its own: only submit needs the password.
             input_(
                 type="password",
                 name="password",
@@ -343,34 +345,10 @@ class Login(Component):
             ))
         return div(*kids, className=self.class_field)
 
-    def _take_fields(self, email: str = "", name: str = ""):
-        """Attach live form values onto MorphState before a morph. Never the password."""
-        if email:
-            self.email = str(email)
-        if name:
-            self.name = str(name)
-
     @action(caps=())
-    def set_mode(self, mode: str = "login", email: str = "", password: str = "", name: str = ""):
-        self._take_fields(email=email, name=name)
+    def set_mode(self, mode: str = "login"):
         self.mode = mode if mode in ("login", "signup") else "login"
         self.submitting = False
-        return update_with(self)
-
-    @action(caps=())
-    def set_field(
-        self, field: str = "", value: str = "", email: str = "", password: str = "", name: str = ""
-    ):
-        # The browser posts the whole form under the inputs' own names, so a
-        # typed password arrives here too. It is never stored.
-        del password
-        raw = str(value or {"email": email, "name": name}.get(field, "") or "")
-        if field == "email":
-            self.email = raw
-        elif field == "name":
-            self.name = raw
-        else:
-            return None
         return update_with(self)
 
     @action(caps=("auth.login", "auth.signup"))
@@ -380,7 +358,10 @@ class Login(Component):
         password: str = "",
         name: str = "",
     ):
-        self._take_fields(email=email, name=name)
+        if email:
+            self.email = str(email)
+        if name:
+            self.name = str(name)
         is_signup = str(self.mode or "login") == "signup"
         email = str(self.email or "").strip()
         password = str(password or "")  # this request's value only; never stored
@@ -409,12 +390,8 @@ class Login(Component):
         if not decision.ok:
             raise ValidationError(decision.message or "Sign-in was refused.")
 
-        self.authed = True
-        msg = decision.message or ("Account created" if is_signup else "Signed in")
-        return update_with(self, extra_ops=[notify(msg)])
+        return sign_in(decision.user_id, to=self.after)
 
     @action(caps=("auth.logout",))
     def logout(self):
-        self.authed = False
-        self.mode = "login"
-        return update_with(self, extra_ops=[notify("Signed out")])
+        return sign_out()

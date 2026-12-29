@@ -207,7 +207,7 @@ def test_a_comment_reply_is_clipped_with_its_prefix():
 def test_can_moderate_documents_the_page_get():
     """The hook's docstring tells a host what it can read on the page GET, and to fail closed."""
     doc = " ".join((Comments.can_moderate.__doc__ or "").split())
-    for needed in ("page GET", "current_subject()", "logged-in identity", "anon:", "False"):
+    for needed in ("page GET", "current_user()", "not signed in", "False"):
         assert needed in doc, needed
 
 

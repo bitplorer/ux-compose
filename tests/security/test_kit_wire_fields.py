@@ -31,13 +31,21 @@ from ux_compose.components.spinbutton import SpinButton
 from ux_compose.components.tagsinput import TagsInput
 from ux_compose.components.typeahead import Typeahead
 
+
+class Gate(Login):
+    id = "login"
+
+    def authenticate(self, *, email, password, name, signup):
+        return self.Accept(7)
+
+
 _VOID = {
     "input", "br", "img", "meta", "link", "hr", "area", "base",
     "col", "embed", "source", "track", "wbr",
 }
 _KITS = (
     ("formlayout", FormLayout, None),
-    ("login", Login, None),
+    ("login", Gate, None),
     ("newsletter", Newsletter, None),
     ("otp", Otp, None),
     ("combobox", Combobox, None),
@@ -267,7 +275,6 @@ def _row(kit, inst, ctrl, markers, response):
         "body": response.text[:240],
         "fields": sorted(markers),
         "email": str(getattr(inst, "email", "") or ""),
-        "authed": bool(getattr(inst, "authed", False)),
     }
 
 
@@ -302,7 +309,7 @@ def test_posted_fields_are_stored_only_where_expected():
 
 def test_login_set_mode_does_not_inherit_another_controls_email():
     """Each control is a fresh instance. A shared one would keep a prior email."""
-    rows = [row for row in _post_row("login", Login, None) if row["method"] == "set_mode"]
+    rows = [row for row in _post_row("login", Gate, None) if row["method"] == "set_mode"]
     assert rows
     assert all(row["email"] == "" for row in rows), rows
 
@@ -328,19 +335,11 @@ def _kit_row(kit, method, **sealed):
     return rows[0]
 
 
-def test_login_set_field_keeps_the_email_never_the_password():
-    row = _kit_row("login", "set_field", field="email")
-    assert row["status"] == 200, row["body"]
-    assert row["missing"] == ["password"], row
-    assert row["authed"] is False
-
-
 def test_login_submit_keeps_email_and_clears_password():
     row = _kit_row("login", "submit")
     assert row["status"] == 200, row["body"]
     assert "email" not in row["missing"]
     assert "password" in row["missing"]
-    assert row["authed"] is True
 
 
 def test_formlayout_stores_the_default_fields():

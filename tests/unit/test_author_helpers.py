@@ -1,4 +1,4 @@
-"""Author helpers are the public form of examples/_common — same objects."""
+"""Author helpers: what each one does."""
 from __future__ import annotations
 
 from ux_compose.author import act, field, mark_dirty, status

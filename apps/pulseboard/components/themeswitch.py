@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.themeswitch — edit freely.
+"""Ownable copy of ux_components.themeswitch — edit freely.
 
 Copied by ``uxcompose add themeswitch``. Regenerate with ``uxcompose add themeswitch --force``.
 

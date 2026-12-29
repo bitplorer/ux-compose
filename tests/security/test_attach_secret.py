@@ -2,8 +2,8 @@
 
 A 13-character secret is under Channel's 32-character minimum; attach refuses
 it before ``Channel.boot`` (``ATTACH_SECRET_REQUIRED``).
-``strict_attach=True`` makes ``live_asgi``, ``build()``, and both Atelier
-servers exit non-zero instead of continuing without Caps.
+``strict_attach=True`` makes ``live_asgi``, ``build()``, and the Atelier
+server exit non-zero instead of continuing without Caps.
 """
 from __future__ import annotations
 
@@ -90,22 +90,9 @@ def test_atelier_shop_boot_fails_without_channel_secret():
     _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "UX_CHANNEL_SECRET")
 
 
-def test_atelier_studio_boot_fails_without_channel_secret():
-    proc = _run([PY, "-c", "import apps.atelier_studio.server"])
-    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "UX_CHANNEL_SECRET")
-
-
 def test_atelier_shop_boot_fails_on_13_char_secret():
     proc = _run(
         [PY, "-c", "import apps.atelier_shop.server"],
-        {"UX_CHANNEL_SECRET": SHORT_SECRET},
-    )
-    _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "The secret can be guessed")
-
-
-def test_atelier_studio_boot_fails_on_13_char_secret():
-    proc = _run(
-        [PY, "-c", "import apps.atelier_studio.server"],
         {"UX_CHANNEL_SECRET": SHORT_SECRET},
     )
     _assert_boot_failed(proc, "ATTACH_SECRET_REQUIRED", "The secret can be guessed")

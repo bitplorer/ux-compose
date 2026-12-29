@@ -1,7 +1,6 @@
 """Pulseboard — offline L1 dispatch of the live desk units.
 
 The product host is ``apps/pulseboard`` (``make pulseboard``).
-Atelier serves the same units at ``/pulseboard``.
 
 Run:
   PYTHONPATH=src:. python examples/pulseboard.py

@@ -271,10 +271,10 @@ def _cli_imports(source: str, rel_parts: tuple[str, ...]) -> list[str]:
 RUNTIME_ALLOWED: set[str] = set()
 
 
-def test_folder_law_components_canonical_no_cli_imports():
-    """components/ is canonical (Q13); arrange is a library import; kit/ and
+def test_folder_law_no_components_no_cli_imports():
+    """Components live in ux-components; arrange is a library import; kit/ and
     kit_construct are gone. CLI is the cli/ package, not the root."""
-    assert (SRC / "components" / "__init__.py").is_file()
+    assert list((SRC / "components").rglob("*.py")) == []
     assert (SRC / "arrange.py").is_file()
     assert not (SRC / "kit_construct.py").exists()
     assert list((SRC / "kit").rglob("*.py")) == []  # *.py: a stale empty dir is not kit
@@ -314,7 +314,7 @@ def test_on_disk_packages_are_mapped_not_ghosts():
         for p in SRC.iterdir()
         if p.is_dir() and (p / "__init__.py").is_file() and p.name != "__pycache__"
     )
-    assert packages == ["cli", "components", "dx", "routing", "wire"], packages
+    assert packages == ["cli", "dx", "routing", "wire"], packages
     arch = (DOCS / "ARCHITECTURE.md").read_text(encoding="utf-8")
     for name in packages:
         assert f"`{name}/`" in arch, name
@@ -627,7 +627,7 @@ def test_encyclopedia_teaches_cut3_leftovers():
         ("from . import cli", ("app.py",), True),
         ("from .cli.serve import x", ("app.py",), True),
         ("import importlib\nimportlib.import_module('ux_compose.cli')", ("app.py",), True),
-        ("from importlib import import_module\nimport_module('ux_compose.cli.registry')", ("app.py",), True),
+        ("from importlib import import_module\nimport_module('ux_compose.cli.serve')", ("app.py",), True),
         ("__import__('ux_compose.cli')", ("app.py",), True),
         ("import importlib\nimportlib.import_module('.cli', package='ux_compose')", ("app.py",), True),
         ("import importlib\nimportlib.import_module('.cli', 'ux_compose')", ("routing", "x.py"), True),

@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.rating — edit freely.
+"""Ownable copy of ux_components.rating — edit freely.
 
 Copied by ``uxcompose add rating``. Regenerate with ``uxcompose add rating --force``.
 

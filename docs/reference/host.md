@@ -648,7 +648,7 @@ sets `strict_attach=True` before `attach`, so the error propagates.
 from `attach` stops the boot; compose does not retry without `secret=`.
 Outside `uxcompose serve dev`, compose does not invent a secret and does
 not continue without Caps. `serve dev` mints one secret per session for its
-two workers (see [CLI](../guides/CLI.md#channel-secret-and-debug)). `examples/live_asgi.py`, `apps/atelier_shop`, and
-`apps/atelier_studio` fail the process. Dev is `DEBUG` in `1` / `true` /
+two workers (see [CLI](../guides/CLI.md#channel-secret-and-debug)). `examples/live_asgi.py` and
+`apps/atelier_shop` fail the process. Dev is `DEBUG` in `1` / `true` /
 `yes` / `on` (`ux_behavior.wire.debug_requests_dev`); unset is prod.
 `UX_CHANNEL_ENV` decides instead when it is set.

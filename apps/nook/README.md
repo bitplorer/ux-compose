@@ -1,12 +1,12 @@
 # Nook
 
-A quiet house desk. Authored in ux-compose. Every kit component sits in a real room — not a kitchen-sink gallery.
+A quiet house desk. Authored in ux-compose. Every pattern sits in a real room — not a kitchen-sink gallery.
 
 Python **≥ 3.14** with the pinned specialist stack (ux-dom, ux-channel, ux-behavior, ux-motion). Missing specialists fail loud — there is no Document-absent floor. Install from the ux-compose repo: `pip install -e ".[dev]"`, then `make nook PY314=python`.
 
 ## Rooms
 
-| Path | Kit used |
+| Path | Patterns |
 |------|----------|
 | `/` Desk | Sidebar, Breadcrumb, Tabs, PullRefresh, Accordion, Command, Toast |
 | `/house` House | Typeahead, Combobox, Select, Dropdown, Sheet, Carousel, Table, Pagination, ContextMenu, ActionSheet |
@@ -18,7 +18,7 @@ Python **≥ 3.14** with the pinned specialist stack (ux-dom, ux-channel, ux-beh
 - Tailwind `class_*` strings only. No companion CSS per card.
 - Named keys on MorphState. Quantity stays on RefState.
 - No viewport `sm:` inside cards. Containment is `min-w-0` + `overflow-x-hidden` + wrap.
-- Channel grammar already on the kit: `swipe.horizontal`, `click swipe.left/right`, `input delay:`.
+- Channel grammar: `swipe.horizontal`, `click swipe.left/right`, `input delay:`.
 - Isolation: this package never imports `ux_channel`.
 - The brand bar lives on Document wrap (`document_wrap`); `render()` stays a fragment.
 
@@ -49,14 +49,13 @@ uxcompose serve dev apps.nook.app:asgi
 
 From the repo root it does not rebuild Nook's CSS: run the build above after you change classes.
 
-## Own the kit
+## Ready-made components
 
-Product apps copy, then edit:
+Nook writes its own. An app can also start from copies out of
+[ux-components](https://github.com/bitplorer/ux-components), then edit:
 
 ```bash
 uxcompose add carousel
 uxcompose add table
 # …
 ```
-
-Nook subclasses `ux_compose.components` so the library stays the source of truth while the house owns copy, keys, and card containment.

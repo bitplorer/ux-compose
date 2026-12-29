@@ -1,4 +1,4 @@
-"""Official author helpers — the public form of examples/_common.py.
+"""Official author helpers — shared by components and apps.
 
 Isolation Law: this module never imports ux_channel or CEK.
 

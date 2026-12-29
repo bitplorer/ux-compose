@@ -88,7 +88,7 @@ def test_every_asset_the_pages_reference_is_served(app, tmp_path):
 
 
 @needs_make
-@pytest.mark.parametrize("app", ["shop", "studio", "pulse", "nook", "pulseboard"])
+@pytest.mark.parametrize("app", ["shop", "pulse", "nook", "pulseboard"])
 def test_make_serves_in_dev_mode_and_only_on_this_machine(app, tmp_path):
     show = tmp_path / "show.py"
     show.write_text("import os, sys\nprint(os.environ.get('DEBUG'), *sys.argv[1:])\n", encoding="utf-8")

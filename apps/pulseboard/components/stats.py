@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.stats — edit freely.
+"""Ownable copy of ux_components.stats — edit freely.
 
 Copied by ``uxcompose add stats``. Regenerate with ``uxcompose add stats --force``.
 

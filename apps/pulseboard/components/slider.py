@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.slider — edit freely.
+"""Ownable copy of ux_components.slider — edit freely.
 
 Copied by ``uxcompose add slider``. Regenerate with ``uxcompose add slider --force``.
 

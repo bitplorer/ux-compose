@@ -84,6 +84,6 @@ an optional unlock. Zero rewrite.
 
 ## See also
 
-- `examples/lists.py` (stagger + optimistic list)
-- `examples/navigation.py` (region swap)
+- [ux-components](https://github.com/bitplorer/ux-components): `examples/lists.py` (stagger + optimistic
+  list) and `examples/navigation.py` (region swap)
 - `apps/atelier_shop` — product cart uses the same `update_with` seat

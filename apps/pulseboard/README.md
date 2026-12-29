@@ -1,6 +1,6 @@
 # Pulseboard
 
-Atelier Pulse — a live SaaS command center composed from the ux-compose kit.
+Atelier Pulse — a live SaaS command center composed from copies out of [ux-components](https://github.com/bitplorer/ux-components).
 
 Dense dark-first desk: six KPI tiles, a three-lane pipeline, activity timeline,
 presence, filter chips, rating, quarter progress, forecast horizon, skeleton
@@ -38,8 +38,6 @@ Open http://127.0.0.1:8080
 `uxcompose serve dev apps.pulseboard.app:asgi` is the Clock A product path
 (origin + ui + channel). `serve prod` is one process, clocks off.
 
-Atelier of Patterns also hosts the same desk at `/pulseboard` (`make studio`).
-
 ## Kit used
 
 Subclasses of the copies in `components/`, made with `uxcompose add <name>` and owned by this app:
@@ -58,7 +56,7 @@ Subclasses of the copies in `components/`, made with `uxcompose add <name>` and 
 | Feed | `desk_feed` | APG feed |
 | Avatar | `desk_avatar` | Operator mark |
 
-Companions taught by `examples/` (no kit stem):
+Written for this app:
 
 | Pattern | Id | Encoding |
 |---------|----|----------|

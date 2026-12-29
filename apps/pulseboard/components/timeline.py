@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.timeline — edit freely.
+"""Ownable copy of ux_components.timeline — edit freely.
 
 Copied by ``uxcompose add timeline``. Regenerate with ``uxcompose add timeline --force``.
 

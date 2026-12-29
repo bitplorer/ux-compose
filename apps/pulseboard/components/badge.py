@@ -1,4 +1,4 @@
-"""Ownable copy of ux_compose.components.badge — edit freely.
+"""Ownable copy of ux_components.badge — edit freely.
 
 Copied by ``uxcompose add badge``. Regenerate with ``uxcompose add badge --force``.
 

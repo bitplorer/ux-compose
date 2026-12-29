@@ -2,7 +2,7 @@
 
 > **Diátaxis:** how-to · **Layer:** ux-compose
 > Path: [PATH.md](PATH.md) · Map: [../INDEX.md](../INDEX.md)
-> Source of truth for these shapes: repo `examples/` (foundation, presence, modal, forms, overlays, cart, motion_xor).
+> Ready-made ones: [ux-components](https://github.com/bitplorer/ux-components).
 
 Each widget is **one `Component`**. Copy the class into `routes/{stem}.py`
 (stem == class name) or `app.add(TheClass)`. The same class is valid at L1
@@ -78,7 +78,8 @@ A page that would get one of these wrong raises, and the error names the line to
 
 ## A component inside a dialog
 
-Dialog, Sheet, Popover, HoverCard and Card of the kit show a text. Write `content()`
+Dialog, Sheet, Popover, HoverCard and Card of
+[ux-components](https://github.com/bitplorer/ux-components) show a text. Write `content()`
 to put a component or tags there instead. Here the [sign-in](SIGN_IN.md) card
 opens in a dialog, `components/sign_in.py`:
 
@@ -133,8 +134,7 @@ button("Sign in", type="button", id="open-sign-in", **control("sign_in.ask"))
 - [Cart](#cart)
 - [Form](#form)
 
-Accordion, signup form, toasts, motion box, and Card kit: [SNIPPETS.md](SNIPPETS.md)
-and repo `examples/`.
+Accordion, signup form, toasts, motion box, and Card kit: [SNIPPETS.md](SNIPPETS.md).
 
 ---
 
@@ -443,9 +443,8 @@ form(
 
 ---
 
-## More in the repo
+## More
 
-The Atelier of Patterns (`examples/`) is the long form of this catalog:
-presence, overlays, forms, lists, feeds, navigation, commerce, systems.
-See [../../examples/README.md](../../examples/README.md). Play them with
-`apps/atelier_studio`.
+[ux-components](https://github.com/bitplorer/ux-components) has more than 130
+ready-made components, with examples and a host that shows them all. Import one, or
+copy it with `uxcompose add`.

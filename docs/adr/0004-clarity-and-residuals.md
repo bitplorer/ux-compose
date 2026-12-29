@@ -25,8 +25,7 @@ still lock them. Confusion must stop growing.
 ## Decision
 
 1. **One author door.** Public helpers live in `ux_compose.author` and are
-   re-exported from `ux_compose.__all__`. `examples/_common.py` re-exports
-   the same objects.
+   re-exported from `ux_compose.__all__`.
 2. **One product door.** `create-app` → `serve dev` → `build` → `serve prod`.
    `App.mount` is the catalog scan (`scan_surfaces` / Behavior registry)
    inside `build()`. HTTP path law is a second walk:
@@ -34,10 +33,10 @@ still lock them. Confusion must stop growing.
    (`bind_pages=False` so mount does not bind HTTP). Two walkers, one
    product door. Do not merge them. Do not teach this as one filesystem
    implementation.
-3. **One catalog.** `ux_compose.components` is the source, one component
-   per module. Apps import it, or `uxcompose add` copies one into the app's
-   `components/` for the app to own. `examples/` is the Atelier, not a
-   second catalog.
+3. **One catalog** (amended 2026-12-29: a package of its own).
+   `ux_components`, from the repository `ux-components`, is the source, one
+   component per module. Apps import it, or `uxcompose add` copies one into
+   the app's `components/` for the app to own. ux-compose has no components.
 4. **Removed names are gone** (amended 2026-10-21; was "leftovers expire
    by teaching"). Nothing is published (ux-dom ADR 0004), so there are no
    tombstones, alias periods or doctor scans that teach a removed name: it

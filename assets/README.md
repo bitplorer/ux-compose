@@ -28,14 +28,13 @@ Production deploy: `uxcompose build` before the image (commit `output.css`)
 or add a Docker `RUN`. `uxcompose deploy` does not run Tailwind.
 How-to: [docs/guides/TAILWIND.md](../docs/guides/TAILWIND.md).
 
-## Demo hosts (atelier_*)
+## Demo host (atelier_shop)
 
-Until the demo hosts are full ux-dom scaffolds, they serve a static snapshot:
+Until the demo host is a full ux-dom scaffold, it serves a static snapshot:
 
-- `apps/atelier_studio/static/css/atelier.css`
 - `apps/atelier_shop/static/css/atelier.css`
 
-These are the same design system extracted from the old Python strings. Prefer
+This is the same design system extracted from the old Python strings. Prefer
 evolving `assets/css/input.css` and regenerating.
 
 ## Client JS

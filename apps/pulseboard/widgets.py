@@ -1,7 +1,7 @@
 """Kit subclasses + atelier-taught companions for the Pulseboard desk.
 
 ``components/`` holds this app's copies (``uxcompose add``). Kanban / presence /
-watchlist / chips follow examples/ encodings (no kit stem for those).
+watchlist / chips are written for this app.
 Isolation: this module never imports ux_channel.
 """
 
@@ -334,7 +334,7 @@ class PulseAvatar(Avatar):
 
 
 class PulseKanban(Component):
-    """Three RefState columns, one dirty — same encoding as examples/table_board."""
+    """Three RefState columns, one dirty."""
 
     id = "desk_kanban"
     qualify = RefState(data.DEALS_QUALIFY, shared=True)
@@ -405,7 +405,7 @@ class PulseKanban(Component):
 
 
 class PulsePresence(Component):
-    """Self named · peers silent — examples/ops Presence encoding."""
+    """Self named · peers silent."""
 
     id = "desk_presence"
     self_state = MorphState("here")

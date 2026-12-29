@@ -357,9 +357,11 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
     """Teach: a component belongs into the ``content()`` of one panel.
 
     Read from the source. Each class has an ``id`` of its own, so a component is its
-    class name. Not seen: a name that two files define, and what ``content()`` gets from a
-    variable or a helper.
+    class name. Not seen: a name that two files define, what ``content()`` gets from a
+    variable or a helper, and an imported component while ux-components is not installed.
     """
+    spec = find_spec("ux_components")  # finds the folder, runs nothing
+    kit = Path(spec.origin).parent if spec and spec.origin else None
     bases: dict[str, set[str]] = {}
     defined_in: dict[str, set[Path]] = {}
     live: set[str] = set()  # has state or actions
@@ -374,9 +376,9 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 real.update({a.asname or a.name: a.name for a in node.names})
-                if (node.module or "").startswith("ux_compose.components"):
-                    kit = (Path(__file__).parent / "components" / f"{a.name.lower()}.py" for a in node.names)
-                    todo_files.extend(f for f in kit if f not in todo_files)
+                if kit and (node.module or "").split(".")[0] == "ux_components":
+                    theirs = (kit / f"{a.name.lower()}.py" for a in node.names)
+                    todo_files.extend(f for f in theirs if f not in todo_files)
         for node in ast.walk(tree):
             if not isinstance(node, ast.ClassDef):
                 continue

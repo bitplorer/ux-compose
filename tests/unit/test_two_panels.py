@@ -1,11 +1,11 @@
 """One component in two panels: doctor warns, and the error of the page names both (#251)."""
 from __future__ import annotations
 
+import sys
+
 import pytest
 
-from ux_compose import App, Component, MorphState, div
-from ux_compose.components.dialog import Dialog
-from ux_compose.components.sheet import Sheet
+from ux_compose import App, Component, MorphState, action, div, update_with
 from ux_compose.doctor import doctor, scan_shared_content
 
 LOGIN = """
@@ -19,7 +19,7 @@ class Login(Component):
 """
 SIGN_IN = """
 from components.login import Login
-from ux_compose.components.dialog import Dialog
+from ux_components.dialog import Dialog
 
 class SignIn(Dialog):
     id = "sign_in"
@@ -119,10 +119,18 @@ def test_doctor_runs_nothing_of_the_app(tmp_path):
     assert not (tmp_path / "ran").exists()
 
 
-def test_a_kit_component_that_is_imported_counts(tmp_path):
-    files = {name: text.replace("components.login", "ux_compose.components.login") for name, text in
+def test_a_kit_component_that_is_imported_counts(tmp_path, monkeypatch):
+    kit = tmp_path / "site" / "ux_components"
+    kit.mkdir(parents=True)
+    (kit / "__init__.py").write_text("raise SystemExit('imported')\n", encoding="utf-8")
+    (kit / "login.py").write_text(LOGIN, encoding="utf-8")
+    (kit / "separator.py").write_text(LOGIN.replace("Login", "Separator").replace("MorphState(", "str("), encoding="utf-8")
+    monkeypatch.delitem(sys.modules, "ux_components", raising=False)
+    monkeypatch.syspath_prepend(str(kit.parent))
+    files = {name: text.replace("components.login", "ux_components.login") for name, text in
              {"sign_in": SIGN_IN, "vote": VOTE}.items()}
-    root = _app(tmp_path, **files)
+    (tmp_path / "app").mkdir()
+    root = _app(tmp_path / "app", **files)
     assert len(scan_shared_content(sorted(root.rglob("*.py")))) == 1
     for name in files:
         path = root / "components" / f"{name}.py"
@@ -131,6 +139,17 @@ def test_a_kit_component_that_is_imported_counts(tmp_path):
 
 
 def test_the_page_error_names_both_panels():
+    class Panel(Component):
+        open = MorphState(False)
+
+        def render(self):
+            return div(self.content() if self.open else None, id=self.id)
+
+        @action(caps=())
+        def ask(self):
+            self.open = True
+            return update_with(self)
+
     class Login(Component):
         id = "login"
         mode = MorphState("login")
@@ -138,13 +157,13 @@ def test_the_page_error_names_both_panels():
         def render(self):
             return div(id=self.id)
 
-    class SignIn(Dialog):
+    class SignIn(Panel):
         id = "sign_in"
 
         def content(self):
             return Login()
 
-    class Vote(Sheet):
+    class Vote(Panel):
         id = "vote"
 
         def content(self):
@@ -160,6 +179,6 @@ def test_the_page_error_names_both_panels():
     app.add(Login, SignIn, Vote, Home)
     app.dispatch("sign_in.ask")
     app.behavior.get("home").render()
-    app.dispatch("vote.open_sheet")
+    app.dispatch("vote.ask")
     with pytest.raises(ValueError, match=r"Login is on this page twice, in SignIn and in Vote, .*class SecondLogin\(Login\)"):
         app.behavior.get("home").render()

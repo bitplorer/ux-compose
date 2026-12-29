@@ -53,11 +53,11 @@ def test_the_audit_log_names_the_failure_and_no_typed_value():
     registry = app._channel.registry
     registry.policies.set("one.buy", ActionPolicy(audit=True, once=True))
     cookie, page = visitor_flow.visit(asgi)
-    intent = visitor_flow.browser_intent(page, "one.buy", typed={"qty": "987654"})
+    intent = visitor_flow.browser_intent(page, "one.buy", typed={"qty": "31415926535897"})
     assert visitor_flow.post(asgi, cookie, intent).status_code == 422
     (record,) = registry.audit_log.list()
     assert (record.action, record.detail["status"]) == ("one.buy", "failed")
-    assert "987654" not in repr(record)
+    assert "31415926535897" not in repr(record)
 
 
 class Nested(Component):

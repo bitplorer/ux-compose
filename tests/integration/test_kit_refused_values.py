@@ -50,7 +50,7 @@ def test_the_form_shows_the_errors_one_time(component, name, typed, fields, secr
         r = client.post(form["to"], data={**form["fields"], **typed})
         html = r.text
     assert r.status_code == 422
-    assert secret is None or secret not in r.text
+    assert secret is None or not visitor_flow.sightings(r.text, secret)
     for field, text in fields.items():
         assert f'id="{name}-{field}-refused"' in html and text in unescape(html)
     assert html.count('role="alert"') == 1 + len(fields)

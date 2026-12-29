@@ -106,10 +106,14 @@ class _Worker:
             ask=lambda: {"files": self.code.report(), "running": self.running} if self.up else None,
             alive=lambda: self.up,
             swap=self._swap,
-            request=lambda: self.wanted,
+            request=self._request,
             answer=lambda token, status: self.answers.append(status),
             stopping=threading.Event(),
         )
+
+    def _request(self) -> tuple[str, bool] | None:
+        wanted, self.wanted = self.wanted, None
+        return wanted
 
     def _load(self) -> None:
         self.code = LoadedCode([str(self.root)])
@@ -293,6 +297,86 @@ def test_a_request_replaces_the_worker_also_when_a_call_is_open(worker, fresh):
     worker.error, worker.wanted = "no", ("cd" * 16, fresh)
     worker.keeper.tick()
     assert worker.answers[-1].startswith("fail The new code does not start. no")
+
+
+@pytest.mark.parametrize("fails, came", [("started", ["ok"]), ("ok", ["started", "ok"])])
+def test_an_answer_that_could_not_be_written_is_written_later(worker, capsys, fails, came):
+    """Another program can hold the file. The command waits for the answer, so it must come."""
+    left = [PermissionError("held")]
+
+    def answer(token, status):
+        if status == fails and left:
+            raise left.pop()
+        worker.answers.append(status)
+
+    worker.keeper.answer = answer
+    worker.wanted = ("ab" * 16, False)
+    worker.keeper.tick()
+    worker.keeper.tick()
+    assert worker.answers == came and worker.swaps == [False]
+    assert "trying again. held" in capsys.readouterr().err
+
+
+def test_a_restart_that_breaks_off_has_an_answer(worker, monkeypatch):
+    def swap(fresh):
+        raise OSError("no more processes")
+
+    worker.keeper.swap = swap
+    worker.wanted = ("ab" * 16, False)
+    with pytest.raises(OSError, match="no more processes"):
+        worker.keeper.tick()
+    assert worker.answers == ["started", "fail The restart broke off: look at the terminal"]
+    assert worker.gate.enter()
+
+
+def test_a_request_during_a_start_is_heard_at_once_and_done_after_it(worker):
+    swap = worker.keeper.swap
+
+    def slow(fresh):
+        if not worker.answers:
+            worker.wanted = ("ab" * 16, True)
+            worker.keeper.hear()
+            worker.keeper.hear()
+        return swap(fresh)
+
+    worker.keeper.swap = slow
+    worker.save("n = 22\n")
+    worker.keeper.tick()
+    assert worker.answers == ["started"] and worker.swaps == [False]
+    worker.keeper.tick()
+    assert worker.answers == ["started", "ok"] and worker.swaps == [False, True]
+
+
+def test_a_second_request_during_the_first_is_done_too(worker):
+    swap = worker.keeper.swap
+
+    def slow(fresh):
+        if not worker.swaps:
+            worker.wanted = ("cd" * 16, True)
+            worker.keeper.hear()
+        return swap(fresh)
+
+    worker.keeper.swap = slow
+    worker.wanted = ("ab" * 16, False)
+    worker.keeper.tick()
+    worker.keeper.tick()
+    assert worker.answers == ["started", "started", "ok", "ok"] and worker.swaps == [False, True]
+
+
+def test_a_request_does_not_wait_until_the_saves_end(worker, monkeypatch):
+    saves = iter(range(100, 1000))
+
+    def wait(seconds):
+        worker.save(f"n = {next(saves)}\n")  # never quiet
+        worker.wanted = ("ab" * 16, False)
+        return False
+
+    monkeypatch.setattr(worker.keeper.stopping, "wait", wait)
+    worker.save("n = 22\n")
+    worker.keeper.tick()
+    assert worker.answers == ["started"] and worker.swaps == []
+    worker.keeper.tick()
+    assert worker.answers == ["started", "ok"] and worker.swaps == [False]
 
 
 def _origin(gate: Gate, channel_url: str = "http://127.0.0.1:9"):

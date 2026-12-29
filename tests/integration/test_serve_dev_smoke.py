@@ -161,8 +161,8 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             def said(text: str):
                 return lambda: text in log.read_text(errors="replace")
 
-            def restart_channel(*args: str) -> subprocess.CompletedProcess:
-                return subprocess.run(
+            def restart_channel(code: int, *args: str) -> str:
+                run = subprocess.run(
                     [sys.executable, "-m", "ux_compose.cli", "serve", "restart-channel", *args],
                     cwd=root,
                     env=env,
@@ -170,6 +170,9 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
                     text=True,
                     timeout=HANG,
                 )
+                said = run.stdout + run.stderr
+                assert run.returncode == code, f"{said}\n{log.read_text(errors='replace')}"
+                return said
 
             assert click() == "1"
 
@@ -188,18 +191,15 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             hello.write_text(better + "\nnope\n", encoding="utf-8")
             _wait(said("The new code does not start. NameError"), HANG, "the reason", log, proc)
             assert client.get("/ux-channel/static/ux-channel.js").status_code == 200
-            failed = restart_channel()
-            assert failed.returncode == 1, failed.stdout + failed.stderr
-            assert "name 'nope' is not defined" in failed.stderr and "hello.py, line" in failed.stderr
-            assert restart_channel("--fresh").returncode == 1  # and the state stays, see "21"
+            why = restart_channel(1)
+            assert "name 'nope' is not defined" in why and "hello.py, line" in why, log.read_text(errors="replace")
+            restart_channel(1, "--fresh")  # and the state stays, see "21"
 
             hello.write_text(better, encoding="utf-8")
             _wait(lambda: client.get("/hello").status_code == 200, HANG, "the repaired page", log, proc)
-            done = restart_channel()
-            assert done.returncode == 0, done.stdout + done.stderr
+            restart_channel(0)
             assert click() == "21"  # it answers at once, with the state
-            done = restart_channel("--fresh")
-            assert done.returncode == 0, done.stdout + done.stderr
+            restart_channel(0, "--fresh")
             assert click() == "10"
     finally:
         stopped = _stop(proc)

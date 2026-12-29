@@ -380,6 +380,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `uxcompose serve restart-channel` always gets its answer from a running serve dev
+  (#256). Before, a request was lost when another program held the answer file for
+  a second, it waited for as long as files were saved, and two commands at once
+  lost each other's answer. Each command now has files of its own.
 - A page answers GET and HEAD also when a route with other methods has its path
   (#252). With `host="asgi"` such a route made GET a 405. Both hosts now answer the
   same: HEAD on a page is a 200 (it was a 405 with `host="fastapi"`), another method on

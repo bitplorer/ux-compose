@@ -50,19 +50,13 @@ def test_pulseboard_build_health_and_home():
 def test_pulseboard_kpi_action_morphs():
     from apps.pulseboard.app import main
     from apps.pulseboard.server import attach_doors
-    from tests.asgi_http import asgi_http
+    from tests import visitor_flow
 
     ux, asgi, _ = main()
     asgi = attach_doors(asgi, ux)
     if asgi is None:
         pytest.skip("no asgi")
-    status, headers, body = asgi_http(
-        asgi,
-        "/action/desk_kpis.tick_up",
-        method="POST",
-        body=b"",
-        headers={"hx-request": "true", "content-type": "application/x-www-form-urlencoded"},
-    )
-    assert status == 200
-    text = body.decode("utf-8", "replace")
-    assert "186" in text or "MRR" in text
+    cookie, page = visitor_flow.visit(asgi)
+    hit = visitor_flow.post(asgi, cookie, visitor_flow.browser_intent(page, "desk_kpis.tick_up"))
+    assert hit.status_code == 200
+    assert "MRR" in hit.text

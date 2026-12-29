@@ -31,11 +31,6 @@ def demo() -> None:
     app = App.boot("Caps")
     app.add(LiveOrder)
     print("prepare", app.dispatch("liveorder.prepare"))
-    try:
-        app.dispatch("liveorder.place_minted")
-        print("UNEXPECTED place_minted")
-    except Exception as exc:
-        print("Cap Law:", type(exc).__name__, "— place_minted needs the same Cap as place")
 
     strict = App.boot("Caps", strict_caps=True)
     strict.add(LiveOrder)

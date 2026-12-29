@@ -147,6 +147,7 @@ img { max-width: 100%; }
   font-weight: 550;
 }
 .card-line { margin: 0; color: var(--fg-muted); font-size: var(--text-sm); }
+.cart { display: contents; }
 .bag {
   background: var(--bg-elevated);
   border: 1px solid var(--border);

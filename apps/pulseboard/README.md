@@ -65,7 +65,7 @@ Companions taught by `examples/` (no kit stem):
 | Kanban | `desk_kanban` | Three RefState columns + dirty |
 | Presence | `desk_presence` | Self MorphState · peers RefState |
 | Wishlist | `desk_watch` | Ids in RefState + dirty |
-| Cap close | `desk_close` | `quarter.close` mint · `admin.reset` refuse |
+| Cap close | `desk_close` | `quarter.close` · `admin.reset` |
 
 ## Laws kept
 

@@ -360,6 +360,19 @@ class App:
         return _action_attrs(action, args)
 
     @property
+    def channel(self):
+        """The Channel of ``use_channel()``, to hand to an add-on: ``ux_rtc.attach(asgi, app.channel)``.
+
+        Raises without a Channel, and attaches none.
+        """
+        if self._channel is None:
+            raise RuntimeError(
+                "this App has no Channel: build() with live=\"null\" or level=1 attaches none, "
+                "and without build() call use_channel(asgi_app=...) first"
+            )
+        return self._channel
+
+    @property
     def csrf_guard(self):
         """Channel's cross-site check, for a POST route of your own.
 

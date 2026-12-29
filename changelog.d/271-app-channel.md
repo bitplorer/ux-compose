@@ -1,0 +1,1 @@
+- `App.channel` is the Channel of the app, read-only, to hand to an add-on after `build()`. It raises `RuntimeError` when there is none (#271).

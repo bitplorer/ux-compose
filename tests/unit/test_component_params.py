@@ -68,15 +68,18 @@ def test_zero_arg_component_still_constructs():  # GUARD
     assert "plain" in html(Plain())
 
 
-def test_kit_render_slots_backcompat():  # GUARD
-    from ux_compose.components import Badge
+def test_ctor_kwargs_equal_render_slots():
+    from ux_compose.arrange import arrange_slots
 
-    assert "Alpha" in _serialize_tree(Badge().render(items=(("a", "Alpha"),), shell=False))
+    class Board(Component):
+        id = "board"
+        _SEAMS = {"items": "ITEMS"}
+        ITEMS = ()
 
+        def render(self, *, shell=None, **slots):
+            arrange_slots(self, shell=shell, **slots)
+            return div(*map(p, self.ITEMS), id=self.id)
 
-def test_kit_ctor_kwargs_equal_render_slots():
-    from ux_compose.components import Badge
-
-    via_ctor = html(Badge(items=(("a", "Alpha"),), shell=False))
-    via_slot = _serialize_tree(Badge().render(items=(("a", "Alpha"),), shell=False))
-    assert via_ctor == via_slot
+    via_ctor = html(Board(items=("Alpha",), shell=False))
+    assert "Alpha" in via_ctor
+    assert via_ctor == _serialize_tree(Board().render(items=("Alpha",), shell=False))

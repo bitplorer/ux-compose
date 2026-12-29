@@ -159,7 +159,10 @@ def chrome():
         "Page.addScriptToEvaluateOnNewDocument",
         {"source": """
             window.wrong = []; window.moved = [];
-            addEventListener("error", (e) => wrong.push(e.message || e.target.src || e.target.href), true);
+            addEventListener("error", (e) => {
+                const what = e.message || e.target.src || e.target.href;
+                if (!what.endsWith("/css/output.css")) wrong.push(what);  // no Tailwind here
+            }, true);
             addEventListener("unhandledrejection", (e) => wrong.push(String(e.reason)));
             addEventListener("securitypolicyviolation", (e) => wrong.push(e.violatedDirective + " " + e.blockedURI));
             const animate = Element.prototype.animate;
@@ -211,6 +214,8 @@ def test_a_visitor_uses_every_library_and_keeps_the_state_over_a_restart(site, c
     _fill(chrome, login_password="correct horse 1")
     _click(chrome, "#login-form [type=submit]")
     _shows(chrome, "User: ann", "Hello ann")
+    # Without the script a form still posts, but as a page load, and a plain button does nothing.
+    wait_for(chrome, "document.readyState === 'complete' && typeof window.uxChannel === 'object'")
 
     # A form: the error stands at its field, what was typed stays.
     _fill(chrome, note_text="ab")
@@ -230,14 +235,15 @@ def test_a_visitor_uses_every_library_and_keeps_the_state_over_a_restart(site, c
     wait_for(chrome, "!document.querySelector('#ask-panel')")
 
     # The two JavaScript libraries.
-    wait_for(chrome, "window.Sortable && Sortable.get(document.querySelector('#tasks ul'))", 30)
+    wait_for(chrome, "!!(window.Sortable && Sortable.get(document.querySelector('#tasks ul')))", 30)
     _keys(chrome, 'li[data-id="a"]', "ArrowDown", alt=True)
     _shows(chrome, "Saved: b a c")
-    wait_for(chrome, "window.Chart && Chart.getChart(document.querySelector('#sales canvas'))", 30)
+    wait_for(chrome, "!!(window.Chart && Chart.getChart(document.querySelector('#sales canvas')))", 30)
     _keys(chrome, "#sales canvas", "ArrowRight", "ArrowRight", "Enter")
     _shows(chrome, "Month: Feb")
 
     # A save: new workers, and the open page changes by itself.
+    chrome.evaluate("window.same = document.querySelector('#sales canvas')")
     page = root / "routes" / "desk.py"
     page.write_text(PAGE.replace("Version 1", "Version 2"), encoding="utf-8")
     try:
@@ -247,6 +253,8 @@ def test_a_visitor_uses_every_library_and_keeps_the_state_over_a_restart(site, c
     _shows(chrome, "User: ann", "Note: linen", "Saved: b a c", "Month: Feb")
     order = "[...document.querySelectorAll('li[data-id]')].map((item) => item.dataset.id).join(' ')"
     assert chrome.evaluate(order) == "b a c"
+
+    assert chrome.evaluate("document.querySelector('#sales canvas') === same && !!Chart.getChart(same)")
 
     # The old page works with the new workers, and so does a new load.
     _fill(chrome, note_text="cotton")

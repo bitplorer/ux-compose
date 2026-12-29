@@ -212,7 +212,7 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
         meta = type(self).render.__ux_meta__
         name = type(self).__name__
         if "id" in kwargs and "id" not in meta.names:
-            self.id = kwargs["id"]
+            self.id = kwargs["id"] or self.id
             if type(self)._ux_live or not meta.var_kw:  # else it is an attribute as well, for **attrs of render
                 del kwargs["id"]
         if meta.simple:
@@ -299,20 +299,23 @@ def _paint(inst: Any) -> Iterator[Any]:
         _painted.reset(painted)
 
 
-def _own_tags(value: Any, inside: tuple[int, ...] = ()) -> Any:
+def _own_tags(value: Any, seen: dict[int, Any] | None = None) -> Any:
     """A tag is in one tree only: without a copy, an input that is a tag would leave the page painted before."""
-    if id(value) in inside:
-        return value  # data that contains itself
-    inside = (*inside, id(value))
     if isinstance(value, _dom_tag):
         return copy.deepcopy(value)
-    if type(value) in (list, tuple):
-        new = type(value)([_own_tags(item, inside) for item in value])
-        return value if all(map(operator.is_, new, value)) else new
-    if type(value) is dict:
-        new = {key: _own_tags(item, inside) for key, item in value.items()}
-        return value if all(new[key] is value[key] for key in value) else new
-    return value
+    if type(value) not in (list, tuple, dict):
+        return value
+    seen = {} if seen is None else seen
+    if id(value) not in seen:  # each list once, also in data that links to itself
+        seen[id(value)] = value
+        if type(value) is dict:
+            new = {key: _own_tags(item, seen) for key, item in value.items()}
+            same = all(new[key] is value[key] for key in value)
+        else:
+            new = type(value)([_own_tags(item, seen) for item in value])
+            same = all(map(operator.is_, new, value))
+        seen[id(value)] = value if same else new
+    return seen[id(value)]
 
 
 def _render_copy(inst):

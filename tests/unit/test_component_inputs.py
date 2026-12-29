@@ -174,3 +174,19 @@ def test_a_component_with_render_parameters_takes_an_id():
     for cls in (Tabs, Live, Plain):
         assert cls(id="second").id == "second"
         assert 'id="second"' in str(cls(id="second").render())
+
+
+def test_records_that_link_to_each_other_are_walked_once():
+    class Friends(Component):
+        def __init__(self, people):
+            super().__init__()
+            self.people = people
+
+        def render(self):
+            return div(*(one["name"] for one in self.people))
+
+    people = [{"name": f"n{n}"} for n in range(30)]
+    for one in people:
+        one["friends"] = people
+        one["each"] = [{"of": one, "all": other} for other in people]
+    assert "n29" in str(Friends(people).render())  # once per path would not end

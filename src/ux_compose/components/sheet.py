@@ -6,9 +6,9 @@ Accepted: ``title``, ``body`` (same type as the RefState attrs); ``shell``
 Instance attrs win over class consts.
 
 MorphState: ``open``. RefState: ``title``, ``body``, ``which``. Caps: none
-on open/close. A11y: ``role=dialog`` ``aria-modal`` labelledby. Escape +
-swipe-right on dismiss (OverlayEdge). Focus: panel tabindex + Close
-autofocus. Swipe lives on Close / Done, not the root.
+on open/close. A11y: a modal ``<dialog>``, labelledby, Close has autofocus.
+Escape and the backdrop run ``close``, and so does swipe-right on Close /
+Done (OverlayEdge), not on the root.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from ux_compose import (
     bind,
     update_with,
     button,
+    dialog,
     div,
     h2,
     p,
@@ -53,13 +54,12 @@ class Sheet(Component):
         "border border-stone-200 bg-white px-5 text-sm font-medium text-stone-900 "
         "hover:bg-stone-100"
     )
-    class_scrim = "fixed inset-0 z-40 cursor-pointer border-0 bg-stone-900/40"
     class_panel = (
-        "fixed top-0 right-0 z-50 flex h-dvh w-[min(22rem,calc(100vw-1.25rem))] "
-        "touch-pan-y select-none flex-col gap-3 border-l border-stone-200 bg-white px-6 py-7 shadow-xl"
+        "fixed inset-y-0 left-auto right-0 z-50 m-0 h-dvh max-h-none w-[min(22rem,calc(100vw-1.25rem))] "
+        "touch-pan-y select-none flex-col gap-3 border-0 border-l border-stone-200 bg-white px-6 py-7 "
+        "text-stone-900 shadow-xl open:flex backdrop:bg-stone-900/40"
     )
     class_head = "flex items-start justify-between gap-4"
-    class_sr = "sr-only"
 
     open = MorphState(False)
     title = RefState("Filters")
@@ -77,16 +77,7 @@ class Sheet(Component):
         if is_open:
             title_id = f"{self.id}-title"
             layer = [
-                button(
-                    span("Close", className=self.class_sr),
-                    type="button",
-                    id=ch.scrim_id,
-                    className=self.class_scrim,
-                    aria_label="Close",
-                    data_channel_on=ch.dismiss_on(),
-                    **bind(self.close),
-                ),
-                div(
+                dialog(
                     div(
                         span("Panel", className=self.class_kicker),
                         button(
@@ -95,7 +86,7 @@ class Sheet(Component):
                             id=ch.dismiss_id,
                             className=self.class_btn_ghost,
                             autofocus=True,
-                            data_channel_on=ch.dismiss_on(),
+                            data_channel_on=ch.swipe_on_dismiss(),
                             **bind(self.close),
                         ),
                         className=self.class_head,
@@ -111,15 +102,12 @@ class Sheet(Component):
                         type="button",
                         id=f"{self.id}-done",
                         className=self.class_btn_primary + " mt-auto",
-                        data_channel_on=ch.dismiss_on(),
+                        data_channel_on=ch.swipe_on_dismiss(),
                         **bind(self.close),
                     ),
-                    id=ch.panel_id,
                     className=self.class_panel,
-                    role="dialog",
-                    aria_modal="true",
                     aria_labelledby=title_id,
-                    **ch.focus_attrs(),
+                    **ch.modal_attrs(),
                 ),
             ]
         return wrap_in_card(self,
@@ -130,6 +118,7 @@ class Sheet(Component):
             button(
                 "Open filters",
                 type="button",
+                id=f"{self.id}-open",
                 className=self.class_btn_primary,
                 **bind(self.open_sheet, which="filters"),
             ),

@@ -7,14 +7,13 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``. RefState: ``title``, ``body``, ``target``.
 Caps: ``items.delete`` on ``confirm`` only. ``ask`` / ``cancel`` are public.
-A11y (APG Dialog): ``role=dialog`` ``aria-modal`` ``aria-labelledby``
-``aria-describedby``. Panel ``tabindex=-1`` + autofocus on Keep. Escape
-and scrim dismiss via OverlayEdge ``dismiss_on()``. Focus trap/restore
-is Channel when live.
+A11y (APG Dialog): a modal ``<dialog>`` with ``aria-labelledby`` and
+``aria-describedby``, autofocus on Keep. Escape and the backdrop run
+``cancel``.
 
 Live: the root ``id`` is the region. Channel picks it up.
 Swipe lives on dismiss, not the root and not confirm. OverlayEdge
-owns scrim/panel/dismiss ids, dismiss grammar, and the open plan.
+owns panel/dismiss ids, dismiss grammar, and the open plan.
 """
 
 from __future__ import annotations
@@ -31,6 +30,7 @@ from ux_compose import (
     notify,
     update_with,
     button,
+    dialog,
     div,
     h2,
     p,
@@ -64,16 +64,12 @@ class Dialog(Component):
         "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full "
         "border-0 bg-rose-800 px-5 text-sm font-medium text-rose-50 hover:bg-rose-700"
     )
-    class_scrim = "fixed inset-0 z-40 cursor-pointer border-0 bg-stone-900/40"
-    class_stage = (
-        "pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4"
-    )
     class_panel = (
-        "pointer-events-auto flex w-[min(28rem,calc(100vw-2rem))] "
-        "flex-col gap-3 rounded-3xl bg-white px-7 py-6 shadow-xl"
+        "fixed inset-0 z-50 m-auto h-fit w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 "
+        "rounded-3xl border-0 bg-white px-7 py-6 text-stone-900 shadow-xl "
+        "open:flex backdrop:bg-stone-900/40"
     )
     class_actions = "mt-3 flex justify-end gap-2"
-    class_sr = "sr-only"
 
     open = MorphState(False)
     title = RefState("Delete this piece?")
@@ -95,6 +91,7 @@ class Dialog(Component):
             button(
                 "Delete the oak board…",
                 type="button",
+                id=f"{self.id}-open",
                 className=self.class_btn_danger,
                 **bind(self.ask, id="oak-02"),
             ),
@@ -109,55 +106,40 @@ class Dialog(Component):
             title_id = f"{self.id}-title"
             desc_id = f"{self.id}-desc"
             kids.extend([
-                button(
-                    span("Close", className=self.class_sr),
-                    type="button",
-                    id=ch.scrim_id,
-                    className=self.class_scrim,
-                    aria_label="Close",
-                    data_channel_on=ch.dismiss_on(),
-                    **bind(self.cancel),
-                ),
-                div(
-                    div(
-                        h2(
-                            str(self.title or "Confirm"),
-                            className=self.class_title,
-                            id=title_id,
-                        ),
-                        p(
-                            str(self.body or f"Target {who}. This cannot be undone."),
-                            className=self.class_lede,
-                            id=desc_id,
-                        ),
-                        div(
-                            button(
-                                "Keep it",
-                                type="button",
-                                id=ch.dismiss_id,
-                                className=self.class_btn_ghost,
-                                autofocus=True,
-                                data_channel_on=ch.dismiss_on(),
-                                **bind(self.cancel),
-                            ),
-                            button(
-                                "Delete",
-                                type="button",
-                                id=f"{self.id}-confirm",
-                                className=self.class_btn_danger,
-                                **bind(self.confirm),
-                            ),
-                            className=self.class_actions,
-                        ),
-                        id=ch.panel_id,
-                        className=self.class_panel,
-                        role="dialog",
-                        aria_modal="true",
-                        aria_labelledby=title_id,
-                        aria_describedby=desc_id,
-                        **ch.focus_attrs(),
+                dialog(
+                    h2(
+                        str(self.title or "Confirm"),
+                        className=self.class_title,
+                        id=title_id,
                     ),
-                    className=self.class_stage,
+                    p(
+                        str(self.body or f"Target {who}. This cannot be undone."),
+                        className=self.class_lede,
+                        id=desc_id,
+                    ),
+                    div(
+                        button(
+                            "Keep it",
+                            type="button",
+                            id=ch.dismiss_id,
+                            className=self.class_btn_ghost,
+                            autofocus=True,
+                            data_channel_on=ch.swipe_on_dismiss(),
+                            **bind(self.cancel),
+                        ),
+                        button(
+                            "Delete",
+                            type="button",
+                            id=f"{self.id}-confirm",
+                            className=self.class_btn_danger,
+                            **bind(self.confirm),
+                        ),
+                        className=self.class_actions,
+                    ),
+                    className=self.class_panel,
+                    aria_labelledby=title_id,
+                    aria_describedby=desc_id,
+                    **ch.modal_attrs(),
                 ),
             ])
         return wrap_in_card(self,

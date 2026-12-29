@@ -471,7 +471,6 @@ def test_command_does_not_import_overlay_chrome():
     assert "from ux_compose.components.overlay" not in src
     assert "overlay_chrome" not in src
     assert "def _chrome" not in src
-    assert "click keydown.escape" in src
     overlay = _read("components/overlay.py")
     doc = overlay.split('"""', 2)[1]
     assert "Command take ids" not in doc

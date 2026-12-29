@@ -9,7 +9,7 @@ Opening is public. Style: edit the ``class_*`` Tailwind strings. No companion CS
 MorphState: ``open``, ``value``. Caps: none. A11y: trigger ``aria-haspopup=menu``
 ``aria-expanded`` ``aria-controls`` the menu id ``{id}-menu``. The menu stays
 in the tree with ``hidden`` when closed (honest APG — not omitted). Menu
-``role=menu`` / ``menuitem``. Escape on scrim. Not Cta (page ask) and not
+``role=menu`` / ``menuitem``. Escape or a click outside closes it. Not Cta (page ask) and not
 NavMenu (destination list).
 """
 
@@ -26,7 +26,6 @@ from ux_compose import (
     update_with,
     button,
     div,
-    span,
 )
 
 
@@ -55,8 +54,6 @@ class Fab(Component):
         "flex min-h-11 cursor-pointer items-center rounded-xl border-0 bg-transparent "
         "px-3.5 text-left text-sm hover:bg-stone-100"
     )
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
-    class_sr = "sr-only"
     class_unit = "relative min-h-20 w-full"
 
     ACTIONS = (("note", "New note"), ("cut", "New cut"), ("invite", "Invite"))
@@ -77,6 +74,7 @@ class Fab(Component):
         ]
         menu_attrs = {
             "id": menu_id,
+            "data_channel_popover": f"{self.id}-trigger",
             "className": self.class_menu,
             "role": "menu",
             "aria_label": "Create",
@@ -84,19 +82,7 @@ class Fab(Component):
         if not is_open:
             menu_attrs["hidden"] = True
         menu = div(*rows, **menu_attrs)
-        scrim = (
-            button(
-                span("Close", className=self.class_sr),
-                type="button",
-                className=self.class_scrim,
-                aria_label="Close menu",
-                data_channel_on="click keydown.escape",
-                **bind(self.toggle),
-            )
-            if is_open else span("", className=self.class_sr)
-        )
         return wrap_in_card(self,
-            scrim,
             menu,
             button(
                 "+" if not is_open else "×",

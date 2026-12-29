@@ -170,6 +170,12 @@ Escape there means "keep". Without the script the dialog is open and can be
 read. The backdrop is the `backdrop:` class of the panel. Every opener has an
 id, because the focus goes back to it after a paint.
 
+Menus, selects, cards and the tooltip are not dialogs. Their open panel stays
+beside its opener and names it: `data-channel-popover="{id}-trigger"`. Escape or a
+click outside clicks that opener once, so it must close what it opened, and have
+`aria-controls` and `aria-expanded`. A parent with `overflow: hidden` cuts such a
+panel off.
+
 Command paints the same kind of dialog but owns its ids:
 `components/command.py` owns local `{id}-panel` / `{id}-dismiss`. It
 must not import `components/overlay.py`. Anchored popovers are a different family.

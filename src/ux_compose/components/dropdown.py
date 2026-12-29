@@ -6,7 +6,7 @@ Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``, ``value``. Caps: none. A11y: trigger ``aria-haspopup=listbox``
-``aria-expanded`` ``aria-controls``; options ``aria-selected``. Escape on scrim.
+``aria-expanded`` ``aria-controls``; options ``aria-selected``. Escape or a click outside closes it.
 """
 
 from __future__ import annotations
@@ -69,7 +69,6 @@ class Dropdown(Component):
         "border-0 bg-stone-100 px-3.5 text-left text-sm text-inherit"
     )
     class_check = "text-xs font-medium text-stone-500"
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
     class_sr = "sr-only"
 
     OPTIONS = (
@@ -112,24 +111,11 @@ class Dropdown(Component):
                     )
                 )
         menu = (
-            div(*options, id=f"{self.id}-list", className=self.class_menu, role="listbox")
-            if is_open
-            else span("", className=self.class_sr)
-        )
-        scrim = (
-            button(
-                span("Close menu", className=self.class_sr),
-                type="button",
-                className=self.class_scrim,
-                aria_label="Close menu",
-                data_channel_on="click keydown.escape",
-                **bind(self.toggle),
-            )
+            div(*options, id=f"{self.id}-list", data_channel_popover=f"{self.id}-trigger", className=self.class_menu, role="listbox")
             if is_open
             else span("", className=self.class_sr)
         )
         return wrap_in_card(self,
-            scrim,
             div(
                 button(
                     span(label),

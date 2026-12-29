@@ -10,7 +10,7 @@ Caps: none. A11y (APG Menubar): ``role=menubar`` labelled; top items
 ``role=menuitem`` ``aria-haspopup=true`` ``aria-expanded`` ``aria-controls``
 the submenu id ``{id}-m-{key}``. Submenus stay in the tree with ``hidden``
 when closed (honest APG — not omitted). Submenu ``role=menu`` / ``menuitem``.
-Escape on scrim. Not Navbar (landmark links) and not NavMenu (one disclosure).
+Escape or a click outside closes it. Not Navbar (landmark links) and not NavMenu (one disclosure).
 """
 
 from __future__ import annotations
@@ -64,8 +64,6 @@ class Menubar(Component):
         "flex min-h-11 cursor-pointer items-center rounded-xl border-0 "
         "bg-transparent px-3.5 text-left text-sm hover:bg-stone-100"
     )
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
-    class_sr = "sr-only"
     class_wrap = "relative z-20"
 
     MENUS = (
@@ -126,6 +124,7 @@ class Menubar(Component):
             ]
             menu_attrs = {
                 "id": menu_id,
+                "data_channel_popover": f"{self.id}-{key}",
                 "className": self.class_menu,
                 "role": "menu",
                 "aria_label": lab,
@@ -133,22 +132,9 @@ class Menubar(Component):
             if not on:
                 menu_attrs["hidden"] = True
             panels.append(div(*rows, **menu_attrs))
-        scrim = (
-            button(
-                span("Close menu", className=self.class_sr),
-                type="button",
-                className=self.class_scrim,
-                aria_label="Close menu",
-                data_channel_on="click keydown.escape",
-                **bind(self.close),
-            )
-            if opened
-            else span("", className=self.class_sr)
-        )
         chosen = val or "none yet"
         return wrap_in_card(self,
             p(f"Last command · {chosen}. Opening a menu is public.", className=self.class_lede),
-            scrim,
             div(
                 div(*tops, className=self.class_bar, role="menubar", aria_label="Desk"),
                 *panels,
@@ -173,11 +159,6 @@ class Menubar(Component):
             self.open = ""
         else:
             self.open = key
-        return update_with(self)
-
-    @action(caps=())
-    def close(self):
-        self.open = ""
         return update_with(self)
 
     @action(caps=())

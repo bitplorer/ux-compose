@@ -7,7 +7,7 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``, ``selected`` (per visitor), ``dirty``. Caps: none.
 A11y (APG Listbox multi): trigger ``aria-haspopup=listbox``; options
-``aria-selected``. Escape on scrim. Header select-all is a distinct action.
+``aria-selected``. Escape or a click outside closes it. Header select-all is a distinct action.
 """
 
 from __future__ import annotations
@@ -61,7 +61,6 @@ class MultiSelect(Component):
         "flex min-h-11 cursor-pointer items-center rounded-xl border-0 bg-transparent "
         "px-3.5 text-left text-xs font-medium uppercase tracking-widest text-stone-400"
     )
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
     class_sr = "sr-only"
 
     OPTIONS = (("linen", "Linen"), ("oak", "Oak"), ("wool", "Wool"), ("clay", "Clay"))
@@ -105,22 +104,10 @@ class MultiSelect(Component):
                     )
                 )
         menu = (
-            div(*rows, id=f"{self.id}-list", className=self.class_menu, role="listbox", aria_multiselectable="true")
-            if is_open else span("", className=self.class_sr)
-        )
-        scrim = (
-            button(
-                span("Close", className=self.class_sr),
-                type="button",
-                className=self.class_scrim,
-                aria_label="Close",
-                data_channel_on="click keydown.escape",
-                **bind(self.close),
-            )
+            div(*rows, id=f"{self.id}-list", data_channel_popover=f"{self.id}-trigger", className=self.class_menu, role="listbox", aria_multiselectable="true")
             if is_open else span("", className=self.class_sr)
         )
         return wrap_in_card(self,
-            scrim,
             div(
                 button(
                     shown,
@@ -144,11 +131,6 @@ class MultiSelect(Component):
     @action(caps=())
     def toggle_open(self):
         self.open = not bool(self.open)
-        return update_with(self)
-
-    @action(caps=())
-    def close(self):
-        self.open = False
         return update_with(self)
 
     @action(caps=())

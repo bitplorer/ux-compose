@@ -1,4 +1,4 @@
-"""Drop-in select — grouped options, placeholder, click-away scrim.
+"""Drop-in select — grouped options, placeholder, click-away.
 
 Host seam: constructor slots or a subclass. ``render(slot=...)`` is for that render only.
 Accepted: ``groups`` (same type as the matching class const / attr); ``shell`` (bool; ``False`` renders only the interactive unit, no demo kicker/title/lede card).
@@ -7,8 +7,8 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``, ``value``. Caps: none. A11y (APG Select-Only Combobox):
 trigger ``aria-haspopup=listbox`` ``aria-expanded`` ``aria-controls``
-``aria-labelledby``. Listbox + ``role=option`` ``aria-selected``. Escape /
-scrim close is public Morph. Label ``html_for`` ↔ trigger ``id``.
+``aria-labelledby``. Listbox + ``role=option`` ``aria-selected``. Escape or
+a click outside closes it, a public Morph. Label ``html_for`` ↔ trigger ``id``.
 """
 
 from __future__ import annotations
@@ -70,7 +70,6 @@ class Select(Component):
         "border-0 bg-stone-100 px-3.5 text-left text-sm"
     )
     class_check = "text-xs font-medium text-stone-500"
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
     class_sr = "sr-only"
     class_caret = "inline-block text-stone-400 transition-transform"
 
@@ -121,19 +120,7 @@ class Select(Component):
                         )
                     )
         menu = (
-            div(*menu_kids, id=f"{self.id}-list", className=self.class_menu, role="listbox")
-            if is_open
-            else span("", className=self.class_sr)
-        )
-        scrim = (
-            button(
-                span("Close", className=self.class_sr),
-                type="button",
-                className=self.class_scrim,
-                aria_label="Close",
-                data_channel_on="click keydown.escape",
-                **bind(self.toggle),
-            )
+            div(*menu_kids, id=f"{self.id}-list", data_channel_popover=f"{self.id}-trigger", className=self.class_menu, role="listbox")
             if is_open
             else span("", className=self.class_sr)
         )
@@ -141,7 +128,6 @@ class Select(Component):
         label_id = f"{self.id}-label"
         return wrap_in_card(self,
             label("Finish", html_for=trigger_id, id=label_id, className=self.class_label),
-            scrim,
             div(
                 button(
                     span(shown, className="" if val else self.class_ph),

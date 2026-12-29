@@ -8,7 +8,7 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``. Caps: none. A11y (APG Popover): trigger
 ``aria-expanded`` ``aria-controls`` ``aria-haspopup=dialog``. Panel
-``role=dialog`` without ``aria-modal`` (non-modal). Escape on scrim.
+``role=dialog`` without ``aria-modal`` (non-modal). Escape or a click outside closes it.
 Not OverlayEdge — no focus trap; dialogs own that.
 """
 
@@ -52,7 +52,6 @@ class Popover(Component):
         "absolute left-0 top-[calc(100%+0.5rem)] z-30 w-72 rounded-2xl border "
         "border-stone-200 bg-white p-4 shadow-lg"
     )
-    class_scrim = "fixed inset-0 z-10 cursor-pointer border-0 bg-transparent"
     class_sr = "sr-only"
 
     TITLE = "Winter restock"
@@ -70,25 +69,14 @@ class Popover(Component):
                 h2(self.TITLE, id=title_id, className="m-0 text-sm font-semibold"),
                 p(self.BODY, className=self.class_lede + " mt-1"),
                 id=f"{self.id}-panel",
+                data_channel_popover=f"{self.id}-trigger",
                 className=self.class_panel,
                 role="dialog",
                 aria_labelledby=title_id,
             )
             if is_open else span("", className=self.class_sr)
         )
-        scrim = (
-            button(
-                span("Close", className=self.class_sr),
-                type="button",
-                className=self.class_scrim,
-                aria_label="Close",
-                data_channel_on="click keydown.escape",
-                **bind(self.toggle),
-            )
-            if is_open else span("", className=self.class_sr)
-        )
         return wrap_in_card(self,
-            scrim,
             div(
                 button(
                     self.TRIGGER,

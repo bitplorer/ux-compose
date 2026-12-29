@@ -53,16 +53,21 @@ class Card(Component):
     def on_act(self) -> str:
         return "Pinned"
 
+    def content(self):
+        """Host seam. A component or tags to stand here instead of ``body``: docs/guides/UI.md."""
+        return None
+
     def render(self, *, shell=None, **slots):
         arrange_slots(self, seams=getattr(self, '_SEAMS', {}), shell=shell, **slots)
         title_id = f"{self.id}-title"
         on = bool(self.pressed)
+        content = self.content()
         kids = []
         if getattr(self, "shell", True):
             kids.append(span("Piece", className=self.class_kicker))
+        kids.append(h2(self.TITLE, id=title_id, className=self.class_title))
         kids.extend(
             [
-                h2(self.TITLE, id=title_id, className=self.class_title),
                 p(self.BODY, className=self.class_lede),
                 button(
                     "Pinned" if on else self.ACTION,
@@ -72,6 +77,7 @@ class Card(Component):
                     **bind(self.act),
                 ),
             ]
+            if content is None else [content]
         )
         return article(
             *kids,

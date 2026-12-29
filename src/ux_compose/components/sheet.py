@@ -66,6 +66,10 @@ class Sheet(Component):
     body = RefState("Narrow the catalog. Closing morphs the panel away.")
     which = RefState("filters")
 
+    def content(self):
+        """Host seam. A component or tags to stand here instead of ``body``: docs/guides/UI.md."""
+        return None
+
     def _chrome(self):
         return overlay_chrome(self.id, kind="sheet")
 
@@ -76,6 +80,7 @@ class Sheet(Component):
         layer = []
         if is_open:
             title_id = f"{self.id}-title"
+            content = self.content()
             layer = [
                 dialog(
                     div(
@@ -96,15 +101,17 @@ class Sheet(Component):
                         className=self.class_title,
                         id=title_id,
                     ),
-                    p(str(self.body or ""), className=self.class_lede + " flex-1"),
-                    button(
-                        "Done",
-                        type="button",
-                        id=f"{self.id}-done",
-                        className=self.class_btn_primary + " mt-auto",
-                        data_channel_on=ch.swipe_on_dismiss(),
-                        **bind(self.close),
-                    ),
+                    *([
+                        p(str(self.body or ""), className=self.class_lede + " flex-1"),
+                        button(
+                            "Done",
+                            type="button",
+                            id=f"{self.id}-done",
+                            className=self.class_btn_primary + " mt-auto",
+                            data_channel_on=ch.swipe_on_dismiss(),
+                            **bind(self.close),
+                        ),
+                    ] if content is None else [content]),
                     className=self.class_panel,
                     aria_labelledby=title_id,
                     **ch.modal_attrs(),

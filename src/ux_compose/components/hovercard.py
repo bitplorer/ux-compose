@@ -60,15 +60,20 @@ class HoverCard(Component):
 
     open = MorphState(False)
 
+    def content(self):
+        """Host seam. A component or tags to stand here instead of ``body``: docs/guides/UI.md."""
+        return None
+
     def render(self, *, shell=None, **slots):
         arrange_slots(self, seams=getattr(self, '_SEAMS', {}), shell=shell, **slots)
         is_open = bool(self.open)
         title_id = f"{self.id}-title"
+        content = self.content() if is_open else None
         panel = (
             div(
                 span(self.KIND, className=self.class_kicker),
                 h2(self.TITLE, id=title_id, className="m-0 text-base font-semibold"),
-                p(self.BODY, className=self.class_lede + " mt-1"),
+                p(self.BODY, className=self.class_lede + " mt-1") if content is None else content,
                 id=f"{self.id}-panel",
                 data_channel_popover=f"{self.id}-trigger",
                 className=self.class_panel,

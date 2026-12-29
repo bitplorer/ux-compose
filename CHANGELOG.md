@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A sign-in has a cookie of its own, `uxc_sign_in_...`, beside the one of the
+  anonymous visitor. A page that loads slowly can no longer sign its visitor out (#243).
 - **Breaking:** the kit Login signs a visitor in for the whole app, and out
   again. Before, it only remembered on the server that this visitor had filled
   it in: the app did not know the user, and "Sign out" left the visitor's id,
@@ -41,8 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
   `dependencies=[Depends(app.csrf_guard)]`. Put it on every POST route that acts
   for the visitor; a route without it has no such check.
-- PasswordField and Login hide what is typed. Their "Reveal" and "Show" buttons are
-  gone until the browser can show the typed text without a request (ux-channel #363).
+- PasswordField and Login hide what is typed. Their "Reveal" and "Show" buttons show it
+  in the browser alone, without a request (ux-channel #363). They need `ux-channel.js`.
   The password field of Login and the code field of Otp have no action of their own
   any more: only the submit needs the value.
 - A call with arguments that the action does not take no longer uses up a Cap that

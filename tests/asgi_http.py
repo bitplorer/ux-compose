@@ -37,7 +37,8 @@ def asgi_http(
             for key, val in msg.get("headers") or []:
                 k = key.decode("latin-1") if isinstance(key, (bytes, bytearray)) else str(key)
                 v = val.decode("latin-1") if isinstance(val, (bytes, bytearray)) else str(val)
-                hdrs[k.lower()] = v
+                k = k.lower()
+                hdrs[k] = f"{hdrs[k]}, {v}" if k in hdrs else v  # as httpx joins them
             status["headers"] = hdrs
         elif msg["type"] == "http.response.body":
             chunks.append(bytes(msg.get("body") or b""))

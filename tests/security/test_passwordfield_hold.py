@@ -23,14 +23,43 @@ from tests.security.test_login_typed_password import (
     _free_port,
     _wait,
 )
-from ux_compose import App
+from ux_compose import App, Component, MorphState, action, bind, button, dialog, div, update_with
 from ux_compose.components.dialog import Dialog
+from ux_compose.components.login import Login
+from ux_compose.components.overlay import overlay
 from ux_compose.components.passwordfield import PasswordField
 from ux_compose.components.sheet import Sheet
 from ux_compose.wire.caps import register_live_channel
 
 _SECRET = "hunter2-long"
 _PARENTS = {"dialog": Dialog, "sheet": Sheet}
+
+
+class Desk(Component):
+    """Login in an open dialog. ``Side`` has PasswordField in an open panel."""
+
+    id = "desk"
+    open = MorphState(True)
+
+    def render(self):
+        edge = overlay(self.id, kind="dialog")
+        close = button("Close", type="button", id=edge.dismiss_id, **bind(self.close))
+        return div(self.around(edge, close) if self.open else "closed", id=self.id)
+
+    def around(self, edge, close):
+        return dialog(Login(), close, **edge.modal_attrs())
+
+    @action(caps=())
+    def close(self):
+        self.open = False
+        return update_with(self)
+
+
+class Side(Desk):
+    id = "side"
+
+    def around(self, edge, close):
+        return div(PasswordField(), close, id=edge.panel_id, data_channel_popover=edge.dismiss_id)
 
 
 def _nest(parent_html: str, child_html: str, channel_id: str) -> str:
@@ -43,7 +72,10 @@ def _nest(parent_html: str, child_html: str, channel_id: str) -> str:
 
 
 def _page(inst, parent_html: str, channel_id: str) -> str:
-    body = _nest(parent_html, str(inst.render()), channel_id)
+    return _document(_nest(parent_html, str(inst.render()), channel_id))
+
+
+def _document(body: str) -> str:
     return (
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head>"
         "<body data-channel-endpoint=\"/ux-channel/action\">"
@@ -58,7 +90,7 @@ def password_origin(request):
     app = App.boot(f"PasswordTyped{int(request.param)}", strict_caps=request.param)
     app.add(PasswordField)
     app.add(Dialog)
-    app.add(Sheet)
+    app.add(Sheet, Login, Desk, Side)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
     inst = app.behavior.get("password")
@@ -71,6 +103,10 @@ def password_origin(request):
     @asgi.get("/")
     def home(parent: str = "dialog"):
         return HTMLResponse(_page(inst, shells[parent], parent))
+
+    @asgi.get("/open/{name}")
+    def opened(name: str):
+        return HTMLResponse(_document(str(app.behavior.get(name).render())))
 
     async def _with_channel(scope, receive, send):
         register_live_channel(channel)
@@ -158,3 +194,25 @@ def test_hold_leaves_no_plain_text_secret(chrome, password_origin, parent):
     after_hold = _plain_secret(chrome)
     assert _SECRET not in after_hold
     assert _secret_input(chrome)["marked"] is False
+
+
+@pytest.mark.parametrize("name", ["desk", "side"], ids=["login-in-a-dialog", "passwordfield-in-a-panel"])
+def test_escape_hides_a_shown_password(chrome, password_origin, name):
+    chrome.new_visitor()
+    chrome.goto(password_origin["origin"] + f"open/{name}")
+    shown = chrome.evaluate(
+        f"""
+        window.field = document.querySelector("#{name}-panel input[type=password]");
+        field.value = {json.dumps(_SECRET)};
+        document.querySelector("#{name}-panel [data-channel-reveal]").click();
+        field.focus();
+        field.type
+        """
+    )
+    assert shown == "text"
+    for kind in ("keyDown", "keyUp"):
+        key = {"type": kind, "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27}
+        chrome.call("Input.dispatchKeyEvent", key, chrome.session)
+    _wait(chrome, f"document.getElementById('{name}').innerText === 'closed'")
+    # The same input as before, not one that a paint made: the client hid it.
+    assert chrome.evaluate("field.type") == "password"

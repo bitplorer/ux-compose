@@ -176,7 +176,7 @@ from the browser.
 - **A sign-in ends** 30 days after it began (`sign_in(user.id, days=1)` changes
   that), and earlier after a week without a visit (`session_ttl_s` in
   `channel_settings=`, in seconds; `0` turns this off).
-- **The browser** gets a cookie that scripts cannot read. Over https it is
+- **The browser** gets a cookie of its own for the sign-in, which scripts cannot read. Over https it is
   `Secure` and for this host only, so use https in production.
 - **If the store cannot be reached**, a signed-in visitor gets "Please try again
   in a moment" (503) and stays signed in.

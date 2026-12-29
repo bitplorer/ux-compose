@@ -41,12 +41,21 @@ class PasswordField(Component):
                 input_(
                     type="password",
                     name="secret",
+                    id="password-secret",
                     value="",
                     placeholder="Passphrase",
                     className="field",
                     autocomplete="new-password",
                 ),
                 button("Hold", type="submit", className="btn-secondary", **control("password.set")),
+                button(
+                    "Reveal",
+                    type="button",
+                    aria_label="Reveal passphrase",
+                    aria_pressed="false",
+                    data_channel_reveal="password-secret",
+                    className="btn-ghost",
+                ),
                 className="stack",
             ),
         )

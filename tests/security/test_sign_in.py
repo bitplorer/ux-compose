@@ -204,6 +204,8 @@ def test_a_sign_out_that_fails_halfway_can_be_finished(desk, monkeypatch):
     _click(asgi, signed_in, "leave")
     assert "user=None" in visit(asgi, signed_in)[1]
     assert revoked(tickets[0])
+
+
 def test_a_second_sign_in_ends_the_first(desk):
     _app, asgi, _inst = desk
     cookie, _ = visit(asgi)

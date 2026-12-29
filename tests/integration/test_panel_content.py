@@ -161,6 +161,30 @@ def test_an_error_in_content_is_not_hidden(panel):
         app.behavior.get("mine").render()
 
 
+class AskName(Dialog):
+    """A form of the panel's own: its action closes the panel."""
+
+    id = "mine"
+
+    def content(self):
+        return post_form(input_(name="who"), button("Save", type="submit", **bind(self.save)))
+
+    @action(caps=())
+    def save(self, who: str = ""):
+        if not who:
+            raise ValidationError("Not saved", fields={"who": "Write a name."})
+        self.open = False
+        return update_with(self)
+
+
+def test_an_action_of_the_panel_itself_closes_it():
+    _, asgi, _ = boot(AskName)
+    cookie, _ = _opened(asgi, Dialog)
+    refused = browser_post(asgi, cookie, "mine.save").text
+    assert "Write a name." in refused and "<dialog" in refused
+    assert "<dialog" not in browser_post(asgi, cookie, "mine.save", typed={"who": "Ada"}).text
+    assert "<dialog" not in visit(asgi, cookie)[1]
+
 # --- the sign-in example of docs/guides/UI.md --------------------------------
 
 GOOD = {"email": "ada@example.test", "password": "correct horse 1"}

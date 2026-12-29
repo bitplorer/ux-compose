@@ -1,6 +1,7 @@
 # Less to remember: inputs, state and actions
 
-> **Status:** plan, with a prototype on the branch `feat/explicit-inputs` in ux-compose and ux-components.
+> **Status:** the owner said yes to this for all components on 2026-12-30. The prototype is on the branch
+> `feat/explicit-inputs` in ux-compose and ux-components. [Work in progress](#work-in-progress) has the branches.
 > Each step says **works** (tested on that branch) or **proposed** (not built).
 > Change this file when a finding changes the plan, and add a line to [What changed](#what-changed-while-working).
 
@@ -22,7 +23,7 @@ app.add(Stage)
 app.add(Badge(items=[("oak", "Oak"), ("ash", "Ash")], value="oak"))
 ```
 
-**2. A dialog is one line and one function.** (works; the short `bind(Dialog.ask)` is proposed)
+**2. A dialog is one object and one function.** (works, tested with two dialogs and two visitors)
 
 ```python
 # before
@@ -36,8 +37,9 @@ class DeleteOrder(Dialog):
 button("Delete", **control("delete_order.ask", id=order.id))     # a typing error shows at the click
 
 # after
-app.add(Dialog(title="Delete this order?", confirm_label="Delete", on_confirm=delete_order))
-button("Delete", **bind(Dialog().ask, id=order.id))              # a typing error shows at the paint
+ask_delete = Dialog(id="ask_delete", title="Delete this order?", confirm_label="Delete", on_confirm=delete_order)
+app.add(ask_delete)
+button("Delete", **bind(ask_delete.ask, id=order.id))            # a typing error shows at the paint
 ```
 
 **3. A counter without ceremony.** (works on main today, but no page teaches it)
@@ -378,7 +380,7 @@ dev only. After an action has ended no line of the app is on the stack, so the `
 | 4 | field name is no argument | 422, not in the page | error at the paint: the form knows both |
 | 5 | not added to the app | clear error, has the line | fine |
 | 5 | `Dialog(title=...)` in the page | clear error, has the line | fine |
-| 5 | `bind(Dialog.ask)` | **wrong name `Dialog.ask`, dead click** | works (step 4) |
+| 5 | `bind(Dialog.ask)` | **wrong name `Dialog.ask`, dead click** | error: bind the object that was added |
 | 5 | forgot `on_confirm` | was: said "Deleted" | now: says that nothing was done |
 | 5 | `on_confirm` trusts the id | silent | only the app can know; the docstring says it |
 | 6 | a row with too few cells | `IndexError` | the row's key and the two counts, at the start |
@@ -424,7 +426,7 @@ Task 10 has no list, as there is nothing to use yet.
 | 1 | An action cannot assign an undeclared attribute; a `MorphState` changed in place raises | ux-behavior, ux-compose | small | stops a leak and a loss of data |
 | 2 | A notice paints as well; a returned text is a notice; an input shadowed by a subclass raises; two components with one id raise | ux-behavior, ux-compose | small | five silent mistakes |
 | 3 | `id` on the root; error for a `render` that gives nothing | ux-compose | small | a button that seems dead |
-| 4 | `bind(Dialog.ask)` on a class; `control`, `.ui` and text in `bind` go | ux-behavior, ux-compose | small, then wide | one way |
+| 4 | Bind by the object that was added, `id=` for every component; `control`, `.ui` and text in `bind` go | ux-behavior, ux-compose | small, then wide | one way |
 | 5 | Unknown attribute names fail with the nearest name (`data_*`, `aria_*` and custom elements free) | ux-dom | small | every page |
 | 6 | Explicit inputs for all 134 components, no arrange, no demo card | ux-components | large, in batches | what the owner asked for |
 | 7 | `create-app`, PATH and UI teach the short form | ux-compose | small | the first ten minutes |
@@ -538,7 +540,7 @@ has to carry the Cap.
 | Class names | 140 names, `class_btn_ghost`, `class_x`, `class_sr` | `class_name` and `class_<part>` |
 | Old CSS | `btn-*`, `widget`, `kicker` in the 54 examples | Tailwind, as the copied file has no stylesheet |
 | Own content | `content()`, a subclass, a render slot | an input of the type `Content` |
-| Two components for one thing | Dialog, AlertDialog, Confirm, ConfirmModal; Table, DataTable; Toast, Toasts; Breadcrumb, Breadcrumbs; Otp, OtpGate | one each. A list for the owner, before their batch |
+| Two components for one thing | Dialog, AlertDialog, Confirm, ConfirmModal; Table, DataTable; Toast, Toasts; Breadcrumb, Breadcrumbs; Otp, OtpGate | one each. [The list](#components-that-do-the-same-for-the-owner) |
 
 ## Pull requests, in order
 
@@ -558,23 +560,155 @@ The kit pins a commit of ux-compose, and ux-compose does not know the kit.
 
 - **Parameters of `render` became parameters of the constructor.** The first idea lost the inputs at the first click.
 - **Dialog's `target` is a `MorphState`.** As a `RefState` it was gone after a reload, while the dialog was still open.
-- **A leak on main, found by a test:** a field that an app makes once and gives to `post_form` kept what one visitor had typed
-  and showed it to the next. Fixed on this branch.
+- **`post_form` changed a field that the app keeps.** It has a fix of its own, `fix/form-keeps-typed-text`.
 - **`mark_dirty` can go now, and its reason goes with `MorphState(shared=True)`.** Until then `return update_with(self)` paints shared
   data. The first note here said that the framework needs no change; for shared data that was wrong.
 - **The names of the states stay.** The first plan had `State` and `SharedState`. The owner: no confusion with `RefState`. What was
   missing is not a name but the fourth field of the table, `MorphState(shared=True)`.
 - **The counter is short already.** So the first work is on what is taught and on the silent mistakes, not on new syntax.
 - **A plain attribute that an action assigns is shared by all visitors.** This went to the first step.
+- **An action that returned only a notice did not paint.** So `return notify("Saved")` left the old number on the page, also in the
+  first example of the README of ux-behavior. With `fix/notice-paints` an action needs `update_with` only for motion.
+- **`id` is given by name.** As the first argument, `Tasks("milk")` would have made a component with the id "milk", without a word.
+- **Forms with rules:** a rule that depends on an input (`max_items`) stands in the action, as the form class is fixed before the
+  component exists. Open: the texts of a form class are no inputs of the component; the app gives them with `message=`.
 - **TagsInput** no longer changes a name to small letters, and says why it refuses one. It is longer than before (123 to 151
   lines), as eleven texts and looks became inputs.
 
-## Decisions for the owner
+## A component is bound by the object that was added
 
-1. `MorphState(shared=True)` as described, before the batches?
-2. `signed_in = "/login"` on the class: this way, or a function around the page?
-3. Live update: each page fetches its own paint (recommended), or one paint for all?
-4. Two components for one thing: which of each pair stays?
-5. Parameters of `render` for components that an app writes (`Tabs(items=...)` with `render(self, items)`): remove as well, so
-   that there is one way? Recommended, but `routes/[title].py` needs them for its address.
-6. The rights `items.delete` and `items.archive` keep their names?
+The question was whether this can be the one way, with `id` as an ordinary input. **Yes.** It ran with two dialogs on one page
+over HTTP: the button of one opened only that one, with its own `id=`, and a second visitor saw neither open.
+
+```python
+# components/ask_delete.py
+ask_delete = Dialog(id="ask_delete", title="Delete this order?", on_confirm=delete_order)
+# the app file
+app.add(ask_delete)
+# the page: the same object is shown, and its action is bound
+div(button("Delete", **bind(ask_delete.ask, id=order.id)), ask_delete, id=self.id)
+```
+
+| Point | Finding |
+|---|---|
+| Caps | Nothing changes. A Cap is made at the paint for the name `ask_delete.ask`, and the name comes from the object |
+| Two processes of `serve dev` | Each imports the file and has its own object. They meet in the id and in the store, never in the object |
+| A component made per request | Refused. It is not in the app, so its button would be dead. `bind` now says so at the paint |
+| Second one without an `id` | Refused by `app.add`: two components have one id |
+| A dash in the id | Refused by `app.add` with "my_box, not my-box", since an action name takes letters, digits and `_`. So `ask_delete` |
+| `ask(id=...)` next to `Dialog(id=...)` | Two meanings of one word, in two places. It works. If it confuses, rename the argument of `ask` to `key` in the batch |
+| Where the object lives | In a module of its own. If it is made in the app file, the page has to import the app, which imports the page |
+| Module variable | One object for all visitors, as `app.add(Dialog)` always was. So `on_confirm` and the inputs must not hold data of one visitor. The state does not live on it |
+
+`Counter()` without arguments keeps its meaning in a page and in `bind`: the one that the app has. It is for a component that
+exists once, such as a routed page. `bind(Dialog.ask)`, on the class, raises.
+
+## A tag has one parent
+
+Found while looking for other places like the leak in `post_form`. In ux-dom a tag moves: put into a second tree, it leaves the
+first. So a tag that an app makes once (`title=h2("Hello")` as an input, or a class attribute) belongs to the page painted last. If
+two paints overlap, the first page can lose that piece. Nothing of a visitor is shown to another; something is missing.
+Shown with two trees in one thread, not yet under load. ux-dom cannot copy in general, since `with` blocks rely on the move.
+**Fixed for inputs** in `feat/component-inputs`: `render` runs on a copy of the component, and that copy now gets its own copy
+of each tag it was given, also of one in a list or dict. Not covered: a tag in a module variable or class attribute that
+`render` uses itself. So make such a tag in `render`, or give it as an input.
+
+## Components that do the same (for the owner)
+
+Of 134 components, 24 repeat another one. Mostly it is one of the 54 example modules next to a styled one. The batches
+convert the one in the first column and do not touch the others. Nothing is removed without the owner's yes.
+
+| Stays | Repeats it | What the other one has that is really different |
+|---|---|---|
+| Dialog | AlertDialog | `role="alertdialog"`, and a click beside it does not close it. Needs an input of Dialog, or it stays |
+| | Confirm | a click beside it does not close it. Otherwise fixed texts |
+| | ConfirmModal | title and body come from the button, so from the browser. Other right: `orders.confirm` |
+| Table | DataTable | several rows can be selected and archived together. Table would need that |
+| Toast | Toasts | motion when one comes in. No button to dismiss one |
+| Breadcrumb | Breadcrumbs | the path is state and can grow. In Breadcrumb it is fixed and only the end moves |
+| Otp | OtpGate | a demo with a code that stands in the source. No limit on tries |
+| Switch | Toggle | nothing |
+| ThemeSwitch | Theme | chooses a language, in spite of its name |
+| Slider | SliderField | a name for the range next to the number |
+| Progress | ProgressMeter | phases: idle, running, done |
+| DatePicker | DateField | names such as "this week" for a date |
+| FileUpload | FileDrop, Attachment | "clear all" in FileDrop. Attachment: nothing |
+| Command | Palette | nothing. Shortcuts is alike but shows keys, so it stays for now |
+| SearchBar | Search | drops an answer that comes too late |
+| Dropdown | OverflowMenu | the button is a "..." |
+| ToggleGroup | ChoiceGroup | has checkboxes as well |
+| MultiSelect | Chips | shows the chosen ones as chips |
+| Feed | ActivityFeed | loads more |
+| Banner | OfflineBanner | two texts for on and off. It does not notice a lost connection by itself |
+| Stats | KpiStrip | three fixed numbers |
+| EmptyState | EmptyRetry | phases: loading, error, ready |
+| FormLayout | SignupForm | counts tries, and has the right `account.create` |
+
+Not doubles, though they look alike: Pagination and Pages (pages against "load more"), Combobox and Typeahead and Select, Comments and
+Chat, Calendar and DatePicker, Alert and Banner, Badge and ToggleGroup, Login and SignupForm.
+
+## Batches
+
+105 components, and no component is in two batches. Every batch: inputs, `id`, `MorphState(shared=True)` where data is shared
+and shown, no `control`/`act`/`dirty`/arrange, docstring, tests, a look.
+
+| Batch | Components |
+|---|---|
+| 1 choosing (11) | togglegroup select tabs switch rating themeswitch stepper accordion pagination breadcrumb multiselect |
+| 2 floating (12) | sheet actionsheet popover hovercard tooltip dropdown contextmenu menubar navmenu usermenu fab toast |
+| 3 page sections (12) | hero cta featuregrid footer testimonials logocloud plans pricingsection banner alert emptystate card |
+| 4 layout (12) | navbar sidebar bottomnav appshell toolbar resizable scrollarea masterdetail carousel fieldset separator descriptionlist |
+| 5 data (13) | avatar stats chart progress skeleton timeline feed tree diff mockup countdown calendar datepicker |
+| 6 shop and lists (12) | kanban reorderlist optimisticlist wishlist comparetray stockbadge liveorder shopview shelf shareseat undosnack questionnaire |
+| 7 rest (11) | settings motionbox planes presence copyclip lightbox consent shortcuts notifycenter pages pullrefresh |
+| 8 forms (10) | login newsletter otp formlayout searchbar filterbar fileupload colorpicker spinbutton slider |
+| 9 forms (12) | combobox typeahead command chat comments coupon inlineedit limitednote passwordfield autosave wizard checkoutflow |
+
+Done in the prototype: badge counter dialog table tagsinput. 8 and 9 wait for the form class of ux-valio.
+
+**What two batches would both touch, and how it is avoided** (in the pull request with the recipe, before batch 1):
+
+- `catalog.py`, `_ports.py`, `__init__.py`, README: a batch does not touch them. Checked for the five of the prototype.
+- `examples/catalog.py`: each component's example moves to the test of that component.
+- 27 test files name components, and 11 of them name components of several batches (`test_kit_user_data_morphstate.py` has 43).
+  A batch writes `tests/components/test_<name>.py`. The common tests leave out a file that is converted, and the last
+  batch deletes what is empty.
+- The list of files still to do has a heading for each batch, with the names of a batch together. So two
+  batches never change lines next to each other, and git merges them.
+
+## Seeing the look
+
+The laptop has no Tailwind CLI, and it is not to be downloaded. The CI of ux-compose does have it: its job `create-app
+real-tailwind` downloads the pinned CLI and checks the SHA256. **Proposed:** the CI of ux-components gets a job that puts the
+components of the pull request on one page, runs `uxcompose build`, takes a picture with the Chrome of the runner, in a wide
+and a narrow window, open where something can be open, and keeps the pictures as an artifact of the run. Whoever reviews the batch
+looks at them. Until that job stands, "look not seen" is written in each batch.
+
+## Work in progress
+
+| What | Branch | State |
+|---|---|---|
+| A refused form keeps nothing in the app's node | ux-compose `fix/form-keeps-typed-text` | on top of main, no pull request yet |
+| An action writes state fields, by assignment | ux-behavior `fix/undeclared-state` | on top of main, no pull request yet |
+| `MorphState(shared=True)`, one read of the record | ux-behavior `feat/shared-morph-state`, on top of the one above | on top of main, no pull request yet |
+| Two components with one id raise; `bind` on a class raises | ux-behavior `fix/one-id-one-component` | on top of main, no pull request yet |
+| A notice paints as well | ux-behavior `fix/notice-paints` | on top of main, no pull request yet |
+| The outer tag gets the id | ux-compose `fix/root-id` | on top of main, no pull request yet |
+| `id=`, `Content`, a shadowed input raises, `bind` of an object that was not added raises | ux-compose `feat/component-inputs` | on top of main, no pull request yet |
+
+The recipe, the test that holds it and the list by batch are on `feat/explicit-inputs` of ux-components: `CONTRIBUTING.md`,
+`tests/unit/test_component_style.py`, `tests/to_convert.txt`. That branch needs all seven above, pinned.
+
+**The pin needs one more change in ux-compose:** `tests/integration/test_bridge_arguments.py` has two cases that fail with the main
+of ux-behavior already, so without any of these branches.
+
+Later, noted from other work: an `async def` action that runs without the Channel says so only at the click.
+
+## Decisions of the owner
+
+1. `MorphState(shared=True)`: yes, before the batches.
+2. `signed_in`: yes, with a design and a security review of its own, after the batches have started.
+3. Live update: each open page fetches its own paint. Design first, later.
+4. Doubles: see the table above. Which ones go is still open.
+5. No parameters of `render`, but for the routes `[title].py`.
+6. The names of the rights stay.

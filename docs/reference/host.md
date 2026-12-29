@@ -420,6 +420,9 @@ Same nonce. Middleware creates it (`ContextVar` + `scope["ux_dom_csp_nonce"]`).
 Serialize only reads it. Middleware does **not** overwrite a CSP header the
 response already set.
 
+With a Channel attached, pages and files also carry `X-Content-Type-Options: nosniff`,
+unless the response has that header already.
+
 | `render()` returns | Document wrap | Nonce stamp | CSP header |
 |--------------------|---------------|-------------|----------------------|
 | tag / HTML `str` | yes (author wrap) | yes (`HTMLResponse.render`) | yes |

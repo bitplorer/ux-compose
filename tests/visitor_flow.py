@@ -254,7 +254,7 @@ def reading(app: Any, cookie: str) -> Iterator[str]:
     as Channel does around an action.
     """
     from ux_channel.host.context import ClientOps, VerifiedContext, _client_ops, _verified
-    from ux_channel.host.ssr_state import reading_as
+    from ux_channel.host import reading_as
 
     value = cookie.split("=", 1)[-1]  # "name=value" or the bare value; a value has no "="
     subject = verify(visitor_key(app._channel), value)

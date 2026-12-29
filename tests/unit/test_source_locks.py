@@ -522,21 +522,20 @@ def test_catalog_scan_and_http_discover_are_two_walkers():
 def test_wire_imports_only_frozen_channel_paths():
     """Isolation Law: wire/ may import only Channel, ChannelConfig, Principal
     (the visitor as Channel caller), reading_as / no_visitor (page reads as that visitor),
-    client_ip_from_scope (whose rate limit a call counts for), install_bulkhead (serve dev counts
-    running actions), Intent, ActionPolicy (``@action(once=True)``),
+    client_ip_from_scope (whose rate limit a call counts for), Intent, ActionPolicy (``@action(once=True)``),
     ActionError (a ``ValidationError`` as a failed Result).
-    ActionRegistry is not a compose door."""
+    ActionRegistry is not a compose door. All are promised in ux-channel's PUBLIC_API_FREEZE.md,
+    and nothing in src/ reads a private attribute of its registry."""
     import ast
 
     allowed = {
         ("ux_channel", ("Channel", "ChannelConfig")),
         ("ux_channel", ("ActionError",)),
-        ("ux_channel.devtools.enterprise", ("ActionPolicy",)),
+        ("ux_channel", ("ActionPolicy",)),
         ("ux_channel", ("Principal",)),
-        ("ux_channel.host.ssr_state", ("no_visitor", "reading_as")),
-        ("ux_channel.protocol.types", ("Intent",)),
-        ("ux_channel.security.bulkhead", ("install_bulkhead",)),
-        ("ux_channel.security.ratelimit", ("client_ip_from_scope",)),
+        ("ux_channel.host", ("no_visitor", "reading_as")),
+        ("ux_channel", ("Intent",)),
+        ("ux_channel.security", ("client_ip_from_scope",)),
     }
     wire = SRC / "wire"
     for path in sorted(wire.rglob("*.py")):
@@ -555,6 +554,9 @@ def test_wire_imports_only_frozen_channel_paths():
                     assert (mod, names) in allowed or (
                         mod == "ux_channel" and set(names) <= {"Channel", "ChannelConfig"}
                     ), f"{path.name}: from {mod} import {', '.join(names)}"
+    for path in sorted(SRC.rglob("*.py")):
+        private = re.findall(r"""registry(?:\._|, "_|"\), "_)\w+""", path.read_text(encoding="utf-8"))
+        assert not private, f"{path.name}: {private}"
 
 
 def test_channel_health_formats_vs_codecs_documented():

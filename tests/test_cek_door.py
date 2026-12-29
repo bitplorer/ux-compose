@@ -19,27 +19,14 @@ HAS_CEK = importlib.util.find_spec("cek_host") is not None
 needs_channel = pytest.mark.skipif(not HAS_CHANNEL, reason="ux-channel required")
 
 
-def _registry_caps(app):
-    return getattr(getattr(app._channel, "registry", None), "_caps", None)
-
-
-def _assert_product_cap(caps) -> None:
-    """Identity only — type name + kernel_ssot. No Channel internals."""
-    assert type(caps).__name__ == "CekHostCapService"
-    ssot = getattr(caps, "kernel_ssot", None)
-    flag = getattr(caps, "cap_machine_is_cek_runtime", None)
-    if callable(flag):
-        flag = flag()
-    assert ssot == "cek-runtime" or flag is True
+def _cap_host(app) -> bool:
+    return app._channel.registry.uses_cap_host()
 
 
 def _assert_off_is_honest(app) -> None:
-    """Forbidden: _cek=='off' while registry._caps is CekHostCapService / cek-runtime."""
-    if app._cek != "off":
-        return
-    caps = _registry_caps(app)
-    assert type(caps).__name__ != "CekHostCapService"
-    assert getattr(caps, "kernel_ssot", None) != "cek-runtime"
+    """Forbidden: _cek=='off' while the Cap Host checks the Caps."""
+    if app._cek == "off" and app._channel is not None:
+        assert not _cap_host(app)
 
 
 def test_use_cek_default_mode_is_require():
@@ -50,14 +37,13 @@ def test_use_cek_default_mode_is_require():
 
 @needs_channel
 def test_use_cek_off_refuses_after_live_cap_host():
-    """Post-boot off must refuse (or not lie): never _cek=='off' + CekHostCapService."""
+    """Post-boot off must refuse (or not lie): never _cek=='off' with a live Cap Host."""
     from ux_compose import App
 
     app = App.boot("T", strict_caps=False).use_channel()
     if app._channel is None:
         pytest.skip("Channel did not boot")
-    caps = _registry_caps(app)
-    live = type(caps).__name__ == "CekHostCapService" or getattr(caps, "kernel_ssot", None) == "cek-runtime"
+    live = _cap_host(app)
     if not live and HAS_CEK:
         app.use_cek()
         live = True
@@ -65,7 +51,7 @@ def test_use_cek_off_refuses_after_live_cap_host():
         with pytest.raises(RuntimeError, match=r'ChannelConfig\(cek="off"\)'):
             app.use_cek(mode="off")
         assert app._cek != "off"
-        _assert_product_cap(_registry_caps(app))
+        assert _cap_host(app)
         _assert_off_is_honest(app)
     else:
         app.use_cek(mode="off")
@@ -99,7 +85,7 @@ def test_use_cek_off_ok_when_channel_booted_off():
     app.use_cek(mode="off")
     assert app._cek == "off"
     _assert_off_is_honest(app)
-    assert type(_registry_caps(app)).__name__ != "CekHostCapService"
+    assert not _cap_host(app)
 
 
 def _channel(host, booted):
@@ -122,8 +108,7 @@ def _channel(host, booted):
 @pytest.mark.parametrize("booted", ["require", "off", "adapt"])
 def test_every_mode_matches_the_service_that_runs_or_raises(host, booted, mode):
     app = _channel(host, booted)
-    caps = _registry_caps(app)
-    assert type(caps).__name__ == ("CekHostCapService" if booted == "require" else "CapService")
+    assert _cap_host(app) is (booted == "require")
     wanted = "require" if mode is None or "require" in mode.lower() else "off"
     if (wanted == "require") is (booted == "require"):
         app.use_cek(mode=mode)
@@ -132,7 +117,7 @@ def test_every_mode_matches_the_service_that_runs_or_raises(host, booted, mode):
         with pytest.raises(RuntimeError, match="ChannelConfig"):
             app.use_cek(mode=mode)
         assert app._cek is None
-    assert _registry_caps(app) is caps
+    assert _cap_host(app) is (booted == "require")
     assert app._channel.config.cek == booted
 
 
@@ -155,7 +140,7 @@ def test_the_last_mode_named_before_the_channel_counts():
 
     app = App.boot("T", strict_caps=False).use_cek(mode="off").use_cek(mode="require")
     assert app._cek == "require"
-    _assert_product_cap(_registry_caps(app))
+    assert _cap_host(app)
 
 
 @needs_channel
@@ -172,15 +157,11 @@ def test_use_channel_boot_is_cek_runtime_not_classic_capservice():
         pytest.skip("Channel did not boot")
     if not HAS_CEK:
         pytest.skip("cek-host required for product Cap Host")
-    caps = _registry_caps(app)
-    assert type(caps).__name__ != "CapService"
-    _assert_product_cap(caps)
-    first = caps
+    assert _cap_host(app)
+    channel = app._channel
     app.use_cek()
     assert app._cek == "require"
-    again = _registry_caps(app)
-    assert again is first
-    _assert_product_cap(again)
+    assert app._channel is channel and _cap_host(app)
 
 
 @needs_channel
@@ -191,7 +172,7 @@ def test_use_cek_default_is_require_product_cap():
     if HAS_CEK:
         app.use_cek()
         assert app._cek == "require"
-        _assert_product_cap(_registry_caps(app))
+        assert _cap_host(app)
     else:
         with pytest.raises(ImportError):
             app.use_cek()
@@ -205,7 +186,7 @@ def test_cek_require_raises_or_attaches():
     if HAS_CEK:
         app.use_cek(mode="require")
         assert app._cek == "require"
-        _assert_product_cap(_registry_caps(app))
+        assert _cap_host(app)
     else:
         with pytest.raises(ImportError):
             app.use_cek(mode="require")

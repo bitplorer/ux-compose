@@ -216,7 +216,7 @@ def _visitor() -> dict:
     bound to the visitor (``mint_cap`` inside a request) would be refused.
     ``client`` is always given: without it the call would have no rate limit.
     """
-    from ux_channel.security.ratelimit import client_ip_from_scope  # Isolation: only wire/
+    from ux_channel.security import client_ip_from_scope  # Isolation: only wire/
 
     peer = current_peer()
     return {
@@ -323,7 +323,7 @@ def submit_intent(
         raise RuntimeError(
             "submit_intent requires a live Channel. Call App.use_channel() first."
         )
-    from ux_channel.protocol.types import Intent  # Isolation: only wire/
+    from ux_channel import Intent  # Isolation: only wire/
 
     payload = dict(args or {})
     token = cap
@@ -362,7 +362,7 @@ async def async_submit_intent(
         raise RuntimeError(
             "submit_intent requires a live Channel. Call App.use_channel() first."
         )
-    from ux_channel.protocol.types import Intent  # Isolation: only wire/
+    from ux_channel import Intent  # Isolation: only wire/
 
     payload = dict(args or {})
     token = cap
@@ -443,7 +443,7 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     (ux-behavior >=0.4.0). ``@action(once=True)`` becomes Channel's policy: every
     Cap for the action works one time.
     """
-    from ux_channel.devtools.enterprise import ActionPolicy  # Isolation: only wire/
+    from ux_channel import ActionPolicy  # Isolation: only wire/
 
     registered: list[str] = []
     if behavior is None or channel is None:

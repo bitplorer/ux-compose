@@ -268,9 +268,7 @@ def test_an_action_counts_until_it_ends(own_limit):
 
     settings = {"max_in_flight": own_limit} if own_limit else {}
     ch = boot.attach_channel(App.boot("count", level=1), channel_settings=settings)
-    limit = ch.registry._bulkhead
     actions = boot.count_actions()
-    assert limit is None or ch.registry._bulkhead is limit  # the author's limit stays
     inside, end = threading.Event(), threading.Event()
 
     @ch.on("slow")

@@ -121,7 +121,7 @@ def bind(
         else:
             pages = DirectoryASGI(core, document=wrap, partial=partial)
             if hasattr(asgi, "include_router"):
-                asgi.router.default = pages  # after the Channel and every later route or mount
+                pages.answer_after(asgi.router)  # after the Channel and every later route or mount
             else:
                 asgi = pages
 

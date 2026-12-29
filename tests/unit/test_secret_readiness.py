@@ -279,6 +279,31 @@ def test_slow_workers_are_waited_for_not_failed(tmp_path, monkeypatch, capsys):
     assert err.count("serve-dev: ui and channel worker still starting after ") >= 2, err
 
 
+def test_a_restart_request_has_its_answer_also_when_the_file_was_held(tmp_path, monkeypatch, capsys):
+    """Each write fails once, as when a virus scanner holds the new file."""
+    from ux_compose.cli import serve_dev
+    from ux_compose.cli.serve_restart import restart_status
+
+    write, failed = serve_dev.write_restart_result, set()
+
+    def held_once(cwd, token, status):
+        if status not in failed:
+            failed.add(status)
+            raise PermissionError("held")
+        write(cwd, token, status)
+
+    monkeypatch.setattr(serve_dev, "write_restart_result", held_once)
+    done = _restart_done(monkeypatch)
+
+    def fake_origin(spawned):
+        _ask_restart(tmp_path)
+        assert done.wait(10), "the request was never answered"
+        assert restart_status(str(tmp_path), "ab" * 16) == "ok"
+
+    rc, spawned = _run_serve_dev(tmp_path, monkeypatch, fake_origin)
+    assert rc == 0 and len(spawned) == 3, capsys.readouterr().err
+
+
 def test_a_slow_channel_restart_is_waited_for(tmp_path, monkeypatch, capsys):
     """The respawned channel first answers on its eighth ask; no budget fails it."""
     _jumping_clock(monkeypatch)

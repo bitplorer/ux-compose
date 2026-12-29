@@ -23,6 +23,7 @@ import inspect
 import logging
 from typing import Any, Callable, Optional
 
+from ux_compose.routing.asgi import answer_other_methods, route_for, route_methods
 from ux_compose.routing.core import (
     DirectoryRoutes,
     apply_html_document,
@@ -152,6 +153,8 @@ def page_endpoint(
         if inspect.isawaitable(tree):
             tree = await tree
         if is_stream_payload(tree):
+            if request is not None and request.method == "HEAD":
+                return _as_stream_response(iter(()))  # a stream may have no end
             return await _open_stream_response(tree)
         if partial is None or _is_response(tree) or is_json_payload(tree):
             return _as_http_response(tree, document=document)
@@ -207,21 +210,34 @@ def bind(
     partial: Optional[Callable[[Any], bool]] = None,
 ) -> Any:
     """Include page routes on a FastAPI/Starlette app. Document wrap is here."""
-    from fastapi import APIRouter
+    from fastapi import APIRouter, HTTPException
 
     if not core.records:
         core.discover()
     router = APIRouter()
     for rec in core.records:
-        router.add_api_route(
-            rec.path,
-            page_endpoint(
-                rec, document=document, resolve_unit=resolve_unit, partial=partial
-            ),
-            methods=[rec.method.upper()],
-            name=rec.name,
+        endpoint = page_endpoint(
+            rec, document=document, resolve_unit=resolve_unit, partial=partial
         )
+        router.add_api_route(rec.path, endpoint, methods=[rec.method.upper()], name=rec.name)
+        # A route of its own: in one, OpenAPI has the same operation id twice.
+        router.add_api_route(rec.path, endpoint, methods=["HEAD"], name=rec.name, include_in_schema=False)
     if not hasattr(asgi, "include_router"):
         raise TypeError("asgi_app must support include_router (FastAPI/Starlette)")
+    routes = asgi.router.routes
+    before = len(routes)
     asgi.include_router(router, prefix=prefix)
+    pages = {id(route) for route in routes[before:]}
+
+    def head_passes_a_route(scope) -> bool:
+        """HEAD would reach a page where a route of the app answers GET, past what guards that route."""
+        return id(route_for(routes, scope, "HEAD")) in pages and id(route_for(routes, scope, "GET")) not in pages
+
+    async def refuse(scope, receive, send):
+        allow = route_methods(routes, scope) - ({"HEAD"} if head_passes_a_route(scope) else set())
+        raise HTTPException(405, headers={"Allow": ", ".join(sorted(allow))})
+
+    answer_other_methods(
+        asgi.router, refuse, also=lambda scope: scope["method"] == "HEAD" and head_passes_a_route(scope)
+    )
     return router

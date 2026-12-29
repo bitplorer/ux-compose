@@ -8,9 +8,11 @@ subject, so per-visitor writes fail closed.
 
 ``sign_in(user_id)`` in an action keeps a record on the server and gives the
 browser a second cookie with a random secret. Its name is that sign-in's own, so
-the late answer of an older page can neither replace nor delete it. The subject is ``in:`` and the hash
-of that secret: a Cap, a ticket or a log line names the sign-in and cannot open
-it. ``sign_out()`` removes the record and ends everything the subject could do.
+the late answer of an older page can neither replace nor delete it. The subject is ``in:``, a keyed
+hash of the user and the hash of that secret: a Cap, a ticket or a log line names the
+sign-in and cannot open it, nor tell who it is. ``sign_out()`` takes the sign-in out of
+the user's record and ends everything the subject could do;
+``sign_out_everywhere(user_id)`` does it for every sign-in of the user.
 
 A host with its own sign-in uses Starlette's ``AuthenticationMiddleware`` (the
 identity port): then ``scope["user"].identity`` is the subject and the user.
@@ -42,7 +44,7 @@ import time
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, ContextManager, Iterator, Mapping, Optional, Union
+from typing import Any, Callable, ContextManager, Iterable, Iterator, Mapping, Optional, Union
 from urllib.parse import quote
 
 logger = logging.getLogger(__name__)
@@ -57,13 +59,15 @@ SCOPE_KEY = "ux_compose.visit"
 _ANON = "anon:"
 _IN = "in:"
 _DAY = 24 * 3600
+_MOST_OPEN = 50  # sign-ins of one user: each is a browser, and their one record must stay small
+_RETRY_S = 30 * _DAY  # how long an unfinished end is remembered, as long as Channel keeps a finished one
 
 UserId = Union[str, int]
 
 
 @dataclass
 class Visit:
-    """Who one request is from. ``sign_in`` and ``sign_out`` change it."""
+    """Who one request is from. ``sign_in`` and the two ``sign_out`` change it."""
 
     subject: Optional[str] = None
     user: Optional[UserId] = None
@@ -77,6 +81,9 @@ class Visit:
     # To send: name -> (value, max age), what matters most first: only _MOST_SENT go out.
     cookies: dict[str, tuple[str, Optional[int]]] = field(default_factory=dict)
     fresh: str = ""  # the cookie value of a visitor minted for this request
+    began: float = field(default_factory=lambda: time.time())
+    # Signed out everywhere by this request: user -> the time that a sign-in after it counts from.
+    cleared: dict[str, float] = field(default_factory=dict)
     asked: bool = False  # the app read the subject, so the visitor must keep it
     answered: bool = False
 
@@ -176,13 +183,12 @@ def sign_in(user_id: UserId, *, to: str = "", days: float = 30) -> Any:
     after ``days``, or earlier after ``session_ttl_s`` (a channel setting, a week)
     without a visit.
     """
-    if isinstance(user_id, bool) or not isinstance(user_id, (str, int)) or user_id == "":
-        raise TypeError(f"sign_in needs the user's id, a text or a number, got {type(user_id).__name__}")
+    _check_id("sign_in", user_id)
     if not days > 0:
         raise ValueError("sign_in: days must be more than 0")
     visit, sign_ins = _changeable("sign_in")
     _end(visit, sign_ins)
-    visit.subject, value = sign_ins.open(user_id, days * _DAY)
+    visit.subject, value = sign_ins.open(user_id, days * _DAY, visit.cleared.get(str(user_id), visit.began))
     visit.user = user_id
     name = _own_name(visit.subject)
     visit.came = {name: visit.subject}
@@ -202,6 +208,27 @@ def sign_out(*, to: str = "") -> Any:
     return _load(to)
 
 
+def sign_out_everywhere(user_id: UserId, *, to: str = "") -> Any:
+    """End every sign-in of a user, in an action. After a new password: save it first, then call this.
+
+    If the visitor is that user, its own sign-in ends too; ``return sign_in(user.id)``
+    after it keeps this browser signed in. A login that began before this call is
+    refused: its password may be the old one.
+    """
+    _check_id("sign_out_everywhere", user_id)
+    visit, sign_ins = _changeable("sign_out_everywhere")
+    began = visit.cleared.get(str(user_id), visit.began)
+    visit.cleared[str(user_id)] = sign_ins.end_all(user_id, began)
+    if visit.user is not None and str(visit.user) == str(user_id):
+        _end(visit, sign_ins, ended=sign_ins.who(user_id))
+    return _load(to)
+
+
+def _check_id(call: str, user_id: Any) -> None:
+    if isinstance(user_id, bool) or not isinstance(user_id, (str, int)) or user_id == "":
+        raise TypeError(f"{call} needs the user's id, a text or a number, got {type(user_id).__name__}")
+
+
 def _changeable(call: str) -> tuple[Visit, "SignIns"]:
     visit = _visit.get()
     if visit is not None and visit.by_host:
@@ -215,14 +242,15 @@ def _changeable(call: str) -> tuple[Visit, "SignIns"]:
     return visit, visit.sign_ins
 
 
-def _end(visit: Visit, sign_ins: "SignIns") -> None:
+def _end(visit: Visit, sign_ins: "SignIns", ended: str = "") -> None:
+    """End the sign-ins of this browser. Those of the user *ended* have ended already."""
     # More than one only if two tabs signed in at the same moment.
-    live = [subject for subject in visit.came.values() if subject]
+    live = [subject for subject in visit.came.values() if subject and _parts(subject)[0] != ended]
     # In this order: if one fails, the visitor is still signed in and the next click ends everything.
     for end in (sign_ins.revoke, sign_ins.forget):
         for subject in live:
             end(subject)
-    if live:
+    if visit.user is not None:
         visit.subject, value = new_visitor(sign_ins.key)
         visit.user, visit.cookies[COOKIE] = None, (value, None)
     visit.cookies.update(dict.fromkeys(sorted(visit.came, key=lambda name: visit.came[name] is None), _GONE))
@@ -238,51 +266,165 @@ def _load(to: str) -> Any:
 
 
 class SignIns:
-    """The server's records of who is signed in, in the Channel's state store."""
+    """The server's records of who is signed in, in the Channel's state store.
+
+    One record for each user, so one atomic change can end all sign-ins:
+    ``in``, sign-in -> its user, end and last visit; ``out``, when the user was last
+    signed out everywhere; ``ending``, sign-in -> until when its end is tried again.
+    """
 
     def __init__(self, key: bytes, store: Any, revoke: Callable[[str], None], idle_s: float) -> None:
         self.key, self.store, self.revoke = key, store, revoke
         self.idle_s = idle_s  # 0: only the end counts
 
+    def who(self, user: UserId) -> str:
+        """The user in a subject and in the name of the record. Keyed, so it tells nobody the id."""
+        text = f"user:{user}".encode("utf-8", "surrogatepass")
+        return _IN + hmac.new(self.key, text, hashlib.sha256).hexdigest()[:32]
+
+    def _live(self, sign_in: Mapping[str, Any], now: float) -> bool:
+        return now < sign_in["end"] and (not self.idle_s or now < sign_in["seen"] + self.idle_s)
+
+    def _change(self, who: str, step: Callable[[dict[str, Any], float], Any]) -> dict[str, Any]:
+        """Change the user's record with ``step(record, now)``, which gives the sign-ins to end.
+
+        One atomic write: when *step* raises, nothing has changed. It runs again when
+        another worker wrote first.
+        """
+
+        def change(record: Any) -> dict[str, Any]:
+            now = time.time()
+            record = record or {"in": {}, "out": 0, "ending": {}}
+
+            def end(ones: list[str]) -> None:
+                for one in ones:
+                    del record["in"][one]
+                    record["ending"][one] = now + _RETRY_S
+
+            end([one for one, sign_in in record["in"].items() if not self._live(sign_in, now)])
+            end(step(record, now) or [])
+            record["ending"] = {one: until for one, until in record["ending"].items() if until > now}
+            return record
+
+        record = self.store.change("sign-ins/" + who, change, ttl_s=self._ttl)
+        if record["ending"]:
+            self._finish(who, record["ending"])
+        return record
+
     @staticmethod
-    def _slot(subject: str) -> str:
-        return "sign-in/" + subject
+    def _ttl(record: Any) -> float:
+        if not record:
+            return 1
+        # out counts for an hour: no login takes that long.
+        until = [record["out"] + 3600, *record["ending"].values(), *(one["end"] for one in record["in"].values())]
+        return max(max(until) - time.time(), 1)
 
-    def _ttl(self, record: Any) -> float:
-        left = max(record["end"] - time.time(), 1) if record else 1
-        return min(left, self.idle_s) if self.idle_s else left
+    def _finish(self, who: str, ending: Iterable[str]) -> None:
+        """Close the connections and end the tickets of sign-ins that are over.
 
-    def open(self, user: UserId, longest_s: float) -> tuple[str, str]:
-        """``(subject, cookie value)`` of a new sign-in."""
-        name = _IN + secrets.token_urlsafe(32)
+        No request gets in with them any more, so an error here does not fail the
+        action: they stay in the record, and its next change tries again.
+        """
+        done, error = set(), None
+        # shortcut: a store that hangs now costs its time limit (Channel: 2 s) for each of up to 50
+        # sign-ins; end them side by side if that ever happens.
+        for one in ending:  # also after an error: each call closes this worker's connections
+            try:
+                self.revoke(f"{who}.{one}")
+                done.add(one)
+            except Exception as e:
+                error = e
+
+        def forget(record: Any) -> Any:
+            if record:
+                record["ending"] = {one: until for one, until in record["ending"].items() if one not in done}
+            return record
+
+        try:
+            self.store.change("sign-ins/" + who, forget, ttl_s=self._ttl)
+        except Exception as e:
+            error = e
+        if error:
+            logger.error(
+                "sign-ins have ended, but their open connections may still be open: "
+                "the next sign-in or sign-out of that user tries again", exc_info=error,
+            )
+
+    def open(self, user: UserId, longest_s: float, began: float) -> tuple[str, str]:
+        """``(subject, cookie value)`` of a new sign-in, by a request that *began* then."""
+        name = f"{self.who(user)}.{secrets.token_urlsafe(32)}"
         subject = _subject_of(name)
-        now = time.time()
-        record = {"user": user, "end": now + longest_s, "seen": now}
-        self.store.set(self._slot(subject), record, ttl_s=self._ttl(record))
+        who, new = _parts(subject)
+
+        def add(record: dict[str, Any], now: float) -> list[str]:
+            if began < record["out"]:
+                from ux_behavior import ValidationError
+
+                raise ValidationError("Please sign in again.")
+            oldest = sorted(record["in"], key=lambda one: record["in"][one]["seen"])
+            record["in"][new] = {"user": user, "end": now + longest_s, "seen": now}
+            return oldest[: 1 - _MOST_OPEN]  # all but the newest 49
+
+        self._change(who, add)
         return subject, f"{name}.{_sign(self.key, name)}"
 
     def user(self, subject: str) -> Optional[UserId]:
         """Who this sign-in is, or None when it has ended. Counts as a visit."""
-        record = self.store.get(self._slot(subject))
+        who, one = _parts(subject)
+        record = self.store.get("sign-ins/" + who)
         now = time.time()
-        if not record or record["end"] <= now:
+        sign_in = record["in"].get(one) if record else None
+        if not sign_in or not self._live(sign_in, now):
             return None
         # A write for every request would be too many: a tenth of the time is exact enough.
-        if self.idle_s and now - record["seen"] > self.idle_s / 10:
-            # change(), not set(): a sign-out that comes first must stay.
-            self.store.change(self._slot(subject), lambda r: r and {**r, "seen": now}, ttl_s=self._ttl)
-        return record["user"]
+        # Without idle_s only the 51st sign-in asks which one is unused.
+        if now - sign_in["seen"] > (self.idle_s or 7 * _DAY) / 10:
+
+            def visit(record: dict[str, Any], now: float) -> None:
+                if one in record["in"]:  # a sign-out that comes first must stay
+                    record["in"][one]["seen"] = now
+
+            self._change(who, visit)
+        return sign_in["user"]
 
     def forget(self, subject: str) -> None:
-        self.store.delete(self._slot(subject))
+        who, one = _parts(subject)
+
+        def drop(record: dict[str, Any], now: float) -> None:
+            record["in"].pop(one, None)
+
+        self._change(who, drop)
+
+    def end_all(self, user: UserId, began: float) -> float:
+        """End every sign-in of *user*. A login that began before it is refused.
+
+        Returns when a sign-in by the same request counts as begun: now, but still
+        *began* if somebody else did this since then, so a late login cannot clear itself.
+        """
+        late = False
+
+        def end(record: dict[str, Any], now: float) -> list[str]:
+            nonlocal late
+            late = began < record["out"]
+            record["out"] = max(record["out"], now)
+            return list(record["in"])
+
+        out = self._change(self.who(user), end)["out"]
+        return began if late else out
+
+
+def _parts(subject: str) -> tuple[str, str]:
+    """The user's part of a subject and the sign-in's own."""
+    who, _, one = subject.partition(".")
+    return who, one
 
 
 def _subject_of(name: str) -> str:
-    return _IN + hashlib.sha256(name.encode("ascii")).hexdigest()
+    return f"{_parts(name)[0]}.{hashlib.sha256(name.encode('ascii')).hexdigest()[:32]}"
 
 
 def _own_name(subject: str) -> str:
-    return f"{SIGN_IN_COOKIE}_{subject.removeprefix(_IN)[:8]}"
+    return f"{SIGN_IN_COOKIE}_{_parts(subject)[1][:8]}"
 
 
 def _sign(key: bytes, visitor: str) -> str:
@@ -545,6 +687,7 @@ __all__ = [
     "resolve",
     "sign_in",
     "sign_out",
+    "sign_out_everywhere",
     "showing",
     "verify",
 ]

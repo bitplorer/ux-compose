@@ -306,6 +306,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The example apps have no `/act` and `/action` routes any more: their forms and buttons go
+  to Channel. The shop's review dialog is part of `Cart`, checkout is `once=True` and asks
+  `may_order()`, and the shop works without JavaScript.
+- **Breaking:** the kit `LiveOrder` has one "Place order" button. `place_minted` and
+  `mark_refused` are gone: they were for the studio's own `/act` route.
 - The first hour with a new app stops at the mistake, with one clear message:
   - A file in `routes/` whose component is not named like the file is an error
     that names the file and the expected class. The page was missing without a

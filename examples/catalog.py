@@ -55,7 +55,7 @@ from examples.live_caps import LiveOrder
 from examples.modal import ConfirmModal as DemoModal
 
 # Product cart (atelier) — same class at L1–L3.
-from apps.atelier_shop.shop import Cart as ShopCart, ConfirmModal as ShopModal
+from apps.atelier_shop.shop import Cart as ShopCart
 from apps.pulseboard.widgets import PulseClose, PulseKanban, PulseKpis, PulseTimeline
 
 
@@ -616,8 +616,8 @@ PATTERNS: list[dict[str, Any]] = [
         "MorphState + Cap checkout + optional Plan",
         "The elevated cart. Last sku is silent. Checkout is orders.place.",
         ("Cap Law", "Morph-then-Play", "Progressive Superpower"),
-        "The product bag: lines in RefState, dirty as MorphState so Channel "
-        "session accepts it. checkout is orders.place — the host mints.",
+        "The product bag: lines and dirty as MorphState, so Channel "
+        "session accepts it. checkout is orders.place.",
         ShopCart,
         file="examples/cart.py",
     ),
@@ -675,7 +675,7 @@ PATTERNS: list[dict[str, Any]] = [
         "who / ship / pay / review. Payload silent until Place.",
         ("Cap Law", "Progressive Superpower"),
         "Same shape as the wizard, specialized for a storefront. place is "
-        "orders.place. Studio mints on the Place button so you can see success.",
+        "orders.place.",
         CheckoutFlow,
         file="examples/commerce_more.py",
     ),
@@ -708,9 +708,9 @@ PATTERNS: list[dict[str, Any]] = [
         "Live Caps",
         "Cap checkout",
         "Authority Clock",
-        "Place without a Cap is refused. Host-mint succeeds.",
+        "The button carries a Cap. A request without one is refused.",
         ("Cap Law", "Isolation Law"),
-        "Product never imports ux_channel. Studio /act uses App.submit_intent_async. "
+        "Product never imports ux_channel. The page signs the Cap, Channel checks it. "
         "After use_channel, dispatch is Host-internal — live verification is Intent.",
         LiveOrder,
         file="examples/live_caps.py",
@@ -969,5 +969,4 @@ def all_components() -> list[type]:
             seen[key] = cls
     # Product shop units (also registered so /shop works on the same App).
     seen[ShopCart.id] = ShopCart
-    seen[ShopModal.id] = ShopModal
     return list(seen.values())

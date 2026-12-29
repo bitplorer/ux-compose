@@ -5,12 +5,8 @@ Channel attaches only through App.use_channel(asgi_app=...).
 """
 from __future__ import annotations
 
-import json
-import re
-from typing import Any, Optional
-from urllib.parse import parse_qs
-
 from pathlib import Path
+from typing import Any
 
 from ux_compose import (
     App,
@@ -28,103 +24,22 @@ from ux_compose import (
     p,
     span,
     div,
-    aside,
 )
 from ux_compose.brand import GET_BRAND_ATTR
 from ux_compose.helpers import _serialize_tree
 from ux_compose.htmx import Htmx
+from ux_compose.live_client import CHANNEL_JS_URL
 from ux_dom import Document, XElement
 
-from apps.atelier_shop.shop import Cart, ConfirmModal, catalog_grid
+from apps.atelier_shop.shop import Cart, catalog_grid
 
 try:
-    from fastapi import FastAPI, Request
+    from fastapi import FastAPI
     from fastapi.responses import FileResponse, HTMLResponse, Response
     HAS_FASTAPI = True
 except ImportError:  # pragma: no cover
     HAS_FASTAPI = False
     FastAPI = None  # type: ignore
-
-
-_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-
-def _clean_args(args: dict[str, Any]) -> dict[str, Any]:
-    """Drop multipart garbage keys so Behavior dispatch cannot see them."""
-    clean: dict[str, Any] = {}
-    for k, v in (args or {}).items():
-        if not isinstance(k, str) or not _IDENT.match(k):
-            continue
-        if k in {"action", "submit"}:
-            continue
-        if isinstance(v, (list, tuple)):
-            v = v[0] if v else ""
-        clean[k] = v
-    return clean
-
-
-def _parse_multipart(ctype: str, raw: bytes) -> dict[str, Any]:
-    m = re.search(r"boundary=([^;]+)", ctype or "", re.I)
-    if not m:
-        return {}
-    boundary = m.group(1).strip().strip('"')
-    if not boundary:
-        return {}
-    sep = b"--" + boundary.encode("ascii", "replace")
-    out: dict[str, Any] = {}
-    for part in raw.split(sep):
-        part = part.lstrip(b"\r\n")
-        if not part or part == b"--" or part.startswith(b"--"):
-            continue
-        header, sep2, body = part.partition(b"\r\n\r\n")
-        if not sep2:
-            header, sep2, body = part.partition(b"\n\n")
-        if not sep2:
-            continue
-        hm = re.search(br'name="([^"]+)"', header)
-        if not hm:
-            continue
-        name = hm.group(1).decode("utf-8", "replace")
-        if body.endswith(b"--"):
-            body = body[:-2]
-        body = body.rstrip(b"\r\n")
-        out[name] = body.decode("utf-8", "replace")
-    return out
-
-
-def _parse_action_args(ctype: str, raw: bytes) -> dict[str, Any]:
-    """Parse JSON, multipart, or urlencoded bodies. Browsers send FormData as multipart."""
-    original = ctype or ""
-    kind = original.lower()
-    raw = raw or b""
-    args: dict[str, Any] = {}
-    if "application/json" in kind:
-        try:
-            body = json.loads(raw.decode("utf-8") or "{}")
-            if isinstance(body, dict):
-                args = dict(body)
-        except Exception:
-            args = {}
-    elif "multipart/form-data" in kind:
-        args = _parse_multipart(original, raw)
-    else:
-        parsed = parse_qs(raw.decode("utf-8", errors="replace"), keep_blank_values=True)
-        args = {k: (v[0] if v else "") for k, v in parsed.items()}
-        # urlencoded parse on a multipart body yields one illegal key — sniff.
-        if args and not any(_IDENT.match(k) for k in args):
-            args = _sniff_multipart(raw) or args
-    return _clean_args(args)
-
-
-def _sniff_multipart(raw: bytes) -> dict[str, Any]:
-    if not raw.startswith(b"--"):
-        return {}
-    first = raw.split(b"\r\n", 1)[0].split(b"\n", 1)[0]
-    if first.endswith(b"--") or len(first) < 4:
-        return {}
-    boundary = first[2:].decode("ascii", "replace")
-    return _parse_multipart(f"multipart/form-data; boundary={boundary}", raw)
-
 
 
 def _document():
@@ -166,35 +81,7 @@ _IDIOMORPH = _STATIC / "idiomorph.min.js"
 UX = App.boot("Atelier", strict_caps=True)
 UX.use_dom(DOCUMENT)
 UX.use_behavior()
-UX.add(Cart, ConfirmModal)
-
-
-def _is_public_action(ux, name: str) -> bool:
-    """Allow-list for the /act fall-through: only @action(caps=()) runs.
-
-    The door mints a Cap for what it runs, so a capped or unknown name must
-    never reach it: that would turn an anonymous POST into a Cap.
-    """
-    try:
-        cid, meth = str(name).rsplit(".", 1)
-        inst = ux.behavior.get(cid)
-    except (ValueError, KeyError):
-        return False
-    fn = getattr(inst, meth, None)
-    if not callable(fn) or not getattr(fn, "_ux_behavior_action", False):
-        return False
-    return not tuple(getattr(fn, "_ux_behavior_caps", ()) or ())
-
-
-def _inst(cid: str):
-    b = UX.behavior
-    get = getattr(b, "get", None)
-    if callable(get):
-        try:
-            return get(cid)
-        except Exception:
-            pass
-    return None
+UX.add(Cart)
 
 
 def _html(tree: Any) -> str:
@@ -211,28 +98,10 @@ def _html_response(tree: Any, *, status_code: int = 200):
     return _html(tree)
 
 
-def _stage_trees():
-    cart = _inst("cart")
-    modal = _inst("confirm_modal")
-    cart_tree = cart.render() if cart is not None else aside(id="cart", className="bag")
-    modal_tree = (
-        modal.render() if modal is not None else div(id="confirm_modal", hidden=True)
-    )
-    stage = div(
-        catalog_grid(),
-        cart_tree,
-        id="stage",
-        className="stage",
-    )
-    return stage, modal_tree
-
-
-def _wrap_get(child: Any, *, flash: str = ""):
+def _wrap_get(child: Any):
     """Document brand bar — header/hero/footer live outside the stage fragment."""
     level = int(UX.level)
     label = UX.level.label
-    flash_nodes = [p(flash, className="bag-notice", role="status")] if flash else []
-    _, modal_tree = _stage_trees()
     return DOCUMENT(
         header(
             a("Atelier", span("Linen & Object"), href="/", className="brand"),
@@ -254,36 +123,21 @@ def _wrap_get(child: Any, *, flash: str = ""):
                 ),
                 className="hero",
             ),
-            *flash_nodes,
             child,
             className="wrap",
         ),
         footer(
             span("Atelier · capability-secured checkout"),
-            span("No account. Host mints the Cap."),
+            span("No account. Works without JavaScript."),
             className="foot wrap",
         ),
-        modal_tree,
+        script(src=CHANNEL_JS_URL),
     )
 
 
-def _page(*, flash: str = ""):
-    stage, _modal = _stage_trees()
-    return _wrap_get(stage, flash=flash)
-
-
-def _wants_fragment(request: Optional[Any]) -> bool:
-    if request is None:
-        return False
-    hx = request.headers.get("hx-request") or request.headers.get("HX-Request")
-    return str(hx).lower() in {"1", "true", "yes"}
-
-
-def _fragment_or_page(request, *, flash: str = ""):
-    stage, modal_tree = _stage_trees()
-    if _wants_fragment(request):
-        return _html(stage) + _html(modal_tree)
-    return _page(flash=flash)
+def _page():
+    cart = UX.behavior.get("cart")
+    return _wrap_get(div(catalog_grid(), cart.render(), id="stage", className="stage"))
 
 
 def build_asgi():
@@ -350,54 +204,6 @@ def build_asgi():
         if not css.is_file():
             return Response(status_code=404)
         return FileResponse(css, media_type="text/css")
-
-    async def _as_visitor(name: str, /, **args):  # positional-only: a form field may be called "name"
-        """Run *name* as this request's visitor: a once Cap bound to them."""
-        result = await UX.submit_intent_async(name, mint=True, once=True, args=args)
-        if not getattr(result, "ok", False):
-            raise RuntimeError(f"{name} refused: {getattr(result, 'error', None)}")
-        return result
-
-    @asgi.post("/act/{action}")
-    async def act(action: str, request: Request):
-        raw = await request.body()
-        ctype = request.headers.get("content-type") or ""
-        args = _parse_action_args(ctype, raw)
-        name = action
-        flash = ""
-        try:
-            if name == "cart.open_checkout":
-                await _as_visitor("cart.open_checkout")
-                cart = _inst("cart")
-                total = cart.subtotal() if cart is not None else 0
-                n = sum(q for _, q in cart._rows()) if cart is not None else 0
-                await _as_visitor(
-                    "confirm_modal.open_modal",
-                    title="Place this order",
-                    body=f"{n} piece(s) · {total}. The host will mint a Cap for checkout.",
-                )
-            elif name == "cart.checkout":
-                # Live Cap path: Host mints a once Cap, then submits Intent.
-                cap = UX.mint_cap("cart.checkout", {}, once=True)
-                result = await UX.submit_intent_async(
-                    "cart.checkout", cap=cap, args={}
-                )
-                ok = bool(getattr(result, "ok", False))
-                if not ok:
-                    flash = "Checkout refused — no Cap."
-                else:
-                    await _as_visitor("confirm_modal.close")
-                    flash = "Order placed."
-            elif name == "confirm_modal.close":
-                await _as_visitor("confirm_modal.close")
-            elif _is_public_action(UX, name):
-                await _as_visitor(name, **args)
-            else:
-                flash = "Refused — not a public action."
-        except Exception as exc:
-            flash = str(exc)
-        html = _fragment_or_page(request, flash=flash)
-        return _html_response(html)
 
     @asgi.get("/doctor")
     def doctor_endpoint():

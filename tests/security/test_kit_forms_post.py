@@ -30,6 +30,7 @@ from ux_compose.components.login import Login
 from ux_compose.components.newsletter import Newsletter
 from ux_compose.components.otp import Otp
 from ux_compose.components.searchbar import SearchBar
+from ux_compose.components.slider import Slider
 from ux_compose.components.tagsinput import TagsInput
 from ux_compose.wire.caps import register_live_channel
 
@@ -52,6 +53,11 @@ def _forms():
                     continue
                 name = path.relative_to(_ROOT).as_posix()
                 yield pytest.param(name, call, id=f"{name}:{call.lineno}")
+
+
+def test_the_slider_sends_its_value_with_the_arrow_keys_too():
+    """A key on a range input makes a ``change`` and no click, which is what a control sends on by default."""
+    assert 'data-channel-on="change"' in str(Slider().render())
 
 
 @pytest.mark.parametrize("path,call", _forms())

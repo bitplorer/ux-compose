@@ -515,18 +515,14 @@ class PulseWatchlist(Component):
 
 
 class PulseClose(Component):
-    """Quarter close spends a Cap. Wipe is refused unless the host mints."""
+    """Close and wipe each spend a Cap of the page."""
 
     id = "desk_close"
     closed = MorphState(False)
-    refused = MorphState(False)
 
     def render(self):
         closed = bool(self.closed)
-        refused = bool(self.refused)
-        status = "Quarter sealed." if closed else (
-            "Refused — no Cap." if refused else "Close spends quarter.close. Wipe is fail-closed without a mint."
-        )
+        status = "Quarter sealed." if closed else "Close spends quarter.close, wipe spends admin.reset."
         return div(
             span("Authority", className=KIT_KICKER),
             h2("Close the quarter", className=KIT_TITLE),
@@ -554,20 +550,12 @@ class PulseClose(Component):
     @action(caps=("quarter.close",))
     def close_quarter(self):
         self.closed = True
-        self.refused = False
         return update_with(self, extra_ops=[notify("quarter sealed")])
 
     @action(caps=("admin.reset",))
     def wipe(self):
         self.closed = False
-        self.refused = False
         return update_with(self, extra_ops=[notify("board wiped")])
-
-    @action(caps=())
-    def mark_refused(self, reason: str = "no Cap"):
-        self.refused = True
-        return update_with(self, extra_ops=[notify(reason)])
-
 
 BOARD_CLASSES: tuple[type, ...] = (
     PulseKpis,

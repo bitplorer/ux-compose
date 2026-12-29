@@ -18,8 +18,8 @@ from ux_compose.live_client import CHANNEL_ENDPOINT, CHANNEL_JS_URL
 from ux_compose.wire.caps import live_channel, register_live_channel
 
 APPS = sorted(p.parent.name for p in (Path(__file__).parents[2] / "apps").glob("*/server.py"))
-#: ``fetch("/x/" + name`` and ``htmx.ajax("POST", "/x/" + name`` in a script.
-SCRIPT_POST = re.compile(r"""(?:\bfetch\(|\.ajax\(\s*["']POST["'],)\s*["'](/[^"']*)["']""")
+#: A script of an app that sends something itself, whatever address it uses.
+SENDS = re.compile(r"\bfetch\(|\.ajax\(|\bsendBeacon\(|\bXMLHttpRequest\b|\.submit\(|\.requestSubmit\(")
 
 
 class Page(HTMLParser):
@@ -91,19 +91,20 @@ def test_every_click_is_sent_once_to_a_route(app, request):
     for path, page in _pages(browser):
         controls += page.controls
         client = CHANNEL_JS_URL in page.scripts
-        from_scripts = set()
+        senders = []
         for src in page.scripts - {CHANNEL_JS_URL}:
             if src.startswith("/"):
                 script = read(src)
                 assert script.status_code == 200, f"{path} loads {src}"
-                from_scripts |= set(SCRIPT_POST.findall(script.text))
-        for post in page.posts | from_scripts | ({CHANNEL_ENDPOINT} if client else set()):
+                if not src.startswith("/ux-") and not src.endswith(".min.js") and SENDS.search(script.text):
+                    senders.append(src)
+        for post in page.posts | ({CHANNEL_ENDPOINT} if client else set()):
             if not _takes_post(asgi, urljoin(path, post)):
                 wrong.append(f"{path}: no POST route for {post}")
-        if page.loose and not (client or from_scripts):
+        if page.loose and not client:
             wrong.append(f"{path}: nothing sends {page.loose}")
-        if page.controls and from_scripts and (client or len(page.loose) < page.controls):
-            wrong.append(f"{path}: a click is sent twice, also to {sorted(from_scripts)}")
+        if page.controls and senders:
+            wrong.append(f"{path}: a click is sent twice, also by {senders}")
         if client and page.posts - {CHANNEL_ENDPOINT}:  # there the client sends the form itself
             wrong.append(f"{path}: the Channel client takes the clicks from {sorted(page.posts)}")
     assert not wrong, "\n".join(wrong)

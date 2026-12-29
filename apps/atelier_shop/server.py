@@ -29,6 +29,7 @@ from ux_compose.brand import GET_BRAND_ATTR
 from ux_compose.helpers import _serialize_tree
 from ux_compose.htmx import Htmx
 from ux_compose.live_client import CHANNEL_JS_URL
+from ux_behavior.wire import debug_requests_dev
 from ux_dom import Document, XElement
 
 from apps.atelier_shop.shop import Cart, catalog_grid
@@ -205,15 +206,17 @@ def build_asgi():
             return Response(status_code=404)
         return FileResponse(css, media_type="text/css")
 
-    @asgi.get("/doctor")
-    def doctor_endpoint():
-        report = doctor([], fail=False)
-        return {
-            "ok": report.ok,
-            "level": report.level_available,
-            "capabilities": report.capabilities,
-            "diagnostics": report.diagnostics,
-        }
+    if debug_requests_dev():
+
+        @asgi.get("/doctor")
+        def doctor_endpoint():
+            report = doctor([], fail=False)
+            return {
+                "ok": report.ok,
+                "level": report.level_available,
+                "capabilities": report.capabilities,
+                "diagnostics": report.diagnostics,
+            }
 
     return asgi
 

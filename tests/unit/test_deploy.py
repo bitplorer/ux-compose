@@ -141,7 +141,27 @@ def test_force_keeps_the_gitignore_of_the_app(tmp_path, monkeypatch):
 def test_the_image_does_not_run_as_root():
     runtime = _DOCKERFILE.split("FROM python:3.14-slim")[1].splitlines()
     assert runtime.index("USER app") < next(i for i, line in enumerate(runtime) if line.startswith("CMD"))
-    assert runtime.index("COPY . .") < runtime.index("RUN useradd --system app && chmod 1777 /app")  # it cannot delete the image's files
+    assert "RUN useradd --system app && install -d -o app /data" in runtime
+    assert "    DATA_DIR=/data \\" in runtime
+    assert "chmod" not in _DOCKERFILE and "chown" not in _DOCKERFILE  # /app stays root's
+
+
+def test_the_vps_unit_gives_the_app_a_data_folder(tmp_path, monkeypatch):
+    _app(tmp_path, monkeypatch)
+    prepare_deploy("vps", app_name="demo")
+    unit = (tmp_path / "deploy" / "demo.service").read_text(encoding="utf-8")
+    assert "\nStateDirectory=demo\nEnvironment=DATA_DIR=/var/lib/demo\n" in unit
+
+
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_deploy_says_what_a_kept_ignore_file_lacks(tmp_path, monkeypatch, provider):
+    _app(tmp_path, monkeypatch)
+    (name,) = [f for f in prepare_deploy(provider, app_name="demo").files_written if f.endswith("ignore")]
+    (kept,) = [n for n in prepare_deploy(provider, app_name="demo").notes if n.startswith("Kept")]
+    assert kept == f"Kept your {name}: nothing was added to it."
+    (tmp_path / name).write_text("**/.env\n", encoding="utf-8")
+    told = format_deploy_result(prepare_deploy(provider, app_name="demo"))
+    assert f"Kept your {name}" in told and "**/*.db " in told and "**/.env " not in told
 
 
 def test_the_vps_unit_listens_on_this_machine_only(tmp_path, monkeypatch):

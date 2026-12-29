@@ -317,7 +317,8 @@ def test_dotenv_with_deploy_docker_dockerignore_only_warns(app):
     assert _row(scan_product_readiness(app, env=PROD), ".env").startswith("[WARN] .env:")
 
 
-@pytest.mark.parametrize("name", [".env.production", "users.db", "shop.sqlite3", "certs/site.key", ".uxcompose-serve-dev.json"])
+@pytest.mark.parametrize("name", [".env.production", "users.db", "shop.sqlite3", "certs/site.key", ".uxcompose-serve-dev.json",
+                                  ".envrc", "certs/push.p8", "credentials.json", "users.db3", "stats.duckdb.wal", "users.bak"])
 def test_every_private_file_is_checked(app, name):
     (app / name).parent.mkdir(exist_ok=True)
     (app / name).write_text("x\n", encoding="utf-8")

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Optional
 
+from ux_compose.doctor import DATA_NAMES, KEY_NAMES
 from ux_compose.scaffold import GITIGNORE
 
 Provider = Literal["docker", "fly", "render", "railway", "vps", "checklist"]
@@ -74,13 +75,14 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \\
     PYTHONUNBUFFERED=1 \\
     PORT=8080 \\
+    DATA_DIR=/data \\
     PATH=/opt/venv/bin:$PATH
 
 COPY --from=build /opt/venv /opt/venv
 COPY . .
-# The app runs as this user. It may add files to /app, such as users.db, but not change or
-# delete the files of the image: root keeps the folder, and 1 is the sticky bit.
-RUN useradd --system app && chmod 1777 /app
+# The app runs as this user. /app belongs to root, so the app cannot write there: it keeps
+# its files, such as users.db, in DATA_DIR. Mount a volume on it, or they go with the container.
+RUN useradd --system app && install -d -o app /data
 
 # CSS: run `uxcompose build` before `docker build` so output.css is in COPY.
 # Or compile in the image (uncomment; downloads the pinned, SHA256-verified CLI):
@@ -161,6 +163,9 @@ After=network.target
 User=www-data
 WorkingDirectory=/var/www/{app_name}
 Environment=PORT=8080
+# The only folder for the app's own files. systemd makes it for the user above.
+StateDirectory={app_name}
+Environment=DATA_DIR=/var/lib/{app_name}
 EnvironmentFile=/etc/{app_name}.env
 ExecStart=/var/www/{app_name}/.venv/bin/uvicorn app:asgi --reset-contextvars --host 127.0.0.1 --port 8080
 Restart=always
@@ -206,6 +211,13 @@ def prepare_deploy(
     if ignore := _IGNORE_FILES.get(provider):
         if _write(root / ignore, GITIGNORE, force=force and ignore != ".gitignore"):
             result.files_written.append(ignore)
+        else:
+            there = (root / ignore).read_text(encoding="utf-8-sig", errors="replace").split()
+            missing = [line for name in KEY_NAMES + DATA_NAMES if (line := f"**/{name}") not in there]
+            note = f"Kept your {ignore}: nothing was added to it."
+            if missing:
+                note += f" These lines for keys and databases are not in it: {' '.join(missing)}"
+            result.notes.append(note)
     if provider in ("render", "railway"):
         result.notes.append(
             f"{provider.capitalize()} names no address of its proxy, so all visitors who are not signed in "
@@ -219,7 +231,7 @@ def prepare_deploy(
             f"docker build -t {name} .",
             # The one step typed into the developer's own shell: PowerShell has no `export`.
             f"{'$env:' if sys.platform == 'win32' else 'export '}UX_CHANNEL_SECRET={_MAKE_SECRET}",
-            f"docker run --rm -p 8080:8080 -e UX_CHANNEL_SECRET {name}",
+            f"docker run --rm -p 8080:8080 -v {name}-data:/data -e UX_CHANNEL_SECRET {name}",
         ]
     elif provider == "fly":
         if not (root / "Dockerfile").exists():

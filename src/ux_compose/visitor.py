@@ -532,7 +532,8 @@ def _unavailable(scope: Mapping[str, Any]) -> list[dict]:
         body = json.dumps({"ok": False, "ops": [], "error": error}).encode()
     else:
         kind, body = "text/plain; charset=utf-8", text.encode()
-    headers = [("content-type", kind), ("retry-after", "5"), ("cache-control", "no-store"), ("content-length", str(len(body)))]
+    headers = [("content-type", kind), ("retry-after", "5"), ("cache-control", "no-store"),
+               ("x-content-type-options", "nosniff"), ("content-length", str(len(body)))]
     return [
         {"type": "http.response.start", "status": 503, "headers": [(k.encode(), v.encode()) for k, v in headers]},
         {"type": "http.response.body", "body": body},

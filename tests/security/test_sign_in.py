@@ -570,6 +570,7 @@ def test_a_store_that_is_away_signs_nobody_out(desk, monkeypatch):
             post(asgi, signed_in, browser_intent(page, "desk.write")),
         ):
             assert r.status_code == 503 and "try again" in r.text
+            assert r.headers["x-content-type-options"] == "nosniff"
             assert "set-cookie" not in r.headers and "user=" not in r.text
         forged = {"cookie": "uxc_sign_in_01234567=in:x.y"}
         assert asgi_get(asgi, "/", headers=forged).status_code == 200  # the store is not asked

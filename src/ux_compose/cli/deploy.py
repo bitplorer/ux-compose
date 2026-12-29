@@ -71,8 +71,6 @@ RUN /opt/venv/bin/pip install --no-cache-dir -U pip \\
 FROM python:3.14-slim
 
 WORKDIR /app
-# The app runs as this user. It may add files to /app, such as users.db; the code stays root's.
-RUN useradd --system app && chown app /app
 ENV PYTHONDONTWRITEBYTECODE=1 \\
     PYTHONUNBUFFERED=1 \\
     PORT=8080 \\
@@ -80,6 +78,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \\
 
 COPY --from=build /opt/venv /opt/venv
 COPY . .
+# The app runs as this user. It may add files to /app, such as users.db, but not change or
+# replace the code: root keeps the folder, and 1 is the sticky bit.
+RUN useradd --system app && chmod 1777 /app
 
 # CSS: run `uxcompose build` before `docker build` so output.css is in COPY.
 # Or compile in the image (uncomment; downloads the pinned, SHA256-verified CLI):

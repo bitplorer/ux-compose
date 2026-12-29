@@ -41,8 +41,8 @@ _DOM_TREE_NAMES = frozenset({"Component", "Tags", "dom_tag", "ReactiveComponent"
 
 # The Behavior whose page or action runs here.
 _app: ContextVar[Any] = ContextVar("ux_compose_app", default=None)
-# Ids of the components in the tree that is painted here; None outside a paint.
-_painted: ContextVar[set[str] | None] = ContextVar("ux_compose_painted", default=None)
+# In a paint: the component that paints, and the id of each one in the tree with the one it is in.
+_painted: ContextVar[tuple[str, dict[str, str]] | None] = ContextVar("ux_compose_painted", default=None)
 
 
 @contextmanager
@@ -249,22 +249,23 @@ def _registered(inst: Any) -> Any:
 @contextmanager
 def _paint(inst: Any) -> Iterator[Any]:
     """What an outermost ``render`` runs on, and the marks for the components in its tree."""
-    page = _painted.get()
-    ids = set() if page is None else page
+    outer, ids = _painted.get() or ("", {})
+    name = type(inst).__name__
     if type(inst)._ux_live:
         if inst.id in ids:
-            name = type(inst).__name__
+            first = ids[inst.id]
+            where = f" in {first} and in {outer}," if first and first != outer else ""
             raise ValueError(
-                f"{name} is on this page twice, with one id and one state. "
+                f"{name} is on this page twice,{where} with one id and one state. "
                 f"For a second one write: class Second{name}({name}): id = 'second_{inst.id}'"
             )
-        ids.add(inst.id)
-    painted = _painted.set(ids)
+        ids[inst.id] = outer
+    painted = _painted.set((name, ids))
     try:
         with painting_for(getattr(inst, "_behavior", None) or _app.get()):
             yield _render_copy(inst)
     except BaseException:
-        ids.discard(inst.id)  # a page may catch this and paint it again
+        ids.pop(inst.id, None)  # a page may catch this and paint it again
         raise
     finally:
         _painted.reset(painted)

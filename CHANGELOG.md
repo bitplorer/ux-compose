@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ux_compose.dialog` is the HTML element.
 - Dialog, Sheet, Popover, HoverCard and Card take a component or tags: write
   `content()` in a subclass. The panel then keeps only its closing button. See
-  "A component inside a dialog" in `docs/guides/UI.md` (#248).
+  "A component inside a dialog" in `docs/guides/UI.md` (#248). `uxcompose doctor` warns
+  when two panels hold the same component, and the page's error names both (#251).
 - Popover, HoverCard, Dropdown, Select, MultiSelect, Menubar, NavMenu, UserMenu,
   Fab, DatePicker and Tooltip close on Escape, and all but the
   Tooltip on a click outside, which now also does its own thing. **Breaking:** the

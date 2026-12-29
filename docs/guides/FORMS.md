@@ -50,14 +50,19 @@ class Newsletter(Component):
 - The sentence is `message=`, or it follows from the rule: "Enter a whole number, 18 or more."
   It never holds the refused value. For a translation give a callable:
   `message=lambda: _("You have to be 18 or older.")`.
-- A field needs a value unless its type has `None` or it has a default. A checkbox that is not
-  checked is not sent, so write `news: bool = BooleanValidator(default=False)`.
+- A field needs a value unless its type has `None` or it has a default.
+- A checkbox is `news: bool = BooleanValidator()`. A box that is not checked is `False`. For one
+  that must be checked: `BooleanValidator(in_choice=(True,), message="Accept the terms.")`.
+- A `pattern=` needs a `max_length=` beside it.
 
 ## Two fields that depend on each other
 
-A hook on the later field reads the earlier one. Its `ValueError` is what the visitor reads:
+A hook on the later field reads the earlier one. The visitor reads the text of its `FieldError`:
 
 ```python
+from ux_valio import FieldError
+
+
 @dataclass
 class NewPassword:
     password: str = StringValidator(min_length=8, max_length=64)
@@ -66,15 +71,18 @@ class NewPassword:
     @again.post_validate
     def same(self, value: str) -> str:
         if value != self.password:
-            raise ValueError("The two passwords differ.")
+            raise FieldError("The two passwords differ.")
         return value
 ```
+
+The visitor never reads the text of another error, because `int(value)` or a library may put the
+value in it. The field is refused with a neutral sentence, and the log says which hook raised what.
 
 ## What the form does not do
 
 - **It only checks.** The check may run two times for one click, so a form with a `post_set` or
   `task_*` hook is a `TypeError` at `@action`. Save in the action.
-- **What only the app knows** is for the action: a taken address, a wrong code. Raise
+- **What only the app knows** is for the action: a taken address, a wrong code. There raise
   `ValidationError("Check the form", fields={"email": "This address has an account."})`.
 - **A single value** needs no class: `def set_count(self, count: int)`.
 - `from __future__ import annotations` does not work in the module of the form: ux-valio reads

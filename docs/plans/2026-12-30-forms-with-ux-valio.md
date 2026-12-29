@@ -83,7 +83,13 @@ class Newsletter(Component):
 - A form only checks. A `post_set` or `task_*` hook on it is a `TypeError` at `@action`: the
   check can run two times (before a once-Cap is spent, and in the action), and saving is work of the action.
 - A sentence never holds the value. An app sets its own with `message=`: a text, or a callable for a translation.
-- An error in a hook that is not a `ValueError` is a bug of the app and is raised as such.
+- A hook refuses with `FieldError("...")`. Not `ValidationError`: a page needs that name of
+  ux-compose too, for what only the action knows. Any other error is a neutral sentence for the
+  visitor and a line in the log without the value.
+- A `bool` that is not sent is `False`. ux-behavior does this, not ux-valio: only a call from a page
+  has boxes. A default of the field does not count there, or a box could never be switched off.
+- Limits before a check runs: 256 KB for a request (`max_request_bytes`) and 1000 fields, both of
+  ux-channel. A `pattern` needs a longest length, and a longer text never meets it.
 
 ## Dependencies
 
@@ -122,4 +128,6 @@ Python get type hints and no check at run time.
 - ux-behavior read the types of an action at every call, about 0.5 ms. It reads them one time now.
 - ux-behavior #48 takes only plain values for a parameter without a type. An action that asks
   for the caller has to write `principal: Principal | None = None`; one test here did not.
+- The text of every `ValueError` of a hook was shown. `int(value)` raises one with the value in it.
+- An unchecked box needed `default=False`. An author would forget that.
 - `post_set` was to run after all fields are fine. The check runs two times, so a form refuses it.

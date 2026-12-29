@@ -20,7 +20,7 @@ PAGE = '''\
 from dataclasses import dataclass
 
 from ux_compose import Component, MorphState, action, bind, button, div, input_, post_form
-from ux_valio import BooleanValidator, EmailValidator, IntegerValidator, StringValidator
+from ux_valio import BooleanValidator, EmailValidator, FieldError, IntegerValidator, StringValidator
 
 
 @dataclass
@@ -30,12 +30,18 @@ class Joining:
     again: str = StringValidator()
     age: int = IntegerValidator(min_value=18, max_value=120)
     nick: str | None = StringValidator(max_length=10)
-    news: bool = BooleanValidator(default=False)
+    news: bool = BooleanValidator(default=True)
 
     @again.post_validate
     def same(self, value: str) -> str:
         if value != self.password:
-            raise ValueError("The two passwords differ.")
+            raise FieldError("The two passwords differ.")
+        return value
+
+    @password.post_validate
+    def known(self, value: str) -> str:
+        if value == "zz-known-password":
+            raise ValueError(f"{value} is in the list")
         return value
 
 
@@ -140,6 +146,14 @@ def test_a_wrong_value_is_told_at_its_field(site, typed, field):
     assert list(told(result["ops"][0]["html"])) == [field]
 
 
+def test_the_text_of_an_error_that_is_not_for_the_visitor_stays_here(site, caplog):
+    cookie, _ = visit(site)
+    result = send(site, cookie, **{**GOOD, "password": "zz-known-password", "again": "zz-known-password"})
+    assert result["error"]["fields"] == {"password": ["Use 8 to 64 characters."]}
+    assert "zz-known" not in str(result) and "zz-known" not in caplog.text
+    assert "Joining.password" in caplog.text and "FieldError" in caplog.text
+
+
 def test_a_missing_field_and_an_extra_one(site):
     cookie, page = visit(site)
     intent = browser_intent(page, "letter.join")
@@ -166,14 +180,14 @@ def test_without_the_script_the_page_says_the_same(site):
 
     def submit(**typed):
         form = Forms(client.get("/").text).of("letter.join")
-        fields = {k: v for k, v in form["fields"].items() if k != "news"}  # an unchecked box is not sent
+        fields = {k: v for k, v in form["fields"].items() if k != "news"}  # a browser sends no unchecked box
         return client.post(form["to"], data={**fields, **GOOD, **typed})
 
     refused = submit(age="3", again="other-pass")
     assert refused.status_code == 422
     assert told(refused.text) == {"again": "The two passwords differ.", "age": "Enter a whole number from 18 to 120."}
     assert submit().status_code == 303
-    assert "ada@example.com" in client.get("/").text
+    assert "joined=('ada@example.com', 36, None, False, 'page')" in unescape(client.get("/").text)
 
 
 def test_one_number_needs_no_form_class(site):

@@ -63,7 +63,7 @@ def app(tmp_path, monkeypatch):
 def test_build_has_the_classes_of_the_installed_components(app, monkeypatch, package):
     _install_kit(monkeypatch, app.parent / "site [1]")
     out = app.parent / "out"
-    assert main(["build", "--skip-import", *(["--package", "--out", str(out)] if package else [])]) == 0
+    assert main(["build", "--skip-import", *(["--package", "--name", "demo", "--out", str(out)] if package else [])]) == 0
     assert (app / CSS).read_text(encoding="utf-8") == "app-own kit-badge"
     assert main(["build", "--check"]) == 0
     # The package's path is this machine's: it may stand in no file of the app or the bundle.

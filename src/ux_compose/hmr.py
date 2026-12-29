@@ -126,10 +126,30 @@ CLIENT_JS = r"""
     }
   }
 
+  // Only ux-channel's own paint keeps JavaScript widgets and open dialogs working.
+  function paintByChannel(body) {
+    var taken = [];
+    Array.prototype.forEach.call(body.querySelectorAll("[id]"), function (el) {
+      var live = document.getElementById(el.id);
+      if (!live || !document.body.contains(live) || live === document.body) return;
+      if (taken.some(function (outer) { return outer.contains(el); })) return;
+      taken.push(el);
+    });
+    if (!taken.length) throw new Error("hmr-no-target");
+    var ops = taken.map(function (el) {
+      var html = el.outerHTML;
+      // It would refuse a part, such as a script: then only a new page is right.
+      if (window.uxChannel.guardedHtml(html) !== html) throw new Error("hmr-refused");
+      return { op: "morph", target: "#" + CSS.escape(el.id), html: html };
+    });
+    return window.uxChannel.applyResult({ v: "1", ok: true, ops: ops });
+  }
+
   function morphLive(html) {
     var doc = new DOMParser().parseFromString(html, "text/html");
     if (!doc || !doc.body) throw new Error("hmr-parse");
     if (doc.title) document.title = doc.title;
+    if (window.uxChannel && typeof window.uxChannel.applyResult === "function") return paintByChannel(doc.body);
     if (window.Idiomorph && typeof window.Idiomorph.morph === "function") {
       window.Idiomorph.morph(document.body, doc.body);
       return;
@@ -157,10 +177,8 @@ CLIENT_JS = r"""
         if (ct.indexOf("text/html") === -1) throw new Error("hmr-type");
         return r.text();
       })
-      .then(function (html) {
-        morphLive(html);
-        restoreUi(snap);
-      })
+      .then(morphLive)
+      .then(function () { restoreUi(snap); })
       .catch(hardReload);
   }
 

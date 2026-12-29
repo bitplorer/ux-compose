@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
@@ -67,6 +68,13 @@ def _app_processes(root: Path) -> list[int]:
 @pytest.fixture
 def serve_dev(tmp_path):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
+    hello = root / "routes" / "hello.py"  # with an element that a JavaScript library fills
+    hello.write_text(
+        hello.read_text(encoding="utf-8").replace(
+            'button("+1"', 'div(data_channel_bridge_id="w", data_channel_bridge_package="w"), button("+1"', 1
+        ),
+        encoding="utf-8",
+    )
     port = free_port()
     log = tmp_path / "serve.log"
     env = {**os.environ, "UX_CHANNEL_SECRET": "only-for-tests-0123456789-abcdefghijklmnop"}
@@ -143,6 +151,33 @@ def test_py_save_morphs_open_page_through_origin(serve_dev, browser):
     assert "+1 HMR" in text, "page did not change within 60 s:\n" + log.read_text()
     assert browser.navigations == 0
     assert browser.evaluate("window.__hmrMark") == "kept"
+
+
+def test_a_javascript_widget_lives_on_over_a_save(serve_dev, browser):
+    root, port, log = serve_dev
+    hello = root / "routes" / "hello.py"
+
+    def until(expression: str) -> None:
+        deadline = time.time() + 60  # a new ui worker, as slow as the first start
+        while not browser.evaluate(expression):
+            assert time.time() < deadline, f"never: {expression}\n{log.read_text()}"
+            time.sleep(0.2)
+
+    browser.goto(f"http://127.0.0.1:{port}/hello")
+    until("window.__UXCOMPOSE_HMR__ === true")
+    time.sleep(0.5)  # let the HMR socket open
+    browser.evaluate((files("ux_channel") / "static" / "ux-bridge.js").read_text(encoding="utf-8"))
+    browser.evaluate(
+        "uxBridge.register('w', {fills: true, mount: (el) => { el.innerHTML = '<b>built</b>'; return {}; }});"
+        "uxBridge.scan(document); 0"
+    )
+    until("(window.built = document.querySelector('[data-channel-bridge-id] b')) !== null")
+
+    hello.write_text(
+        hello.read_text(encoding="utf-8").replace('button("+1"', 'button("+1 HMR"', 1), encoding="utf-8"
+    )
+    until("document.body.innerText.includes('+1 HMR')")
+    assert browser.evaluate("document.querySelector('[data-channel-bridge-id] b') === window.built")
 
 
 def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):

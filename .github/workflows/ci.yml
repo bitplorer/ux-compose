@@ -5,6 +5,10 @@ on:
     branches: [main, master]
   pull_request:
 
+env:
+  # The commit of ux-components that this workflow tests with.
+  UX_COMPONENTS_REF: bc4b3d94835693d4e0953ee63fe9720b202186f0
+
 jobs:
   # serve dev and the unit suite on every OS. full-stack below also runs
   # the whole suite on Linux.
@@ -15,6 +19,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     defaults:
       run:
         shell: bash
@@ -53,6 +59,30 @@ jobs:
         run: python -m pytest tests/integration/test_serve_dev_smoke.py -v -p no:randomly
       - name: make nook / make pulseboard in a fresh shell
         run: python -m pytest tests/integration/test_app_assets.py -v -p no:randomly
+      # The unit tests use a stand-in compiler. This one is real: uxcompose downloads the
+      # pinned Tailwind CLI and checks its SHA256. Last, so no test above sees the package.
+      - name: A real build has the CSS of an imported component
+        run: |
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --no-deps \
+            "ux-components @ git+https://github.com/bitplorer/ux-components@$UX_COMPONENTS_REF"
+          cd "$RUNNER_TEMP"
+          uxcompose create-app real-tailwind
+          cd real-tailwind
+          css=assets/static/file/css/output.css
+          build() {
+            uxcompose build --skip-import 2>&1 | tee "$RUNNER_TEMP/build.txt" || {
+              echo "::error::uxcompose build failed, or Tailwind could not be downloaded: see the lines above"
+              exit 1
+            }
+          }
+          build
+          grep -qF 'download exit 0' "$RUNNER_TEMP/build.txt" || { echo "::error::not the CLI that uxcompose downloads"; exit 1; }
+          # Badge has this class, the app has not.
+          if grep -qF 'grid-area:card' "$css"; then echo "::error::the class is there without the import"; exit 1; fi
+          echo 'from ux_components.badge import Badge' > imported.py
+          build
+          grep -qF 'grid-area:card' "$css" || { echo "::error::no CSS for the imported component"; exit 1; }
+          if grep -qF 'site-packages' "$css"; then echo "::error::the CSS names a path of this machine"; exit 1; fi
 
   full-stack:
     name: full-stack (py3.14)
@@ -145,7 +175,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: bitplorer/ux-components
-          ref: bc4b3d94835693d4e0953ee63fe9720b202186f0
+          ref: ${{ env.UX_COMPONENTS_REF }}
           path: ux-components
           persist-credentials: false
       - uses: actions/setup-python@v5

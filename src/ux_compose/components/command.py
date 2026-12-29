@@ -24,7 +24,6 @@ from ux_compose import (
     update_with,
     button,
     dialog,
-    div,
     post_form,
     h2,
     input_,

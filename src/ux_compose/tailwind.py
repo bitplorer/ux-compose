@@ -27,6 +27,7 @@ Never copies library JS. CSS output stays in the app WebAssets tree.
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import http.client
 import os
@@ -35,6 +36,7 @@ import shutil
 import signal
 import stat
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -50,6 +52,7 @@ __all__ = [
     "TailwindResolution",
     "argv_with_io",
     "cache_dir",
+    "css_entry",
     "discover_css_io",
     "resolve_tailwind",
     "resolve_tailwind_argv",
@@ -467,6 +470,40 @@ def discover_css_io(root: Path) -> Optional[tuple[Path, Path]]:
     return input_css, wa.output_css
 
 
+def css_entry(root: Path, input_css: Path) -> Path:
+    """What Tailwind compiles: ``input_css``, plus the classes of ux-components if the app imports it.
+
+    The app's sources decide, not what is installed: ``uxcompose add`` needs the
+    package too, and its copies have their classes in the app.
+    The package lies outside the app, at another path on each machine, so its path
+    goes into a temp file, removed at exit, and never into the app.
+    """
+    from ux_compose.doctor import components_dir, imports_components
+
+    if not imports_components(root):
+        return input_css
+    kit = components_dir()
+    if kit is None:
+        raise ValueError(
+            "the app imports ux_components, and it is not installed, so its components have no CSS. "
+            "How to install it: https://github.com/bitplorer/ux-components"
+        )
+    # Forward slashes: CSS reads a backslash as an escape.
+    app, package = input_css.absolute().as_posix(), kit.absolute().as_posix()
+    # Tailwind has no escape for these. In the package's path it would find nothing and say nothing.
+    for path, special in ((app, '"\\'), (package, '*!{}"\\')):
+        if bad := set(path) & set(special):
+            raise ValueError(
+                f"Tailwind cannot read a path with {' '.join(sorted(bad))} in it. "
+                f"Move or rename the folder: {path}"
+            )
+    folder = tempfile.mkdtemp(prefix="uxcompose-css-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    entry = Path(folder) / "input.css"
+    entry.write_text(f'@import "{app}";\n@source "{package}/**/*.py";\n', encoding="utf-8")
+    return entry
+
+
 def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
     """Sibling Tailwind --watch. Lives here, not in cli.py or hmr.py.
 
@@ -484,7 +521,8 @@ def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
     input_css, output_css = io
     try:
         hit = resolve_tailwind(cwd=root, ensure=False)
-    except (TailwindIntegrityError, FileNotFoundError) as exc:
+        entry = css_entry(root, input_css)
+    except (TailwindIntegrityError, FileNotFoundError, ValueError) as exc:
         print(f"CSS: {exc} — skip sibling --watch", file=sys.stderr)
         return None
     if hit is None:
@@ -497,7 +535,7 @@ def start_tailwind_watch(*, cwd: str | None = None, creationflags: int = 0):
     output_css.parent.mkdir(parents=True, exist_ok=True)
     cmd = argv_with_io(
         hit.argv,
-        input_css=input_css,
+        input_css=entry,
         output_css=output_css,
         minify=False,
         watch=True,

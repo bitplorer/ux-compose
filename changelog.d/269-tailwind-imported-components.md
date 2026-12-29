@@ -1,0 +1,1 @@
+- `uxcompose build`, `build --check` and `serve dev` also compile the classes of components imported from `ux_components`. Before, only copied components got their styles. An app that imports `ux_components` without having it installed no longer builds.

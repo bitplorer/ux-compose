@@ -80,6 +80,30 @@ def match_record(
     return None
 
 
+METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+
+
+def route_methods(routes: list, scope: dict) -> list[str]:
+    """The methods that a route takes on this path."""
+    from starlette.routing import Match
+
+    return [m for m in METHODS if any(r.matches({**scope, "method": m})[0] is Match.FULL for r in routes)]
+
+
+def answer_other_methods(router: Any, answer: Callable) -> None:
+    """``answer`` instead of the router's 405, which knows only the first route on the path."""
+    from starlette.routing import Match
+
+    inner = router.middleware_stack
+
+    async def app(scope: dict, receive: Callable, send: Callable) -> None:
+        found = {r.matches(dict(scope))[0] for r in router.routes} if scope["type"] == "http" else ()
+        only_partial = Match.PARTIAL in found and Match.FULL not in found
+        await (answer if only_partial else inner)(scope, receive, send)
+
+    router.middleware_stack = app
+
+
 def _invoke(rec: RouteRecord, hooks: RouterHooks, path_params: dict) -> Any:
     resolve = hooks.resolve_unit if hooks else None
     if rec.kind == "explicit" and rec.handler is not None:
@@ -197,6 +221,7 @@ class DirectoryASGI:
         self.hooks = core.hooks or RouterHooks()
         self.document = document
         self.partial = partial
+        self._routes: list = []
         self._inner: Callable = self._respond
         self._app: Callable = self._dispatch
         self._records = list(core.records)
@@ -220,12 +245,19 @@ class DirectoryASGI:
         """Starlette's verb; a mount answers before the pages."""
         self._router.mount(path, app, name)
 
+    def answer_after(self, router: Any) -> None:
+        """The pages answer what no route of ``router`` takes, also on the path of one with other methods."""
+        self._routes = router.routes
+        router.default = self._respond
+        answer_other_methods(router, self._respond)
+
     @cached_property
     def _router(self) -> Any:
         from starlette.middleware.exceptions import ExceptionMiddleware
         from starlette.routing import Router
 
-        router = Router(default=self._respond, redirect_slashes=False)
+        router = Router(redirect_slashes=False)
+        self.answer_after(router)
         # StaticFiles raises HTTPException for its 404 and 405.
         self._inner = ExceptionMiddleware(router)
         return router
@@ -249,8 +281,11 @@ class DirectoryASGI:
         path = scope["path"]
         hit = match_record(self._records, method, path)
         if hit is None:
+            allow = set(route_methods(self._routes, scope)) if self._routes else set()
+            if match_record(self._records, "GET", path):
+                allow |= {"GET", "HEAD"}
             exact = path.rstrip("/")
-            if exact != path and match_record(self._records, "GET", exact):
+            if not allow and exact != path and match_record(self._records, "GET", exact):
                 # As FastAPI: the client asks again, so a guard sees the exact path.
                 # A page path starts with one slash and quote() encodes "\", so the
                 # location stays on this host.
@@ -261,15 +296,16 @@ class DirectoryASGI:
                 await send({"type": "http.response.start", "status": 307, "headers": headers})
                 await send({"type": "http.response.body", "body": b"", "more_body": False})
                 return
-            body = b"Not Found"
+            body = b"Method Not Allowed" if allow else b"Not Found"
             payload = b"" if str(method).upper() == "HEAD" else body
             await send(
                 {
                     "type": "http.response.start",
-                    "status": 404,
+                    "status": 405 if allow else 404,
                     "headers": [
                         (b"content-type", b"text/plain; charset=utf-8"),
                         (b"content-length", str(len(body)).encode()),
+                        *([(b"allow", ", ".join(sorted(allow)).encode())] if allow else []),
                     ],
                 }
             )

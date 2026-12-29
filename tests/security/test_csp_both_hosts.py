@@ -135,8 +135,7 @@ def test_head_and_stylesheet(tmp_path, host):
     assets.output_css.write_text("p{}", encoding="utf-8")
     head, = _fetch(asgi, "/", method="HEAD")
     _assert_csp(head, csp)
-    # FastAPI page routes are GET only, so HEAD is a 405 there.
-    assert head.status_code == {"fastapi": 405, "asgi": 200}[host]
+    assert head.status_code == 200
     css, missing, page = _fetch(asgi, "/css/output.css", "/css/nope.css", "/")
     assert (css.status_code, css.text) == (200, "p{}")
     assert missing.status_code == 404

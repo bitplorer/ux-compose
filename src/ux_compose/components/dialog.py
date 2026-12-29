@@ -80,6 +80,10 @@ class Dialog(Component):
         """Host seam. Return the toast copy. Called after the Cap spent."""
         return f"Deleted {target}" if target else "Deleted"
 
+    def content(self):
+        """Host seam. A component or tags to stand here instead of ``body``: docs/guides/UI.md."""
+        return None
+
     def _chrome(self):
         return overlay_chrome(self.id, kind="dialog")
 
@@ -105,6 +109,7 @@ class Dialog(Component):
             who = str(self.target or "row")
             title_id = f"{self.id}-title"
             desc_id = f"{self.id}-desc"
+            content = self.content()
             kids.extend([
                 dialog(
                     h2(
@@ -116,29 +121,29 @@ class Dialog(Component):
                         str(self.body or f"Target {who}. This cannot be undone."),
                         className=self.class_lede,
                         id=desc_id,
-                    ),
+                    ) if content is None else content,
                     div(
                         button(
-                            "Keep it",
+                            "Keep it" if content is None else "Close",
                             type="button",
                             id=ch.dismiss_id,
                             className=self.class_btn_ghost,
-                            autofocus=True,
+                            autofocus=content is None,
                             data_channel_on=ch.swipe_on_dismiss(),
                             **bind(self.cancel),
                         ),
-                        button(
+                        *([button(
                             "Delete",
                             type="button",
                             id=f"{self.id}-confirm",
                             className=self.class_btn_danger,
                             **bind(self.confirm),
-                        ),
+                        )] if content is None else []),
                         className=self.class_actions,
                     ),
                     className=self.class_panel,
                     aria_labelledby=title_id,
-                    aria_describedby=desc_id,
+                    aria_describedby=desc_id if content is None else None,
                     **ch.modal_attrs(),
                 ),
             ])

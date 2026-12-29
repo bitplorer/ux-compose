@@ -184,7 +184,7 @@ def test_restart_channel_asks_by_token(tmp_path, monkeypatch):
 
     def origin() -> None:  # what serve_dev's poll thread does
         for _ in range(100):
-            asked = mod.read_restart_request(str(tmp_path))
+            asked = mod.take_restart_request(str(tmp_path))
             if asked:
                 mod.write_restart_result(str(tmp_path), asked[0], "ok")
                 return
@@ -206,7 +206,6 @@ def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
     def poller() -> None:
         while not stop.is_set():
             try:
-                mod.read_restart_request(str(tmp_path))
                 mod.restart_status(str(tmp_path), "ab" * 16)
             except BaseException as exc:
                 errors.append(exc)
@@ -215,14 +214,13 @@ def test_token_file_survives_a_poller_reading_during_replace(tmp_path):
     t = threading.Thread(target=poller, daemon=True)
     t.start()
     try:
-        for i in range(500):
-            mod.write_restart_request(str(tmp_path), f"{i:032x}")
-            mod.write_restart_result(str(tmp_path), f"{i:032x}", "ok")
+        for i in range(200):
+            mod.write_restart_result(str(tmp_path), "ab" * 16, f"fail {i}")
     finally:
         stop.set()
         t.join(5)
     assert errors == []
-    assert mod.read_restart_request(str(tmp_path)) == (f"{499:032x}", False)
+    assert mod.restart_status(str(tmp_path), "ab" * 16) == "fail 199"
 
 
 def test_stop_ends_a_child_and_its_grandchild(tmp_path):

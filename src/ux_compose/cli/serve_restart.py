@@ -1,12 +1,14 @@
 """One-shot Channel restart for a running ``serve dev``.
 
 Not a clock. Not a sticky flag. ``uxcompose serve restart-channel``
-writes a one-run token into ``.uxcompose-serve-dev.restart``, which the
-origin polls. The origin replaces only the channel worker and writes that
-token with ``started``, then ``ok`` or ``fail <why>``, into
-``.uxcompose-serve-dev.result``. ``ok`` means that the new worker answers.
-The command accepts only a result carrying its own token. It sends no signal:
-the number in a leftover ``.uxcompose-serve-dev.pid`` can belong to a stranger.
+writes ``.uxcompose-serve-dev.restart-<token>``, which the origin polls. The
+origin takes the request by removing that file, replaces only the channel
+worker and writes ``started``, then ``ok`` or ``fail <why>``, into
+``.uxcompose-serve-dev.result-<token>``. ``ok`` means that the new worker
+answers. A command that gives up removes its request. Only one of the two can
+remove it, so no request runs after its command has said that it failed.
+It sends no signal: the number in a leftover ``.uxcompose-serve-dev.pid`` can
+belong to a stranger.
 """
 from __future__ import annotations
 
@@ -19,9 +21,9 @@ import uuid
 from pathlib import Path
 
 PID_NAME = ".uxcompose-serve-dev.pid"
-RESULT_NAME = ".uxcompose-serve-dev.result"
-REQUEST_NAME = ".uxcompose-serve-dev.restart"
-ANSWER_TIMEOUT_S = 10.0  # for "started"; the start itself may take as long as it needs
+RESULT_NAME = ".uxcompose-serve-dev.result-"  # + token
+REQUEST_NAME = ".uxcompose-serve-dev.restart-"  # + token
+ANSWER_TIMEOUT_S = 10.0  # until origin takes the request; the start itself may take as long as it needs
 _TOKEN = re.compile(r"\A[0-9a-f]{32}\Z")
 _REPLACE_TRIES = 100  # x 10 ms: bounded, far past any reader's open window
 
@@ -30,12 +32,12 @@ def pid_path(cwd: str | None = None) -> Path:
     return Path(cwd or os.getcwd()) / PID_NAME
 
 
-def restart_result_path(cwd: str | None = None) -> Path:
-    return Path(cwd or os.getcwd()) / RESULT_NAME
+def restart_result_path(cwd: str | None, token: str) -> Path:
+    return Path(cwd or os.getcwd()) / (RESULT_NAME + _require_token(token))
 
 
-def restart_request_path(cwd: str | None = None) -> Path:
-    return Path(cwd or os.getcwd()) / REQUEST_NAME
+def restart_request_path(cwd: str | None, token: str) -> Path:
+    return Path(cwd or os.getcwd()) / (REQUEST_NAME + _require_token(token))
 
 
 def _require_token(token: str) -> str:
@@ -46,8 +48,8 @@ def _require_token(token: str) -> str:
 
 def _atomic_write(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
-    tmp.write_text(text, encoding="utf-8")
     try:
+        tmp.write_text(text, encoding="utf-8")
         # Windows refuses a replace while another process has the target open
         # (a poller reading it, or a concurrent replace); that lasts microseconds.
         for _ in range(_REPLACE_TRIES - 1):
@@ -70,38 +72,44 @@ def _read(path: Path) -> str | None:
         return None
 
 
+def _remove(path: Path) -> bool:
+    """True for the one who removed it; False when it is gone, or held by another program."""
+    try:
+        path.unlink()
+    except OSError:
+        return False
+    return True
+
+
 def write_restart_request(cwd: str | None, token: str, *, fresh: bool = False) -> None:
-    """Publish the token for the restart the origin is about to run."""
-    _atomic_write(restart_request_path(cwd), _require_token(token) + (" fresh\n" if fresh else "\n"))
+    """Ask origin for a restart."""
+    _atomic_write(restart_request_path(cwd, token), "fresh\n" if fresh else "\n")
 
 
-def read_restart_request(cwd: str | None = None) -> tuple[str, bool] | None:
-    """The token, and whether the stored state goes."""
-    token, _, word = (_read(restart_request_path(cwd)) or "").partition(" ")
-    if _TOKEN.fullmatch(token) is None or word not in ("", "fresh"):
-        return None
-    return token, word == "fresh"
+def take_restart_request(cwd: str | None = None) -> tuple[str, bool] | None:
+    """The token of a request, and whether the stored state goes. It is now the caller's to answer."""
+    for path in Path(cwd or os.getcwd()).glob(REQUEST_NAME + "*"):
+        token, word = path.name.removeprefix(REQUEST_NAME), _read(path)
+        if _TOKEN.fullmatch(token) and word in ("", "fresh") and _remove(path):
+            return token, word == "fresh"
+    return None
 
 
 def write_restart_result(cwd: str | None, token: str, status: str) -> None:
     """Atomically publish ``started``, ``ok`` or ``fail <why>`` for this token."""
-    _atomic_write(restart_result_path(cwd), f"{_require_token(token)} {status}\n")
+    _atomic_write(restart_result_path(cwd, token), f"{status}\n")
 
 
 def restart_status(cwd: str | None, token: str) -> str | None:
-    """What the result file says about this token; None when it has another one."""
-    said, _, status = (_read(restart_result_path(cwd)) or "").partition(" ")
-    return status if said == token else None
+    """What origin says about this token; None when it has not said anything."""
+    return _read(restart_result_path(cwd, token))
 
 
-def _drop_result(cwd: str | None) -> bool:
-    try:
-        restart_result_path(cwd).unlink()
-    except FileNotFoundError:
-        return True
-    except OSError:
-        return False
-    return True
+def clear_restart_files(cwd: str) -> None:
+    """A new serve dev: what commands left behind that were killed."""
+    for name in (REQUEST_NAME, RESULT_NAME):
+        for path in Path(cwd).glob(name + "*"):
+            _remove(path)
 
 
 def write_pid(cwd: str) -> Path:
@@ -148,8 +156,8 @@ def _pid_alive(pid: int) -> bool:
 def restart_channel(*, cwd: str | None = None, fresh: bool = False, timeout: float = ANSWER_TIMEOUT_S) -> int:
     """Ask a running serve dev origin for a new Channel worker. Fail closed.
 
-    Origin must say within ``timeout`` seconds that it has started. Then this
-    waits until the new worker answers, however long the app takes to load.
+    Origin must take the request within ``timeout`` seconds. Then this waits
+    until the new worker answers, however long the app takes to load.
     """
     path = pid_path(cwd)
     if not path.is_file():
@@ -174,12 +182,6 @@ def restart_channel(*, cwd: str | None = None, fresh: bool = False, timeout: flo
         except OSError:
             pass
         return 1
-    if not _drop_result(cwd):
-        print(
-            "serve restart-channel: could not remove the previous result",
-            file=sys.stderr,
-        )
-        return 1
     token = secrets.token_hex(16)
     try:
         write_restart_request(cwd, token, fresh=fresh)
@@ -189,6 +191,14 @@ def restart_channel(*, cwd: str | None = None, fresh: bool = False, timeout: flo
             file=sys.stderr,
         )
         return 1
+    try:
+        return _wait_for_result(cwd, token, pid, fresh=fresh, timeout=timeout)
+    finally:  # also after Ctrl-C
+        _remove(restart_request_path(cwd, token))
+        _remove(restart_result_path(cwd, token))
+
+
+def _wait_for_result(cwd: str | None, token: str, pid: int, *, fresh: bool, timeout: float) -> int:
     deadline = time.monotonic() + timeout
     while True:
         status = restart_status(cwd, token)
@@ -199,16 +209,14 @@ def restart_channel(*, cwd: str | None = None, fresh: bool = False, timeout: flo
         if status and status.startswith("fail"):
             print(f"serve restart-channel: {status[5:]}", file=sys.stderr)
             return 1
-        if status == "started":
-            if _pid_alive(pid):
-                time.sleep(0.05)
-                continue
+        if not _pid_alive(pid):
             print("serve restart-channel: serve dev ended before the new worker answered", file=sys.stderr)
             return 1
-        if time.monotonic() >= deadline:
+        # Not removed: origin has taken it, so its answer comes.
+        if time.monotonic() >= deadline and _remove(restart_request_path(cwd, token)):
             print(
                 f"serve restart-channel: no running serve dev answered within {timeout:g}s; "
-                f"{path.name} may be left over from one that was killed",
+                f"{PID_NAME} may be left over from one that was killed",
                 file=sys.stderr,
             )
             return 1

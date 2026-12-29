@@ -84,7 +84,8 @@ from ux_compose.cli.serve_channel import (
 )
 from ux_compose.cli.serve_restart import (
     clear_pid,
-    read_restart_request,
+    clear_restart_files,
+    take_restart_request,
     write_pid,
     write_restart_result,
 )
@@ -981,8 +982,6 @@ def run(
     spawn_lock = threading.Lock()
     pid_written = False
 
-    heard: set[str] = set()  # restart requests that have an answer already
-
     def _swap_channel(fresh: bool) -> tuple[str, dict[str, str]]:
         """Put a new Channel worker in the place of the old one. Returns why not, or "", and what it ran."""
         not_cleared = "The stored state could not be cleared: look at the terminal"
@@ -992,9 +991,7 @@ def run(
 
         def tick() -> None:
             nonlocal notice
-            if (wanted := read_restart_request(root)) and wanted[0] not in heard:
-                heard.add(wanted[0])
-                write_restart_result(root, wanted[0], "started")
+            keeper.hear()
             if time.monotonic() > notice:
                 notice = _note_slow("channel worker (restart)", started)
 
@@ -1119,13 +1116,14 @@ def run(
                 "(pip install watchfiles)",
                 file=sys.stderr,
             )
+        clear_restart_files(root)
         keeper = ChannelKeeper(
             gate=_gate,
             roots=session_env[RELOAD_DIRS_ENV].split(os.pathsep),
             ask=lambda: _ask_loaded(channel_port, worker_key),
             alive=channel_alive,
             swap=_swap_channel,
-            request=lambda: read_restart_request(root),
+            request=lambda: take_restart_request(root),
             answer=lambda token, status: write_restart_result(root, token, status),
             stopping=stopping,
         )

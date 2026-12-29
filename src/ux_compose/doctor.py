@@ -779,9 +779,8 @@ def scan_product_readiness(
 
 
 def scan_cek_host(app: Any) -> list[str]:
-    """Fail-loud when cek=require and Channel is live but Cap identity is not cek-runtime.
+    """Fail-loud when cek=require and Channel is live but the Cap Host does not check its Caps.
 
-    Isolation: duck-type ``registry._caps`` (type name + ``kernel_ssot``).
     Product modules never import ``ux_channel``. ``_cek is None`` with a live
     Channel is treated as require (swallowed attach must not look healthy).
     """
@@ -792,16 +791,11 @@ def scan_cek_host(app: Any) -> list[str]:
         return []
     if getattr(app, "_cek", None) == "off":
         return []
-    caps = getattr(getattr(channel, "registry", None), "_caps", None)
-    name = type(caps).__name__ if caps is not None else None
-    ssot = getattr(caps, "kernel_ssot", None) if caps is not None else None
-    if name == "CekHostCapService" or ssot == "cek-runtime":
+    if channel.registry.uses_cap_host():
         return []
     return [
-        "Cap Host identity violation: cek=require with live Channel but "
-        f"registry._caps is {name!r} (kernel_ssot={ssot!r}); "
-        "expected CekHostCapService / kernel_ssot='cek-runtime'. "
-        "Install ux-channel @ 5160750 (floor 985e58a) and cek-host>=0.2.0."
+        "Cap Host identity violation: cek=require, but this Channel checks its Caps without the "
+        "Cap Host (cek-runtime). Install cek-host>=0.2.0 and boot ChannelConfig(cek='require')."
     ]
 
 

@@ -49,7 +49,7 @@ def test_a_once_cap_is_spent_when_the_action_ran():
 
 
 def test_the_audit_log_names_the_failure_and_no_typed_value():
-    from ux_channel.devtools.enterprise import ActionPolicy
+    from ux_channel import ActionPolicy
 
     app, asgi, _inst = visitor_flow.boot(Once, "Audit")
     registry = app._channel.registry

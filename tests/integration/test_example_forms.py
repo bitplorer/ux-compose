@@ -40,7 +40,8 @@ def visit(request):
 def test_only_channel_takes_a_post(app):
     asgi = importlib.import_module(f"apps.{app}.server").app
     assert _takes_post(asgi, CHANNEL_ENDPOINT)
-    assert not [r.path for r in asgi.routes if "POST" in (getattr(r, "methods", None) or ())]
+    posts = [r.path for r in asgi.routes if "POST" in (getattr(r, "methods", None) or ())]
+    assert not [path for path in posts if not path.startswith(CHANNEL_ENDPOINT.removesuffix("action"))]
     assert not _takes_post(asgi, "/act/cart.add") and not _takes_post(asgi, "/action/cart.add")
 
 

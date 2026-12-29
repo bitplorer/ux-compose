@@ -1,7 +1,8 @@
 name: newest-mains
 
 # Every library pins the others at one commit. This installs the newest main of all of them
-# together and runs their tests, so a pair that no longer fits shows within a day (#272).
+# together and runs the tests that cross a border between them, so a pair that no longer fits
+# shows within a day (#272).
 # It blocks nothing. GitHub mails a red run to whoever last changed the schedule.
 on:
   schedule:
@@ -75,6 +76,20 @@ jobs:
         run: >-
           python -m pytest -q -p no:randomly --ignore=tests/integration/test_one_page_with_every_library.py
           --deselect tests/unit/test_cli_package.py::test_manifest
+      # The files of ux-channel that need ux-dom, as in its own CI.
+      - name: Tests of ux-channel with ux-dom
+        if: ${{ !cancelled() }}
+        working-directory: ux-channel/python
+        run: |
+          python -c "import ux_dom"  # without it they would skip
+          python -m pytest tests/devtools/test_example_apps.py tests/ux_dom_glue tests/gate/test_ui_attr_names.py -q
+      # The files of ux-dom that load ux_dom.elements.
+      - name: Tests of ux-dom with ux-valio
+        if: ${{ !cancelled() }}
+        working-directory: ux-dom
+        run: >-
+          python -m pytest -q tests/01_core/test_float_legend.py tests/01_core/test_input_value_regressions.py
+          tests/07_resilience/test_boolean_attributes.py tests/07_resilience/test_f16_ux_valio_elements.py
       - name: Tests of ux-components
         if: ${{ !cancelled() }}
         working-directory: ux-components

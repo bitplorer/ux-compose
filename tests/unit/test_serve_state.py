@@ -74,8 +74,8 @@ def test_restart_clear_keeps_once_cap_use_so_a_replay_is_refused(tmp_path, monke
 def test_restart_clear_keeps_every_use_record_and_no_visitor_value(tmp_path, monkeypatch):
     """Today's ux-channel records used nonces and revoked tickets here too. They expire,
     like a visitor's values, and the restarted channel must still refuse them."""
+    from tests.counter import Counter
     from tests.visitor_flow import boot, browser_post, visit
-    from ux_compose.components.counter import Counter
 
     monkeypatch.delenv(REDIS_URL_ENV, raising=False)
     monkeypatch.setenv(STATE_STORE_ENV, str(tmp_path / STATE_STORE_NAME))

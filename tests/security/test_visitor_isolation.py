@@ -15,8 +15,9 @@ import pytest
 
 from tests import visitor_flow
 from tests.asgi_http import asgi_get, asgi_post_json
-from tests.security.test_kit_wire_fields import _KITS, _Tree, _controls
+from tests.security.test_kit_wire_fields import _KITS
 from tests.security.test_kit_wire_fields import _boot as _visited
+from tests.visitor_flow import PageTree, page_controls
 from ux_compose.components.login import Login
 from ux_compose.components.otp import Otp
 from ux_compose.components.otpgate import OtpGate
@@ -137,10 +138,10 @@ def test_other_visitor_does_not_see_posted_kit_fields():
     )
     for kit, component, prelude in kits:
         *_listing, listed_html = _visited(component, prelude)
-        controls = _controls(listed_html)
+        controls = page_controls(listed_html)
         for nth, _listed in enumerate(controls):
             _app, asgi, _inst = _boot(component, prelude)
-            ctrl = _controls(_get(asgi, _CLIENT_A).text)[nth]
+            ctrl = page_controls(_get(asgi, _CLIENT_A).text)[nth]
             if not ctrl["form"]:
                 continue
             markers = {
@@ -153,10 +154,10 @@ def test_other_visitor_does_not_see_posted_kit_fields():
                 continue
             seen_by_b = {"page": _get(asgi, _CLIENT_B).text}
             if prelude:
-                opener = next(c for c in _controls(seen_by_b["page"]) if c["action"] == prelude)
+                opener = next(c for c in page_controls(seen_by_b["page"]) if c["action"] == prelude)
                 assert _post(asgi, opener, {}, _CLIENT_B).status_code == 200
             # B clicks the same control with B's own values: B's repaint is rendered as B.
-            b_ctrl = _controls(_get(asgi, _CLIENT_B).text)[nth]
+            b_ctrl = page_controls(_get(asgi, _CLIENT_B).text)[nth]
             b_form = {
                 name: _marker(name, b_ctrl["types"].get(name, ""), f"{kit}b", nth + 500, _NUMBER_B)
                 for name in b_ctrl["form"]
@@ -212,7 +213,7 @@ def test_numeric_values_stay_with_their_visitor():
 
         def click(client, number):
             ctrl = next(
-                c for c in _controls(_get(asgi, client).text)
+                c for c in page_controls(_get(asgi, client).text)
                 if c["action"] == action and c["sealed"].get(name, number) == number
             )
             form = {} if name in ctrl["sealed"] else {name: number}
@@ -229,7 +230,7 @@ def test_numeric_values_stay_with_their_visitor():
 
 
 def _inputs(html, name):
-    tree = _Tree()
+    tree = PageTree()
     tree.feed(html)
     return [node.attrs for node in tree.all if node.tag == "input" and node.attrs.get("name") == name]
 
@@ -237,7 +238,7 @@ def _inputs(html, name):
 def test_passwordfield_secret_is_not_painted_or_stored():
     """Hold: the secret is on no page, no repaint, and nowhere in state."""
     app, asgi, inst = _boot(PasswordField, None)
-    ctrl = _controls(_get(asgi, _CLIENT_A).text)
+    ctrl = page_controls(_get(asgi, _CLIENT_A).text)
     setter = next(item for item in ctrl if item["action"] == "password.set")
     secret = "zzvis-secret-held"
     posted = _post(asgi, setter, {"secret": secret}, _CLIENT_A)
@@ -259,7 +260,7 @@ def test_password_mask_does_not_vary_with_secret_length():
     pages = []
     for secret in ("ab", "abcdefghijkl"):
         _app, asgi, _inst = _boot(PasswordField, None)
-        setter = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "password.set")
+        setter = next(item for item in page_controls(_get(asgi, _CLIENT_A).text) if item["action"] == "password.set")
         posted = _post(asgi, setter, {"secret": secret}, _CLIENT_A)
         assert posted.status_code == 200, posted.text
         pages.append(posted.text.replace(secret, ""))
@@ -280,7 +281,7 @@ def test_passwordfield_with_no_secret_renders_empty():
 def _otp_verify(code, status=422):
     """A posts *code* to ``otp.verify``. Returns ``(app, asgi, inst, A's response)``."""
     app, asgi, inst = _boot(Otp, None)
-    verify = next(item for item in _controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
+    verify = next(item for item in page_controls(_get(asgi, _CLIENT_A).text) if item["action"] == "otp.verify")
     posted = _post(asgi, verify, {"code": code}, _CLIENT_A)
     assert posted.status_code == status, posted.text
     return app, asgi, inst, posted
@@ -347,7 +348,7 @@ def test_otpgate_digits_are_not_stored_or_shown_to_the_next_visitor():
     for digits, status, outcome in (("1357", 422, "Code does not match"), ("2468", 200, "Gate open.")):
         app, asgi, inst = _boot(OtpGate, None)
         verify = next(
-            c for c in _controls(_get(asgi, _CLIENT_A).text)
+            c for c in page_controls(_get(asgi, _CLIENT_A).text)
             if c["action"] == "otpgate.verify" and "code" not in c["sealed"]
         )
         posted = _post(asgi, verify, {"code": digits}, _CLIENT_A)
@@ -376,7 +377,7 @@ def _watch_authenticate(inst) -> list[str]:
 def _login_ctrl(asgi, client, action, **sealed):
     return next(
         item
-        for item in _controls(_get(asgi, client).text)
+        for item in page_controls(_get(asgi, client).text)
         if item["action"] == action and all(item["sealed"].get(k) == v for k, v in sealed.items())
     )
 

@@ -11,6 +11,7 @@ import json
 import re
 from contextlib import contextmanager
 from html import escape
+from html.parser import HTMLParser
 from typing import Any, Iterator
 
 from fastapi import FastAPI
@@ -22,6 +23,10 @@ from ux_compose.visitor import verify
 from ux_compose.wire.boot import visitor_key
 
 CHANNEL = "application/ux-channel+json"
+_VOID = {
+    "input", "br", "img", "meta", "link", "hr", "area", "base",
+    "col", "embed", "source", "track", "wbr",
+}
 
 
 _CAP = re.compile(r"((?:[0-9a-f]{2}){20,})\.[0-9a-f]{64}(?![0-9a-f])")
@@ -87,6 +92,89 @@ def post(asgi: Any, cookie: str, body: dict) -> Any:
     return asgi_post_json(asgi, "/ux-channel/action", {"v": "1", **body}, headers=headers)
 
 
+class _Node:
+    def __init__(self, tag, attrs, parent):
+        self.tag = tag
+        self.attrs = dict(attrs)
+        self.parent = parent
+        self.kids = []
+
+
+class PageTree(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.root = _Node("#root", {}, None)
+        self.cur = self.root
+        self.all = []
+
+    def handle_starttag(self, tag, attrs):
+        node = _Node(tag, attrs, self.cur)
+        self.cur.kids.append(node)
+        self.all.append(node)
+        if tag not in _VOID:
+            self.cur = node
+
+    def handle_startendtag(self, tag, attrs):
+        node = _Node(tag, attrs, self.cur)
+        self.cur.kids.append(node)
+        self.all.append(node)
+
+    def handle_endtag(self, tag):
+        cur = self.cur
+        while cur is not self.root and cur.tag != tag:
+            cur = cur.parent
+        if cur is not self.root:
+            self.cur = cur.parent
+
+
+def _walk(node):
+    for kid in node.kids:
+        yield kid
+        yield from _walk(kid)
+
+
+def _closest_form(node):
+    while node is not None and node.tag != "form":
+        node = node.parent
+    return node
+
+
+def page_controls(html):
+    """Every control on *html* with what the browser posts for it (``fireControl``)."""
+    tree = PageTree()
+    tree.feed(html)
+    found = []
+    for node in tree.all:
+        action = node.attrs.get("data-channel-action")
+        if not action:
+            continue
+        form = {}
+        types = {}
+        host = _closest_form(node)
+        if host is not None:
+            for kid in _walk(host):
+                if kid.tag not in {"input", "textarea", "select"}:
+                    continue
+                name = kid.attrs.get("name")
+                if not name or name.startswith("_ux_") or kid.attrs.get("type") in {"button", "submit"}:
+                    continue
+                form[name] = kid.attrs.get("value", "")
+                types[name] = kid.attrs.get("type", "")
+        if node.tag in {"input", "textarea", "select"} and node.attrs.get("name"):
+            form.setdefault(node.attrs["name"], node.attrs.get("value", ""))
+            types.setdefault(node.attrs["name"], node.attrs.get("type", ""))
+        found.append(
+            {
+                "action": action,
+                "sealed": json.loads(node.attrs.get("data-channel-args") or "{}"),
+                "cap": node.attrs.get("data-channel-cap"),
+                "form": form,
+                "types": types,
+            }
+        )
+    return found
+
+
 def browser_intent(html: str, action: str, sealed: dict | None = None, typed: dict | None = None) -> dict:
     """The Intent ux-channel.js ``fireControl`` sends for *action*'s control on *html*.
 
@@ -95,10 +183,8 @@ def browser_intent(html: str, action: str, sealed: dict | None = None, typed: di
     name and value, each under the input's own name. *typed* is what the
     visitor typed into those inputs first. *sealed* picks the control.
     """
-    from tests.security.test_kit_wire_fields import _controls
-
     ctrl = next(
-        c for c in _controls(html)
+        c for c in page_controls(html)
         if c["action"] == action and all(c["sealed"].get(k) == v for k, v in (sealed or {}).items())
     )
     form = dict(ctrl["form"])

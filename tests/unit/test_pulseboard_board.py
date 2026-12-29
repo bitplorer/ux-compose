@@ -16,10 +16,14 @@ from ux_compose import App
 from apps.pulseboard.widgets import (
     BOARD_CLASSES,
     PulseClose,
+    PulseFeed,
     PulseKanban,
     PulseKpis,
     PulsePresence,
+    PulseProgress,
+    PulseSlider,
     PulseTimeline,
+    PulseWatchlist,
 )
 
 
@@ -72,3 +76,13 @@ def test_wipe_is_cap_gated():
     app.add(PulseClose)
     with pytest.raises(Exception):
         app.dispatch("desk_close.wipe")
+
+
+def test_the_desk_is_shared_and_a_visitors_input_is_not():
+    shared = [
+        (PulseProgress, "value"), (PulseFeed, "items"), (PulsePresence, "peers"),
+        (PulseKanban, "qualify"), (PulseKanban, "negotiate"), (PulseKanban, "close"),
+    ]
+    own = [(PulseSlider, "value"), (PulseWatchlist, "ids")]
+    assert [f"{cls.__name__}.{name}" for cls, name in shared if not getattr(cls, name).shared] == []
+    assert [f"{cls.__name__}.{name}" for cls, name in own if getattr(cls, name).shared] == []

@@ -105,8 +105,10 @@ Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
   `--force` replaces it, except a `.gitignore`.
 - The image runs as the user `app`, who cannot write in `/app`. An app
   keeps its own files in the folder `DATA_DIR`: `/data` in the image,
-  `/var/lib/<name>` on a vps. Without a volume on `/data` they go with the
-  container; on Fly that takes a `[mounts]` part in `fly.toml`.
+  `/var/lib/uxcompose/<name>` on a vps. Without a volume on `/data` they go with the
+  container; on Fly that takes a `[mounts]` part in `fly.toml`. If the app
+  cannot write there, the volume belongs to root:
+  `fly ssh console -C "chown app /data"`.
 - The vps unit listens on `127.0.0.1`: nginx or Caddy on that server takes
   the visitors.
 - `uxcompose deploy` says which proxies uvicorn believes about a visitor's

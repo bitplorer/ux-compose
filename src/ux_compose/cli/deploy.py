@@ -163,9 +163,10 @@ After=network.target
 User=www-data
 WorkingDirectory=/var/www/{app_name}
 Environment=PORT=8080
-# The only folder for the app's own files. systemd makes it for the user above.
-StateDirectory={app_name}
-Environment=DATA_DIR=/var/lib/{app_name}
+# The only folder for the app's own files. systemd makes it for the user above, and only that user may read it.
+StateDirectory=uxcompose/{app_name}
+StateDirectoryMode=0700
+Environment=DATA_DIR=/var/lib/uxcompose/{app_name}
 EnvironmentFile=/etc/{app_name}.env
 ExecStart=/var/www/{app_name}/.venv/bin/uvicorn app:asgi --reset-contextvars --host 127.0.0.1 --port 8080
 Restart=always
@@ -212,7 +213,9 @@ def prepare_deploy(
         if _write(root / ignore, GITIGNORE, force=force and ignore != ".gitignore"):
             result.files_written.append(ignore)
         else:
-            there = (root / ignore).read_text(encoding="utf-8-sig", errors="replace").split()
+            there = [line.strip() for line in (root / ignore).read_text(encoding="utf-8-sig", errors="replace").splitlines()]
+            if ignore != ".dockerignore":  # git and Railway look in every folder without `**/` too
+                there += [f"**/{line}" for line in there]
             missing = [line for name in KEY_NAMES + DATA_NAMES if (line := f"**/{name}") not in there]
             note = f"Kept your {ignore}: nothing was added to it."
             if missing:

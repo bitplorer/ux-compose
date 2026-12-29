@@ -12,7 +12,7 @@ from ux_channel.host.stores import MemoryStateStore
 from ux_channel.redis_extra import RedisStateStore
 
 from tests.security.test_sign_in import _act, _broken, _browser, _Clock, _Header, _post_with, _Store
-from tests.visitor_flow import boot, browser_intent
+from tests.visitor_flow import boot
 from ux_compose import Component, ValidationError, action, button, current_user, div, sign_in, sign_out, sign_out_everywhere
 from ux_compose.helpers import bind
 from ux_compose.visitor import SignIns, current_subject

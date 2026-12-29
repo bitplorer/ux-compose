@@ -390,6 +390,10 @@ def _url_identity(url: str, base: Path) -> str | None:
     if egg := _EGG.search(url):
         return canonicalize_name(egg.group(1))
     url = url.split(";", 1)[0].strip()
+    # ``git+file://`` installs the local checkout pip sees; name it like a plain
+    # ``file://`` URL or path (#142). Other VCS schemes stay nameless unless #egg.
+    if url.lower().startswith("git+file://"):
+        url = url[4:]
     parts = urlparse(url)
     filename = parts.path.rstrip("/").rsplit("/", 1)[-1]
     if filename.endswith(".whl"):

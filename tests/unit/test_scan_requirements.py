@@ -250,6 +250,42 @@ def test_bare_compose_url_names_ux_compose(tmp_path):
     assert scan.problem is None and scan.names == {"ux-compose": "requirements.txt:1"}
 
 
+@pytest.mark.parametrize("prefix", ["", "-e "])
+def test_git_file_specialist_checkout_fails_like_a_local_path(tmp_path, prefix):
+    """A ``git+file://`` URL installs the checkout pip sees, so a specialist pin FAILs (#142)."""
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "pyproject.toml").write_text(
+        '[project]\nname = "ux-dom"\nversion = "0"\n', encoding="utf-8"
+    )
+    line = f"{prefix}git+{checkout.as_uri()}"
+    scan = _scan(tmp_path, f"ux-compose\n{line}\n")
+    assert scan.problem == SPECIALIST_PIN.format(name="ux-dom")
+    assert scan.unchecked == []
+
+
+def test_git_file_checkout_is_named_from_its_pyproject(tmp_path):
+    """A non-specialist local git+file checkout is named, not only WARNed (#142)."""
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "pyproject.toml").write_text(
+        '[project]\nname = "my-tool"\nversion = "0"\n', encoding="utf-8"
+    )
+    scan = _scan(tmp_path, f"ux-compose\ngit+{checkout.as_uri()}\n")
+    assert scan.problem is None
+    assert scan.unchecked == []
+    assert scan.names == {"ux-compose": "requirements.txt:1", "my-tool": "requirements.txt:2"}
+
+
+def test_git_file_specialist_folder_name_fails_without_pyproject(tmp_path):
+    """The folder fallback for a local checkout applies to git+file:// too (#142)."""
+    checkout = tmp_path / "ux-motion"
+    checkout.mkdir()
+    scan = _scan(tmp_path, f"ux-compose\n-e git+{checkout.as_uri()}\n")
+    assert scan.problem == SPECIALIST_PIN.format(name="ux-motion")
+    assert scan.unchecked == []
+
+
 # #140: every requirement form resolves to a distribution identity — the declared
 # name, else the wheel/sdist filename, else the bitplorer repo — and a ux-*
 # specialist identity FAILs, whatever the form, marker or extras.

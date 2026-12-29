@@ -69,7 +69,7 @@ def test_contextmenu_longpress_attr_on_trigger_only():
     assert "list-none" in html
     # host must not broadcast longpress to items
     assert html.count("click longpress") == 1
-    assert "data-channel-popover=" in html
+    assert "keydown.escape" in html
     assert 'aria-controls="contextmenu-menu"' in html
     assert 'id="contextmenu-menu"' in html
     app.dispatch("contextmenu.run", key="rename")

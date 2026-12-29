@@ -18,10 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep their resting content under the question.
 - `ux_compose.dialog` is the HTML element.
 - Popover, HoverCard, Dropdown, Select, MultiSelect, Menubar, NavMenu, UserMenu,
-  ContextMenu, Fab, DatePicker and Tooltip close on Escape, and all but the
+  Fab, DatePicker and Tooltip close on Escape, and all but the
   Tooltip on a click outside, which now also does its own thing. **Breaking:** the
   invisible button over the page (`class_scrim`) is gone: the panel names its opener in
-  `data-channel-popover`. The opener closes it too, also in ContextMenu.
+  `data-channel-popover`. The opener closes it too.
   **Breaking:** `MultiSelect.close` and `Menubar.close` are gone, the opener does the same.
 
 ### Security

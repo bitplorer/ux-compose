@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ux_compose import App, Component, HAS_DOM, MorphState, action, bind, button, div, span, update_with
+from ux_compose import App, Component, HAS_DOM, MorphState, action, bind, button, span, update_with
 from ux_compose.helpers import _serialize_tree
 from ux_compose.arrange import arrange_slots, build_heading, wrap_in_card
 

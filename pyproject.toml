@@ -80,13 +80,14 @@ dev = [
     #      between temporary packages fails in CI, not only on a reviewer machine.
     "pytest-randomly==5.0.0",
     # Dependency intake
-    # name: fakeredis (brings redis)
-    # version: >=2.39
-    # licence: BSD-3-Clause
-    # maintenance: cunla (https://github.com/cunla/fakeredis-py)
+    # name: fakeredis, redis
+    # version: 2.39.x, redis below 8: what Channel tests with
+    # licence: BSD-3-Clause, MIT
+    # maintenance: cunla (https://github.com/cunla/fakeredis-py), Redis (https://github.com/redis/redis-py)
     # why: dev/test only. Two workers that write one sign-in record at once, on
     #      Channel's Redis store without a server; Channel's own tests use it too.
-    "fakeredis>=2.39",
+    "fakeredis>=2.39,<2.40",
+    "redis>=5.0,<8",
 ]
 
 [project.scripts]

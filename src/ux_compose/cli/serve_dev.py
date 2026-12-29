@@ -104,6 +104,7 @@ Worker = Literal["ui", "channel"]
 CHANNEL_PATH_PREFIX = "/ux-channel"
 UI_URL_ENV = "UXCOMPOSE_UI_URL"
 CHANNEL_URL_ENV = "UXCOMPOSE_CHANNEL_URL"
+NO_COMPONENTS_CSS_ENV = "UXCOMPOSE_NO_COMPONENTS_CSS"  # Tailwind started without ux-components
 IDENT_PATH = "/__uxcompose/worker"
 NONCE_HEADER = b"x-uxcompose-nonce"
 NOTE_PATH = "/__uxcompose/note"  # origin tells the page what the terminal says
@@ -799,8 +800,17 @@ def _with_identity(inner):
 
 def ui_worker():
     """uvicorn factory for the ui: ``hmr:asgi_factory`` that can prove it is ours."""
+    from ux_compose.doctor import imports_components
     from ux_compose.hmr import asgi_factory
 
+    # Runs again at each saved .py file.
+    if os.environ.get(NO_COMPONENTS_CSS_ENV) and imports_components("."):
+        print(
+            "serve-dev: the app imports ux_components now, and Tailwind started without it. "
+            "Stop serve dev and start it again, or its components have no CSS.",
+            file=sys.stderr,
+            flush=True,
+        )
     return _with_identity(asgi_factory())
 
 
@@ -908,6 +918,7 @@ def run(
     """
     import uvicorn
 
+    from ux_compose.doctor import imports_components
     from ux_compose.tailwind import start_tailwind_watch
     from ux_compose.cli.tunnel import (
         browse_host,
@@ -1065,11 +1076,16 @@ def run(
                 extra_env=session_env,
                 pass_fds=channel_fds,
             )
+        no_components = css_watcher is not None and not imports_components(root)
         with stop.held():
             ui_proc = _spawn(
                 ui_cmd,
                 cwd=root,
-                extra_env={**session_env, "UXCOMPOSE_APP": app_ref},
+                extra_env={
+                    **session_env,
+                    "UXCOMPOSE_APP": app_ref,
+                    NO_COMPONENTS_CSS_ENV: "1" if no_components else "",
+                },
                 pass_fds=ui_fds,
             )
         ui_sock.close()

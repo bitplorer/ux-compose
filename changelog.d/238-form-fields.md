@@ -1,0 +1,2 @@
+- `textarea`, `select` and `option` can be imported from `ux_compose`, as the other tags (#238).
+- The error that `post_form` puts at a field no longer takes the place of the field's hint: `aria-describedby` names both, so a screen reader reads both (#238).

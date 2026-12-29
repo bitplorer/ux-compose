@@ -5,6 +5,10 @@ on:
     branches: [main, master]
   pull_request:
 
+env:
+  # The commit of ux-components that this workflow tests with.
+  UX_COMPONENTS_REF: bc4b3d94835693d4e0953ee63fe9720b202186f0
+
 jobs:
   # serve dev and the unit suite on every OS. full-stack below also runs
   # the whole suite on Linux.
@@ -15,6 +19,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     defaults:
       run:
         shell: bash
@@ -53,6 +59,43 @@ jobs:
         run: python -m pytest tests/integration/test_serve_dev_smoke.py -v -p no:randomly
       - name: make nook / make pulseboard in a fresh shell
         run: python -m pytest tests/integration/test_app_assets.py -v -p no:randomly
+      # The unit tests use a stand-in compiler. This one is real: uxcompose downloads the
+      # pinned Tailwind CLI and checks its SHA256. Last, so no test above sees the package.
+      - name: A real build has the CSS of an imported component
+        env:
+          UV_EXCLUDE_NEWER: ${{ steps.cooldown.outputs.cutoff }}
+        run: |
+          kit="ux-components @ git+https://github.com/bitplorer/ux-components@$UX_COMPONENTS_REF"
+          cd "$RUNNER_TEMP"
+          uxcompose create-app real-tailwind
+          cd real-tailwind
+          css=assets/static/file/css/output.css
+          fail() { echo "::error::$1"; exit 1; }
+          build() {
+            rm -f "$css"
+            uxcompose build --skip-import 2>&1 | tee "$RUNNER_TEMP/build.txt" ||
+              fail "uxcompose build failed, or Tailwind could not be downloaded: see the lines above"
+          }
+          has_badge() { grep -qF 'grid-area:card' "$css"; } # a class of Badge, not of the app
+          build
+          grep -qF 'download exit 0' "$RUNNER_TEMP/build.txt" || fail "not the CLI that uxcompose downloads"
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" --no-deps "$kit"
+          cp "$css" "$RUNNER_TEMP/before.css"
+          build
+          cmp "$css" "$RUNNER_TEMP/before.css" || fail "ux-components changes the CSS of an app that does not import it"
+          if has_badge; then fail "the class is there without the import"; fi
+
+          echo 'from ux_components.badge import Badge' > imported.py
+          build
+          has_badge || fail "no CSS for the imported component"
+          if grep -qF 'site-packages' "$css"; then fail "the CSS names a path of this machine"; fi
+
+          # A path with [ ] is no pattern.
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" --no-deps --target "$RUNNER_TEMP/kit [1]" "$kit"
+          export PYTHONPATH="$RUNNER_TEMP/kit [1]"
+          python -c 'import importlib.util as u; assert "[1]" in u.find_spec("ux_components").origin'
+          build
+          has_badge || fail "no CSS for a component in a folder with [ ]"
 
   full-stack:
     name: full-stack (py3.14)
@@ -131,6 +174,10 @@ jobs:
   kit:
     name: ux-components on this branch (reports only)
     if: github.event_name == 'pull_request'
+    # A new push stops the run of the old one, here and below: the comment is about the newest head.
+    concurrency:
+      group: kit-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -145,7 +192,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: bitplorer/ux-components
-          ref: bc4b3d94835693d4e0953ee63fe9720b202186f0
+          ref: ${{ env.UX_COMPONENTS_REF }}
           path: ux-components
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -186,6 +233,9 @@ jobs:
     needs: kit
     # A PR from a fork gets no right to write; its log has the result.
     if: github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: kit-report-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -71,7 +71,8 @@ def _show_refused(node: Any, refused: Refused) -> None:
             error = p(*map(str, said), id=f"{refused.action}-{name}-refused", role="alert")
             parent.children.insert(parent.children.index(tag) + 1, error)
             tag["aria-invalid"] = "true"
-            tag["aria-describedby"] = error.attributes["id"]
+            hint = tag.attributes.get("aria-describedby")
+            tag["aria-describedby"] = f"{hint} {error.attributes['id']}" if hint else error.attributes["id"]
         words = str(tag.attributes.get("autocomplete") or "").lower().split()
         secret = any(word.startswith(_SECRET) for word in words)
         values = typed.get(name)

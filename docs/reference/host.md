@@ -291,6 +291,16 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
 ## 8. Isolation / Document / Channel
 
 - Product modules never import `ux_channel`. Door: `App.use_channel(asgi_app=)`.
+- An add-on of ux-channel gets the app and `App.channel` after `build()`:
+
+  ```python
+  app, asgi, _ = build(PACKAGE)
+  rtc = ux_rtc.attach(asgi, app.channel)
+  ```
+
+  `App.channel` is read-only and raises `RuntimeError` when the app has no Channel. A page
+  answers no WebSocket and no POST, so it hides none of those routes of the add-on. A page
+  with a parameter in each part of the address does hide a GET route with `host="fastapi"`.
 - Cap door is `Channel.boot` (wire/ only). `ActionRegistry.from_config` is
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.

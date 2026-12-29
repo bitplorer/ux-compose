@@ -82,7 +82,7 @@ class Visit:
     cookies: dict[str, tuple[str, Optional[int]]] = field(default_factory=dict)
     fresh: str = ""  # the cookie value of a visitor minted for this request
     began: float = field(default_factory=lambda: time.time())
-    # Signed out everywhere by this request: user -> when. A sign-in that follows is meant to be the new one.
+    # Signed out everywhere by this request: user -> the time that a sign-in after it counts from.
     cleared: dict[str, float] = field(default_factory=dict)
     asked: bool = False  # the app read the subject, so the visitor must keep it
     answered: bool = False
@@ -217,7 +217,8 @@ def sign_out_everywhere(user_id: UserId, *, to: str = "") -> Any:
     """
     _check_id("sign_out_everywhere", user_id)
     visit, sign_ins = _changeable("sign_out_everywhere")
-    visit.cleared[str(user_id)] = sign_ins.end_all(user_id)
+    began = visit.cleared.get(str(user_id), visit.began)
+    visit.cleared[str(user_id)] = sign_ins.end_all(user_id, began)
     if visit.user is not None and str(visit.user) == str(user_id):
         _end(visit, sign_ins, ended=sign_ins.who(user_id))
     return _load(to)
@@ -325,6 +326,8 @@ class SignIns:
         action: they stay in the record, and its next change tries again.
         """
         done, error = set(), None
+        # shortcut: a store that hangs now costs its time limit (Channel: 2 s) for each of up to 50
+        # sign-ins; end them side by side if that ever happens.
         for one in ending:  # also after an error: each call closes this worker's connections
             try:
                 self.revoke(f"{who}.{one}")
@@ -374,7 +377,8 @@ class SignIns:
         if not sign_in or not self._live(sign_in, now):
             return None
         # A write for every request would be too many: a tenth of the time is exact enough.
-        if self.idle_s and now - sign_in["seen"] > self.idle_s / 10:
+        # Without idle_s only the 51st sign-in asks which one is unused.
+        if now - sign_in["seen"] > (self.idle_s or 7 * _DAY) / 10:
 
             def visit(record: dict[str, Any], now: float) -> None:
                 if one in record["in"]:  # a sign-out that comes first must stay
@@ -391,14 +395,22 @@ class SignIns:
 
         self._change(who, drop)
 
-    def end_all(self, user: UserId) -> float:
-        """End every sign-in of *user*; returns when. A login that began before it is refused."""
+    def end_all(self, user: UserId, began: float) -> float:
+        """End every sign-in of *user*. A login that began before it is refused.
+
+        Returns when a sign-in by the same request counts as begun: now, but still
+        *began* if somebody else did this since then, so a late login cannot clear itself.
+        """
+        late = False
 
         def end(record: dict[str, Any], now: float) -> list[str]:
+            nonlocal late
+            late = began < record["out"]
             record["out"] = max(record["out"], now)
             return list(record["in"])
 
-        return self._change(self.who(user), end)["out"]
+        out = self._change(self.who(user), end)["out"]
+        return began if late else out
 
 
 def _parts(subject: str) -> tuple[str, str]:

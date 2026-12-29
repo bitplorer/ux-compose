@@ -25,7 +25,7 @@ class Desk(Component):
     meanwhile = staticmethod(lambda: None)
 
     def render(self):
-        names = ("enter", "admin", "leave", "everywhere", "password", "slow")
+        names = ("enter", "admin", "leave", "everywhere", "password", "slow", "one_device")
         return div(f"user={current_user()}", *(button(n, **bind(getattr(self, n))) for n in names), id=self.id)
 
     @action(caps=())
@@ -52,6 +52,13 @@ class Desk(Component):
     @action(caps=())
     def slow(self):
         type(self).meanwhile()  # as long as the password check takes
+        return sign_in(ANN)
+
+    @action(caps=())
+    def one_device(self):
+        type(self).meanwhile()
+        sign_out_everywhere(ANN)
+        sign_out_everywhere(ANN)  # twice is as good as once
         return sign_in(ANN)
 
 
@@ -131,22 +138,24 @@ def test_two_users_in_one_browser_both_go_with_the_current_one(site):
     assert _user(both) == "None"  # not suddenly the other one
 
 
-def test_a_login_under_way_with_the_old_password_is_refused(site, monkeypatch):
+@pytest.mark.parametrize("login", ["slow", "one_device"])
+def test_a_login_under_way_with_the_old_password_is_refused(site, monkeypatch, login):
     _app, asgi = site
     owner, thief = _in(asgi), _browser(asgi)
     monkeypatch.setattr(Desk, "meanwhile", staticmethod(lambda: _act(owner, "password")))
-    refused = _act(thief, "slow")
+    refused = _act(thief, login)
     assert refused.status_code == 422 and "Please sign in again." in refused.text
-    assert (_user(owner), _user(thief)) == (ANN, "None")
+    assert _user(thief) == "None"
+    assert _user(owner) == (ANN if login == "slow" else "None")  # one_device ended it before it was refused
     monkeypatch.undo()
-    assert _act(thief, "slow").json()["ok"]  # one that begins later has checked the new password
+    assert _act(thief, login).json()["ok"]  # one that begins later has checked the new password
 
 
 def test_a_number_and_its_text_are_one_user(site):
     records = _sign_ins(site[1])
     subject, _value = records.open(7, 1000, time.time())
     assert records.user(subject) == 7
-    records.end_all("7")
+    records.end_all("7", time.time())
     assert records.user(subject) is None
 
 
@@ -220,7 +229,7 @@ def test_one_that_cannot_be_closed_does_not_keep_the_others_open():
 
     records = SignIns(b"k" * 32, MemoryStateStore(), revoke, 0)
     subjects = [records.open(ANN, 1000, time.time())[0] for _ in range(3)]
-    records.end_all(ANN)
+    records.end_all(ANN, time.time())
     assert ended == subjects[1:]
     assert len(records.store.get("sign-ins/" + records.who(ANN))["ending"]) == 1
 
@@ -240,16 +249,17 @@ def _on(clock, idle_s=0):
     return SignIns(b"k" * 32, _Store(clock), ended.append, idle_s), ended
 
 
-def test_the_51st_sign_in_ends_the_one_that_is_unused_longest(clock):
-    records, ended = _on(clock, idle_s=1000)
+@pytest.mark.parametrize("idle_s", [0, 7 * 24 * 3600])
+def test_the_51st_sign_in_ends_the_one_that_is_unused_longest(clock, idle_s):
+    records, ended = _on(clock, idle_s)
     subjects = []
     for _ in range(50):
         clock.now += 1
-        subjects.append(records.open(ANN, 10_000, clock.now)[0])
+        subjects.append(records.open(ANN, 900_000, clock.now)[0])
     assert ended == []
-    clock.now += 200
+    clock.now += 70_000
     records.user(subjects[0])  # the oldest, but in use
-    subjects.append(records.open(ANN, 10_000, clock.now)[0])
+    subjects.append(records.open(ANN, 900_000, clock.now)[0])
     assert ended == [subjects[1]]
     assert [s for s in subjects if records.user(s) is None] == ended
 
@@ -275,7 +285,7 @@ def test_the_record_lasts_as_long_as_somebody_needs_it(clock):
     assert records.store.rows[key][1] == clock.now + 9000
     began = clock.now
     clock.now += 1
-    records.end_all(ANN)
+    records.end_all(ANN, clock.now)
     assert records.store.rows[key][1] == clock.now + 3600  # for a login that is under way
     clock.now += 3599
     with pytest.raises(ValidationError):
@@ -284,9 +294,10 @@ def test_the_record_lasts_as_long_as_somebody_needs_it(clock):
 
 def test_a_clock_that_is_behind_does_not_move_the_mark_back(clock):
     records, _ended = _on(clock)
-    first = records.end_all(ANN)
+    first = records.end_all(ANN, clock.now)
     clock.now -= 5
-    assert records.end_all(ANN) == first
+    records.end_all(ANN, clock.now)
+    assert records.store.get("sign-ins/" + records.who(ANN))["out"] == first
     with pytest.raises(ValidationError):
         records.open(ANN, 1000, clock.now)
 
@@ -333,7 +344,7 @@ def test_two_sign_ins_at_once_both_count(workers):
         began = time.time()
         opened = _at_once(*(lambda w=w: w.open(n, 1000, began)[0] for w in (a, b)))
         assert [a.user(subject) for subject in opened] == [n, n]
-        b.end_all(n)
+        b.end_all(n, began)
         assert [a.user(subject) for subject in opened] == [None, None]
 
 
@@ -341,7 +352,7 @@ def test_a_sign_in_against_a_sign_out_everywhere_does_not_survive_it(workers):
     a, b = workers
     for n in range(40):
         began = time.time() - 0.001
-        subject, _out = _at_once(lambda: a.open(n, 1000, began)[0], lambda: b.end_all(n))
+        subject, _out = _at_once(lambda: a.open(n, 1000, began)[0], lambda: b.end_all(n, began))
         assert subject is None or b.user(subject) is None
 
 
@@ -353,7 +364,7 @@ def test_a_sign_out_everywhere_between_the_read_and_the_write_of_a_sign_in(monke
         def step(record):
             tries.append(record)
             if len(tries) == 1:
-                b.end_all(ANN)
+                b.end_all(ANN, time.time())
             return mutate(record)
 
         return real(key, step, **kw)

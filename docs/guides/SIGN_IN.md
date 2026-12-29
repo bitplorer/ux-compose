@@ -175,8 +175,10 @@ return sign_in(user.id)              # this browser stays signed in
 ```
 
 Without the last line, `return sign_out_everywhere(user.id)` signs this browser out too.
-Save first: a login that is under way with the old password is refused with "Please sign in
-again", and one that begins after the call must meet the new password. An admin can call it
+Save first, and commit: a login that is under way with the old password is refused with "Please sign in
+again", and one that begins after the call must meet the new password. That holds for a login that checks the password and calls `sign_in`
+in one action. If yours asks for a code in a second step, forget the unfinished
+logins of that user when you save the new password. An admin can call it
 for somebody else and stays signed in. A stolen password needs a new password as
 well, or the thief signs in again.
 

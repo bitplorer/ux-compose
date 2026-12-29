@@ -37,6 +37,7 @@ from ux_compose.author import (
     status,
 )
 from ux_compose.attach_notes import AttachNote, attach_notes
+from ux_compose.visitor import current_user, sign_in, sign_out
 
 from ux_motion import scene, fade, rise, slide  # type: ignore
 
@@ -84,6 +85,7 @@ from ux_compose.dom import (  # noqa: E402
     thead,
     tr,
     ul,
+    dialog,
     fieldset,
     legend,
     hr,
@@ -111,6 +113,9 @@ __all__ = [
     "action",
     "bind",
     "control",
+    "current_user",
+    "sign_in",
+    "sign_out",
     "notify",
     "update_with",
     "morph_play",
@@ -174,6 +179,7 @@ __all__ = [
     "tr",
     "th",
     "td",
+    "dialog",
     "fieldset",
     "legend",
     "hr",

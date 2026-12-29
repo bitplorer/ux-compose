@@ -383,9 +383,9 @@ def _login_ctrl(asgi, client, action, **sealed):
 
 def _a_types(app, asgi, inst, secret: str):
     """A types a password and an email. Nothing of the password is kept."""
-    email = _login_ctrl(asgi, _CLIENT_A, "login.set_field", field="email")
-    typed = _post(asgi, email, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
-    assert typed.status_code == 200, typed.text
+    submit = _login_ctrl(asgi, _CLIENT_A, "login.submit")
+    typed = _post(asgi, submit, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
+    assert typed.status_code == 422, typed.text  # nobody can sign in with the plain card
     assert "ada-a@x.test" in typed.text  # A's own repaint keeps A's email
     assert secret not in typed.text
     assert secret not in _stored(app, inst)
@@ -403,8 +403,6 @@ def test_empty_submit_does_not_sign_in_with_another_clients_password():
     submit = _login_ctrl(asgi, _CLIENT_B, "login.submit")
     posted = _post(asgi, submit, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
     assert posted.status_code == 422, posted.text
-    with _as(app, _CLIENT_B):
-        assert not bool(inst.authed)
     assert seen == []
     for html in (posted.text, _get(asgi, _CLIENT_B).text):
         assert "You're in" not in html
@@ -413,40 +411,46 @@ def test_empty_submit_does_not_sign_in_with_another_clients_password():
     assert secret not in _stored(app, inst)
 
 
-def test_set_field_and_set_mode_do_not_sign_b_in():
-    """B types an email and uses the sign-in tab with an empty password after A typed one. B stays out."""
+def test_set_mode_does_not_sign_b_in():
+    """B uses the sign-in tab and an empty password after A typed one. B stays out."""
     secret = "password12"
     app, asgi, inst = _boot(Login, None)
     _a_types(app, asgi, inst, secret)
     seen = _watch_authenticate(inst)
-    for action, sealed in (("login.set_field", {"field": "email"}), ("login.set_mode", {"mode": "login"})):
-        ctrl = _login_ctrl(asgi, _CLIENT_B, action, **sealed)
-        r = _post(asgi, ctrl, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
-        assert r.status_code == 200, r.text
-        assert "ada-a@x.test" not in r.text
+    ctrl = _login_ctrl(asgi, _CLIENT_B, "login.set_mode", mode="login")
+    r = _post(asgi, ctrl, {}, _CLIENT_B)
+    assert r.status_code == 200, r.text
+    assert "ada-a@x.test" not in r.text
     submit = _login_ctrl(asgi, _CLIENT_B, "login.submit")
     posted = _post(asgi, submit, {"email": "bee-b@x.test", "password": "", "name": ""}, _CLIENT_B)
     assert posted.status_code == 422, posted.text
-    with _as(app, _CLIENT_B):
-        assert not bool(inst.authed)
     assert "You're in" not in posted.text
     assert seen == []
     assert secret not in _stored(app, inst)
 
 
+class _Gate(Login):
+    id = "login"
+
+    def authenticate(self, *, email, password, name, signup):
+        return self.Accept(email)
+
+    def greeting(self, user_id):
+        return f"Signed in as {user_id}"
+
+
 def test_successful_login_keeps_no_password():
-    """A signs in. The password is in no repaint and nowhere in state; A's email is A's only."""
+    """A signs in. The password is in no repaint and nowhere in state; A's page is A's only."""
     secret = "password12"
-    app, asgi, inst = _boot(Login, None)
+    app, asgi, inst = _boot(_Gate, None)
     seen = _watch_authenticate(inst)
     submit = _login_ctrl(asgi, _CLIENT_A, "login.submit")
     posted = _post(asgi, submit, {"email": "ada-a@x.test", "password": secret, "name": ""}, _CLIENT_A)
     assert posted.status_code == 200, posted.text
     assert seen == [secret]
-    assert "Signed in as ada-a@x.test" in posted.text
-    with _as(app, _CLIENT_A):
-        assert bool(inst.authed)
-        assert inst.email == "ada-a@x.test"
+    _COOKIES[_CLIENT_A] = posted.headers["set-cookie"].split(";", 1)[0]
+    assert "Signed in as ada-a@x.test" in _get(asgi, _CLIENT_A).text
+    assert secret not in repr(vars(app._channel.state))
     assert "ada-a@x.test" not in _get(asgi, _CLIENT_B).text
     with _as(app, _CLIENT_B):
         assert inst.email == ""

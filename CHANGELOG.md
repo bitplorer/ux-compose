@@ -7,8 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- Dialog, Sheet, ActionSheet, AlertDialog, Command, Confirm and ConfirmModal
+  paint a native `<dialog>`: Escape closes the top one, the page behind is
+  inert, Tab stays inside, and the focus goes back to the opener. The
+  `{id}-scrim` element, `class_scrim`, `class_stage`,
+  `OverlayEdge.scrim_id`, `dismiss_on()` and `focus_attrs()` are gone; the
+  backdrop is a `backdrop:` class of the panel. Confirm and ConfirmModal
+  keep their resting content under the question.
+- `ux_compose.dialog` is the HTML element.
+
 ### Security
 
+- **Breaking:** the kit Login signs a visitor in for the whole app, and out
+  again. Before, it only remembered on the server that this visitor had filled
+  it in: the app did not know the user, and "Sign out" left the visitor's id,
+  buttons and open connections as they were. `Login.authenticate` now refuses
+  everyone until you write it, `Accept` takes the user's id, and `authed`,
+  `set_field` and `Reject(blocked=...)` are gone. Its card works without the script.
 - A page with Caps goes out with `Cache-Control: private, no-store`, so a shared
   cache cannot give one visitor the Caps of another.
 - `App.csrf_guard` puts Channel's cross-site check on a POST route of your own:
@@ -175,6 +192,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `sign_in(user_id)`, `sign_out()` and `current_user()`: who is signed in, for the
+  page, the action, the buttons and the tickets at once. [Guide](docs/guides/SIGN_IN.md)
+  with a users table, password hashing and a limit on wrong passwords.
+- `go(href)` of ux-behavior reaches the browser: an action can return it to load
+  another page.
 - A page takes a component like a tag: `div(Tasks())` shows it with the state of
   the visitor who loads the page (#224). `Tasks().render()` in a page does the same; it
   showed the start values, so a visitor's data looked deleted after a reload. A
@@ -314,11 +336,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `requirements.txt` has the `[serve]` extra, which `serve dev` needs.
 - The install lines in the docs work in PowerShell too, and the first example
   no longer turns the Channel off.
-- Sibling pins. **Breaking** where marked; the rest is in the changelogs of [ux-channel](https://github.com/bitplorer/ux-channel/tree/851f59a/changelog.d) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/81516d8/CHANGELOG.md).
+- Sibling pins. **Breaking** where marked; the rest is in the changelogs of ux-channel ([CHANGELOG.md](https://github.com/bitplorer/ux-channel/blob/851f59a/CHANGELOG.md), newer entries in [changelog.d](https://github.com/bitplorer/ux-channel/tree/851f59a/changelog.d)) and [ux-behavior](https://github.com/bitplorer/ux-behavior/blob/81516d8/CHANGELOG.md).
   - ux-channel @ `851f59a`, now with its `asgi` extra, so form posts to `/action` work. **Breaking:** a `TypeError` in an action is a logged 500 and no longer a `bad_request` (#229); arguments get the type the action asks for (#248); the client never fills a parameter that starts with `_` (#234); a stored value comes back equal or is refused at the write (#249); a session number is no longer refused because of its key's name, so `cart.count = 3` is stored (#226); a Redis URL that cannot be used is an error, and every store uses that one Redis (#246); production needs shared once-Cap and idempotency stores (#133); `ChannelConfig` refuses values without a meaning (#280) and loses settings that did nothing (#276). A page left open longer than its Caps goes on without a reload (#275). Typed text goes out once and in order (#254, #258). **Security:** the rate limit counts per visitor and action (#252), one body limit holds for every POST (#197), one config per registry (#276), a revoked ticket stays refused (#273), one caller cannot use up the idempotency store (#118).
     **Security, breaking:** what an action sends is filtered (`morph_html_policy="strict"`, ux-channel #306): a patch loses `script`, `iframe`, `template` and the like, and `navigate` leaves the site only for a host in `navigate_allowed_hosts`. `channel_settings=` sets both. Every POST route of the Channel refuses a post from another site, in development too (ux-channel #300), and a form post without `X-Channel: 1` needs an allowed Origin (ux-channel #310). **Breaking:** a push is painted as for nobody, so `ctx.principal` is `None` in it, and `render` runs in a thread after an `async def` action (ux-channel #298).
     **Security, breaking:** production refuses a secret that can be guessed, such as 32 equal letters (ux-channel #355), and `UX_CHANNEL_ENV` decides over `DEBUG` when it is set (ux-channel #361, ux-behavior #42); `serve dev` stays development. A second submit during the first one is sent, and typed text stays (ux-channel #346).
-    **Breaking:** `set_attr` with `False` removes the attribute, and on `aria-*`, `translate`, `autocomplete` and the like a boolean writes its word (ux-channel #311, #378); `/batch` takes its list only as `intents` (ux-channel #314); `ops` that are not a list are refused (ux-channel #357); a page read by an agent counts in its call budget (ux-channel #352). **Security:** a WebSocket message has the limits of an HTTP body (ux-channel #326), and the trace and the recorder keep no Caps (ux-channel #325).
+    **Breaking:** `set_attr` with `False` removes the attribute, and on `aria-*`, `translate`, `autocomplete` and the like a boolean writes its word (ux-channel #311, #378); `/batch` takes its list only as `intents` (ux-channel #314); `ops` that are not a list are refused (ux-channel #357); a page read by an agent counts in its call budget (ux-channel #352). A cancelled request ends at once and its action is finished on its own (ux-channel #345), so FastAPI can close a database session from a dependency while a sync action still uses it: open the session inside the action. A `ContextVar` set in an action no longer reaches the caller of `async_dispatch`. **Security:** a WebSocket message has the limits of an HTTP body (ux-channel #326), and the trace and the recorder keep no Caps (ux-channel #325).
     A refused value no longer uses up a Cap that works one time (ux-channel #367). Live updates go on after a lost connection (ux-channel #354). Field errors mark the form that was sent (ux-channel #364). For your own components: `<dialog open data-channel-modal>`, `data-channel-popover` and `data-channel-reveal` for a password (ux-channel #356, #363).
   - ux-behavior @ `81516d8`. **Breaking:** a field and an action of one component cannot share a name (#34); outside dev `attach()` uses the production settings (#36). `attach()` takes Channel settings such as the rate limit (#40), mounts at the path it is given (#28), and counts a start value set on the instance for session fields (#29). A page GET reads a fresh copy of a RefState seed (#26). `@action(once=True)`: each Cap for the action works one time (#41). **Breaking:** `dispatch()` raises `ValidationError` for arguments that do not fit, and an action can raise it with a message and fields; the visitor gets a failed Result with both, no morph to an `…-error` id that no page had (#43). **Breaking:** `RefState(shared=True)` lives in the Channel's state store, so every worker and `serve dev`'s page show one value and a restart keeps it; it takes text, numbers, lists and dicts, and a change in place is lost (#44). **Security:** a Cap must name its action (#32).
   - ux-dom @ `334ed98` (#142: UTF-8 sources, `system()` removed). **Breaking:** `True` and `False` write the word on `aria-*`, `data-*`, `draggable`, `translate`, `autocomplete` and the like: `aria_expanded=False` renders `aria-expanded="false"`. Pass `None` to leave one out (#147, #149). New `dialog` tag (#151). **Security:** `str()` of a parsed tree escapes its text and values (#144).

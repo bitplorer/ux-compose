@@ -1,17 +1,18 @@
-"""Shared overlay edge — ids, edge, swipe-on-dismiss, open plan.
+"""Shared overlay edge: ids, edge, swipe-on-dismiss, open plan.
 
-Dialog / Sheet / ActionSheet / AlertDialog take ids, dismiss
-grammar, and open plan from this primitive. Markup and Tailwind stay on
-the widget. The defect this exists to stop is copy-pasted scrim/panel/
-dismiss ids plus a root swipe token that swallows row clicks.
+Dialog / Sheet / ActionSheet / AlertDialog take ids, dismiss grammar, and the
+open plan from this primitive. Markup and Tailwind stay on the widget. The
+defect this exists to stop is copy-pasted panel/dismiss ids plus a root swipe
+token that swallows row clicks.
 
 Command is a different family (popover-like). It does not import this
 module.
 
-MorphState: none (ids + grammar only). Caps: none. Keyboard: Escape is
-appended on ``dismiss_on()`` (public close). Focus: callers set
-``tabindex="-1"`` on the panel and autofocus the first control; trap/
-restore is Channel when live. ``aria-modal`` lives on the widget.
+The panel is a ``<dialog open>`` with ``modal_attrs()``. Channel makes it a
+modal one: Escape, Tab, the page behind and the focus are the browser's work,
+and when the visitor closes it, Channel clicks the dismiss control once.
+Without the script it is still open and can be read. Focus goes back to the
+opener by its id, so give every opener one.
 
 Isolation Law: this module never imports ux_channel or CEK.
 """
@@ -71,10 +72,6 @@ class OverlayEdge:
     edge: str = "center"
 
     @property
-    def scrim_id(self) -> str:
-        return f"{self.root_id}-scrim"
-
-    @property
     def panel_id(self) -> str:
         return f"{self.root_id}-panel"
 
@@ -90,26 +87,20 @@ class OverlayEdge:
         """
         return EDGE_SWIPE.get(self.edge, "click swipe.down")
 
-    def dismiss_on(self) -> str:
-        """Dismiss grammar plus Escape. Close is Morph, never a Cap spend."""
-        return f"{self.swipe_on_dismiss()} keydown.escape"
-
     def swipe_on_handle(self) -> str:
         """Handle grammar. Bottom sheets add vertical so row clicks survive."""
         return HANDLE_SWIPE.get(self.edge, self.swipe_on_dismiss())
 
-    def open_plan(self, *, fade_ms: int = 120, enter_ms: int = 180) -> Any:
+    def open_plan(self, *, enter_ms: int = 180) -> Any:
         """Motion enter plan, or None when ux-motion is absent."""
         try:
-            from ux_motion import scene, fade, rise, slide  # type: ignore
+            from ux_motion import scene, rise, slide  # type: ignore
         except Exception:
             return None
-        if scene is None or fade is None:
+        if scene is None:
             return None
         try:
-            plan = scene(f"{self.root_id}-open").enter(
-                f"#{self.scrim_id}", fade.enter(ms=fade_ms)
-            )
+            plan = scene(f"{self.root_id}-open")
             if self.edge == "center" and rise is not None:
                 return plan.enter(f"#{self.panel_id}", rise.enter(ms=enter_ms))
             if slide is not None:
@@ -127,10 +118,10 @@ class OverlayEdge:
         except Exception:
             return None
 
-
-    def focus_attrs(self) -> dict[str, str]:
-        """Panel attrs: tabindex so Channel can restore focus into the overlay."""
-        return {"tabindex": "-1"}
+    def modal_attrs(self, *, backdrop_closes: bool = True) -> dict[str, Any]:
+        """Attrs of the ``<dialog>``. A question that must be answered keeps the backdrop shut."""
+        attrs = {"open": True, "id": self.panel_id, "data_channel_modal": self.dismiss_id}
+        return {**attrs, "closedby": "any"} if backdrop_closes else attrs
 
 
 def overlay(root_id: str, *, kind: Optional[str] = None, edge: Optional[str] = None) -> OverlayEdge:

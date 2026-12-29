@@ -7,10 +7,9 @@ Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``, ``query``, ``dirty`` (per visitor). Caps: ``auth.logout``
 on ``sign_out``. Other ``run`` keys are open mint.
-A11y: ``role=dialog`` ``aria-modal`` labelledby; search ``role=combobox``.
-Not OverlayEdge (popover family). Escape / scrim: local ``{id}-scrim`` /
-``{id}-panel`` / ``{id}-dismiss`` plus ``click keydown.escape``. Focus:
-panel tabindex + input autofocus.
+A11y: a modal ``<dialog>``, labelledby; search ``role=combobox`` with
+autofocus. Escape and the backdrop run ``close``. Not OverlayEdge (popover
+family): ``{id}-panel`` / ``{id}-dismiss`` are local.
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ from ux_compose import (
     notify,
     update_with,
     button,
-    div,
+    dialog,
     post_form,
     h2,
     input_,
@@ -68,10 +67,10 @@ class Command(Component):
         "px-4 py-3 text-sm text-stone-900 outline-none focus:border-stone-400 "
         "focus:bg-white focus:ring-2 focus:ring-stone-900/10"
     )
-    class_scrim = "fixed inset-0 z-40 cursor-pointer border-0 bg-stone-900/40"
     class_panel = (
-        "fixed left-1/2 top-[16%] z-50 flex w-[min(32rem,calc(100vw-2rem))] "
-        "-translate-x-1/2 flex-col gap-3 rounded-3xl bg-white px-5 py-5 shadow-xl"
+        "fixed inset-x-0 bottom-auto top-[16%] z-50 mx-auto my-0 w-[min(32rem,calc(100vw-2rem))] "
+        "flex-col gap-3 rounded-3xl border-0 bg-white px-5 py-5 text-stone-900 shadow-xl "
+        "open:flex backdrop:bg-stone-900/40"
     )
     class_form = "flex flex-col gap-2"
     class_list = "m-0 flex max-h-64 list-none flex-col overflow-auto p-0"
@@ -124,6 +123,7 @@ class Command(Component):
             button(
                 "Open palette",
                 type="button",
+                id=f"{self.id}-open",
                 className=self.class_btn_primary,
                 **bind(self.open_pal),
             ),
@@ -138,7 +138,6 @@ class Command(Component):
             hits = self._hits()
             list_id = f"{self.id}-list"
             title_id = f"{self.id}-title"
-            scrim_id = f"{self.id}-scrim"
             panel_id = f"{self.id}-panel"
             dismiss_id = f"{self.id}-dismiss"
             rows = []
@@ -168,16 +167,7 @@ class Command(Component):
                 )
             )
             kids.extend([
-                button(
-                    span("Close", className=self.class_sr),
-                    type="button",
-                    id=scrim_id,
-                    className=self.class_scrim,
-                    aria_label="Close",
-                    data_channel_on="click keydown.escape",
-                    **bind(self.close),
-                ),
-                div(
+                dialog(
                     span("Jump", className=self.class_kicker),
                     h2("Command palette", id=title_id, className=self.class_title),
                     post_form(
@@ -212,15 +202,14 @@ class Command(Component):
                         type="button",
                         id=dismiss_id,
                         className=self.class_btn_ghost,
-                        data_channel_on="click keydown.escape",
                         **bind(self.close),
                     ),
                     id=panel_id,
                     className=self.class_panel,
-                    role="dialog",
-                    aria_modal="true",
+                    open=True,
+                    closedby="any",
+                    data_channel_modal=dismiss_id,
                     aria_labelledby=title_id,
-                    tabindex="-1",
                 ),
             ])
         return wrap_in_card(self,

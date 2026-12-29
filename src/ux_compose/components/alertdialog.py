@@ -6,11 +6,11 @@ Instance attrs win over class consts.
 Style: edit the ``class_*`` Tailwind strings. No companion CSS.
 
 MorphState: ``open``. RefState: ``title``, ``body``. Caps: ``items.delete``
-on ``confirm``. A11y (APG Alert Dialog): ``role=alertdialog`` ``aria-modal``
-labelledby + describedby. OverlayEdge owns panel ids + open plan. Escape
-and scrim do **not** dismiss an interrupting alert — Keep it / Delete are
-the explicit choices. Not a second Host — Dialog's sibling with a louder
-role.
+on ``confirm``. A11y (APG Alert Dialog): a modal ``<dialog>`` with
+``role=alertdialog``, labelledby + describedby. OverlayEdge owns panel ids +
+open plan. Escape means Keep it, never Delete. The backdrop does **not**
+close an interrupting alert. Not a second Host: Dialog's sibling with a
+louder role.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from ux_compose import (
     notify,
     update_with,
     button,
+    dialog,
     div,
     h2,
     p,
@@ -55,11 +56,10 @@ class AlertDialog(Component):
         "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full "
         "border-0 bg-rose-800 px-5 text-sm font-medium text-rose-50 hover:bg-rose-700"
     )
-    class_scrim = "fixed inset-0 z-40 bg-stone-900/40"
-    class_stage = "pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4"
     class_panel = (
-        "pointer-events-auto flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 "
-        "rounded-3xl bg-white px-7 py-6 shadow-xl"
+        "fixed inset-0 z-50 m-auto h-fit w-[min(28rem,calc(100vw-2rem))] flex-col gap-3 "
+        "rounded-3xl border-0 bg-white px-7 py-6 text-stone-900 shadow-xl "
+        "open:flex backdrop:bg-stone-900/40"
     )
     class_actions = "mt-3 flex justify-end gap-2"
 
@@ -80,7 +80,7 @@ class AlertDialog(Component):
                 span("Interrupt", className=self.class_kicker),
                 h2("Alert dialog", className=self.class_title),
                 p("Asking is public. Confirming spends a Cap.", className=self.class_lede),
-                button("Delete the board…", type="button", className=self.class_btn_danger, **bind(self.ask)),
+                button("Delete the board…", type="button", id=f"{self.id}-open", className=self.class_btn_danger, **bind(self.ask)),
             ]
             if getattr(self, "shell", True)
             else []
@@ -90,36 +90,26 @@ class AlertDialog(Component):
             title_id = f"{self.id}-title"
             desc_id = f"{self.id}-desc"
             kids.extend([
-                div(
-                    id=ch.scrim_id,
-                    className=self.class_scrim,
-                    aria_hidden="true",
-                ),
-                div(
+                dialog(
+                    h2(str(self.title or "Confirm"), id=title_id, className=self.class_title),
+                    p(str(self.body or ""), id=desc_id, className=self.class_lede),
                     div(
-                        h2(str(self.title or "Confirm"), id=title_id, className=self.class_title),
-                        p(str(self.body or ""), id=desc_id, className=self.class_lede),
-                        div(
-                            button(
-                                "Keep it",
-                                type="button",
-                                id=ch.dismiss_id,
-                                className=self.class_btn_ghost,
-                                autofocus=True,
-                                **bind(self.cancel),
-                            ),
-                            button("Delete", type="button", className=self.class_btn_danger, **bind(self.confirm)),
-                            className=self.class_actions,
+                        button(
+                            "Keep it",
+                            type="button",
+                            id=ch.dismiss_id,
+                            className=self.class_btn_ghost,
+                            autofocus=True,
+                            **bind(self.cancel),
                         ),
-                        id=ch.panel_id,
-                        className=self.class_panel,
-                        role="alertdialog",
-                        aria_modal="true",
-                        aria_labelledby=title_id,
-                        aria_describedby=desc_id,
-                        **ch.focus_attrs(),
+                        button("Delete", type="button", className=self.class_btn_danger, **bind(self.confirm)),
+                        className=self.class_actions,
                     ),
-                    className=self.class_stage,
+                    className=self.class_panel,
+                    role="alertdialog",
+                    aria_labelledby=title_id,
+                    aria_describedby=desc_id,
+                    **ch.modal_attrs(backdrop_closes=False),
                 ),
             ])
         return wrap_in_card(self,

@@ -58,6 +58,7 @@ Full cookbook: [guides/SNIPPETS.md](guides/SNIPPETS.md) · product path: [guides
 | **Ownership / boundaries** | [OWNERSHIP.md](OWNERSHIP.md) · [ARCHITECTURE.md](ARCHITECTURE.md) |
 | **CLI surface** | [guides/CLI.md](guides/CLI.md) |
 | **Serve / HMR** | [guides/serve-hmr-tunnel.md](guides/serve-hmr-tunnel.md) · [internals/hmr.md](internals/hmr.md) |
+| **Sign visitors in** | [guides/SIGN_IN.md](guides/SIGN_IN.md) |
 | **Pick-and-use UI** | [guides/UI.md](guides/UI.md) |
 | **DX / tests** | [guides/DX.md](guides/DX.md) · [guides/TESTING.md](guides/TESTING.md) |
 | **Maintainer / agent** | [../AGENTS.md](../AGENTS.md) · [reference/host.md](reference/host.md) · [../CONTRIBUTING.md](../CONTRIBUTING.md) |
@@ -90,6 +91,7 @@ Maintainer:   OWNERSHIP · ARCHITECTURE · internals/hmr · adr/0004 · adr/0005
 | [guides/PATH.md](guides/PATH.md) | End-to-end product path |
 | [guides/HOST.md](guides/HOST.md) | HTML / JSON / stream recipes |
 | [guides/TAILWIND.md](guides/TAILWIND.md) | Production Tailwind |
+| [guides/SIGN_IN.md](guides/SIGN_IN.md) | Sign visitors in and out |
 | [guides/UI.md](guides/UI.md) | Pick-and-use Components |
 | [guides/SNIPPETS.md](guides/SNIPPETS.md) | Copy-paste App / Cart / levels |
 | [guides/README.md](guides/README.md) | How-to slot |

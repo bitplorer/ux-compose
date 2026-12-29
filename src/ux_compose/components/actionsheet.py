@@ -6,11 +6,11 @@ renders only the interactive unit, no demo kicker/title/lede card).
 Instance attrs win over class consts.
 
 Swipe lives on the handle and Cancel, not the root. OverlayEdge owns
-scrim/panel/dismiss ids, handle grammar, and the open plan.
+panel/dismiss ids, handle grammar, and the open plan.
 
 MorphState: ``open``, ``dirty``, ``picked`` (per visitor). Caps: ``orders.archive``
-on archive row. A11y: ``role=dialog`` ``aria-modal`` labelledby. First
-action autofocuses on open. Escape on scrim/Cancel via ``dismiss_on()``.
+on archive row. A11y: a modal ``<dialog>``, labelledby. First action
+autofocuses on open. Escape and the backdrop run ``close``.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from ux_compose import (
     notify,
     update_with,
     button,
+    dialog,
     div,
     h2,
     p,
@@ -60,10 +61,10 @@ class ActionSheet(Component):
         "inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-2xl "
         "border-0 bg-rose-700 px-5 py-3 text-sm font-medium text-white hover:bg-rose-800"
     )
-    class_scrim = "fixed inset-0 z-40 cursor-pointer border-0 bg-stone-900/40"
     class_panel = (
-        "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(28rem,80dvh)] touch-pan-x select-none "
-        "flex-col gap-2 rounded-t-3xl border border-stone-200 bg-white px-5 pb-7 pt-1 shadow-xl"
+        "fixed inset-x-0 bottom-0 top-auto z-50 m-0 max-h-[min(28rem,80dvh)] w-full max-w-none "
+        "touch-pan-x select-none flex-col gap-2 rounded-t-3xl border border-stone-200 bg-white "
+        "px-5 pb-7 pt-1 text-stone-900 shadow-xl open:flex backdrop:bg-stone-900/40"
     )
     class_handle_hit = (
         "mx-auto flex min-h-11 w-full cursor-grab items-center justify-center "
@@ -112,16 +113,7 @@ class ActionSheet(Component):
                     )
                 )
             layer = [
-                button(
-                    span("Close", className=self.class_sr),
-                    type="button",
-                    id=ch.scrim_id,
-                    className=self.class_scrim,
-                    aria_label="Close",
-                    data_channel_on=ch.dismiss_on(),
-                    **bind(self.close),
-                ),
-                div(
+                dialog(
                     button(
                         span("Dismiss", className=self.class_sr),
                         div("", className=self.class_handle),
@@ -140,20 +132,17 @@ class ActionSheet(Component):
                         type="button",
                         id=f"{self.id}-cancel",
                         className=self.class_btn_ghost + " mt-1 text-stone-500",
-                        data_channel_on=ch.dismiss_on(),
+                        data_channel_on=ch.swipe_on_dismiss(),
                         **bind(self.close),
                     ),
-                    id=ch.panel_id,
                     className=self.class_panel,
-                    role="dialog",
-                    aria_modal="true",
                     aria_labelledby=f"{self.id}-title",
-                    **ch.focus_attrs(),
+                    **ch.modal_attrs(),
                 ),
             ]
         return wrap_in_card(self,
             p(f"Last pick · {picked}" if picked else "Nothing picked yet.", className=self.class_choice),
-            button("Open actions", type="button", className=self.class_btn_primary, **bind(self.open_sheet)),
+            button("Open actions", type="button", id=f"{self.id}-open", className=self.class_btn_primary, **bind(self.open_sheet)),
             *layer,
             id=self.id,
             className=self.class_card,

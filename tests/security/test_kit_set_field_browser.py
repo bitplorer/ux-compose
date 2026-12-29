@@ -61,7 +61,6 @@ STORED = [
     (FilterBar, None, "filterbar.set_field", {}, {"q": "zzquery"}),
     (KitFormLayout, None, "formlayout.set_field", {"field": "email"}, {"email": "zz@x.test"}),
     (KitFormLayout, None, "formlayout.submit", {}, {"name": "Zzada", "email": "zz@x.test", "note": "zznote"}),
-    (Login, None, "login.set_field", {"field": "email"}, {"email": "zz@x.test"}),
     (Newsletter, None, "newsletter.set_field", {}, {"email": "zz@x.test"}),
     (SearchBar, None, "searchbar.set_field", {}, {"q": "zzquery"}),
     (TagsInput, None, "tagsinput.set_field", {}, {"tag": "zzdraft"}),
@@ -94,14 +93,14 @@ def test_formlayout_with_own_fields_is_refused_loudly(action, sealed):
 @pytest.mark.parametrize(
     "component,action,sealed,typed,secret",
     [
-        (Login, "login.set_field", {"field": "email"}, {"email": "zz@x.test", "password": "zz-pw-5150"}, "zz-pw-5150"),
+        (Login, "login.submit", {}, {"email": "zz@x.test", "password": "zz-pw-5150"}, "zz-pw-5150"),
         (Otp, "otp.verify", {}, {"code": "918273"}, "918273"),
     ],
     ids=["login-email", "otp-code"],
 )
 def test_typed_secret_is_discarded(component, action, sealed, typed, secret, tmp_path):
     """The password and the code reach the action and are kept nowhere."""
-    app, asgi, inst, cookie, response = _typed(component, None, action, sealed, typed)
+    app, asgi, inst, cookie, response = _typed(component, None, action, sealed, typed, ok=component is not Login)
     assert not visitor_flow.sightings(response.text, secret)
     with visitor_flow.reading(app, cookie):
         assert secret not in repr(inst.__dict__)

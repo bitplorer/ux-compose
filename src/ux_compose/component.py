@@ -151,6 +151,10 @@ class Component(_BehaviorComponent):
         yield self.__render__(pretty=pretty)
 
 
+# An input of a component that is shown. A component in it paints with the state of each visitor.
+type Content = str | _dom_tag | Component
+
+
 _P = inspect.Parameter
 _REQUIRED_KINDS = (_P.POSITIONAL_OR_KEYWORD, _P.KEYWORD_ONLY)
 
@@ -362,4 +366,4 @@ def _mro_collision_msg(cls: type, base: type) -> str:
     )
 
 
-__all__ = ["Component", "MorphState", "RefState", "ValidationError", "action"]
+__all__ = ["Component", "Content", "MorphState", "RefState", "ValidationError", "action"]

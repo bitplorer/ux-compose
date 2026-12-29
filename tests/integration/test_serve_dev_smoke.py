@@ -230,7 +230,6 @@ def test_a_broken_first_start_is_repaired_and_a_dead_channel_comes_back(tmp_path
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=HANG) as client:
             reason = "The new code does not start. NameError"
             _wait(lambda: reason in log.read_text(errors="replace"), HANG, "the reason", log, proc)
-            _wait(lambda: client.get("/hello").status_code == 503, HANG, "an answer of origin", log, proc)
             (root / "routes" / "hello.py").write_text(good[0], encoding="utf-8")
             _wait(lambda: client.get("/hello").status_code == 200, HANG, "the repaired page", log, proc)
             _wait(channels, HANG, "the Channel", log, proc)

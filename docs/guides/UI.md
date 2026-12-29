@@ -79,7 +79,8 @@ app.add(Tasks)
   div(work, button("Clear", **bind(work.clear)))
   ```
 
-  One object serves all visitors, so give it nothing that belongs to one of them. An id has letters, digits and `_`.
+  One object serves all visitors, so give it nothing that belongs to one of them. Take the same name for the
+  object and the id: an id with `-` is refused, since the name of an action allows none.
 - **A component without state and actions** needs none of this. Use it as often
   as you like, with arguments: `Badge("new")`.
 - **Outside a page and an action**, in a script or a test, `Tasks()` shows its

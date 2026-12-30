@@ -106,6 +106,7 @@ def bind(action_obj, **kwargs):
     _require_control_arg_names(kwargs)
     if isinstance(action_obj, str):
         return _action_attrs(action_obj, kwargs)
+    _require_added(getattr(action_obj, "__self__", None))
     attrs = _behavior_bind(action_obj, **kwargs)
     verb = attrs.get("data-ux-action") or attrs.get("data-channel-action")
     if verb:
@@ -118,6 +119,14 @@ def bind(action_obj, **kwargs):
         out.setdefault("data-channel-action", str(verb))
         return out
     return attrs
+
+
+def _require_added(owner: Any) -> None:
+    """In a page or an action: a button of a component that the app does not have would be dead."""
+    from ux_compose.component import Component, _app, _registered
+
+    if isinstance(owner, Component) and _app.get() is not None:
+        _registered(owner)
 
 
 def _action_attrs(verb: str, args: dict) -> dict:

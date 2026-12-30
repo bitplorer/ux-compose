@@ -65,16 +65,43 @@ app.add(Tasks)
 
 - **An action of `Tasks`** paints only `Tasks` again. An action of `Desk` paints
   both, each as it is now.
-- **Two of the same kind** need two ids, since each id has its own state:
-  `class Work(Tasks): id = "work"`.
-- **Arguments** belong to that line too, as every update needs them:
-  `app.add(Tabs(items=[...]))`, and `Tabs()` in the page.
+- **Two of the same kind, or one with arguments:** make the object once, in a file of its own, and use that object
+  everywhere. Each id has its own state:
+
+  ```python
+  # components/work.py
+  work = Tasks(id="work")
+
+  # app.py, after build()
+  app.add(work)
+
+  # in the page
+  div(work, button("Clear", **bind(work.clear)))
+  ```
+
+  One object serves all visitors, so give it nothing that belongs to one of them. Take the same name for the
+  object and the id: an id with `-` is refused, since the name of an action allows none.
 - **A component without state and actions** needs none of this. Use it as often
   as you like, with arguments: `Badge("new")`.
 - **Outside a page and an action**, in a script or a test, `Tasks()` shows its
   start values. `app.behavior.get("tasks")` is the one that the app uses.
 
 A page that would get one of these wrong raises, and the error names the line to write.
+
+A component of your own takes its inputs in `__init__`, with a default for each, and passes the id on. `Content` is the type
+of what is shown: a text, a tag or a component.
+
+```python
+from ux_compose import Component, Content, div, h2
+
+class Note(Component):
+    def __init__(self, title: Content = "Title", *, id: str = "") -> None:
+        super().__init__(id=id)
+        self.title = title
+
+    def render(self):
+        return div(h2(self.title), id=self.id)
+```
 
 ## A component inside a dialog
 

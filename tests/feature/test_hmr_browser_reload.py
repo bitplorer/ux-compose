@@ -299,6 +299,47 @@ def test_a_save_keeps_what_is_typed_but_not_sent(serve_dev, browser):
     ) == json.dumps(["typed item", "typed note", "typed pw", True, False, True, "M", "S,L", "M"], separators=(",", ":"))
 
 
+def test_saves_with_an_error_and_then_a_good_one_paint_once(serve_dev, browser):
+    """The worker starts, and its page answers 500 until the code is right again."""
+    root, port = serve_dev
+    hello = root / "routes" / "hello.py"
+    good = hello.read_text(encoding="utf-8").replace("import div,", "import raw, div,", 1)
+    good = good.replace('button("+1"', 'raw("<input name=item>"), button("+1 form"', 1)
+
+    browser.open(f"http://127.0.0.1:{port}/hello")
+    hello.write_text(good, encoding="utf-8")
+    browser.until("document.body.innerText.includes('+1 form')")
+    browser.evaluate("""
+        const item = document.querySelector("[name=item]");
+        item.value = "typed";
+        item.dispatchEvent(new Event("input", {bubbles: true}));
+        window.paints = 0;
+        const paint = uxChannel.applyResult;
+        uxChannel.applyResult = (...a) => { paints++; return paint.apply(uxChannel, a); };
+        window.failed = 0;
+        const get = window.fetch;
+        window.fetch = async (...a) => {
+            const answer = await get(...a);
+            if (a[0] === location.href && answer.status === 500) failed++;
+            return answer;
+        };
+        0""")
+    browser.navigations = 0
+
+    for n in range(3):
+        browser.evaluate("openSockets = []; failed = 0; 0")
+        broken = re.sub(r"( +)def render\(.*\n", lambda m: f"{m[0]}{m[1]}    raise ValueError({n})\n", good, count=1)
+        hello.write_text(broken, encoding="utf-8")
+        browser.until("openSockets.includes('/__uxcompose/hmr') && failed > 2")
+
+    hello.write_text(good.replace("+1 form", "+1 right"), encoding="utf-8")
+    browser.until("document.body.innerText.includes('+1 right')")
+    time.sleep(1)  # for one more paint, which must not come
+    assert browser.evaluate("paints") == 1
+    assert browser.navigations == 0
+    assert browser.evaluate("document.querySelector('[name=item]').value") == "typed"
+
+
 def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):
     root, port = serve_dev
     browser.open(f"http://127.0.0.1:{port}/hello")

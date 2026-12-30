@@ -6,7 +6,7 @@ Two clocks in this module, both on:
                    new worker, cold import, new page class
 
   browser HMR      WebSocket at ``/__uxcompose/hmr``
-                   reconnect after worker death → health → morph page units
+                   reconnect after worker death → morph page units
                    location.reload() only if morph fails
                    bar if the ui worker stays down; keep polling
                    ``/__uxcompose/note`` (origin): old code still runs,
@@ -182,25 +182,32 @@ CLIENT_JS = r"""
 
   // One request: a worker that goes away again is asked again. To load the page anew would lose
   // what is typed in it.
+  var asking = null;
   function softReload() {
-    var type = "";
-    fetch(location.href, { cache: "no-store", credentials: "same-origin" })
+    asking = new AbortController();
+    askForPage(asking.signal);
+  }
+
+  function askForPage(signal) {
+    if (signal.aborted) return;
+    fetch(location.href, { cache: "no-store", credentials: "same-origin", signal: signal })
       .then(function (r) {
         if (!r.ok) throw new Error("hmr-http");
-        type = r.headers.get("content-type") || "";
-        return r.text();
+        // Another type is not read: it can be a stream without an end.
+        return (r.headers.get("content-type") || "").indexOf("text/html") === -1 ? null : r.text();
       })
       .then(function (html) {
+        if (signal.aborted) return;
         workerBack();
         var snap = snapshotUi();
         Promise.resolve()
           .then(function () {
-            if (type.indexOf("text/html") === -1) throw new Error("hmr-type");
+            if (html === null) throw new Error("hmr-type");
             return morphLive(html);
           })
           .then(function () { restoreUi(snap); })
           .catch(hardReload);
-      }, function () { setTimeout(softReload, 100); });
+      }, function () { setTimeout(function () { askForPage(signal); }, 100); });
   }
 
   var current;
@@ -217,6 +224,7 @@ CLIENT_JS = r"""
     };
     ws.onclose = function (ev) {
       if (ev.code === 1000) return;
+      if (asking) asking.abort();  // a page with an error is asked for long; the next worker starts anew
       workerAway();
       setTimeout(function () { connect(true); }, 400);
     };

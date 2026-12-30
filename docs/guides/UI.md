@@ -138,8 +138,7 @@ Sheet, Popover, HoverCard and Card have no `body` yet. There, write a class with
 - **Use a component in one panel only.** For a second panel give it a class and an
   id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
   open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns
-  about it when it can read it in the source: not a component from a variable or from
-  a function of another file.
+  about it when the source shows it, and stays silent in doubt.
 - **The panel keeps only its closing button.** What else can be done belongs to
   the content: no "Delete", no "Done".
 - **A refused form** leaves the panel open and shows its messages.

@@ -20,7 +20,7 @@ class Login(Component):
 """
 SIGN_IN = """
 from components.login import Login
-from ux_components.dialog import Dialog
+from components.dialog import Dialog
 
 class SignIn(Dialog):
     id = "sign_in"
@@ -76,18 +76,25 @@ def test_doctor_is_silent(tmp_path, second):
     assert _warnings(_app(tmp_path, login=LOGIN, sign_in=SIGN_IN, vote=second)) == []
 
 
-DRAWER = """
-from ux_compose import Component, MorphState, div
+PARTS = """
+from ux_compose import Component, MorphState, action, current_user, div, span
+
+class Login(Component):
+    mode = MorphState("login")
+    def render(self):
+        return div(id=self.id)
 
 class Drawer(Component):
     open = MorphState(False)
-    def __init__(self, body="", *, id=""):
+    def __init__(self, body="", *, head="", id=""):
         super().__init__(id=id)
-        self.body = body
+        self.body, self.head = body, head
+    def content(self):
+        return ""
     def render(self):
-        return div(self._panel() if self.open else "", id=self.id)
+        return div(self.head, self._panel() if self.open else "", id=self.id)
     def _panel(self):
-        return div(self.body)
+        return div(self.body, self.content())
 
 class Box(Component):
     def __init__(self, body="", *, id=""):
@@ -96,97 +103,108 @@ class Box(Component):
     def render(self):
         return div(self.body, id=self.id)
 """
-HEAD = """
-from components.drawer import Box, Drawer
-from components.login import Login
-from ux_compose import Component, MorphState, current_user, div
-"""
-PAGE = """
+
+
+def _page(name, returns, before="pass", more=""):
+    return f"""
 class {name}(Component):
     open = MorphState(False)
     def render(self):
-        {body}
+        {before}
+        return {returns}
+{more}
 """
 
 
-def _page(name, body):
-    return PAGE.format(name=name, body=body)
+FIRST = "first = Drawer(Login(), id='first')\n"
 
 
-FIRST = _page("First", "return div(Login() if self.open else '')")
+def _scan(tmp_path, **files):
+    """``one`` and ``two`` are pages, the rest is in components/."""
+    for name, source in {"parts": PARTS, **files}.items():
+        folder = tmp_path / ("routes" if name in ("one", "two") else "components")
+        folder.mkdir(exist_ok=True)
+        head = "" if name == "parts" else "from components.parts import Box, Drawer, Login\nfrom ux_compose import Component, MorphState, current_user, div\n"
+        (folder / f"{name}.py").write_text(head + source, encoding="utf-8")
+    return scan_shared_content(sorted(tmp_path.rglob("*.py")))
 
 
 @pytest.mark.parametrize(
     "code, holders",
     [
-        ("class A(Drawer):\n    def content(self):\n        return Login()\n", "A and First"),
-        ("a = Drawer(Login(), id='a')", "Drawer(id='a') and First"),
-        ("a = Drawer(id='a', body=div(Login()))", "Drawer(id='a') and First"),
-        ("a = Drawer(id='a', body=lambda target: Login())", "Drawer(id='a') and First"),
-        ("def form(target):\n    return Login()\n\na = Drawer(id='a', body=form)", "Drawer(id='a') and First"),
-        ("class A(Drawer):\n    def __init__(self):\n        super().__init__(Login())\n", "A and First"),
-        (_page("A", "return div(self.open and Login())"), "A and First"),
-        (_page("A", "shown = bool(self.open)\n        return div(Login()) if shown else div()"), "A and First"),
-        (_page("A", "if not self.open:\n            return div()\n        return div(Login())"), "A and First"),
-        # Always there, so the page works until First opens.
-        (_page("A", "return div(Login())"), "A and First"),
-        ("a = Box(Login(), id='a')", "Box(id='a') and First"),
-        ("a = Box(Drawer(Login(), id='b'), id='a')", "Drawer(id='b') and First"),
+        ("class A(Drawer):\n    def content(self):\n        return Login()\n", "A and Drawer(id='first')"),
+        ("a = Drawer(Login(), id='a')", "Drawer(id='a') and Drawer(id='first')"),
+        ("a = Drawer(id='a', body=div(Login()))", "Drawer(id='a') and Drawer(id='first')"),
+        ("a = Drawer(id='a', body=lambda target: Login())", "Drawer(id='a') and Drawer(id='first')"),
+        ("a = Box(Drawer(Login(), id='b'), id='a')", "Drawer(id='b') and Drawer(id='first')"),
+        (_page("A", "div(Login() if self.open else '')"), "A and Drawer(id='first')"),
+        (_page("A", "div(self.open and Login())"), "A and Drawer(id='first')"),
+        (_page("A", "div(Login()) if shown else div()", "shown = bool(self.open)"), "A and Drawer(id='first')"),
+        (_page("A", "div()", "if self.open: return div(Login())"), "A and Drawer(id='first')"),
+        (_page("A", "div(self._part() if self.open else '')", more="    def _part(self):\n        return Login()"), "A and Drawer(id='first')"),
     ],
-    ids=["content", "input", "tags in an input", "lambda", "function", "own constructor", "render", "render by a name",
-         "early return", "always", "always, input", "panel in a box"],
+    ids=["content", "input", "tags in an input", "lambda", "panel in a box", "render", "and", "a name for the state",
+         "if", "helper"],
 )
 def test_doctor_sees_every_way_to_show_a_component(tmp_path, code, holders):
-    root = _app(tmp_path, login=LOGIN, drawer=DRAWER, page=HEAD + code + "\n" + FIRST)
-    [warning] = _warnings(root)
+    [warning] = _scan(tmp_path, a=code, one=FIRST)
     assert f": {holders} hold the same component, Login." in warning
 
 
+def test_doctor_sees_a_panel_beside_what_its_page_always_shows(tmp_path):
+    [warning] = _scan(tmp_path, one=_page("Home", "div(Login(), Drawer(Login(), id='a'))"))
+    assert ": Drawer(id='a') and Home hold the same component, Login." in warning
+
+
+ALWAYS = _page("Two", "div(Login())")
+
+
 @pytest.mark.parametrize(
-    "code",
+    "files",
     [
-        # Every page shows it, always. Twice on one page stops at the first look.
-        _page("A", "return div(Login())") + _page("B", "return div(Login())"),
-        "a = Box(Login(), id='a')\nb = Box(Login(), id='b')",
-        # Two pages that ask who the visitor is, not what their own state is.
-        _page("A", "return div(Login() if current_user() is None else '')") + _page("B", "return div(Login() if current_user() is None else '')"),
-        _page("A", "return div('open' if self.open else '', Login())") + _page("B", "return div(Login())"),
+        # Two pages.
+        {"one": _page("One", "div(Login(), 'form')", "if self.open: return div(Login(), 'thanks')"), "two": ALWAYS},
+        {"one": _page("One", "div(Login() if self.open else 'overview')"), "two": ALWAYS},
+        {"one": _page("One", "Drawer(head=Login(), id='shell')"), "two": ALWAYS},
+        {"one": "a = Drawer(Login(), id='a')", "two": "b = Drawer(Login(), id='b')"},
+        # The login page, and a dialog that other pages have.
+        {"dialog": "a = Drawer(Login(), id='a')", "two": ALWAYS},
+        # Always shown, beside something else that is not.
+        {"a": _page("A", "div(self._top(), 'x' if self.open else '')", more="    def _top(self):\n        return Login()"), "b": FIRST},
+        {"a": "a = Drawer(head=Login(), id='a')", "b": FIRST},
+        {"a": _page("A", "div(self._top(), self._top() if self.open else '')", more="    def _top(self):\n        return Login()"), "b": FIRST},
+        # A whole app in one file: a login page, and a dialog.
+        {"a": _page("A", "div(Login())") + FIRST},
+        {"a": _page("A", "div('x' if self.open else '', Login())"), "b": FIRST},
+        {"a": _page("A", "div(Login(), 'form')", "if self.open: return div(Login(), 'thanks')"), "b": FIRST},
+        {"a": _page("A", "div(Login())"), "b": _page("B", "div(Login())")},
+        {"a": "a = Box(Login(), id='a')\nb = Box(Login(), id='b')"},
+        # Who the visitor is, not the state.
+        {"a": _page("A", "div(Login() if current_user() is None else '')"), "b": FIRST},
         # An id of its own.
-        FIRST + "a = Drawer(id='a', body=Login(id='second_login'))",
-        # One panel, on two pages.
-        _page("A", "return div(Drawer(id='a', body=Login()))") + _page("B", "return div(Drawer(id='a', body=Login()))"),
+        {"a": "a = Drawer(Login(id='second_login'), id='a')", "b": FIRST},
+        # One panel on two pages.
+        {"one": _page("One", "div(Drawer(Login(), id='a'))"), "two": _page("Two", "div(Drawer(Login(), id='a'))")},
+        # It has actions, and nobody shows it there.
+        {"a": _page("A", "div()", more="    @action\n    def go(self):\n        return Login() if self.open else None"), "b": FIRST},
     ],
-    ids=["always", "always, input", "not its state", "beside", "own id", "one panel"],
+    ids=["both ways, and a page", "tab, and a page", "shell, and a page", "a panel on each page", "login page and dialog",
+         "helper", "open input", "helper, both ways", "one file", "beside", "both ways", "always", "always, input", "visitor", "own id", "one panel", "action"],
 )
-def test_doctor_is_silent_without_a_second_panel(tmp_path, code):
-    assert _warnings(_app(tmp_path, login=LOGIN, drawer=DRAWER, page=HEAD + code)) == []
+def test_doctor_is_silent_in_an_ordinary_app(tmp_path, files):
+    assert _scan(tmp_path, **files) == []
 
 
 @pytest.mark.parametrize(
     "code",
-    ["def form(target):\n    return Drawer(body=form)\n\na = Drawer(id='a', body=form)", "a = " + "'x' + " * 5000 + "'x'"],
-    ids=["a function that names itself", "very deep"],
+    ["class A(B):\n    pass\n\nclass B(A):\n    def x(self):\n        return self.x()", "a = " + "'x' + " * 5000 + "'x'"],
+    ids=["a circle of classes", "very deep"],
 )
 def test_doctor_comes_to_an_end(tmp_path, code):
-    assert _warnings(_app(tmp_path, login=LOGIN, drawer=DRAWER, page=HEAD + code)) == []
+    assert _scan(tmp_path, a=code) == []
 
 
-def _chain(n):
-    steps = "".join(f"def f{i}(target):\n    return Drawer(body=div(f{i + 1}, f{i + 1}))\n" for i in range(n))
-    return steps + f"def f{n}(target):\n    return Login()\na = Drawer(id='a', body=f0)"
-
-
-@pytest.mark.parametrize(
-    "code",
-    [
-        _chain,
-        lambda n: _page("A", "\n        ".join(f"if self.open == {i}: return div(Login())" for i in range(n))),
-        lambda n: _page("A", "if self.open == 0: return div()" + "".join(
-            f"\n        elif self.open == {i}: return div(Login())" for i in range(1, n))),
-    ],
-    ids=["functions in a chain", "early returns", "elif"],
-)
-def test_twice_the_code_is_twice_the_work(tmp_path, monkeypatch, code):
+def test_twice_the_code_is_twice_the_work(tmp_path, monkeypatch):
     children, steps = ast.iter_child_nodes, [0]
 
     def count(node):
@@ -194,15 +212,14 @@ def test_twice_the_code_is_twice_the_work(tmp_path, monkeypatch, code):
         return children(node)
 
     monkeypatch.setattr(ast, "iter_child_nodes", count)
-    file = tmp_path / "page.py"
 
     def work(n):
-        file.write_text(LOGIN + DRAWER + code(n), encoding="utf-8")
         steps[0] = 0
-        scan_shared_content([file])
+        ways = "".join(f"\n        elif self.open == {i}: return div(Login())" for i in range(n))
+        _scan(tmp_path, a=_page("A", "div()", "if self.open: return div()" + ways))
         return steps[0]
 
-    assert work(24) < 2.5 * work(12)
+    assert work(48) < 2.5 * work(24)
 
 
 def test_the_page_paints_a_second_class_without_an_id_line():

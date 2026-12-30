@@ -83,6 +83,18 @@ def test_a_sign_out_of_another_browser_does_not_stop_it(asgi):
     assert code == 200 and answer["ok"] and ran == ["ann"]
 
 
+def test_a_route_of_the_app_sees_nobody_after_the_body_not_an_older_sign_in(asgi):
+    @asgi.post("/own")
+    async def own(request: Request):
+        before = current_user()
+        await request.body()
+        return [before, current_user()]
+
+    older, newer = signed_in(asgi), signed_in(asgi)
+    code, users = late(asgi, f"{older}; {newer}", lambda: click(asgi, newer, "leave"), path="/own")
+    assert (code, users) == (200, ["ann", None])
+
+
 def test_without_an_answer_of_the_store_nothing_runs_and_the_visitor_can_try_again(asgi, monkeypatch):
     @asgi.post("/own")
     async def own(request: Request):

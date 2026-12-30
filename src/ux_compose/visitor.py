@@ -669,12 +669,14 @@ class VisitorMiddleware:
             if whole and not reads and visit.user is not None and not visit.by_host:
                 # The body can come long after the headers: ask again, before anything acts on it.
                 try:
-                    now = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins)
+                    user = await asyncio.to_thread(self.sign_ins.user, visit.subject)
                 except Exception:
                     logger.exception("the store cannot say who is signed in")
                     unknown = not started
                     raise
-                visit.subject, visit.user, visit.came = now.subject, now.user, now.came
+                if user is None:  # nobody then: not another sign-in of this browser, whose state is not the one read here
+                    visit.came = {name: None if one == visit.subject else one for name, one in visit.came.items()}
+                    visit.subject = visit.user = None
             return message
 
         async def send_page(message: dict) -> None:

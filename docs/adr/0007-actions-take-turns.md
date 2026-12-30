@@ -13,9 +13,10 @@ lines and the waiting. ux-compose only names the component of an action (`_ux_ow
   gets a new one with each page load, and all buttons of that page carry it.
 - **A call without a subject takes no turn.** It cannot write the state of a visitor, so there is nothing to protect,
   and one line for all of them would hold up strangers.
-- **One line for all visitors** if the class has a field that all can change: `shared=True`, or a store of the app
-  (`backend="store"` or an object). ux-compose cannot know how such an object keeps its values.
-- **A click waits 10 seconds at most.** It has not started then, and its once-Cap is not spent.
+- **One line for all visitors** if the component has a field that all can change: `shared=True`, or a store of the app
+  (`backend="store"`, an object, or `app.behavior.state.use(...)`). ux-compose cannot know how such a store keeps its values.
+- **A click waits 10 seconds at most.** It has not started then, and its once-Cap is not spent. `ux-channel.js` sends it
+  once more, so the visitor reads the refusal after about 20 seconds.
 - **An action may call another one of its own component.** It runs under the same turn.
 
 ## Why
@@ -32,7 +33,9 @@ action and for all visitors: it did not help two different actions, and it made 
   time of the others.
 - A waiting `async` dispatch holds no worker thread.
 
-What is left: in a line for all, a click can wait for two actions of every other visitor who waits. Such actions must be short.
+What is left: in a line for all, a click can wait for two actions of every other visitor who waits. Such actions must be
+short. A `def` action cannot be stopped once it runs: one that hangs refuses every later click of everybody until it ends.
+So give each call to another service a time limit.
 
 ## Consequences
 
@@ -40,6 +43,9 @@ What is left: in a line for all, a click can wait for two actions of every other
   by accident. What they share needs its own protection.
 - **It holds in one server process.** With several workers two calls can still run at the same time, also with Redis.
   Money and stock need their own check in the database.
+- **The turn belongs to the component that was clicked**, not to the one that is changed. If the actions of two product
+  cards both change one cart, two quick clicks can still save over each other. Let their buttons call the action of the
+  component that has the state: `**bind(cart.add, sku=...)`.
 - Two components that call each other at the same time wait until the limit. The log line `action_busy` names both.
 - Two actions that one action starts at the same time (`asyncio.gather`) are not kept apart.
 - A page load takes no turn: it only reads.

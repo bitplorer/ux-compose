@@ -8,6 +8,8 @@ import httpx
 import pytest
 
 from tests.visitor_flow import CHANNEL, boot, browser_intent, visit
+from ux_behavior import DictBackend
+from ux_behavior.fields import Field
 from ux_compose import Component, MorphState, action, button, div
 from ux_compose.helpers import bind
 
@@ -52,6 +54,14 @@ class KeptTags(Tags):
     tags = MorphState((), backend="store")
 
 
+class OwnStoreTags(Tags):
+    tags = Field((), plane="session", backend=DictBackend())
+
+
+class NoLongerSharedTags(SharedTags):
+    tags = MorphState(())
+
+
 async def _click(client, visitor, name):
     cookie, html = visitor
     body = {"v": "1", **browser_intent(html, name)}
@@ -89,19 +99,28 @@ def test_two_quick_clicks_both_count(slow):
 
 
 @pytest.mark.parametrize("slow", ["slow", "slow_async"])
-def test_another_visitor_does_not_wait(slow):
-    _app, asgi, tags = boot(Tags(id="tags"))
+@pytest.mark.parametrize("kind", [Tags, NoLongerSharedTags])
+def test_another_visitor_does_not_wait(kind, slow):
+    _app, asgi, tags = boot(kind(id="tags"))
     ann, bob = visit(asgi), visit(asgi)
     _while_one_is_inside(asgi, tags, (ann, f"tags.{slow}"), (bob, "tags.quick"), waits=False)
     assert "slow,quick" not in visit(asgi, ann[0])[1] + visit(asgi, bob[0])[1]
 
 
-@pytest.mark.parametrize("kind", [SharedTags, KeptTags])
+@pytest.mark.parametrize("kind", [SharedTags, KeptTags, OwnStoreTags])
 @pytest.mark.parametrize("slow", ["slow", "slow_async"])
 def test_what_all_visitors_share_counts_every_click(kind, slow):
     _app, asgi, tags = boot(kind(id="tags"))
     ann, bob = visit(asgi), visit(asgi)
     _while_one_is_inside(asgi, tags, (ann, f"tags.{slow}"), (bob, "tags.quick"), waits=True)
+    assert "slow,quick" in visit(asgi)[1]
+
+
+def test_a_store_of_the_app_for_all_plain_fields_counts_every_click():
+    app, asgi, tags = boot(Tags(id="tags"))
+    app.behavior.state.use("session", DictBackend())  # after the actions are registered
+    ann, bob = visit(asgi), visit(asgi)
+    _while_one_is_inside(asgi, tags, (ann, "tags.slow"), (bob, "tags.quick"), waits=True)
     assert "slow,quick" in visit(asgi)[1]
 
 

@@ -13,6 +13,7 @@ import asyncio
 import json
 import re
 from annotationlib import Format
+from collections.abc import Iterator
 from contextvars import ContextVar
 from inspect import Parameter, iscoroutinefunction, signature
 from types import MethodType
@@ -445,12 +446,30 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
     _handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
     _handler._precheck = (_handler, _check)  # type: ignore[attr-defined]
     _handler.__wrapped__ = action  # type: ignore[attr-defined]  # its module resolves the annotations
-    # Channel runs the actions of one component one after the other, for each visitor. One line for all
-    # visitors where they can change the same value: `shared=True`, or a store of the app.
-    fields = [fld for cls in type(component).__mro__ for fld in vars(cls).values() if isinstance(fld, Field)]
-    per_visitor = not any(fld.shared or fld.plane == "store" for fld in fields)
-    _handler._ux_owner = (component, per_visitor)  # type: ignore[attr-defined]
+    _handler._ux_owner = _Owner(behavior, component)  # type: ignore[attr-defined]
     return _handler
+
+
+class _Owner:
+    """``(component, per_visitor)`` for Channel, which runs the actions of one component one after the other.
+
+    ``per_visitor``: each visitor has a line of their own, if every field is kept for each visitor. One line for
+    all where a field is ``shared=True`` or in a store of the app: ux-compose cannot know how that one keeps it.
+    Asked at each click, because ``state.use`` can come after the actions are registered.
+    """
+
+    def __init__(self, behavior: Any, component: Any) -> None:
+        self.behavior, self.component = behavior, component
+
+    def __iter__(self) -> Iterator[Any]:
+        kept = self.behavior.state.report
+        names = {name: value for cls in reversed(type(self.component).__mro__) for name, value in vars(cls).items()}
+        yield self.component
+        yield not any(
+            fld.shared or fld.plane != "ref" and (fld.custom_backend is not None or kept[fld.plane] != "channel")
+            for fld in names.values()
+            if isinstance(fld, Field)
+        )
 
 
 def bridge_actions(behavior: Any, channel: Any) -> list[str]:

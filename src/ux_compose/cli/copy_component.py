@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 
 from ux_compose.dom import HAS_DOM, require_dom
+from ux_compose.tailwind import discover_css_io
 
 
 class KitCopyError(RuntimeError):
@@ -174,6 +175,29 @@ def _page_unit_source(stem: str, cls: str) -> str:
     )
 
 
+def _copy_theme(kit_dir: Path, app_root: Path) -> Path | None:
+    """The colors that the classes name: a file beside ``input.css``, which imports it. An existing one is the app's."""
+    src = kit_dir / "theme.css"
+    if not src.is_file():
+        return None
+    io = discover_css_io(app_root)
+    if io is None:
+        raise KitCopyError(f"no assets/css/input.css in {app_root}, so the component would have no colors")
+    input_css = io[0]
+    dest = input_css.with_name("theme.css")
+    text = input_css.read_text(encoding="utf-8")
+    if not re.search(r"@import\s+[\"'](\./)?theme\.css", text):
+        # Right below Tailwind, so whatever the app imports or sets after it wins.
+        lines = re.finditer(r"^@import\s+[\"']tailwindcss[^;]*;.*\n?", text, re.M)
+        at = max((line.end() for line in lines), default=0)
+        input_css.write_text(f'{text[:at]}@import "./theme.css";\n{text[at:]}', encoding="utf-8")
+    if dest.exists():
+        return None
+    # No "default" any more: here the app decides, also over the package's.
+    dest.write_text(src.read_text(encoding="utf-8").replace("@theme default", "@theme"), encoding="utf-8")
+    return dest
+
+
 def copy_component(
     name: str,
     *,
@@ -183,9 +207,8 @@ def copy_component(
 ) -> dict[str, Path | None]:
     """Copy a kit module into ``components/`` of the current app.
 
-    Markup is Tailwind on the class. No companion CSS is copied —
-    ``uxcompose build`` scans ``**/*.py``. ``as_page=True`` also writes
-    ``routes/{stem}.py``.
+    Markup is Tailwind on the class, and ``uxcompose build`` scans ``**/*.py``. The first copy also
+    brings ``theme.css``, the colors that the classes name. ``as_page=True`` also writes ``routes/{stem}.py``.
     """
     catalog = kit_catalog()
     try:
@@ -207,17 +230,17 @@ def copy_component(
     src = Path(mod.__file__).resolve()  # type: ignore[arg-type]
 
     dest_dir = app_root / "components"
+    if (dest_dir / f"{stem}.py").exists() and not force:
+        raise KitCopyError(f"{dest_dir / f'{stem}.py'} exists (use --force)")
+    theme = _copy_theme(src.parent, app_root)
     dest_dir.mkdir(parents=True, exist_ok=True)
     _ensure_pkg(dest_dir)
 
     dest = dest_dir / f"{stem}.py"
-    if dest.exists() and not force:
-        raise KitCopyError(f"{dest} exists (use --force)")
-
     original = src.read_text(encoding="utf-8")
     _write_ownable_copy(src, dest, module=meta["module"], stem=stem)
 
-    written: dict[str, Path | None] = {"py": dest, "css": None, "page": None, "base": None}
+    written: dict[str, Path | None] = {"py": dest, "css": theme, "page": None, "base": None}
     _copy_rewritten_siblings(
         original,
         kit_dir=src.parent,

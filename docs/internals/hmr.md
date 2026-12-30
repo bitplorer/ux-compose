@@ -201,14 +201,14 @@ ui reloader sees *.py -- ui worker dies
 HMR WebSocket /__uxcompose/hmr drops
     |
     v
-client reconnects, waits until GET location.href is 200
+client reconnects, softReload() gets location.href (cache: no-store) until it is 200
     |                        3 s late → bar "waiting for ui worker"
     |                        keep polling; never give up
     v
-softReload() fetches the same URL (HTML, cache: no-store)
+the same answer is painted
     then restores focus / selection / scroll (id, else name)
     |
-    +-- parse / type / HTTP fail --------------+
+    +-- parse / type fail ---------------------+
     v                                              |
 morphLive(html)                                    v
     |                                   hardReload() = location.reload()
@@ -287,8 +287,7 @@ cannot apply a coherent patch:
 
 | Trigger | Why |
 |---------|-----|
-| Health GET stays non-200 | banner stays; polling continues |
-| Soft fetch is not `ok` | `hmr-http` |
+| The GET fails or is not 200 | no reload: banner stays, polling continues |
 | Response is not `text/html` | `hmr-type` |
 | Parse yields no `body` | `hmr-parse` |
 | No `[id]` targets, and no Idiomorph or with Channel | `hmr-no-target` |

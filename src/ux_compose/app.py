@@ -344,6 +344,9 @@ class App:
         return self._behavior.dispatch(action, **kwargs) or []
 
     def control(self, action: str, /, **args) -> dict:
+        from ux_compose.helpers import _require_control_arg_names
+
+        _require_control_arg_names(args)
         self.use_behavior()
         if self._channel is not None:
             from ux_compose.wire.caps import control_attrs

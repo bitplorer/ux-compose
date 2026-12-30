@@ -14,6 +14,7 @@ from typing import Any, List, Optional
 
 from ux_behavior import bind as _behavior_bind, notify as _real_notify, update as _real_update
 from ux_behavior.ops import Op as _Op
+from ux_behavior.validate import is_server_name
 from ux_compose.dom import TrustedHtml, html_text
 
 # Soft USE (ux-dom#20 / compose#80 C2): prefer owner extract when the
@@ -66,9 +67,14 @@ _CONTROL_ARG_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 
 
 def _require_control_arg_names(args: dict) -> None:
-    """Reject argument names that cannot safely be attribute-name suffixes."""
+    """Reject argument names that cannot safely be attribute-name suffixes, or that a click cannot send."""
     for key in args:
         if isinstance(key, str) and _CONTROL_ARG_NAME.fullmatch(key):
+            if is_server_name(key):
+                raise ValueError(
+                    f"control argument name {key!r} never reaches the action: ctx, principal and names that "
+                    "start with _ are for the server. Give the parameter another name"
+                )
             continue
         raise ValueError(
             f"control argument name {key!r} is not a safe attribute name; "

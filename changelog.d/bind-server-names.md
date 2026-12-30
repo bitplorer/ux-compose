@@ -1,0 +1,1 @@
+- **Breaking:** `bind(self.save, _row=5)` is a `ValueError` when the button is painted, and so are `ctx` and `principal`; `control()` does the same. Such a name never reached the action: it ran with its default value, or the click was refused.

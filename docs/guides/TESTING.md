@@ -10,7 +10,7 @@
 - Page units under `routes/` (home, shop, lab, settings)
 - `App.mount` + progressive L0–L3 (complete install; attach APIs)
 - Document shell (ux-dom hard dep)
-- `/api/health`, `/api/doctor`
+- `/api/health`, and in development `/api/doctor`
 
 ```bash
 pip install -e ".[dev,serve]"

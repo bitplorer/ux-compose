@@ -148,7 +148,7 @@ a missing or stale pidfile, or no answer → exit 1. Extra flags → exit 2.
 `hmr.py` does not watch files and does not spawn Tailwind.
 HTML insert is `HmrClientMiddleware`, not `Document.use`.
 `WebAssets.mount_css` answers HEAD with `ETag` + `Last-Modified`: Starlette
-`StaticFiles` on both hosts, `assets.py` `_StaticDirASGI` around any other callable.
+`StaticFiles` on both hosts, and around any other callable.
 
 CSS writes are excluded from the ui reloader (`*.css`, `assets/*`).
 Install `watchfiles` or uvicorn may ignore those excludes.
@@ -266,7 +266,8 @@ yourself if Python changed.
 2. Copy `document.title` from the new document if present.
 3. If `ux-channel.js` is on the page, `uxChannel.applyResult` paints each
    outermost `[id]` that both documents have. Only that paint keeps JavaScript
-   widgets and open dialogs working. What stands outside of every `[id]` keeps
+   widgets and open dialogs working, and with `keepTyped` the fields that the
+   visitor has changed. What stands outside of every `[id]` keeps
    its old text until the page is loaded again. No such id, HTML that Channel
    would change (an `onclick`), or a paint that fails: throw, and hard reload.
    A part of an `svg` whose `svg` has no id is replaced as in step 5.

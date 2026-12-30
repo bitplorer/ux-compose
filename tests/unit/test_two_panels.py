@@ -180,5 +180,5 @@ def test_the_page_error_names_both_panels():
     app.dispatch("sign_in.ask")
     app.behavior.get("home").render()
     app.dispatch("vote.ask")
-    with pytest.raises(ValueError, match=r"Login is on this page twice, in SignIn and in Vote, .*class SecondLogin\(Login\)"):
+    with pytest.raises(ValueError, match=r"Login is on this page twice, in SignIn and in Vote, .*Login\(id='second_login'\)"):
         app.behavior.get("home").render()

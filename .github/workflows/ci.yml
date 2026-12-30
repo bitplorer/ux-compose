@@ -5,9 +5,17 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 env:
   # The commit of ux-components that this workflow tests with.
-  UX_COMPONENTS_REF: bc4b3d94835693d4e0953ee63fe9720b202186f0
+  UX_COMPONENTS_REF: 8a10825cc61c7c5cd035ce7c96b51fee8a32c308
+
+# A new push to a PR stops the run of the old commit. On main a run ends; of those that wait, the newest stays.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # serve dev and the unit suite on every OS. full-stack below also runs
@@ -25,8 +33,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
       - name: Install uv
@@ -76,7 +84,7 @@ jobs:
             uxcompose build --skip-import 2>&1 | tee "$RUNNER_TEMP/build.txt" ||
               fail "uxcompose build failed, or Tailwind could not be downloaded: see the lines above"
           }
-          has_badge() { grep -qF 'grid-area:card' "$css"; } # a class of Badge, not of the app
+          has_badge() { grep -qF 'aria-pressed\:bg-stone-900' "$css"; } # a class of Badge, not of the app
           build
           grep -qF 'download exit 0' "$RUNNER_TEMP/build.txt" || fail "not the CLI that uxcompose downloads"
           uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" --no-deps "$kit"
@@ -101,8 +109,8 @@ jobs:
     name: full-stack (py3.14)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
       # setup-uv v10.2.0 (2026-09-21) and uv 0.12.23 (2026-10-03) are both
@@ -186,16 +194,16 @@ jobs:
       outcome: ${{ steps.tests.outcome }}
       failed: ${{ steps.tests.outputs.failed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: bitplorer/ux-components
           ref: ${{ env.UX_COMPONENTS_REF }}
           path: ux-components
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
       - name: Install uv

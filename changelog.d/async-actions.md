@@ -1,0 +1,1 @@
+- An `async def` action runs when it is clicked. Before, `ux_compose` accepted it at the start and every click failed with `is async; use await app.async_dispatch(...)`. `App.submit_intent` stays for sync actions; `submit_intent_async` runs both.

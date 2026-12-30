@@ -65,10 +65,22 @@ app.add(Tasks)
 
 - **An action of `Tasks`** paints only `Tasks` again. An action of `Desk` paints
   both, each as it is now.
-- **Two of the same kind** need two ids, since each id has its own state:
-  `class Work(Tasks): id = "work"`.
-- **Arguments** belong to that line too, as every update needs them:
-  `app.add(Tabs(items=[...]))`, and `Tabs()` in the page.
+- **Two of the same kind, or one with arguments:** make the object once, in a file of its own, and use that object
+  everywhere. Each id has its own state:
+
+  ```python
+  # components/work.py
+  work = Tasks(id="work")
+
+  # app.py, after build()
+  app.add(work)
+
+  # in the page
+  div(work, button("Clear", **bind(work.clear)))
+  ```
+
+  One object serves all visitors, so give it nothing that belongs to one of them. Take the same name for the
+  object and the id: an id with `-` is refused, since the name of an action allows none.
 - **A component without state and actions** needs none of this. Use it as often
   as you like, with arguments: `Badge("new")`.
 - **Outside a page and an action**, in a script or a test, `Tasks()` shows its
@@ -76,51 +88,63 @@ app.add(Tasks)
 
 A page that would get one of these wrong raises, and the error names the line to write.
 
+A component of your own takes its inputs in `__init__`, with a default for each, and passes the id on. `Content` is the type
+of what is shown: a text, a tag or a component.
+
+```python
+from ux_compose import Component, Content, div, h2
+
+class Note(Component):
+    def __init__(self, title: Content = "Title", *, id: str = "") -> None:
+        super().__init__(id=id)
+        self.title = title
+
+    def render(self):
+        return div(h2(self.title), id=self.id)
+```
+
 ## A component inside a dialog
 
-Dialog, Sheet, Popover, HoverCard and Card of
-[ux-components](https://github.com/bitplorer/ux-components) show a text. Write `content()`
-to put a component or tags there instead. Here the [sign-in](SIGN_IN.md) card
+Dialog of [ux-components](https://github.com/bitplorer/ux-components) shows its `body`:
+a text, tags, or a function that returns a component. Here the [sign-in](SIGN_IN.md) card
 opens in a dialog, `components/sign_in.py`:
 
 ```python
 from components.dialog import Dialog
 from components.login import Login as LoginCard
-from ux_compose import RefState
 
 
 class Login(LoginCard):
     id = "login"  # authenticate() as in the sign-in guide
 
 
-class SignIn(Dialog):
-    id = "sign_in"
-    shell = False  # without the demo card around it
-    title = RefState("Sign in")
-
-    def content(self):
-        return Login()
+login_dialog = Dialog(
+    id="login_dialog",
+    trigger="Sign in",
+    title="Sign in",
+    body=lambda target: Login(),
+    confirm_label="",  # the form has its own button
+)
 ```
 
-`app.add(Login, SignIn)` goes into `main()`, after `build()`. The page has
-`SignIn()` and a button that opens it. Give that button an id, because the focus
-goes back to it:
+`app.add(Login, login_dialog)` goes into `main()`, after `build()`. The page shows
+`login_dialog`: the button that opens the dialog, and the dialog itself.
 
-```python
-button("Sign in", type="button", id="open-sign-in", **control("sign_in.ask"))
-```
+Sheet, Popover, HoverCard and Card have no `body` yet. There, write a class with a method
+`content()` that returns the component.
 
 - **It is painted with the panel**, for each visitor with their own state. So
-  make the component inside `content()`, never once at the start of the app.
+  make the component inside the function, never once at the start of the app.
 - **Use a component in one panel only.** For a second panel give it a class and an
   id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
   open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns
-  about it, but it reads only what `content()` names itself, not what depends on the visitor.
+  about it, but it reads only what a `content()` names itself: not a `body`, and not what
+  depends on the visitor.
 - **The panel keeps only its closing button.** What else can be done belongs to
   the content: no "Delete", no "Done".
 - **A refused form** leaves the panel open and shows its messages.
 - **To close it after success:** `sign_in()` does it by itself, since the visitor
-  starts anew. For a form of your own, write the action in the panel's class and
+  starts anew. For a form of your own, write the action in a class made from the panel and
   end it with `self.open = False` and `return update_with(self)`.
 
 ---

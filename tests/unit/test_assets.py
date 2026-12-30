@@ -1,7 +1,6 @@
 """Unit: product asset layout lives on ux-compose."""
 from __future__ import annotations
 
-import asyncio
 import errno
 import os
 import sys
@@ -95,22 +94,11 @@ def test_mount_css_wraps_plain_asgi(tmp_path):
     wrapped = wa.mount_css(inner)
     assert wrapped is not inner
 
-    captured = []
-
-    async def send(msg):
-        captured.append(msg)
-
-    async def receive():
-        return {"type": "http.disconnect"}
-
-    asyncio.run(
-        wrapped({"type": "http", "path": "/css/output.css", "method": "GET"}, receive, send)
-    )
-    start = next(m for m in captured if m["type"] == "http.response.start")
-    body = next(m for m in captured if m["type"] == "http.response.body")
-    assert start["status"] == 200
-    assert b"text/css" in dict(start["headers"]).get(b"content-type", b"")
-    assert b"body{color:red}" == body["body"]
+    status, headers, body = asgi_http(wrapped, "/css/output.css")
+    assert status == 200
+    assert "text/css" in headers["content-type"]
+    assert body == b"body{color:red}"
+    assert asgi_http(wrapped, "/other")[0] == 204
 
 
 def test_mount_css_rejects_traversal(tmp_path):
@@ -122,19 +110,28 @@ def test_mount_css_rejects_traversal(tmp_path):
         raise AssertionError("must not fall through for /css")
 
     wrapped = wa.mount_css(inner)
-    captured = []
+    assert asgi_http(wrapped, "/css/../secret.txt")[0] == 404
 
-    async def send(msg):
-        captured.append(msg)
 
-    async def receive():
-        return {"type": "http.disconnect"}
+@pytest.mark.skipif(os.name != "nt", reason="only Windows reads a path with a host or a drive in a name")
+@pytest.mark.parametrize("path", ["/css/\\\\host.invalid\\share\\x.css", "/css/Q:/x.css"])
+def test_mount_css_asks_the_disk_only_about_its_own_folder(tmp_path, monkeypatch, path):
+    wa = WebAssets(base_dir=tmp_path / "assets", dry_run=False)
+    wrapped = wa.mount_css(lambda scope, receive, send: None)
+    asked = []
+    for name in ("realpath", "stat"):
+        module = os.path if name == "realpath" else os
+        real = getattr(module, name)
 
-    asyncio.run(
-        wrapped({"type": "http", "path": "/css/../secret.txt", "method": "GET"}, receive, send)
-    )
-    start = next(m for m in captured if m["type"] == "http.response.start")
-    assert start["status"] == 404
+        def spy(target, *args, _real=real, **kwargs):
+            asked.append(str(target))
+            if "host.invalid" in str(target) or str(target).startswith("Q:"):
+                target = tmp_path / "none"
+            return _real(target, *args, **kwargs)
+
+        monkeypatch.setattr(module, name, spy)
+    assert asgi_http(wrapped, path)[0] == 404
+    assert [a for a in asked if a.startswith(("\\\\host.invalid", "Q:"))] == []
 
 
 def _reject_question_marks(monkeypatch, winerror: int) -> None:

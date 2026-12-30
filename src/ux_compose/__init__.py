@@ -10,7 +10,7 @@ from __future__ import annotations
 
 __version__ = "0.2.0"
 
-from ux_compose.component import Component, MorphState, RefState, ValidationError, action
+from ux_compose.component import Component, Content, MorphState, RefState, ValidationError, action
 from ux_compose.helpers import bind, control, notify, update_with, morph_play
 from ux_compose.app import App
 from ux_compose.surfaces import (
@@ -110,6 +110,7 @@ __all__ = [
     "scan_surfaces",
     "validate_surfaces",
     "Component",
+    "Content",
     "MorphState",
     "RefState",
     "ValidationError",

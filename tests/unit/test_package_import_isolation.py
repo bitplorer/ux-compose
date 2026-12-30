@@ -2494,8 +2494,8 @@ def _plain_off_path(root: Path, name: str) -> Path:
     )
 
 
-def test_off_path_first_build_does_not_log_component_replace(tmp_path, caplog):
-    """Scan already registered the id. The dotted swap must not warn."""
+def test_off_path_first_build_adds_each_page_once(tmp_path, caplog):
+    """Scan already registered the id. The dotted swap neither raises nor warns."""
     from ux_compose.build import build
 
     name = "quietapp"
@@ -2504,14 +2504,13 @@ def test_off_path_first_build_does_not_log_component_replace(tmp_path, caplog):
         with caplog.at_level(logging.WARNING, logger="ux_behavior"):
             built = build(pkg, name="X", host="asgi", live="null", level=1)
         assert asgi_get(built[1], "/hello").text == "hello"
-        assert "COMPONENT_REPLACE" not in caplog.text
+        assert not [r for r in caplog.records if r.name.startswith("ux_behavior")]
     finally:
         _purge_package(name)
         _drop_tree(tmp_path)
 
 
-def test_scaffold_build_does_not_log_component_replace(tmp_path, caplog):
-    """A fresh scaffold build logs no COMPONENT_REPLACE, the same as main."""
+def test_scaffold_build_adds_each_page_once(tmp_path, caplog):
     from ux_compose.build import build
     from ux_compose.scaffold import create_app
 
@@ -2519,7 +2518,7 @@ def test_scaffold_build_does_not_log_component_replace(tmp_path, caplog):
     try:
         with caplog.at_level(logging.WARNING, logger="ux_behavior"):
             build(dest, name="X", host="asgi", live="null", level=1)
-        assert "COMPONENT_REPLACE" not in caplog.text
+        assert not [r for r in caplog.records if r.name.startswith("ux_behavior")]
     finally:
         _purge_package("myapp")
         _drop_tree(tmp_path)

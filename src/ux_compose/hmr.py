@@ -42,7 +42,7 @@ CLIENT_JS = r"""
   window.__UXCOMPOSE_HMR__ = true;
 
   function wsUrl() {
-    var u = new URL("__uxcompose/hmr", location.href);
+    var u = new URL("/__uxcompose/hmr", location.href);
     u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     return u.toString();
   }
@@ -151,7 +151,7 @@ CLIENT_JS = r"""
     // applyResult reports a paint that fails, it does not throw.
     var failed = false;
     var off = window.uxChannel.on("channel:opError", function () { failed = true; });
-    return window.uxChannel.applyResult({ v: "1", ok: true, ops: ops }).then(function () {
+    return window.uxChannel.applyResult({ v: "1", ok: true, ops: ops }, { keepTyped: true }).then(function () {
       off();
       if (failed) throw new Error("hmr-paint");
     });

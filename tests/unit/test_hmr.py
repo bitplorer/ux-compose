@@ -40,7 +40,7 @@ def test_client_morphs_on_reconnect():
     assert "Idiomorph" in CLIENT_JS
     assert "hmr-no-target" in CLIENT_JS
     assert "close(1000)" in CLIENT_JS
-    assert 'new URL("__uxcompose/hmr", location.href)' in CLIENT_JS
+    assert 'new URL("/__uxcompose/hmr", location.href)' in CLIENT_JS
     assert "reloadPage" not in CLIENT_JS
 
 

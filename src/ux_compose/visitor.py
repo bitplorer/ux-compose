@@ -38,6 +38,7 @@ import hmac
 import ipaddress
 import json
 import logging
+import math
 import re
 import secrets
 import time
@@ -60,6 +61,7 @@ _ANON = "anon:"
 _IN = "in:"
 _DAY = 24 * 3600
 _MOST_OPEN = 50  # sign-ins of one user: each is a browser, and their one record must stay small
+_CLOCKS_S = 5  # how much the clocks of two servers may differ; ux-channel allows a ticket the same
 _RETRY_S = 30 * _DAY  # how long an unfinished end is remembered, as long as Channel keeps a finished one
 
 UserId = Union[str, int]
@@ -82,8 +84,8 @@ class Visit:
     cookies: dict[str, tuple[str, Optional[int]]] = field(default_factory=dict)
     fresh: str = ""  # the cookie value of a visitor minted for this request
     began: float = field(default_factory=lambda: time.time())
-    # Signed out everywhere by this request: user -> the time that a sign-in after it counts from.
-    cleared: dict[str, float] = field(default_factory=dict)
+    # Signed out everywhere by this request: user -> what ``SignIns.end_all`` gave.
+    cleared: dict[str, Optional[float]] = field(default_factory=dict)
     asked: bool = False  # the app read the subject, so the visitor must keep it
     answered: bool = False
 
@@ -135,8 +137,8 @@ def _address(scope: Mapping[str, Any]) -> Optional[str]:
         return None
     path = (scope.get("raw_path") or quote(scope.get("path", "/")).encode()).decode("latin-1")
     query = (scope.get("query_string") or b"").decode("latin-1")
-    # Every Cap of the page carries it.
-    return f"{path}?{query}" if query and len(query) < 500 else path
+    # Every Cap of the page carries it, so a long one is left out: first the query, then all of it.
+    return next((a for a in ((f"{path}?{query}" if query else path), path) if len(a) < 500), None)
 
 
 def current_subject() -> Optional[str]:
@@ -188,7 +190,7 @@ def sign_in(user_id: UserId, *, to: str = "", days: float = 30) -> Any:
         raise ValueError("sign_in: days must be more than 0")
     visit, sign_ins = _changeable("sign_in")
     _end(visit, sign_ins)
-    visit.subject, value = sign_ins.open(user_id, days * _DAY, visit.cleared.get(str(user_id), visit.began))
+    visit.subject, value = sign_ins.open(user_id, days * _DAY, visit.began, visit.cleared.get(str(user_id)))
     visit.user = user_id
     name = _own_name(visit.subject)
     visit.came = {name: visit.subject}
@@ -213,12 +215,13 @@ def sign_out_everywhere(user_id: UserId, *, to: str = "") -> Any:
 
     If the visitor is that user, its own sign-in ends too; ``return sign_in(user.id)``
     after it keeps this browser signed in. A login that began before this call is
-    refused: its password may be the old one.
+    refused: its password may be the old one. With several servers, one that begins up to
+    5 seconds after it is refused too: their clocks may differ by that much.
     """
     _check_id("sign_out_everywhere", user_id)
     visit, sign_ins = _changeable("sign_out_everywhere")
-    began = visit.cleared.get(str(user_id), visit.began)
-    visit.cleared[str(user_id)] = sign_ins.end_all(user_id, began)
+    cleared = visit.cleared.get(str(user_id))
+    visit.cleared[str(user_id)] = sign_ins.end_all(user_id, visit.began, cleared)
     if visit.user is not None and str(visit.user) == str(user_id):
         _end(visit, sign_ins, ended=sign_ins.who(user_id))
     return _load(to)
@@ -270,12 +273,14 @@ class SignIns:
 
     One record for each user, so one atomic change can end all sign-ins:
     ``in``, sign-in -> its user, end and last visit; ``out``, when the user was last
-    signed out everywhere; ``ending``, sign-in -> until when its end is tried again.
+    signed out everywhere, and ``by``, whose clock said so; ``ending``, sign-in -> until
+    when its end is tried again.
     """
 
     def __init__(self, key: bytes, store: Any, revoke: Callable[[str], None], idle_s: float) -> None:
         self.key, self.store, self.revoke = key, store, revoke
         self.idle_s = idle_s  # 0: only the end counts
+        self.clock = secrets.token_hex(8)  # names this worker's clock in the records
 
     def who(self, user: UserId) -> str:
         """The user in a subject and in the name of the record. Keyed, so it tells nobody the id."""
@@ -350,17 +355,28 @@ class SignIns:
                 "the next sign-in or sign-out of that user tries again", exc_info=error,
             )
 
-    def open(self, user: UserId, longest_s: float, began: float) -> tuple[str, str]:
+    def _late(self, record: Mapping[str, Any], began: float, cleared: Optional[float]) -> bool:
+        """The user was signed out everywhere, perhaps after this request began.
+
+        *cleared* is what ``end_all`` gave to the same request: then only a later one counts.
+        """
+        if cleared is not None:
+            return cleared < record["out"]
+        return began <= record["out"] + (0 if record.get("by") == self.clock else _CLOCKS_S)
+
+    def open(
+        self, user: UserId, longest_s: float, began: float, cleared: Optional[float] = None
+    ) -> tuple[str, str]:
         """``(subject, cookie value)`` of a new sign-in, by a request that *began* then."""
         name = f"{self.who(user)}.{secrets.token_urlsafe(32)}"
         subject = _subject_of(name)
         who, new = _parts(subject)
 
         def add(record: dict[str, Any], now: float) -> list[str]:
-            if began < record["out"]:
+            if self._late(record, began, cleared):
                 from ux_behavior import ValidationError
 
-                raise ValidationError("Please sign in again.")
+                raise ValidationError("Please wait a few seconds, then sign in again.")
             oldest = sorted(record["in"], key=lambda one: record["in"][one]["seen"])
             record["in"][new] = {"user": user, "end": now + longest_s, "seen": now}
             return oldest[: 1 - _MOST_OPEN]  # all but the newest 49
@@ -395,22 +411,23 @@ class SignIns:
 
         self._change(who, drop)
 
-    def end_all(self, user: UserId, began: float) -> float:
+    def end_all(self, user: UserId, began: float, cleared: Optional[float] = None) -> Optional[float]:
         """End every sign-in of *user*. A login that began before it is refused.
 
-        Returns when a sign-in by the same request counts as begun: now, but still
-        *began* if somebody else did this since then, so a late login cannot clear itself.
+        Returns the *cleared* that lets the same request sign in. None if somebody else
+        did this since the request began, so a late login cannot clear itself.
         """
         late = False
 
         def end(record: dict[str, Any], now: float) -> list[str]:
             nonlocal late
-            late = began < record["out"]
-            record["out"] = max(record["out"], now)
+            late = self._late(record, began, cleared)
+            # Always a new value, also when this clock is behind: *cleared* is compared with it.
+            record["out"], record["by"] = max(math.nextafter(record["out"], math.inf), now), self.clock
             return list(record["in"])
 
         out = self._change(self.who(user), end)["out"]
-        return began if late else out
+        return None if late else out
 
 
 def _parts(subject: str) -> tuple[str, str]:
@@ -540,7 +557,7 @@ def _unavailable(scope: Mapping[str, Any]) -> list[dict]:
 
 
 def _is_html(headers: list[tuple[bytes, bytes]]) -> bool:
-    return any(k.lower() == b"content-type" and v.startswith(b"text/html") for k, v in headers)
+    return any(k.lower() == b"content-type" and v.lower().startswith(b"text/html") for k, v in headers)
 
 
 def _is_html_stream(headers: list[tuple[bytes, bytes]]) -> bool:
@@ -623,6 +640,8 @@ class VisitorMiddleware:
         async def send_page(message: dict) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
+                if b"x-content-type-options" not in {k.lower() for k, _ in headers}:
+                    headers.append((b"x-content-type-options", b"nosniff"))
                 if not again:
                     visit.answered = True
                     # fresh without reads: a refused form read its page again.
@@ -657,12 +676,14 @@ def _cookie_header(name: str, value: str, max_age: Optional[int]) -> tuple[bytes
 
 
 def _uncached(headers: list, visit: Visit, page: Optional[Page]) -> list:
-    if page is not None and (page.has_caps or _is_html_stream(headers)):
-        # A shared cache would hand the Caps of one visitor to another.
+    own = b"cache-control" in {k.lower() for k, _ in headers}
+    if page is not None and (page.has_caps or _is_html_stream(headers)) or own and visit.cookies:
+        # A shared cache would hand the Caps or the cookie of one visitor to another.
         return [h for h in headers if h[0].lower() != b"cache-control"] + [(b"cache-control", b"private, no-store")]
-    if visit.user is not None and _is_html(headers) and b"cache-control" not in {k.lower() for k, _ in headers}:
-        # After a sign-out the Back button must not show the page again.
-        return [*headers, (b"cache-control", b"no-store")]
+    if not own and (visit.cookies or _is_html(headers)):
+        # A page can show what is only this visitor's, also without a Cap. After a sign-out
+        # the Back button must not show the page of the user again.
+        return [*headers, (b"cache-control", b"private, no-cache" if visit.user is None else b"no-store")]
     return headers
 
 

@@ -7,6 +7,7 @@ re-exports us.
 """
 from __future__ import annotations
 
+import copy
 import json
 from html import unescape
 from typing import Any, Iterator, Optional
@@ -123,6 +124,8 @@ def post_form(*children: Any, **attrs: Any):
         alert = p(refused.message, role="alert")
         if refused.running:
             return alert
+        # An app may keep one of its fields for every visitor. The form itself stays: an open `with` block has it.
+        node.children = copy.deepcopy(node.children, {id(node): node})
         _show_refused(node, refused)
         node.children.insert(0, alert)
     node["action"] = CHANNEL_ENDPOINT

@@ -32,7 +32,7 @@ action and for all visitors: it did not help two different actions, and it made 
   time of the others.
 - A waiting `async` dispatch holds no worker thread.
 
-What is left: in a line for all, a click can wait for one action of every other visitor who waits. Such actions must be short.
+What is left: in a line for all, a click can wait for two actions of every other visitor who waits. Such actions must be short.
 
 ## Consequences
 

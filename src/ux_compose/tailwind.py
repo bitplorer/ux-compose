@@ -500,7 +500,9 @@ def css_entry(root: Path, input_css: Path) -> Path:
     folder = tempfile.mkdtemp(prefix="uxcompose-css-")
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
     entry = Path(folder) / "input.css"
-    entry.write_text(f'@import "{app}";\n@source "{package}/**/*.py";\n', encoding="utf-8")
+    entry.write_text(
+        f'@import "{app}";\n@import "{package}/theme.css";\n@source "{package}/**/*.py";\n', encoding="utf-8"
+    )
     return entry
 
 

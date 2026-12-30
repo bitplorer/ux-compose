@@ -89,8 +89,7 @@ def test_zero_param_component_keeps_base_init():
         def render(self):
             return div("z")
 
-    # zero-param classes keep ux_behavior's __init__ (no extra frame)
-    assert "__init__" not in Component.__dict__ and "__init__" not in Z.__dict__
+    assert "__init__" not in Z.__dict__  # no wrapper of its own
     t0 = time.perf_counter()
     for _ in range(2000):
         Z()

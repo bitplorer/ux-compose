@@ -1,0 +1,1 @@
+- Live reload under `serve dev` works on pages below a folder, such as `/shop/item`. Before, such a page did not change after a save until it was loaded anew.

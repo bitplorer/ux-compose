@@ -78,6 +78,9 @@ without a Document. A generator body goes through `sanitize_html_stream`:
 its `str` / `bytes` chunks are untrusted, its tree and `Markup` chunks are
 sent as written. `Markup` (anything with `__html__`) is explicit trust and
 is never sanitized. A Response object is passed through as-is.
+A string over the limits of ux-dom (1,048,576 characters, 30,000 nodes, 512
+open elements) raises `HtmlTooLarge`, which is a 500 on a route.
+`ux_dom.response.configure_html_limits` changes them; trees and `Markup` have none.
 
 One closed type contract holds at every HTML sink (route body, stream
 chunk, `render()`, morph html, motion `enter` html, `brand_wrap`):
@@ -122,8 +125,9 @@ A page answers only for the exact `scope["path"]` a middleware saw. A trailing
 slash is a 307 to the exact path, as on FastAPI.
 
 A stream that holds more than ux-dom `MAX_BUFFER_CHARS` (1 MiB) characters
-without a safe HTML boundary raises `HtmlStreamOverflow` and none of the
-held text is sent (fail closed, logged). Before the first piece that is a
+without a safe HTML boundary raises `HtmlStreamOverflow`, a kind of
+`HtmlTooLarge`, and none of the held text is sent (fail closed, logged). A piece
+over the limits above does the same. Before the first piece that is a
 **500** `Internal Server Error` with no page bytes (as is any other error
 there). After it, the status line is out: the response is aborted with no
 final chunk, so the client sees a cut-off response, not a complete one.
@@ -305,7 +309,7 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.
 - Channel prefers Redis when `REDIS_URL` is set. serve-dev will not export
-  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `8eb3a23`
+  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `d014639`
   (Python ≥3.14 tip; Cut C floor `985e58a`).
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.
@@ -420,6 +424,9 @@ Same nonce. Middleware creates it (`ContextVar` + `scope["ux_dom_csp_nonce"]`).
 Serialize only reads it. Middleware does **not** overwrite a CSP header the
 response already set.
 
+With a Channel attached, pages and files also carry `X-Content-Type-Options: nosniff`,
+unless the response has that header already.
+
 | `render()` returns | Document wrap | Nonce stamp | CSP header |
 |--------------------|---------------|-------------|----------------------|
 | tag / HTML `str` | yes (author wrap) | yes (`HTMLResponse.render`) | yes |
@@ -520,6 +527,20 @@ the same result shape, never a 500. There is no separate status for this key.
 Every request has a subject, and every page Cap is minted for it
 (`sub=`), so a Cap runs only for the visitor whose page it was painted on.
 
+A page can show what belongs to one visitor, so no cache may give it to another. The
+`Cache-Control` of an answer:
+
+| Answer | `Cache-Control` |
+|--------|-----------------|
+| HTML with Caps, or HTML that is streamed | always `private, no-store` |
+| Other HTML, for a signed-in visitor | `no-store`, unless the app sets its own |
+| Other HTML | `private, no-cache`, unless the app sets its own |
+| Not HTML | what the app sets |
+| Any of the last three, if it sets or deletes a visitor's cookie | the app's own becomes `private, no-store`; without one it is private as above |
+
+For a page that is the same for everybody, set your own, such as `public, max-age=60`. A
+browser's first page brings its visitor cookie, so that one answer is still private.
+
 - **Signed in** with `sign_in(user_id)` ([how-to](../guides/SIGN_IN.md)): `in:<user>.<sign-in>`, two hashes.
   Its cookie `uxc_sign_in_<8 hex digits>` holds a random secret and the second is its hash, so a Cap, a
   ticket or a log line cannot open the sign-in. The first is of the user's id with a key from the app's
@@ -528,9 +549,7 @@ Every request has a subject, and every page Cap is minted for it
   Channel principal carries the user as its `user_id` claim, which an audit
   record names. `sign_out()` takes the sign-in out of the record and calls
   `ch.revoke_subject(subject, for_good=True)`. `sign_out_everywhere(user_id)` takes out all of them in
-  one atomic write, which also notes whose connections must still close, then calls it for each. HTML pages of a signed-in visitor
-  go out with `Cache-Control: no-store`, unless they set their own; a page with
-  Caps always has `private, no-store`.
+  one atomic write, which also notes whose connections must still close, then calls it for each.
   The digits belong to that one sign-in, so the late answer of an older page
   cannot replace or delete a newer one. `sign_in` deletes the anonymous cookie.
   With a sign-in cookie that is forged or has ended, a request has no subject,

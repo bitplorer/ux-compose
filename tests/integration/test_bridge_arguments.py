@@ -1,6 +1,7 @@
 """An @action behind Channel gets its arguments converted, like an ux-channel action (ux-channel #248)."""
 from __future__ import annotations
 
+import asyncio
 from enum import Enum
 from typing import Literal
 
@@ -9,7 +10,7 @@ import pytest
 from tests.visitor_flow import boot, browser_intent, post, visit
 from ux_behavior import ValidationError
 from ux_channel import Principal
-from ux_compose import App, Component, MorphState, action, button, div
+from ux_compose import App, Component, MorphState, action, button, div, update_with
 from ux_compose.helpers import bind
 from ux_compose.wire.caps import submit_intent
 
@@ -114,11 +115,11 @@ class Loose(Component):
         return div(button("a", **bind(self.star)), button("b", **bind(self.named)), id=self.id)
 
     @action(caps=())
-    def star(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal=None, *args):
+    def star(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal: Principal | None = None, *args):
         got.append((n, size, _admin, principal))
 
     @action(caps=())
-    def named(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal=None, **args):
+    def named(self, n: int = 0, size: Literal["s", "m"] = "s", _admin: bool = False, principal: Principal | None = None, **args):
         got.append((n, size, _admin, principal))
 
 
@@ -143,3 +144,35 @@ def test_an_action_with_args_of_its_own_is_checked_too(name):
 
     submit_intent(app._channel, f"loose.{name}", mint=True, args={"args": INNER})  # nobody is signed in
     assert got[1:] == [(0, "s", False, None)]
+
+
+class Slow(Component):
+    id = "slow"
+    n = MorphState(0)
+
+    def render(self):
+        return div(str(self.n), button("+", **bind(self.add, n=2)), id=self.id)
+
+    @action(caps=())
+    async def add(self, n: int, size: Literal["s", "m"] = "s"):
+        await asyncio.sleep(0)
+        if size == "m":
+            raise ValidationError("Not in this size", fields={"size": "Take s"})
+        self.n = self.n + n
+        return update_with(self)
+
+
+def test_an_async_action_runs_paints_and_refuses_like_a_sync_one():
+    _app, asgi, _inst = boot(Slow)
+    cookie, html = visit(asgi)
+    intent = browser_intent(html, "slow.add")
+
+    done = post(asgi, cookie, intent)
+    assert done.status_code == 200, done.text
+    [op] = [op for op in done.json()["ops"] if op["op"] == "morph"]
+    assert op["target"] == "#slow" and ">2<" in op["html"]
+
+    refused = post(asgi, cookie, {**intent, "form": {"size": "m"}})
+    assert refused.status_code == 422 and refused.json()["error"]["fields"] == {"size": ["Take s"]}
+    assert post(asgi, cookie, {**intent, "form": {"size": "xl"}}).status_code == 422
+    assert ">2<" in visit(asgi, cookie)[1]

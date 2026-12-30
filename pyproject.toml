@@ -21,10 +21,10 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]
 dependencies = [
-    "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@97b46e5bc2a410dcb2369897de77471e14c747cd",
-    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@8eb3a2326be92ac95b37652bf9c5e616abd10652#subdirectory=python",
-    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@f84e73c9de435ad53d2daa552e7106f375077a2b",
-    "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@b190eea81469e5dba5465acfb3aeee9ea974ac91",
+    "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@7a3489941c47af2c587dda1ab4887dde91a8003d",
+    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@d0146398ca75316dcc9e5184910758941341f5d4#subdirectory=python",
+    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@8da412be4f67d2ddbea675123d23f21bf8bf40a4",
+    "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@22df95919c704919862ecdafeec5faa24608b53f",
     "cek-host>=0.2.0",
     "cek-surface>=0.2.0",
     # HTTP host stack: routing/fastapi.py, routing/asgi.py and `uxcompose serve`

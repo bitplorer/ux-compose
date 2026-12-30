@@ -277,7 +277,7 @@ def test_a_page_of_a_signed_in_user_is_not_kept_by_the_browser(desk):
         return HTMLResponse("<p>12 EUR</p>")
 
     cookie, _ = visit(asgi)
-    assert "cache-control" not in asgi_get(asgi, "/bill", headers={"cookie": cookie}).headers
+    assert asgi_get(asgi, "/bill", headers={"cookie": cookie}).headers["cache-control"] == "private, no-cache"
     signed_in = _click(asgi, cookie, "enter")
     assert asgi_get(asgi, "/bill", headers={"cookie": signed_in}).headers["cache-control"] == "no-store"
     assert asgi_get(asgi, "/", headers={"cookie": signed_in}).headers["cache-control"] == "private, no-store"

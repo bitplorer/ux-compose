@@ -16,10 +16,11 @@ not a second SSoT.
 """
 from __future__ import annotations
 
+import errno
+import os
 from dataclasses import dataclass
-from email.utils import formatdate
 from pathlib import Path
-from typing import Any, Optional, Sequence, Union
+from typing import Any, Union
 
 __all__ = [
     "CSS_URL_PREFIX",
@@ -38,85 +39,6 @@ _STATIC_JS_REL = Path("static") / "file" / "js"
 class _Static:
     css: Path
     js: Path
-
-
-class _StaticDirASGI:
-    """Serve files under ``prefix`` from a directory. No FastAPI required.
-
-    Used for a bare ASGI callable (no ``.mount``). Path traversal
-    is rejected. Unknown paths fall through to ``inner``.
-    """
-
-    def __init__(self, inner: Any, directory: Path, prefix: str) -> None:
-        self.inner = inner
-        self.directory = Path(directory).resolve()
-        self.prefix = prefix.rstrip("/") or CSS_URL_PREFIX
-
-    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
-        if scope.get("type") == "http":
-            path = scope.get("path") or "/"
-            if path == self.prefix or path.startswith(self.prefix + "/"):
-                rel = path[len(self.prefix) :].lstrip("/")
-                if not rel or ".." in Path(rel).parts:
-                    await _http_send(send, 404, b"Not Found")
-                    return
-                target = (self.directory / rel).resolve()
-                try:
-                    target.relative_to(self.directory)
-                except ValueError:
-                    await _http_send(send, 404, b"Not Found")
-                    return
-                if not target.is_file():
-                    await _http_send(send, 404, b"Not Found")
-                    return
-                stat = target.stat()
-                last_mod = formatdate(stat.st_mtime, usegmt=True).encode()
-                # ns + size: a rewrite that changes either moves the
-                # validator the client HEAD-polls. Not a content hash.
-                etag = f'W/"{stat.st_mtime_ns}-{stat.st_size}"'.encode()
-                extra = [(b"last-modified", last_mod), (b"etag", etag)]
-                method = (scope.get("method") or "GET").upper()
-                ctype = (
-                    b"text/css; charset=utf-8"
-                    if target.suffix == ".css"
-                    else b"application/octet-stream"
-                )
-                if method == "HEAD":
-                    await _http_send(
-                        send, 200, b"", ctype, extra_headers=extra, length=stat.st_size
-                    )
-                    return
-                data = target.read_bytes()
-                await _http_send(send, 200, data, ctype, extra_headers=extra)
-                return
-        if self.inner is None:
-            await _http_send(send, 404, b"Not Found")
-            return
-        await self.inner(scope, receive, send)
-
-
-async def _http_send(
-    send: Any,
-    status: int,
-    body: bytes,
-    content_type: bytes = b"text/plain; charset=utf-8",
-    extra_headers: Optional[Sequence[tuple[bytes, bytes]]] = None,
-    length: Optional[int] = None,
-) -> None:
-    headers = [
-        (b"content-type", content_type),
-        (b"content-length", str(len(body) if length is None else length).encode()),
-    ]
-    if extra_headers:
-        headers.extend(extra_headers)
-    await send(
-        {
-            "type": "http.response.start",
-            "status": status,
-            "headers": headers,
-        }
-    )
-    await send({"type": "http.response.body", "body": body, "more_body": False})
 
 
 class WebAssets:
@@ -155,9 +77,13 @@ class WebAssets:
             self.ensure()
 
     def ensure(self) -> "WebAssets":
-        self.static.css.mkdir(parents=True, exist_ok=True)
-        self.static.js.mkdir(parents=True, exist_ok=True)
-        self.input_css.parent.mkdir(parents=True, exist_ok=True)
+        for folder in (self.static.css, self.static.js, self.input_css.parent):
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                # On a server the app may not write here. Only a build needs the folders.
+                if exc.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+                    raise
         return self
 
     def mount_css(self, asgi: Any, *, url: str = CSS_URL_PREFIX) -> Any:
@@ -174,37 +100,38 @@ class WebAssets:
                 "host=asgi builds DirectoryASGI; host=fastapi builds FastAPI."
             )
         self.ensure()
-        if hasattr(asgi, "mount"):
-            try:
-                from starlette.staticfiles import StaticFiles
-            except Exception as e:
-                raise RuntimeError(
-                    "WebAssets.mount_css needs starlette/fastapi StaticFiles "
-                    "to mount on this host."
-                ) from e
-
-            class CssFiles(StaticFiles):
-                def lookup_path(self, path: str) -> Any:
-                    try:
-                        return super().lookup_path(path)
-                    except OSError as e:
-                        # Windows ERROR_INVALID_NAME: a name like "?" cannot exist. Starlette would answer 500.
-                        if getattr(e, "winerror", None) != 123:
-                            raise
-                        return "", None
-
-            asgi.mount(
-                url,
-                CssFiles(directory=str(self.static.css), check_dir=False),
-                name="css",
-            )
-            return asgi
         if not callable(asgi):
             raise TypeError(
                 f"WebAssets.mount_css: {type(asgi).__name__} is not a "
                 "FastAPI app and not a callable ASGI app"
             )
-        return _StaticDirASGI(asgi, self.static.css, url)
+        from starlette.applications import Starlette
+        from starlette.staticfiles import StaticFiles
+
+        class CssFiles(StaticFiles):
+            def lookup_path(self, path: str) -> Any:
+                if os.name == "nt" and ":" in path:  # a drive; Starlette before 1.11 asks it
+                    return "", None
+                try:
+                    return super().lookup_path(path)
+                except OSError as e:
+                    # Windows ERROR_INVALID_NAME: a name like "?" cannot exist. Starlette would answer 500.
+                    if getattr(e, "winerror", None) != 123:
+                        raise
+                    return "", None
+
+        files = CssFiles(directory=str(self.static.css), check_dir=False)
+        if hasattr(asgi, "mount"):
+            asgi.mount(url, files, name="css")
+            return asgi
+        css = Starlette()
+        css.mount(url, files)
+
+        async def with_css(scope: Any, receive: Any, send: Any) -> None:
+            mine = scope["type"] == "http" and scope["path"].startswith(url.rstrip("/") + "/")
+            await (css if mine else asgi)(scope, receive, send)
+
+        return with_css
 
     @classmethod
     def from_app_root(

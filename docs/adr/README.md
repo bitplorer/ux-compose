@@ -10,5 +10,6 @@
 | [0004-clarity-and-residuals.md](0004-clarity-and-residuals.md) | One author door, attach notes, OverlayEdge |
 | [0005-serve-dev-split.md](0005-serve-dev-split.md) | serve dev isolates Channel from ui reload |
 | [0006-serve-dev-shared-store.md](0006-serve-dev-shared-store.md) | Channel FileStateStore; compose lifecycle only |
+| [0007-actions-take-turns.md](0007-actions-take-turns.md) | The actions of one component run one after the other for each visitor |
 
 Spec: [../reference/host.md](../reference/host.md). Ownership SSoT remains [../OWNERSHIP.md](../OWNERSHIP.md).

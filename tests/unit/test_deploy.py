@@ -1,6 +1,7 @@
 """Unit: deploy prepare checklist without writing project tree."""
 from __future__ import annotations
 
+import errno
 import re
 import sys
 from pathlib import Path
@@ -9,7 +10,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from ux_compose import WebAssets
 from ux_compose.cli.deploy import _DOCKERFILE, format_deploy_result, main, prepare_deploy
 from ux_compose.doctor import DATA_NAMES, KEY_NAMES
 
@@ -145,6 +149,20 @@ def test_the_image_does_not_run_as_root():
     assert "    DATA_DIR=/data \\" in runtime
     assert "chmod" not in _DOCKERFILE and "chown" not in _DOCKERFILE  # /app stays root's
 
+
+@pytest.mark.parametrize("code", [errno.EACCES, errno.EROFS])
+def test_an_app_starts_where_it_cannot_make_its_empty_folders(tmp_path, monkeypatch, code):
+    # git keeps no empty folder, so an image that is built from git has no assets/static/file/js.
+    css = tmp_path / "assets" / "static" / "file" / "css"
+    css.mkdir(parents=True)
+    (css / "output.css").write_text("p{}", encoding="utf-8")
+
+    def refuse(self, *args, **kwargs):
+        raise OSError(code, "not here", str(self))
+
+    monkeypatch.setattr(Path, "mkdir", refuse)
+    asgi = WebAssets(tmp_path / "assets", dry_run=False).mount_css(FastAPI())
+    assert TestClient(asgi).get("/css/output.css").text == "p{}"
 
 def test_the_vps_unit_gives_the_app_a_data_folder(tmp_path, monkeypatch):
     _app(tmp_path, monkeypatch)

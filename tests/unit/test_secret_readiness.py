@@ -121,10 +121,12 @@ def test_serve_prod_without_secret_exits_2_with_one_line(tmp_path):
     assert "Traceback" not in out
 
 
-def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False, exit_code=lambda n: None, **options):
+def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=False, exit_code=lambda n: None,
+                   said=("", {}), **options):
     """serve_dev.run with fake workers; ``fake_origin(spawned)`` stands in for the origin.
 
     ``exit_code(n)`` is what the n-th spawned worker's ``poll()`` returns (None: alive).
+    ``said``: why the app does not load, or "", and the files it ran.
     """
     import uvicorn
 
@@ -149,7 +151,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
         proc = _Proc(len(spawned))
         if STANDBY_ENV in env and proc.returncode is None:  # it has loaded the app
             with socket.create_connection(("127.0.0.1", int(env[STANDBY_ENV])), timeout=5) as line:
-                line.sendall(json.dumps({"key": env[serve_dev.WORKER_KEY_ENV], "error": "", "files": {}}).encode() + b"\n")
+                line.sendall(json.dumps({"key": env[serve_dev.WORKER_KEY_ENV], "error": said[0], "files": said[1]}).encode() + b"\n")
         return proc
 
     monkeypatch.setattr(serve_dev, "_spawn", fake_spawn)
@@ -347,7 +349,26 @@ def test_a_channel_that_dies_during_its_restart_ends_the_wait(tmp_path, monkeypa
     assert "It ended with exit code 3" in err
 
 
-def _watch(monkeypatch, ui_poll, restarting: bool) -> list:
+def test_an_app_that_does_not_load_at_the_first_start_keeps_origin_up(tmp_path, monkeypatch, capsys):
+    origins = []
+    rc, _ = _run_serve_dev(
+        tmp_path, monkeypatch, origins.append, state="closed", said=("NameError: nope", {str(tmp_path / "page.py"): "x"})
+    )
+    assert (rc, len(origins)) == (0, 1)
+    assert "The new code does not start. NameError: nope." in capsys.readouterr().err
+
+
+def test_a_worker_that_ran_no_file_of_the_app_ends_serve_dev(tmp_path, monkeypatch, capsys):
+    """A wrong folder or a wrong app name: there is no file whose save could repair it."""
+    rc, _ = _run_serve_dev(
+        tmp_path, monkeypatch, lambda spawned: pytest.fail("origin must not start"),
+        state="closed", exit_code=lambda n: 1 if n == 1 else None,
+    )
+    assert rc == 1
+    assert "channel worker exited 1" in capsys.readouterr().err
+
+
+def _watch(monkeypatch, ui_poll) -> list:
     """Run _watch_workers once against fakes; return the stop signals it sent."""
     import threading
     from types import SimpleNamespace
@@ -357,19 +378,13 @@ def _watch(monkeypatch, ui_poll, restarting: bool) -> list:
     sent: list = []
     monkeypatch.setattr(serve_dev.signal, "raise_signal", lambda sig: sent.append(sig))
     monkeypatch.setattr(serve_dev.os, "kill", lambda pid, sig: sent.append(sig))
-    stopping, flag = threading.Event(), threading.Event()
-    if restarting:
-        flag.set()
-
-    def channel_poll():
-        raise AssertionError("the channel is checked while it is being replaced")
-
+    stopping = threading.Event()
     ui = SimpleNamespace(poll=lambda: ui_poll(stopping))
     errors: list[BaseException] = []
 
     def watch() -> None:
         try:
-            serve_dev._watch_workers(ui, [SimpleNamespace(poll=channel_poll)], flag, stopping)
+            serve_dev._watch_workers(ui, stopping)
         except BaseException as exc:
             errors.append(exc)
 
@@ -387,12 +402,12 @@ def _watch(monkeypatch, ui_poll, restarting: bool) -> list:
     return sent
 
 
-def test_a_ui_death_during_a_channel_restart_stops_the_origin(monkeypatch):
-    sent = _watch(monkeypatch, lambda stopping: 1, restarting=True)
+def test_a_ui_death_stops_the_origin(monkeypatch):
+    sent = _watch(monkeypatch, lambda stopping: 1)
     assert len(sent) == 1
 
 
-def test_a_channel_restart_alone_does_not_stop_the_origin(monkeypatch):
+def test_a_ui_that_lives_does_not_stop_the_origin(monkeypatch):
     polls: list[int] = []
 
     def ui_alive(stopping):
@@ -401,7 +416,7 @@ def test_a_channel_restart_alone_does_not_stop_the_origin(monkeypatch):
             stopping.set()
         return None
 
-    assert _watch(monkeypatch, ui_alive, restarting=True) == []
+    assert _watch(monkeypatch, ui_alive) == []
     assert len(polls) == 3
 
 

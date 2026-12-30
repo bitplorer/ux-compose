@@ -13,12 +13,14 @@ import asyncio
 import json
 import re
 from annotationlib import Format
+from collections.abc import Iterator
 from contextvars import ContextVar
-from inspect import Parameter, signature
+from inspect import Parameter, iscoroutinefunction, signature
 from types import MethodType
 from typing import Any, Mapping, Optional
 
 from ux_behavior import ValidationError
+from ux_behavior.fields import Field
 from ux_behavior.validate import bind_action_args
 
 from ux_compose.dom import html_text
@@ -291,6 +293,10 @@ def ops_to_wire(ops: Any) -> list[dict]:
                     "level": str(payload.get("level", "info")),
                 }
             )
+        elif fq == "ui.focus":
+            target = str(payload.get("target") or "")
+            target = target if target.startswith(("#", "[")) else f"#{target}"
+            out.append({"op": "focus", "target": target, "select": bool(payload.get("select"))})
         elif fq == "nav.push":
             href = str(payload.get("href") or "")
             out.append({"op": "navigate", "href": href} if href else {"op": "reload"})
@@ -412,16 +418,26 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
             fields = {field: [text] for field, text in exc.fields.items()}
             raise ActionError("validation", exc.message, fields=fields) from exc
 
-    def _handler(**kw: Any) -> list[dict]:
-        kw = _posted(kw)
-        intent = _INTENT.get()  # now: the action may send another one
-        try:
-            return ops_to_wire(behavior.dispatch_verified(name, kw))
-        except ValidationError as exc:
-            fields = {field: [text] for field, text in exc.fields.items()}
-            with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
-                ops = ops_to_wire(update_with(component))
-            raise ActionError("validation", exc.message, ops_list=ops, fields=fields) from exc
+    def _refused(intent: Any, exc: ValidationError) -> ActionError:
+        fields = {field: [text] for field, text in exc.fields.items()}
+        with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
+            ops = ops_to_wire(update_with(component))
+        return ActionError("validation", exc.message, ops_list=ops, fields=fields)
+
+    if iscoroutinefunction(action):
+        async def _handler(**kw: Any) -> list[dict]:
+            intent = _INTENT.get()  # now: the action may send another one
+            try:
+                return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
+            except ValidationError as exc:
+                raise _refused(intent, exc) from exc
+    else:
+        def _handler(**kw: Any) -> list[dict]:
+            intent = _INTENT.get()  # now: the action may send another one
+            try:
+                return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
+            except ValidationError as exc:
+                raise _refused(intent, exc) from exc
 
     params = list(sig.parameters.values())
     if not any(param.kind is Parameter.VAR_KEYWORD for param in params):
@@ -430,14 +446,37 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
     _handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
     _handler._precheck = (_handler, _check)  # type: ignore[attr-defined]
     _handler.__wrapped__ = action  # type: ignore[attr-defined]  # its module resolves the annotations
+    _handler._ux_owner = _Owner(behavior, component)  # type: ignore[attr-defined]
     return _handler
+
+
+class _Owner:
+    """``(component, per_visitor)`` for Channel, which runs the actions of one component one after the other.
+
+    ``per_visitor``: each visitor has a line of their own, if every field is kept for each visitor. One line for
+    all where a field is ``shared=True`` or in a store of the app: ux-compose cannot know how that one keeps it.
+    Asked at each click, because ``state.use`` can come after the actions are registered.
+    """
+
+    def __init__(self, behavior: Any, component: Any) -> None:
+        self.behavior, self.component = behavior, component
+
+    def __iter__(self) -> Iterator[Any]:
+        kept = self.behavior.state.report
+        names = {name: value for cls in reversed(type(self.component).__mro__) for name, value in vars(cls).items()}
+        yield self.component
+        yield not any(
+            fld.shared or fld.plane != "ref" and (fld.custom_backend is not None or kept[fld.plane] != "channel")
+            for fld in names.values()
+            if isinstance(fld, Field)
+        )
 
 
 def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     """Register product @action names on Channel so Caps mint against author names.
 
     Channel verifies the Cap at the edge. The handler then calls
-    ``dispatch_verified(name, payload)``. Trust is that one call. A task
+    ``dispatch_verified(name, payload)``, or its async twin for an ``async def``. Trust is that one call. A task
     started while the action runs does not inherit it. A bool does not
     grant trust. Attaching Channel does not skip the check by itself
     (ux-behavior >=0.4.0). ``@action(once=True)`` becomes Channel's policy: every

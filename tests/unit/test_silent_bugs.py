@@ -198,6 +198,34 @@ def test_directory_asgi_constructor_error_is_http_500(tmp_path: Path, caplog):
     assert "ctor-broke" in caplog.text
 
 
+def test_directory_asgi_logs_the_first_error_of_a_page(tmp_path: Path, caplog):
+    """The page is not rendered a second time: that could pass and hide the error."""
+    from ux_dom.dom import div, lazy
+
+    from tests.asgi_http import asgi_http
+
+    calls = []
+
+    def part():
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("part-broke")
+        return "second try"
+
+    class Page:
+        def render(self):
+            return div(lazy(part))
+
+    core = DirectoryRoutes(tmp_path)
+    core.records = [
+        RouteRecord(method="GET", path="/hello", name="Page", page_cls=Page, kind="page")
+    ]
+    with caplog.at_level(logging.ERROR):
+        status, _headers, body = asgi_http(DirectoryASGI(core), "/hello")
+    assert (status, body, len(calls)) == (500, b"Internal Server Error", 1)
+    assert "part-broke" in caplog.text
+
+
 def test_resolve_none_still_constructs_the_page(tmp_path: Path):
     """Characterization: this passed on #102 before the resolve_unit fix."""
     from tests.asgi_http import asgi_http

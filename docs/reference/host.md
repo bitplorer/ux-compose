@@ -78,6 +78,8 @@ without a Document. A generator body goes through `sanitize_html_stream`:
 its `str` / `bytes` chunks are untrusted, its tree and `Markup` chunks are
 sent as written. `Markup` (anything with `__html__`) is explicit trust and
 is never sanitized. A Response object is passed through as-is.
+Sanitizing also takes `data-channel-*`, `data-sse-*` and `data-ws-*` off a string, so a
+button with an action comes from a tree or from `Markup`.
 A string over the limits of ux-dom (1,048,576 characters, 30,000 nodes, 512
 open elements) raises `HtmlTooLarge`, which is a 500 on a route.
 `ux_dom.response.configure_html_limits` changes them; trees and `Markup` have none.

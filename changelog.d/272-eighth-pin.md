@@ -1,0 +1,10 @@
+- ux-dom @ `e934994`, ux-channel @ `cea247a` and ux-motion @ `91e181b`; ux-behavior stays. **Breaking** where marked; more in their changelogs.
+  - ux-channel: a key such as Ctrl+K can click a button (`data-channel-shortcut` with `aria-keyshortcuts`). Down goes from a text field into its list, and a list that opens while somebody types no longer takes the focus.
+  - ux-channel: a widget whose adapter script arrives late is mounted. **Breaking:** the timed searches after the start are gone, so a script that adds a host itself calls `uxBridge.scan(document)`.
+  - ux-channel: `<html>` has `data-channel-offline` while the server cannot be reached.
+  - ux-channel: **Breaking:** the op that sets a client signal is `signal.set` with `path`.
+  - ux-channel: security records in a state store have keys under `sec/`. **Breaking:** records under the old keys are not read; the sign-ins of ux-compose move to `sec/sign-ins/`.
+  - ux-channel: an action can take files, `@ch.on("Doc.add", uploads=Uploads("files"))`. **Breaking:** a form with a file is refused when its action has no `uploads=`.
+  - ux-channel: a `FileStateStore` with many writers no longer fails with `database is locked`.
+  - ux-motion 1.4.0: `scene(...).move(...)` and `.leave(...)`. **Breaking:** with `prefers-reduced-motion` nothing moves; `.reduced("simplify")` brings the short version back.
+  - ux-valio @ `6f9b7d4`, which comes with ux-dom: **Breaking:** a validator inside the type of a field runs, or the class definition is a `TypeError`. It is never skipped.

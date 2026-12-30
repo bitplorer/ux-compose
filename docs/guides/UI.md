@@ -106,7 +106,7 @@ class Note(Component):
 ## A component inside a dialog
 
 Dialog of [ux-components](https://github.com/bitplorer/ux-components) shows its `body`:
-a text, tags, or a function that returns a component. Here the [sign-in](SIGN_IN.md) card
+a text, tags or a component. Here the [sign-in](SIGN_IN.md) card
 opens in a dialog, `components/sign_in.py`:
 
 ```python
@@ -122,7 +122,7 @@ login_dialog = Dialog(
     id="login_dialog",
     trigger="Sign in",
     title="Sign in",
-    body=lambda target: Login(),
+    body=Login(),
     confirm_label="",  # the form has its own button
 )
 ```
@@ -130,11 +130,10 @@ login_dialog = Dialog(
 `app.add(Login, login_dialog)` goes into `main()`, after `build()`. The page shows
 `login_dialog`: the button that opens the dialog, and the dialog itself.
 
-Sheet, Popover, HoverCard and Card have no `body` yet. There, write a class with a method
+Sheet, Popover and Card have the same `body`. For HoverCard, write a class with a method
 `content()` that returns the component.
 
-- **It is painted with the panel**, for each visitor with their own state. So
-  make the component inside the function, never once at the start of the app.
+- **It is painted with the panel**, for each visitor with their own state.
 - **Use a component in one panel only.** For a second panel give it a class and an
   id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
   open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns

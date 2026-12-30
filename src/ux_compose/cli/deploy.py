@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Optional
 
+from ux_compose.scaffold import GITIGNORE
+
 Provider = Literal["docker", "fly", "render", "railway", "vps", "checklist"]
 
 
@@ -76,6 +78,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \\
 
 COPY --from=build /opt/venv /opt/venv
 COPY . .
+# The app runs as this user. It may add files to /app, such as users.db, but not change or
+# delete the files of the image: root keeps the folder, and 1 is the sticky bit.
+RUN useradd --system app && chmod 1777 /app
 
 # CSS: run `uxcompose build` before `docker build` so output.css is in COPY.
 # Or compile in the image (uncomment; downloads the pinned, SHA256-verified CLI):
@@ -83,19 +88,19 @@ COPY . .
 
 # Channel needs UX_CHANNEL_SECRET (>=32 chars) at run time. Never bake it in:
 #   docker run -e UX_CHANNEL_SECRET ...
+USER app
 EXPOSE 8080
 CMD ["sh", "-c", "uvicorn app:asgi --reset-contextvars --host 0.0.0.0 --port ${PORT:-8080}"]
 """
 
-_DOCKERIGNORE = """\
-.venv
-__pycache__
-*.pyc
-.git
-.env
-.pytest_cache
-*.egg-info
-"""
+# The file that each way of uploading reads. Render builds from git.
+_IGNORE_FILES = {
+    "docker": ".dockerignore",
+    "fly": ".dockerignore",
+    "vps": ".dockerignore",  # the rsync step reads it
+    "railway": ".railwayignore",
+    "render": ".gitignore",
+}
 
 _FLY = """\
 app = "{app_name}"
@@ -157,7 +162,7 @@ User=www-data
 WorkingDirectory=/var/www/{app_name}
 Environment=PORT=8080
 EnvironmentFile=/etc/{app_name}.env
-ExecStart=/var/www/{app_name}/.venv/bin/uvicorn app:asgi --reset-contextvars --host 0.0.0.0 --port 8080
+ExecStart=/var/www/{app_name}/.venv/bin/uvicorn app:asgi --reset-contextvars --host 127.0.0.1 --port 8080
 Restart=always
 
 [Install]
@@ -184,7 +189,8 @@ def prepare_deploy(
     result = DeployResult(root=root, provider=provider)
 
     result.notes.append("uxcompose deploy prepares config only — does not upload.")
-    result.notes.append("ASGI entry: uvicorn app:asgi --reset-contextvars --host 0.0.0.0 --port $PORT")
+    host = "127.0.0.1" if provider == "vps" else "0.0.0.0"
+    result.notes.append(f"ASGI entry: uvicorn app:asgi --reset-contextvars --host {host} --port $PORT")
     result.notes.append("Compile CSS first: uxcompose build  (output.css on disk before the image).")
 
     if provider == "checklist":
@@ -197,11 +203,18 @@ def prepare_deploy(
         ]
         return result
 
+    if ignore := _IGNORE_FILES.get(provider):
+        if _write(root / ignore, GITIGNORE, force=force and ignore != ".gitignore"):
+            result.files_written.append(ignore)
+    if provider in ("render", "railway"):
+        result.notes.append(
+            f"{provider.capitalize()} names no address of its proxy, so all visitors who are not signed in "
+            "share one rate limit: one busy visitor can use it up for the others."
+        )
+
     if provider == "docker":
         if _write(root / "Dockerfile", _DOCKERFILE, force=force):
             result.files_written.append("Dockerfile")
-        if _write(root / ".dockerignore", _DOCKERIGNORE, force=force):
-            result.files_written.append(".dockerignore")
         result.instructions = [
             f"docker build -t {name} .",
             # The one step typed into the developer's own shell: PowerShell has no `export`.
@@ -243,7 +256,7 @@ def prepare_deploy(
         if _write(root / unit, _SYSTEMD.format(app_name=name), force=force):
             result.files_written.append(unit)
         result.instructions = [
-            f"rsync to /var/www/{name}",
+            f"rsync -a --exclude-from=.dockerignore ./ user@host:/var/www/{name}/",
             "python -m venv .venv",
             ".venv/bin/pip install -r requirements.txt",
             f"sudo install -m 600 /dev/null /etc/{name}.env",
@@ -251,6 +264,7 @@ def prepare_deploy(
             f"| sudo tee /etc/{name}.env >/dev/null",
             f"sudo cp {unit} /etc/systemd/system/",
             f"sudo systemctl enable --now {name}",
+            "nginx or Caddy on this server: TLS, and pass on to 127.0.0.1:8080, the only address the app listens on",
         ]
     else:
         raise ValueError(f"unknown provider {provider!r}")

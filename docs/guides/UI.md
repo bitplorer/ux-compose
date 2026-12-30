@@ -23,6 +23,7 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)`. Text, numbers, lists and dicts; assign a new list, a change in place is lost |
 | Password, OTP code, any secret | not stored: read it from the action argument |
 | One-shot message | `notify(...)` |
+| The focus, when the pressed button is gone after the update | `update_with(self, extra_ops=[focus("other-button")])` |
 | Protected verb | `@action(caps=("…",))` |
 
 Channel's session plane stores a number under any key and refuses a
@@ -138,8 +139,7 @@ Sheet, Popover, HoverCard and Card have no `body` yet. There, write a class with
 - **Use a component in one panel only.** For a second panel give it a class and an
   id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
   open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns
-  about it, but it reads only what a `content()` names itself: not a `body`, and not what
-  depends on the visitor.
+  about it when the source shows it, and stays silent in doubt.
 - **The panel keeps only its closing button.** What else can be done belongs to
   the content: no "Delete", no "Done".
 - **A refused form** leaves the panel open and shows its messages.

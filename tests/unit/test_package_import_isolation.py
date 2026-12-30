@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from tests.asgi_http import asgi_get
-from tests.import_hold import end_import_once_build_saw_it, time_import_waits
+from tests.import_hold import end_import_once_build_saw_it, note_wait_limits
 
 pytestmark = pytest.mark.import_isolation
 
@@ -1796,7 +1796,7 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
     )
     monkeypatch.syspath_prepend(str(x1.parent))
     gate = importlib.import_module(gate_name)
-    waits = time_import_waits(monkeypatch)
+    limits = note_wait_limits(monkeypatch)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -1831,7 +1831,7 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
         assert err.package == "myapp"
         assert err.timeout == 0.2
         assert "timed out waiting to build 'myapp' after 0.2s" in str(err)
-        assert 0 < sum(waits) < 5, waits
+        assert all(limit is not None and limit < 1 for limit in limits), limits
         assert "served" not in out
     finally:
         gate.OUT.set()

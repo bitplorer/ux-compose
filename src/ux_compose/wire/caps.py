@@ -291,6 +291,10 @@ def ops_to_wire(ops: Any) -> list[dict]:
                     "level": str(payload.get("level", "info")),
                 }
             )
+        elif fq == "ui.focus":
+            target = str(payload.get("target") or "")
+            target = target if target.startswith(("#", "[")) else f"#{target}"
+            out.append({"op": "focus", "target": target, "select": bool(payload.get("select"))})
         elif fq == "nav.push":
             href = str(payload.get("href") or "")
             out.append({"op": "navigate", "href": href} if href else {"op": "reload"})

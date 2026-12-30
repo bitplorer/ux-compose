@@ -151,7 +151,8 @@ After a refusal the page is painted again with status 422: the message is in the
 form, the error at its field, and the typed text is kept (never a password, a
 one-time code, card data or a file).
 
-To refuse values, raise `ValidationError` before you change state:
+Rules for the fields can stand in the type of the parameter, see [FORMS.md](FORMS.md).
+For what only your app knows, raise `ValidationError` before you change state:
 
 ```python
 from ux_compose import ValidationError

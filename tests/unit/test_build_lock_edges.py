@@ -13,6 +13,7 @@ import textwrap
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -145,6 +146,26 @@ def test_unset_env_times_out_at_the_default(tmp_path, monkeypatch):
     Treating a missing variable as no limit leaves this thread in the wait.
     """
     _expect_default_budget(tmp_path, monkeypatch, "unsetapp", None)
+
+
+@pytest.mark.parametrize("limit", [0.0, 0.25, 3.0])
+def test_a_wait_ends_at_its_limit(monkeypatch, limit: float):
+    """The import never ends. The clock is a fake, so a busy machine changes nothing."""
+    import ux_compose.routing.core as routing_core
+
+    now = [100.0]
+
+    def pass_time(seconds: float) -> float:
+        now[0] += seconds
+        assert now[0] < 100 + limit + 0.05, "the wait runs over its limit"
+        return now[0]
+
+    clock = SimpleNamespace(monotonic=lambda: pass_time(0.001), sleep=pass_time)
+    monkeypatch.setattr(routing_core, "time", clock)
+    monkeypatch.setattr(routing_core, "_other_thread_importing", lambda name: True)
+    lock = routing_core.package_build_lock("neverending")
+    assert routing_core._wait_for_import_or_name_lock(["neverending"], lock, limit) is False
+    assert now[0] >= 100 + limit
 
 
 def test_env_none_waits_past_a_tiny_default(tmp_path, monkeypatch):

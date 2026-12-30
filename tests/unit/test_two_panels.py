@@ -161,6 +161,15 @@ def test_doctor_is_silent_without_a_second_panel(tmp_path, code):
     assert _warnings(_app(tmp_path, login=LOGIN, drawer=DRAWER, page=HEAD + code)) == []
 
 
+@pytest.mark.parametrize(
+    "code",
+    ["def form(target):\n    return Drawer(body=form)\n\na = Drawer(id='a', body=form)", "a = " + "'x' + " * 5000 + "'x'"],
+    ids=["a function that names itself", "very deep"],
+)
+def test_doctor_comes_to_an_end(tmp_path, code):
+    assert _warnings(_app(tmp_path, login=LOGIN, drawer=DRAWER, page=HEAD + code)) == []
+
+
 def test_the_page_paints_a_second_class_without_an_id_line():
     class Login(Component):
         id = "login"

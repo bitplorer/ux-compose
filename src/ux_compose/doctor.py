@@ -495,14 +495,19 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
     for raw, tree, real in trees.values():
         functions = {f.name: f for f in tree.body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
 
-        def look(node: ast.AST, holder: str, closed: bool, some: set[ast.AST], in_input: bool = False) -> None:
+        # Node, who shows it, only sometimes?, what its class shows sometimes, and the functions that
+        # an input may name here: None in such a function, because it is followed one step only.
+        todo: list[tuple[ast.AST, str, bool, set[ast.AST], dict[str, Any] | None]] = [(tree, "", False, set(), {})]
+        while todo:
+            node, holder, closed, some, follow = todo.pop()
             for child in ast.iter_child_nodes(node):
-                now, shut, inside = holder, closed or child in some, in_input
+                now, shut, inputs = holder, closed or child in some, follow
                 if isinstance(child, ast.ClassDef):
                     if is_component(child.name):
                         hidden = _shown_sometimes(child, set(states(child.name)))
                         for method in _methods(child):
-                            look(method, child.name, method.name != "render" and is_panel(child.name), hidden)
+                            shut = method.name != "render" and is_panel(child.name)
+                            todo.append((method, child.name, shut, hidden, {}))
                     continue
                 if isinstance(child, ast.Call) and is_component(name := real.get(_call_name(child), _call_name(child))):
                     given = {k.arg: k.value for k in child.keywords}
@@ -510,12 +515,10 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
                         _, before = held.setdefault(name, {}).get(holder, (raw, False))
                         held[name][holder] = (raw, before or shut)
                     now = f"{name}(id={given['id'].value!r})" if isinstance(given.get("id"), ast.Constant) else name
-                    shut, inside = shut or is_panel(name), True
-                elif in_input and isinstance(child, ast.Name) and child.id in functions:
-                    look(functions[child.id], now, shut, some)
-                look(child, now, shut, some, inside)
-
-        look(tree, "", False, set())
+                    shut, inputs = shut or is_panel(name), None if follow is None else functions
+                elif follow and isinstance(child, ast.Name) and child.id in follow:
+                    todo.append((follow[child.id], now, shut, some, None))
+                todo.append((child, now, shut, some, inputs))
     return [
         f"residual in {', '.join(sorted({str(p) for p, _ in panels.values()}))}: {' and '.join(sorted(panels))} hold the "
         f"same component, {name}. A page that shows both at once stops with an error. Keep it in one of them, or give the "

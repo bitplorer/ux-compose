@@ -541,6 +541,9 @@ A page can show what belongs to one visitor, so no cache may give it to another.
 | Not HTML | what the app sets |
 | Any of the last three, if it sets or deletes a visitor's cookie | the app's own becomes `private, no-store`; without one it is private as above |
 
+An answer that keeps the app's header and asked for the visitor's [theme](../guides/THEME.md) also
+gets `Vary: Cookie`.
+
 For a page that is the same for everybody, set your own, such as `public, max-age=60`. A
 browser's first page brings its visitor cookie, so that one answer is still private.
 

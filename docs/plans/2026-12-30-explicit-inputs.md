@@ -877,6 +877,98 @@ of ux-behavior already, so without any of these branches.
 
 Later, noted from other work: an `async def` action that runs without the Channel says so only at the click.
 
+## Light, dark and motion
+
+State: prototype, nothing merged. ux-components `proto/light-dark-motion` (six components, `theme.css`, a page and
+pictures in `wip/light-dark`), ux-compose `proto/theme-and-inputs` (#314 and #315 together, and one line in `css_entry`).
+
+### Colours
+
+A name says what a colour is for, and has its light and its dark value in one line:
+`--color-surface: light-dark(#ffffff, #1c1917)`. The tag has one class, `bg-surface`, and no `dark:` twin.
+
+| Name | For |
+|---|---|
+| `surface`, `soft` | a panel, a card; on it a field, a track, what the pointer is on |
+| `ink`, `muted` | text; text that says less. `ink` is the ring of the focus too (`text-text` would read badly) |
+| `line`, `edge` | parts two things; the border of a control, which needs 3:1 |
+| `accent`, `on-accent` | the main button and what is chosen; the text on it |
+| `danger`, `on-danger` | deletes, or went wrong. Also as text |
+| `success`, `warning`, `info` | what a message or a state means |
+
+- `light-dark()` follows `color-scheme`, which the lines of `THEME.md` already set from `data-theme` or the device. So
+  form controls and scrollbars change with it, and one part of a page can be dark (`scheme-dark`).
+- `ux_components/theme.css` has the defaults in `@theme default`. The app's own `@theme` in `input.css` wins, in any
+  order of the imports (checked with 4.1.12). Two lines there change the brand.
+- An app that sets no `color-scheme` stays light also on a dark device (checked): a component never turns dark alone.
+- WCAG AA, computed for each pair in both themes: text 4.5:1 or more (lowest 4.76, `success` on its own tint), borders
+  of controls, accent and focus ring 3:1 or more (lowest 4.13). `wip/light-dark/contrast.py`, to become a test.
+- ux-compose has to do three things first: `css_entry` imports `theme.css`; `uxcompose add` copies it to
+  `assets/css/theme.css` and adds its `@import` to `input.css`; `create-app` writes the `color-scheme` lines and uses the
+  names in place of `--bg`, `--fg`.
+
+### Motion
+
+Three times: 120 ms (a colour, by CSS), 180 ms (something small comes or moves), 240 ms (a panel), with the enter curve
+of ux-motion. It plays only for what a person did, and never when a panel is painted again. `reduced("skip")`: with
+reduced motion nothing moves. The focus is in the panel from the first frame, and Close works while it still comes in.
+
+**An answer replaces the element** (`ux-channel.js`, `morphInto`: `target.replaceWith(next)`, as no Idiomorph is
+shipped). So in what the server paints:
+
+- a CSS transition between two states never plays. The knob of Switch comes from its old place by ux-motion;
+- `@starting-style` plays again at each paint. The backdrop of Command went dark anew with each letter typed. So it is
+  only for panels that the browser opens (`popovertarget`).
+
+Missing in the libraries, by worth:
+
+1. **ux-motion, `move`**: an element with the same id glides from its old place to the new one. For Table (sort),
+   ReorderList, Kanban, FilterBar, Shelf, and the toasts that close a hole. Needs the places from before the paint;
+   `channel:beforeApply` is there for it.
+2. **ux-motion, `leave`**: an element that the paint takes away fades out (a copy that no reader and no pointer
+   finds). For the close of each panel, Toast, removed rows.
+3. **ux-channel, update in place** of the replace. Then CSS transitions work after an answer. Larger, a plan of its own;
+   1 and 2 do not need it.
+4. **ux-motion, small**: after an enter it leaves `transform` and `filter: blur(0px)` on the element, and a
+   `position: fixed` child is then placed in it, not in the window; `simplify`, the default for reduced motion, still
+   moves for 80 ms; no way to name `::backdrop`.
+
+### Each component
+
+Done in the prototype: Dialog, Command (panel), Toast (new message), Switch (knob), Table (colour of a row by CSS; sort
+waits for `move`), FormLayout (none: a message at a field has to be read at once).
+
+| Motion | Components |
+|---|---|
+| Panel, 240 ms, at the press that opens it | ActionSheet, Sheet (from their edge), Lightbox (not from picture to picture) |
+| List at its button, 180 ms, ux-motion, only when it opens, not at each letter or choice | Combobox, ContextMenu, DatePicker, Dropdown, Fab, HoverCard, Menubar, MultiSelect, NotifyCenter, Select; Tooltip (fade, 120 ms) |
+| The same by CSS, in and out, as the browser opens it | Navbar (phone), NavMenu, Popover, Shortcuts, UserMenu |
+| The mark glides from the old choice (`share`), 180 ms | Tabs, ToggleGroup |
+| The caret turns, the opened part fades in, 180 ms | Accordion, Tree |
+| From the side it comes from, 180 ms | Carousel, ShopView (has one: gets these times) |
+| The new entry comes in, 180 ms | Chat (own message), Comments, CompareTray, FileUpload, OptimisticList, TagsInput |
+| Has one, stays | ShareSeat (`share`), Skeleton and Progress without a value (pulse, still with reduced motion), ScrollArea |
+| Waits for `move` or `leave`, none until then | FilterBar, Kanban, ReorderList, Shelf, UndoSnack; AppShell, Sidebar, Resizable (fold); Progress (bar), Alert, Banner, Consent (close) |
+
+None, only the colour under the pointer (120 ms, CSS):
+
+| Reason | Components |
+|---|---|
+| Only text, pictures or links | Avatar, BottomNav, Breadcrumb, Card, CopyClip, Cta, DescriptionList, EmptyState, FeatureGrid, Footer, Hero, LogoCloud, Mockup, PricingSection, Separator, Stats, Timeline, Diff |
+| Text that a person reads where they are | Feed, MasterDetail, Pagination, SearchBar, Testimonials, Typeahead, Questionnaire, Stepper, CheckoutFlow, LiveOrder |
+| A field, and motion would only delay what was typed | AutoSave, ColorPicker, Counter, Coupon, Fieldset, InlineEdit, LimitedNote, Login, Newsletter, Otp, PasswordField, Rating, Settings, Slider, SpinButton |
+| A number or a state that changes; a jump is the message | Badge, Calendar, Chart, Countdown, Plans, Presence, PullRefresh, StockBadge, ThemeSwitch, Toolbar, Wishlist |
+
+Not touched, as a better one replaces them: ActivityFeed, AlertDialog, Attachment, Breadcrumbs, Chips, ChoiceGroup,
+Confirm, ConfirmModal, DataTable, DateField, EmptyRetry, FileDrop, KpiStrip, MotionBox, OfflineBanner, OtpGate, OverflowMenu,
+Pages, Palette, Planes, ProgressMeter, Search, SignupForm, SliderField, Theme, Toasts, Toggle.
+
+### Order
+
+1. ux-compose: #314, #315, then the three things under Colours. 2. ux-components: the mechanical change to `render`.
+3. `theme.css`, its contrast test, the six of the prototype, `ci/look.py` in light and dark. 4. PR C in the new form.
+5. The rest in PRs of about 12, by the rows above. 6. `move` and `leave` in ux-motion, then the row that waits for them.
+
 ## Decisions of the owner
 
 1. `MorphState(shared=True)`: yes, before the batches.

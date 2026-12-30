@@ -133,7 +133,7 @@ from components.login import Login as LoginCard
 
 
 class Login(LoginCard):
-    id = "login"  # authenticate() as in the sign-in guide
+    id = "login"  # __init__() and join() as in the sign-in guide
 
 
 login_dialog = Dialog(

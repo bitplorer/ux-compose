@@ -40,7 +40,7 @@ def test_kpis_tick_up_rewrites_refstate():
     inst = dict(app.behavior.components())["desk_kpis"]
     values = {row[0]: row[2] for row in inst.items}
     assert values["mrr"] == "$186.4k"
-    html = str(inst.render(shell=False))
+    html = str(inst.render())
     assert "186" in html or "MRR" in html
 
 

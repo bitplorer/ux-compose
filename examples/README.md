@@ -17,7 +17,7 @@ components, and the host that shows them all, are in
 |------|--------|
 | Open / value / query / named step / named band | `MorphState` (qualitative) |
 | A visitor's own lists, ISO dates, file names, typed text | `MorphState` (per visitor, shows on a page load) |
-| Errors, scratch | `RefState` + `dirty = MorphState("idle")` |
+| Errors, scratch | `RefState`, and the action ends with `return update_with(self)` |
 | One-shot message | `notify(...)` |
 | Domain stock / money source | Host DB, never the client plane |
 | Protected verb | `@action(caps=("orders.place",))` + live `submit_intent` |

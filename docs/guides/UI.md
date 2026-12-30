@@ -144,8 +144,9 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
   name of a state, an action or another attribute raises when the class is made. If `render` has no parameters, a start value
   stands in the class only.
 - **`id=`** works for every component. A wrong name raises, and the error has the nearest right one.
-- **An input stays as it was given.** `wood.items = ...` raises, as one object serves all visitors. What changes is a
-  `MorphState`, or give a function as the input and call it in `render` and in the action.
+- **An input stays as it was given.** `wood.items = ...` raises, and so does `self.items.append(...)` in an action, as one
+  object serves all visitors. What changes is a `MorphState`, or give a function as the input and call it in `render` and in
+  the action.
 - **A subclass** takes further inputs, or changes a default, and passes the others on:
 
   ```python
@@ -156,7 +157,9 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
           return div(super().render(items=items, **inputs), note)
   ```
 
-  If the page would show another value than the actions see, as with `super().render(items=OTHER)`, it raises.
+  Another value in `super().render(...)` is for this paint only, such as
+  `super().render(class_name=f"p-4 {class_name}", **inputs)`. An action reads what the constructor or the default gave. So
+  what an action must see belongs there, like `items` above.
 - **mypy and pyright** check the names and types inside `render`. They accept any argument in `Choice(...)`, and any name in
   `self.<name>`: a mistake there shows when the line runs.
 

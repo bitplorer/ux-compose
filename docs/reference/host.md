@@ -170,7 +170,7 @@ Page unit = renderable class whose name matches the file stem
 (`hello.py` → `Hello`). `[sku].py` stem-key is `sku` → class `Sku`.
 Extra renderables in the same file are fragments (no URL). HTTP verbs on
 the class are ignored. Path params come from the Request, passed into
-`render(**path_params)` when the signature accepts them. An action does not have them: `self.<param>` raises there, and so
+`render`: those that its signature takes, all with `**address`. An action does not have them: `self.<param>` raises there, and so
 does an update of the page.
 
 ---

@@ -97,6 +97,13 @@ def test_an_input_is_not_assigned():
     sets = Sets()
     with pytest.raises(AttributeError, match=r"Sets\(items=\.\.\.\)"):
         sets.items = ()
+    class Own(Pick):
+        def __init__(self):
+            super().__init__()
+            self.items = ()
+
+    with pytest.raises(AttributeError, match=r"super\(\).__init__\(items=\.\.\.\)"):
+        Own()
     with pytest.raises(AttributeError, match=r"Sets\(items=\.\.\.\)"):
         _app(sets).behavior.dispatch("sets.swap")
 
@@ -147,26 +154,50 @@ def test_a_subclass_whose_render_takes_nothing_has_the_defaults():
         Plain(label="Mine")
 
 
-@pytest.mark.parametrize("given", [{"items": (("oak", "Oak"),)}, {}], ids=["another value", "forgotten"])
-def test_a_page_never_shows_an_input_that_its_actions_do_not_see(given):
-    class Trees(Pick):
-        def render(self, items=(("ash", "Ash"),)):
-            return div(super().render(**given))
+def test_super_render_with_another_value_is_for_this_paint_only():
+    class Card(Pick):
+        def render(self, label="Woods", **inputs):
+            return super().render(label=f"{label}: {self.value}", **inputs)
 
-    with pytest.raises(RuntimeError, match=r"Trees: super\(\).render\(items=\.\.\.\) is not self.items"):
-        Trees().render()
+    card = Card()
+    _app(card).dispatch("card.choose", key="two")
+    assert 'aria-label="Woods: two"' in card.__render__() and card.label == "Woods"
 
 
-def test_what_no_action_reads_may_change_on_the_way_up():
-    class Title(Component):
-        def render(self, title="oak"):
-            return div(title)
+def test_a_subclass_has_a_start_value_of_its_own_and_a_render_without_parameters():
+    class Second(Pick):
+        value = MorphState("two")
 
-    class Loud(Title):
-        def render(self, title="ash"):
-            return super().render(title=title.upper())
+        def render(self):
+            return div(super().render())
 
-    assert "ASH" in Loud().__render__()
+    assert 'aria-pressed="True"' in Second().__render__()
+    assert (Second().value, Second(value="one").value) == ("two", "one")
+
+
+@pytest.mark.parametrize("given", [{}, {"names": ["Ann"], "ages": {"Ann": 7}}], ids=["default", "given"])
+def test_an_action_cannot_change_an_input_in_place(given):
+    class Names(Component):
+        n = MorphState(0)
+
+        def render(self, names=["Ann"], ages={"Ann": 7}):
+            return div(*names, *map(str, ages.values()))
+
+        @action
+        def add(self):
+            self.names.append("Eve")
+
+        @action
+        def age(self):
+            self.ages["Ann"] = 8
+
+    names = Names(**given)
+    app = _app(names)
+    before = names.__render__()
+    for name in ("add", "age"):
+        with pytest.raises(RuntimeError, match="changed in place.*An input stays as the app gave it"):
+            app.dispatch(f"names.{name}")
+    assert names.__render__() == before
 
 
 def test_an_action_does_not_get_a_default_for_what_the_address_of_the_page_gives(tmp_path):

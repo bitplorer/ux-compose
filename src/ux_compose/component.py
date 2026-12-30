@@ -35,6 +35,7 @@ from ux_behavior import (  # type: ignore
 )
 from ux_behavior.action import ActionMethod
 from ux_behavior.fields import Field
+from ux_behavior.guard import is_guarded, read_only
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
 
@@ -107,7 +108,7 @@ class Component(_BehaviorComponent):
         # zero-param classes keep the behavior base __init__ (no extra frame).
         if getattr(cls.render, "__ux_meta__", None) is not None and "__init__" not in cls.__dict__:
             cls.__init__ = _init_of(cls)
-        if "__init__" not in cls.__dict__:
+        if "__init__" not in cls.__dict__ and not hasattr(cls.__init__, "__ux_inputs__"):  # _set_inputs did those
             _refuse_shadowed_input(cls)
         # Auto-id when class body omitted id= (behavior base also does this)
         if "id" not in cls.__dict__ and not getattr(cls, "id", ""):
@@ -239,6 +240,10 @@ class _Input:
         value = vars(inst).get("_ux_kwargs", {}).get(self.name, self.default)
         if value is _P.empty:
             raise AttributeError(f"{self.name} is not given: write {type(inst).__name__}({self.name}=...)")
+        if is_guarded(inst):  # in an action: every visitor has this same list
+            value = read_only(value, inst, self.name)
+            if hasattr(value, "instead"):
+                value.instead = "An input stays as the app gave it. What a visitor changes is a MorphState"
         return value
 
     def __set__(self, inst: Any, value: Any) -> None:
@@ -248,8 +253,8 @@ class _Input:
         # One object serves all visitors, and what an action sees must be what the page shows.
         name = type(inst).__name__
         raise AttributeError(
-            f"{name}.{self.name} is an input, which only {name}({self.name}=...) sets. "
-            "What a visitor changes is a MorphState with a name of its own"
+            f"{name}.{self.name} is an input, which only {name}({self.name}=...) sets. In an __init__ of your own write "
+            f"super().__init__({self.name}=...). What a visitor changes is a MorphState with a name of its own"
         )
 
 
@@ -281,6 +286,7 @@ def _init_of(cls: Any) -> Any:
     more += [_P(name, _P.KEYWORD_ONLY, default=inspect.getattr_static(cls, name).default) for name in _states(cls)]
     params = list(meta.sig.parameters.values())
     at = len(params) - meta.var_kw
+    __init__.__ux_inputs__ = True  # type: ignore
     __init__.__signature__ = meta.sig.replace(parameters=[*params[:at], *more, *params[at:]])  # type: ignore
     return __init__
 
@@ -419,6 +425,12 @@ def _render_copy(inst):
     return inst
 
 
+def from_address(inst: Any) -> list[str]:
+    """Which inputs of this page come from its address. An action has none, so it cannot paint the page."""
+    meta = None if hasattr(inst, "_SEAMS") else getattr(type(inst).render, "__ux_meta__", None)
+    return [name for name in getattr(inst, "_ux_from_url", ()) if meta and (meta.var_kw or name in meta.names)]
+
+
 def _with_id(inst: Any, node: Any) -> Any:
     """An update finds a component by its id, so the outer tag has one. What is in it does not count: it may be a visitor's."""
     if type(inst)._ux_live and isinstance(node, _dom_tag) and type(node).__name__ != "html":
@@ -427,31 +439,13 @@ def _with_id(inst: Any, node: Any) -> Any:
     return node
 
 
-def _same_as_actions_see(inst: Any, before: dict, given: dict) -> None:
-    for name, value in given.items():
-        found = inspect.getattr_static(type(inst), name, None)
-        if not isinstance(found, _Input) or value is _P.empty:
-            continue
-        seen = before.get(name, found.default)
-        if value is not seen and value != seen:
-            cls = type(inst).__name__
-            raise RuntimeError(  # a router takes a TypeError for a render without parameters
-                f"{cls}: super().render({name}=...) is not self.{name}, so the page would show another one than its "
-                f"actions see. Write {cls}({name}=...), or make it the default of {name} in render of {cls} and pass "
-                f"that on: super().render({name}={name})"
-            )
-
-
 def _run(fn: Any, meta: _RenderMeta, inst: Any, args: tuple, kwargs: dict) -> Any:
     """``fn`` on the copy of this paint. In it ``self.items`` is ``items``, also for a method that ``fn`` calls."""
     if not meta.simple:
         return fn(inst, *args, **kwargs)
     d = vars(inst)
     before = d.get("_ux_kwargs", {})
-    given = {**meta.defaults, **dict(zip(meta.positional, args)), **kwargs}
-    if type(inst)._ux_live and fn is not getattr(type(inst).render, "__ux_render__", None):  # super().render(...)
-        _same_as_actions_see(inst, before, given)
-    d["_ux_kwargs"] = {**before, **given}
+    d["_ux_kwargs"] = {**before, **meta.defaults, **dict(zip(meta.positional, args)), **kwargs}
     try:
         return fn(inst, *args, **kwargs)
     finally:
@@ -483,8 +477,8 @@ def _bind_render(fn):
         if not d.get("_ux_in_render"):
             if (found := _registered(self)) is not self:
                 return found.render(*args, **kwargs)
-            for name in getattr(self, "_ux_from_url", ()):
-                if name in meta.names and name not in {*kwargs, *meta.positional[: len(args)]}:
+            for name in from_address(self):
+                if name not in {*kwargs, *meta.positional[: len(args)]}:
                     raise RuntimeError(
                         f"{type(self).__name__}: {name} comes from the address of the page, and an update after an "
                         f"action has no address. Put what the action changes into a component of its own"

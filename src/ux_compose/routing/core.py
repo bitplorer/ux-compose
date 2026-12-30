@@ -129,6 +129,15 @@ def _non_identifier_param(path: str) -> str | None:
     return None
 
 
+def call_with_path(paint: Callable, path_params: dict) -> Any:
+    """Once, with those path parameters that it takes: a second try would hide an error in the page."""
+    params = inspect.signature(paint).parameters.values() if path_params else ()
+    if not any(p.kind is p.VAR_KEYWORD for p in params):
+        names = {p.name for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
+        path_params = {name: value for name, value in path_params.items() if name in names}
+    return paint(**path_params)
+
+
 def http_path(*segments: str) -> str:
     """Filesystem relative to ``routes/`` → URL.
 

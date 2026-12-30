@@ -338,10 +338,11 @@ The render signature stays the one contract (Decision P1). New:
   what this paint got. It is one descriptor per input on the class, so nothing is written on the shared instance.
 - **One meaning per name.** An input with the name of a state, an action or an attribute raises when the class is made.
 - **Start values.** The constructor takes each state by name. States are not parameters of `render`.
-- **No other value than the actions see.** `super().render(name=...)` of a component with state or actions raises
-  if the value is not `self.name`. To make it work would need a run of the subclass's `render` in every action.
-- **Inputs from the address of a page** raise in an action, and when the page is painted without them. The routes tell the
-  class their names at the start, so this is the same on a worker that never painted the page.
+- **`super().render(name=...)`** with another value is for that paint only. An action reads what the constructor or the
+  default gave: to know better, it would have to run the `render` of the subclass.
+- **No change in place.** In an action, a list or a dict of an input refuses it, as one of a state does.
+- **Inputs from the address of a page** raise in an action, and when the page is painted without them. A refused action
+  then sends its message without a paint. The routes tell the class their names at the start, so this is the same on a worker that never painted the page.
 - **Types.** No type can say "the parameters of `render`". A checker takes any argument to the constructor and
   any `self.<name>`.
 - **`_SEAMS`** (the slots that `arrange_slots` writes) is the older form of inputs. Classes with it get no inputs on `self`.

@@ -10,6 +10,7 @@
 | [TAILWIND.md](TAILWIND.md) | Production CSS: minify, `/css/output.css`, deploy |
 | [FORMS.md](FORMS.md) | Write the rules of a form as types; the errors show at the fields |
 | [SIGN_IN.md](SIGN_IN.md) | Sign visitors in and out, with a users table and password hashing |
+| [THEME.md](THEME.md) | Light and dark: keep the visitor's theme, without a flash |
 | [UI.md](UI.md) | Pick-and-use Components (toggle, tabs, modal, cart, …) |
 | [SNIPPETS.md](SNIPPETS.md) | Public-API cookbook |
 | [CLI.md](CLI.md) | Product vs pure-dom CLI |

@@ -211,14 +211,15 @@ def apply_html_document(document: Any, payload: Any) -> Any:
     through ``raw()``.
     """
     from ux_compose.dom import html_child, html_value
+    from ux_compose.theme import with_theme
 
     if payload is None:
-        return document() if callable(document) else None
+        return with_theme(document()) if callable(document) else None
     if document is None or not callable(document):
         return html_value(payload, sink=_ROUTE_SINK)
     child = html_child(payload, sink=_ROUTE_SINK)
     try:
-        return document(child)
+        return with_theme(document(child))
     except Exception:
         logger.exception("apply_html_document failed; returning the fragment")
         return html_value(payload, sink=_ROUTE_SINK)

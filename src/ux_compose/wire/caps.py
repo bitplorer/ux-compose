@@ -306,6 +306,8 @@ def ops_to_wire(ops: Any) -> list[dict]:
             target = str(payload.get("target") or "")
             target = target if target.startswith(("#", "[")) else id_target(target)
             out.append({"op": "focus", "target": target, "select": bool(payload.get("select"))})
+        elif fq == "ui.theme":
+            out.append({"op": "set_attr", "target": "html", "attrs": {"data-theme": payload.get("name") or None}})
         elif fq == "nav.push":
             href = str(payload.get("href") or "")
             out.append({"op": "navigate", "href": href} if href else {"op": "reload"})

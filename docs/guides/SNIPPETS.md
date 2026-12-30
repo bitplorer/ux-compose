@@ -88,7 +88,8 @@ print(int(app.level), app.level.label)
 
 <a id="co-bind"></a>
 
-`**bind(self.add, sku="tee")` gives the button its action and the arguments for it. The arguments are signed: a visitor cannot send others.
+`**bind(self.add, sku="tee")` gives the button its action and the arguments for it. The arguments are signed, so a visitor cannot change them.
+Any other parameter of the action can come from the visitor, as from a form: check it in the action.
 For an action of another component write `**bind(cart.add, sku="tee")`.
 
 ```python

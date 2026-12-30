@@ -100,6 +100,9 @@ origin says why and starts the worker when a save repairs it. A Channel
 worker that dies is started again. `serve dev` ends when the first start ran no
 file of the app (a wrong folder), or when the ui's reloader dies.
 
+While there is no Channel worker and none starts, origin answers `/ux-channel*`
+with a 503 itself. It asks no port, which on Windows another program could have.
+
 A sibling Tailwind `--watch` writes `output.css`. That is a compiler
 next to the three servers, not a fourth server.
 

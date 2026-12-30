@@ -178,6 +178,9 @@ or reload. A form has one action button; put a second action in its own `act(...
 - `@action(once=True)` is for what must happen one time, such as placing an order: a
   second click gets the first answer. Several workers need `REDIS_URL` for that; without
   it a production app warns at boot.
+- An `async def` action lets other clicks of the same visitor run at each `await`. A limit
+  checked before the `await` can be passed by then: check it after, right before you write.
+  With several workers only the store can decide, such as a unique key in your database.
 - A page with Caps goes out with `Cache-Control: private, no-store`. Any other page has
   `private, no-cache` if you set none ([all cases](../reference/host.md#visitor-identity)).
 - A page that takes more than 10 seconds, such as a live stream, is not painted again: the

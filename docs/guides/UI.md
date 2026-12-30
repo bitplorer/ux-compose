@@ -159,7 +159,8 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
 
   Another value in `super().render(...)` is for this paint only, such as
   `super().render(class_name=f"p-4 {class_name}", **inputs)`. An action reads what the constructor or the default gave. So
-  what an action must see belongs there, like `items` above.
+  what an action must see belongs there, like `items` above. A function that the actions do not see raises, as the page
+  would follow a check that the action skips.
 - **mypy and pyright** check the names and types inside `render`. They accept any argument in `Choice(...)`, and any name in
   `self.<name>`: a mistake there shows when the line runs.
 

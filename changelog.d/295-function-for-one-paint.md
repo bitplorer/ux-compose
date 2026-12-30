@@ -1,0 +1,1 @@
+- A function given only in `super().render(on_change=...)` raises, if the component has state or actions. Before, the page followed it and the action did not. Give it to the constructor, or make it the default in the `render` of the subclass. Other values are for that paint only, as before.

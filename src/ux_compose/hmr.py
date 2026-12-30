@@ -42,7 +42,7 @@ CLIENT_JS = r"""
   window.__UXCOMPOSE_HMR__ = true;
 
   function wsUrl() {
-    var u = new URL("__uxcompose/hmr", location.href);
+    var u = new URL("/__uxcompose/hmr", location.href);
     u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     return u.toString();
   }

@@ -1,0 +1,1 @@
+- **Fixed:** with `host="asgi"`, a page that raises while its HTML is written is a logged 500, as on FastAPI. Before, it was rendered a second time, and if that passed, nobody saw the error.

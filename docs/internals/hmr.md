@@ -95,6 +95,11 @@ The secret of the session and the state store stay the same, so a used
 once-Cap, a revoked ticket and an ended sign-in stay so. An app that gives the
 Channel a store in memory of its own loses what is in it.
 
+An error in the app does not end `serve dev`, also not at the first start:
+origin says why and starts the worker when a save repairs it. A Channel
+worker that dies is started again. `serve dev` ends when the first start ran no
+file of the app (a wrong folder), or when the ui's reloader dies.
+
 A sibling Tailwind `--watch` writes `output.css`. That is a compiler
 next to the three servers, not a fourth server.
 
@@ -171,7 +176,7 @@ If `httpx`, `starlette`, or `websockets` are missing, `serve dev`
 prints `pip install -e ".[serve]"` (from the clone; not on PyPI) and exits 1.
 
 It does **not** fall back to one uvicorn with reload.
-If a worker dies after bind, origin stops.
+If the ui's reloader dies after bind, origin stops; a Channel worker is started again.
 Tailwind missing: CSS watch is skipped, the three processes still run.
 SIGINT, SIGTERM or SIGHUP to origin stops every child's process group
 (SIGTERM, 3 s, then SIGKILL). Requests that are open get 3 s before that.

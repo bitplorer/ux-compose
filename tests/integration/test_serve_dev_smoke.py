@@ -211,6 +211,37 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
     assert all(_binds(p) for p in [port, *ports]), log.read_text(errors="replace")
 
 
+def test_a_broken_first_start_is_repaired_and_a_dead_channel_comes_back(tmp_path):
+    good = []
+
+    def break_it(root: Path) -> None:
+        hello = root / "routes" / "hello.py"
+        good.append(hello.read_text(encoding="utf-8"))
+        hello.write_text(good[0] + "\nnope\n", encoding="utf-8")
+
+    root, port, log, env, proc = _start(tmp_path, break_it)
+
+    def channels() -> list[int]:
+        """The pid of each Channel worker that came after the first start."""
+        said = log.read_text(errors="replace")
+        return [int(pid) for pid in re.findall(r"channel worker restarted \S+ \(pid (\d+)\)", said)]
+
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=HANG) as client:
+            reason = "The new code does not start. NameError"
+            _wait(lambda: reason in log.read_text(errors="replace"), HANG, "the reason", log, proc)
+            (root / "routes" / "hello.py").write_text(good[0], encoding="utf-8")
+            _wait(lambda: client.get("/hello").status_code == 200, HANG, "the repaired page", log, proc)
+            _wait(channels, HANG, "the Channel", log, proc)
+
+            os.kill(channels()[0], signal.SIGTERM)
+            _wait(lambda: len(channels()) == 2, HANG, "the Channel again", log, proc)
+            assert client.get("/ux-channel/static/ux-channel.js").status_code == 200
+    finally:
+        stopped = _stop(proc)
+    assert stopped, f"serve dev did not stop\n{log.read_text(errors='replace')}"
+
+
 @pytest.mark.skipif(not WINDOWS, reason="Windows gives a pid away as soon as its last handle closes")
 def test_a_held_pid_is_not_given_away():
     import _winapi

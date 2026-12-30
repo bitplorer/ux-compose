@@ -117,7 +117,7 @@ CLIENT_JS = r"""
     try { window.scrollTo(s.x, s.y); } catch (e) {}
     var el = s.id ? document.getElementById(s.id) : null;
     if (!el && s.name && s.tag) {
-      el = document.querySelector(s.tag + '[name="' + String(s.name).replace(/"/g, "") + '"]');
+      el = document.querySelector(s.tag + '[name="' + CSS.escape(s.name) + '"]');
     }
     if (!el) return;
     try { el.focus(); } catch (e) {}

@@ -228,6 +228,16 @@ def _visitor() -> dict:
 
 
 _HTML_OPS = frozenset({"morph", "swap"})
+_PLAIN_ID = re.compile(r"-?[^\W\d][\w-]*")
+
+
+def id_target(id: str) -> str:
+    """The selector of the element with this id: ``#id``, where CSS reads all of it as the id."""
+    if _PLAIN_ID.fullmatch(id):
+        return f"#{id}"
+    from ux_channel.protocol.targets import having  # Isolation: only wire/
+
+    return having("id", id)
 
 
 def _wire_html(html: Any, sink: str) -> str:
@@ -283,7 +293,7 @@ def ops_to_wire(ops: Any) -> list[dict]:
             html = payload.get("patch") if payload.get("patch") is not None else payload.get("html", "")
             target = str(payload.get("target") or "")
             if target and not target.startswith(("#", "[")):
-                target = f"#{target}"
+                target = id_target(target)
             out.append({"op": "morph", "target": target, "html": _wire_html(html, "morph html")})
         elif name in ("append", "notify", "toast") or ns in ("log", "notify"):
             out.append(
@@ -295,7 +305,7 @@ def ops_to_wire(ops: Any) -> list[dict]:
             )
         elif fq == "ui.focus":
             target = str(payload.get("target") or "")
-            target = target if target.startswith(("#", "[")) else f"#{target}"
+            target = target if target.startswith(("#", "[")) else id_target(target)
             out.append({"op": "focus", "target": target, "select": bool(payload.get("select"))})
         elif fq == "nav.push":
             href = str(payload.get("href") or "")

@@ -522,7 +522,8 @@ def test_catalog_scan_and_http_discover_are_two_walkers():
 def test_wire_imports_only_frozen_channel_paths():
     """Isolation Law: wire/ may import only Channel, ChannelConfig, Principal
     (the visitor as Channel caller), reading_as / no_visitor (page reads as that visitor),
-    client_ip_from_scope (whose rate limit a call counts for), Intent, ActionPolicy (``@action(once=True)``),
+    client_ip_from_scope (whose rate limit a call counts for), having (the selector for an id),
+    Intent, ActionPolicy (``@action(once=True)``),
     ActionError (a ``ValidationError`` as a failed Result).
     ActionRegistry is not a compose door. All are promised in ux-channel's PUBLIC_API_FREEZE.md,
     and nothing in src/ reads a private attribute of its registry."""
@@ -536,6 +537,7 @@ def test_wire_imports_only_frozen_channel_paths():
         ("ux_channel.host", ("no_visitor", "reading_as")),
         ("ux_channel", ("Intent",)),
         ("ux_channel.security", ("client_ip_from_scope",)),
+        ("ux_channel.protocol.targets", ("having",)),
     }
     wire = SRC / "wire"
     for path in sorted(wire.rglob("*.py")):

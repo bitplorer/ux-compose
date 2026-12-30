@@ -74,8 +74,9 @@ dark device. The last three lines do the same for scrollbars and form fields.
 - **A shared cache (CDN, proxy).** Pages are `private` unless you set your own `Cache-Control`
   ([all cases](../reference/host.md#visitor-identity)). If you make a page public, the cache must
   keep the themes apart. Else a visitor with a choice gets the page of one without, or the other
-  way round. An answer that asked for the theme gets `Vary: Cookie` from ux-compose. If you make
-  it public outside of the app, in a proxy or a CDN rule, add that there. **Some CDNs ignore
+  way round. An answer that asked for the theme gets `Vary: Cookie` from ux-compose. A stream that
+  is not HTML must ask before its first bytes. If you make an answer public outside of the app,
+  in a proxy or a CDN rule, add the header there. **Some CDNs ignore
   `Vary: Cookie`**: with those, leave the page `private`.
 - **The cookie** is `uxc_theme` (`__Host-uxc_theme` over https). It holds only the name, and no
   script can read it. Anybody can change their own cookie to another name, so compare

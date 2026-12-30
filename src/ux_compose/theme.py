@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+from copy import copy
 from typing import Any
 
 from ux_compose.visitor import THEME_COOKIE, THEME_NAME, current_visit, visit_with_cookies
@@ -53,8 +54,11 @@ def with_theme(page: Any) -> Any:
 
     global _told
     theme = current_theme()
-    root = getattr(page, "html", page)
-    if theme and isinstance(root, html):
+    if theme and isinstance(page, html):
+        # The app may give every visitor the same tag, so it stays as it is.
+        page = copy(page)
+        page.attributes = {**page.attributes, "data-theme": theme}
+    elif theme and isinstance(root := getattr(page, "html", None), html):
         root["data-theme"] = theme
     elif theme and not _told:
         from ux_behavior.wire import debug_requests_dev

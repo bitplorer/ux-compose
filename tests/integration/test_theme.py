@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -15,9 +16,10 @@ from ux_dom import Document
 
 from tests.chrome import Chrome
 from tests.visitor_flow import CHANNEL, ORIGIN, browser_intent, send_form
-from ux_compose import current_theme, set_theme
+from ux_compose import current_theme, set_theme, visitor
 from ux_compose.build import build
-from ux_compose.dom import html
+from ux_compose.dom import body, html, html_text
+from ux_compose.routing.core import apply_html_document
 from ux_compose.wire.caps import ops_to_wire
 
 UNIT = """\
@@ -219,6 +221,24 @@ def test_a_wrap_that_gives_an_html_tag(start):
     assert _root(browser.get("/").text) == '<html data-theme="dark">'
 
 
+def test_one_tag_for_every_page_keeps_the_default_of_the_app(start):
+    """The page of a visitor with a choice is painted, not yet sent, while another one gets the same tag."""
+    shared = html(body("Welcome"), lang="en", data_theme="light")
+    asgi = start(wrap=lambda child: shared)
+    chose, other = _browser(asgi), _browser(asgi)
+    chose.cookies["uxc_theme"] = "dark"
+    dark, light = '<html data-theme="dark" lang="en">', '<html data-theme="light" lang="en">'
+    assert [_root(b.get("/").text) for b in (chose, other, chose)] == [dark, light, dark]
+
+    pages = []
+    for theme in ("dark", "", "blue"):
+        with _visiting(theme):
+            pages.append(apply_html_document(lambda child: shared, "x"))
+    roots = [_root(html_text(page, sink="test")) for page in pages]
+    assert roots == [dark, light, '<html data-theme="blue" lang="en">']
+    assert "Welcome" in html_text(pages[0], sink="test")
+
+
 def test_the_open_page_in_a_browser():
     wire = [ops_to_wire([op]) for op in _ops("dark", "")]
     browser = Chrome()
@@ -233,10 +253,14 @@ def test_the_open_page_in_a_browser():
 
 
 def _ops(*names):
-    from ux_compose import visitor
-
-    token = visitor._visit.set(visitor.Visit(sign_ins=object()))
-    try:
+    with _visiting(""):
         return [set_theme(name) for name in names]
+
+
+@contextmanager
+def _visiting(theme):
+    token = visitor._visit.set(visitor.Visit(sign_ins=object(), theme=theme))
+    try:
+        yield
     finally:
         visitor._visit.reset(token)

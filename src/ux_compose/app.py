@@ -110,6 +110,7 @@ class App:
             ) from exc
         self._behavior = Behavior.boot(self.name, strict_caps=self.strict_caps)
         self._behavior.domain("focus", "1", pairs=(("ui", "focus"),))
+        self._behavior.domain("theme", "1", pairs=(("ui", "theme"),))
         self._level = max(self._level, Level.L1)
         try:
             import ux_motion  # noqa: F401

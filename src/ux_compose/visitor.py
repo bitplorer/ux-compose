@@ -53,6 +53,8 @@ logger = logging.getLogger(__name__)
 COOKIE = "uxc_visitor"
 HOST_COOKIE = "__Host-" + COOKIE
 SIGN_IN_COOKIE = "uxc_sign_in"  # and _ with the start of the subject's hash
+THEME_NAME = r"[a-z][a-z0-9-]{0,31}"
+THEME_COOKIE = "uxc_theme"  # not signed: ``theme`` takes only a plain name
 _GONE = ("", 0)
 _MOST = 3  # sign-ins checked for one request; a browser has more than one only after tabs that signed in at once
 _MOST_SENT = 20  # cookies set or deleted by one answer: a proxy makes a 502 of too many headers
@@ -83,6 +85,8 @@ class Visit:
     # To send: name -> (value, max age), what matters most first: only _MOST_SENT go out.
     cookies: dict[str, tuple[str, Optional[int]]] = field(default_factory=dict)
     fresh: str = ""  # the cookie value of a visitor minted for this request
+    theme: str = ""
+    theme_asked: bool = False  # the answer depends on the theme
     began: float = field(default_factory=lambda: time.time())
     # Signed out everywhere by this request: user -> what ``SignIns.end_all`` gave.
     cleared: dict[str, Optional[float]] = field(default_factory=dict)
@@ -233,16 +237,28 @@ def _check_id(call: str, user_id: Any) -> None:
 
 
 def _changeable(call: str) -> tuple[Visit, "SignIns"]:
-    visit = _visit.get()
+    visit = current_visit()
     if visit is not None and visit.by_host:
         raise RuntimeError(
             f"{call}() does not work beside your AuthenticationMiddleware: sign in and out there, or remove it"
         )
+    visit = visit_with_cookies(call)
+    return visit, visit.sign_ins
+
+
+def current_visit() -> Optional[Visit]:
+    """This request's visit, or None outside one."""
+    return _visit.get()
+
+
+def visit_with_cookies(call: str) -> Visit:
+    """This request's visit, while its answer can still set a cookie."""
+    visit = current_visit()
     if visit is None or visit.sign_ins is None:
         raise RuntimeError(f"{call}() needs the visitor's request: call it in an @action that a page runs")
     if visit.answered:
         raise RuntimeError(f"{call}() came after the answer was sent, so the browser cannot get its new cookie")
-    return visit, visit.sign_ins
+    return visit
 
 
 def _end(visit: Visit, sign_ins: "SignIns", ended: str = "") -> None:
@@ -492,6 +508,13 @@ def _sent(scope: Mapping[str, Any]) -> dict[str, str]:
     return {name: value.strip() for name, value in re.findall(ours, ";".join(_header(scope, b"cookie")))}
 
 
+def _theme(scope: Mapping[str, Any]) -> str:
+    """The name in the theme's cookie. Anybody can change a cookie, so any other text is no theme."""
+    ours = rf"(?:^|;)[ \t]*{cookie_name(scope, THEME_COOKIE)}=({THEME_NAME})[ \t]*(?:;|$)"
+    found = re.search(ours, ";".join(_header(scope, b"cookie")))
+    return found[1] if found else ""
+
+
 def _read(key: bytes, scope: Mapping[str, Any]) -> tuple[Optional[str], dict[str, Optional[str]]]:
     """What the cookies say: the anonymous visitor, and the sign-ins, name -> subject.
 
@@ -630,6 +653,8 @@ class VisitorMiddleware:
             visit.subject, visit.fresh = new_visitor(self.key)
         if http:
             visit.sign_ins = self.sign_ins
+        if not again:
+            visit.theme = _theme(scope)
         page = Page(_address(scope), refused=scope.get(REFUSED)) if http else None
 
         # uvicorn can start the next request of the connection with a copy of the
@@ -685,6 +710,9 @@ def _uncached(headers: list, visit: Visit, page: Optional[Page]) -> list:
         # A page can show what is only this visitor's, also without a Cap. After a sign-out
         # the Back button must not show the page of the user again.
         return [*headers, (b"cache-control", b"private, no-cache" if visit.user is None else b"no-store")]
+    if visit.theme_asked:
+        # The app's own header may allow a shared cache: it must not mix the themes, nor "none" with one.
+        return [*headers, (b"vary", b"Cookie")]
     return headers
 
 

@@ -59,6 +59,7 @@ Full cookbook: [guides/SNIPPETS.md](guides/SNIPPETS.md) · product path: [guides
 | **CLI surface** | [guides/CLI.md](guides/CLI.md) |
 | **Serve / HMR** | [guides/serve-hmr-tunnel.md](guides/serve-hmr-tunnel.md) · [internals/hmr.md](internals/hmr.md) |
 | **Sign visitors in** | [guides/SIGN_IN.md](guides/SIGN_IN.md) |
+| **Offer light and dark** | [guides/THEME.md](guides/THEME.md) |
 | **Check a form** | [guides/FORMS.md](guides/FORMS.md) |
 | **Pick-and-use UI** | [guides/UI.md](guides/UI.md) |
 | **DX / tests** | [guides/DX.md](guides/DX.md) · [guides/TESTING.md](guides/TESTING.md) |
@@ -94,6 +95,7 @@ Maintainer:   OWNERSHIP · ARCHITECTURE · internals/hmr · adr/0004 · adr/0005
 | [guides/TAILWIND.md](guides/TAILWIND.md) | Production Tailwind |
 | [guides/FORMS.md](guides/FORMS.md) | Write the rules of a form as types |
 | [guides/SIGN_IN.md](guides/SIGN_IN.md) | Sign visitors in and out |
+| [guides/THEME.md](guides/THEME.md) | Light and dark: keep the visitor's theme |
 | [guides/UI.md](guides/UI.md) | Pick-and-use Components |
 | [guides/SNIPPETS.md](guides/SNIPPETS.md) | Copy-paste App / Cart / levels |
 | [guides/README.md](guides/README.md) | How-to slot |

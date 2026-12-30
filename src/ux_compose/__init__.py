@@ -38,6 +38,7 @@ from ux_compose.author import (
 )
 from ux_compose.attach_notes import AttachNote, attach_notes
 from ux_compose.visitor import current_user, sign_in, sign_out, sign_out_everywhere
+from ux_compose.theme import current_theme, set_theme
 
 from ux_motion import scene, fade, rise, slide  # type: ignore
 
@@ -126,6 +127,8 @@ __all__ = [
     "sign_in",
     "sign_out",
     "sign_out_everywhere",
+    "current_theme",
+    "set_theme",
     "notify",
     "focus",
     "update_with",

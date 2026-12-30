@@ -811,7 +811,7 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
 - **CopyClip** copies in the browser with `data-channel-copy`, no request. Tried in real Chrome: "Copied." comes with the
   clipboard allowed, "Not copied." with it refused. It needs HTTPS (localhost is fine).
 - **33 components have the old imports** after #24, all in `tests/to_convert.txt`:
-  - 5 forms: checkoutflow formlayout login newsletter wizard. ux-components `feat/checked-forms` removes them.
+  - 5 forms: ux-components `feat/checked-forms` converts checkoutflow, formlayout, login and newsletter, and removes wizard. It merges main after #24.
   - 25 doubles, which stay as they are until the owner answers: activityfeed alertdialog attachment breadcrumbs chips choicegroup
     confirm confirmmodal datatable datefield emptyretry filedrop hovercard kpistrip offlinebanner otpgate overflowmenu palette
     progressmeter search signupform sliderfield theme toasts toggle.

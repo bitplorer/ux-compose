@@ -1,0 +1,6 @@
+- ux-dom @ `7af1a3a`, ux-channel @ `eedc456` and ux-behavior @ `39ae61a`; ux-motion stays. **Breaking** where marked; more in their changelogs.
+  - ux-channel: a quick second Enter or space does nothing on what the first one opened. Before, a double Enter on the button of a menu also chose its first item.
+  - ux-channel: a held second press counts from where and when it goes down, so it does not hit the row that took the place of the first one.
+  - ux-behavior: **Breaking:** an argument of type `int` refuses `True` and `False`. Write `bool | int` for both.
+  - ux-behavior: **Breaking:** `ctx`, `principal` and names that start with `_` are dropped from what a visitor sends and from `dispatch(name, args={...})`. A form field with such a name, or one called `ux_action`, is a `TypeError` at `@action`.
+  - ux-valio @ `d83e682`, which comes with ux-dom: **Breaking:** `fill` refuses `True` for an `int`. Checks inside a nested TypedDict run once per value.

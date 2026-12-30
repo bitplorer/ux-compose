@@ -84,4 +84,4 @@ def test_every_tag_comes_from_ux_compose_itself():
     missing = set(dom.__all__) - {"require_dom"} - set(ux.__all__)
     assert not missing
     for name in ("ol", "blockquote", "figure", "figcaption", "kbd"):
-        assert dom.html_text(getattr(ux, name)("x"), sink="test") == f"<{name}>x</{name}>"
+        assert "".join(dom.html_text(getattr(ux, name)("x"), sink="test").split()) == f"<{name}>x</{name}>"

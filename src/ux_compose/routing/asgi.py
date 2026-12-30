@@ -134,26 +134,15 @@ def _invoke(rec: RouteRecord, hooks: RouterHooks, path_params: dict) -> Any:
     return inst
 
 
-def _body_bytes(result: Any) -> bytes:
-    try:
-        from ux_dom.response.serialize import to_html_bytes
-
-        return to_html_bytes(result)
-    except Exception:
-        if result is None:
-            return b""
-        if isinstance(result, (bytes, bytearray)):
-            return bytes(result)
-        return str(result).encode("utf-8")
-
-
 def _encode(result: Any) -> tuple[bytes, bytes]:
     """Return (body, content-type). Payload type picks media type."""
     if is_json_payload(result):
         import json
 
         return json.dumps(result).encode("utf-8"), b"application/json"
-    return _body_bytes(result), b"text/html; charset=utf-8"
+    from ux_dom.response.serialize import to_html_bytes
+
+    return to_html_bytes(result), b"text/html; charset=utf-8"
 
 
 def _chunk_bytes(chunk: Any) -> bytes:
@@ -209,8 +198,7 @@ async def _send_stream(send: Callable, iterable: Any, *, content_type: bytes) ->
 class DirectoryASGI:
     """Pure ASGI application over :class:`DirectoryRoutes`.
 
-    No FastAPI import. Uses ux-dom ``to_html_bytes`` when
-    present; otherwise stringifies the render result.
+    No FastAPI import. Uses ux-dom ``to_html_bytes``.
     """
 
     def __init__(

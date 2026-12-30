@@ -176,8 +176,8 @@ return sign_in(user.id)              # this browser stays signed in
 ```
 
 Without the last line, `return sign_out_everywhere(user.id)` signs this browser out too.
-Save first, and commit: a login that is under way with the old password is refused with "Please sign in
-again", and one that begins after the call must meet the new password. That holds for a login that checks the password and calls `sign_in`
+Save first, and commit: a login that is under way with the old password is refused with "Please wait a
+few seconds, then sign in again", and one that begins after the call must meet the new password. That holds for a login that checks the password and calls `sign_in`
 in one action. If yours asks for a code in a second step, forget the unfinished
 logins of that user when you save the new password. An admin can call it
 for somebody else and stays signed in. A stolen password needs a new password as
@@ -210,8 +210,12 @@ well, or the thief signs in again.
   in a moment" (503) and stays signed in.
 - **With more than one worker** set `REDIS_URL`. Without it each worker keeps its
   own sign-ins, and the start says "kept in this process only: … state".
-  Keep the clocks of your servers in time: if one is a second ahead, a login that it
-  began up to a second before a `sign_out_everywhere` elsewhere still gets in.
+  Keep the clocks of your servers within 5 seconds of each other. So that a login that
+  began before a `sign_out_everywhere` on another worker never gets in, one that begins in
+  the 5 seconds after it is refused as well, with "Please wait a few seconds, then sign in again".
+  What the two clocks differ adds to these 5 seconds, or takes from them.
+  The worker that ran it knows the order and refuses only what began before. The
+  `sign_in` after it in the same action works at once.
 
 `sign_in` and the two `sign_out` functions need the request of an action that a page runs. In a
 script, a test without a request or a WebSocket they raise.

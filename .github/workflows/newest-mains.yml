@@ -61,7 +61,8 @@ jobs:
       - name: The JavaScript libraries
         run: |
           mkdir "$RUNNER_TEMP/npm"
-          npm install --prefix "$RUNNER_TEMP/npm" --ignore-scripts --no-audit --no-fund sortablejs@1.15.2 chart.js@4.4.1
+          npm install --prefix "$RUNNER_TEMP/npm" --ignore-scripts --no-audit --no-fund --before "$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
+            sortablejs@1.15.2 chart.js@4.4.1
           echo "UX_BRIDGES_NPM=$RUNNER_TEMP/npm/node_modules" >> "$GITHUB_ENV"
       # Each step runs also after a red one, so one run names every pair that does not fit.
       - name: One page with every library

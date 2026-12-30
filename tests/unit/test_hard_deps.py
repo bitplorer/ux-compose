@@ -11,10 +11,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-UX_DOM_SHA = "97b46e5bc2a410dcb2369897de77471e14c747cd"
-UX_CHANNEL_SHA = "8eb3a2326be92ac95b37652bf9c5e616abd10652"
-UX_BEHAVIOR_SHA = "f84e73c9de435ad53d2daa552e7106f375077a2b"
-UX_MOTION_SHA = "b190eea81469e5dba5465acfb3aeee9ea974ac91"
+UX_DOM_SHA = "7a3489941c47af2c587dda1ab4887dde91a8003d"
+UX_CHANNEL_SHA = "441940dd142af9dce42a232a3b9e3edc96b42de5"
+UX_BEHAVIOR_SHA = "8da412be4f67d2ddbea675123d23f21bf8bf40a4"
+UX_MOTION_SHA = "22df95919c704919862ecdafeec5faa24608b53f"
 
 
 def test_pyproject_requires_314_and_pins_specialists():

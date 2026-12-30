@@ -1,0 +1,1 @@
+- `uxcompose doctor` finds one component in two panels in every way to show it: from `render()`, from a method such as `content()`, and from an input such as `Dialog(body=Login())`. It works for a panel of your own too, and no longer warns when both places always show the component, because that page stops at the first look.

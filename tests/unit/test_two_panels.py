@@ -75,6 +75,92 @@ def test_doctor_is_silent(tmp_path, second):
     assert _warnings(_app(tmp_path, login=LOGIN, sign_in=SIGN_IN, vote=second)) == []
 
 
+DRAWER = """
+from ux_compose import Component, MorphState, div
+
+class Drawer(Component):
+    open = MorphState(False)
+    def __init__(self, body="", *, id=""):
+        super().__init__(id=id)
+        self.body = body
+    def render(self):
+        return div(self._panel() if self.open else "", id=self.id)
+    def _panel(self):
+        return div(self.body)
+
+class Box(Component):
+    def __init__(self, body="", *, id=""):
+        super().__init__(id=id)
+        self.body = body
+    def render(self):
+        return div(self.body, id=self.id)
+"""
+HEAD = """
+from components.drawer import Box, Drawer
+from components.login import Login
+from ux_compose import Component, MorphState, current_user, div
+"""
+PAGE = """
+class {name}(Component):
+    open = MorphState(False)
+    def render(self):
+        {body}
+"""
+
+
+def _page(name, body):
+    return PAGE.format(name=name, body=body)
+
+
+FIRST = _page("First", "return div(Login() if self.open else '')")
+
+
+@pytest.mark.parametrize(
+    "code, holders",
+    [
+        ("class A(Drawer):\n    def content(self):\n        return Login()\n", "A and First"),
+        ("a = Drawer(Login(), id='a')", "Drawer(id='a') and First"),
+        ("a = Drawer(id='a', body=div(Login()))", "Drawer(id='a') and First"),
+        ("a = Drawer(id='a', body=lambda target: Login())", "Drawer(id='a') and First"),
+        ("def form(target):\n    return Login()\n\na = Drawer(id='a', body=form)", "Drawer(id='a') and First"),
+        ("class A(Drawer):\n    def __init__(self):\n        super().__init__(Login())\n", "A and First"),
+        (_page("A", "return div(self.open and Login())"), "A and First"),
+        (_page("A", "shown = bool(self.open)\n        return div(Login()) if shown else div()"), "A and First"),
+        (_page("A", "if not self.open:\n            return div()\n        return div(Login())"), "A and First"),
+        # Always there, so the page works until First opens.
+        (_page("A", "return div(Login())"), "A and First"),
+        ("a = Box(Login(), id='a')", "Box(id='a') and First"),
+        ("a = Box(Drawer(Login(), id='b'), id='a')", "Drawer(id='b') and First"),
+    ],
+    ids=["content", "input", "tags in an input", "lambda", "function", "own constructor", "render", "render by a name",
+         "early return", "always", "always, input", "panel in a box"],
+)
+def test_doctor_sees_every_way_to_show_a_component(tmp_path, code, holders):
+    root = _app(tmp_path, login=LOGIN, drawer=DRAWER, page=HEAD + code + "\n" + FIRST)
+    [warning] = _warnings(root)
+    assert f": {holders} hold the same component, Login." in warning
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # Every page shows it, always. Twice on one page stops at the first look.
+        _page("A", "return div(Login())") + _page("B", "return div(Login())"),
+        "a = Box(Login(), id='a')\nb = Box(Login(), id='b')",
+        # Two pages that ask who the visitor is, not what their own state is.
+        _page("A", "return div(Login() if current_user() is None else '')") + _page("B", "return div(Login() if current_user() is None else '')"),
+        _page("A", "return div('open' if self.open else '', Login())") + _page("B", "return div(Login())"),
+        # An id of its own.
+        FIRST + "a = Drawer(id='a', body=Login(id='second_login'))",
+        # One panel, on two pages.
+        _page("A", "return div(Drawer(id='a', body=Login()))") + _page("B", "return div(Drawer(id='a', body=Login()))"),
+    ],
+    ids=["always", "always, input", "not its state", "beside", "own id", "one panel"],
+)
+def test_doctor_is_silent_without_a_second_panel(tmp_path, code):
+    assert _warnings(_app(tmp_path, login=LOGIN, drawer=DRAWER, page=HEAD + code)) == []
+
+
 def test_the_page_paints_a_second_class_without_an_id_line():
     class Login(Component):
         id = "login"

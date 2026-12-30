@@ -204,7 +204,7 @@ do not leak. This is not a message bus and not part of HMR.
 | Found | Prefer |
 |-------|--------|
 | `stunning-root` / nav brand in `render()` | `brand_wrap(document, brand=…)` / `build(wrap=document)` |
-| one component in the `content()` of two panels | one panel, or a second class with its own id |
+| one component in two panels (from `render()`, `content()` or an input) | one panel, or a second class with its own id |
 
 ## Design rules (do not recreate)
 

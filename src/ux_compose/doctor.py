@@ -12,6 +12,7 @@ import socket
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cache
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
@@ -344,9 +345,6 @@ def scan_render_chrome(paths: Iterable[str | Path]) -> list[str]:
     return diagnostics
 
 
-_CONTENT_PANELS = frozenset({"Dialog", "Sheet", "Popover", "HoverCard", "Card"})
-
-
 def _call_name(node: ast.expr) -> str:
     """The name in ``name``, ``name(...)`` and ``module.name(...)``, else ""."""
     node = node.func if isinstance(node, ast.Call) else node
@@ -375,18 +373,68 @@ def imports_components(root: str | Path) -> bool:
     return False
 
 
-def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
-    """Teach: a component belongs into the ``content()`` of one panel.
+def _methods(cls: ast.ClassDef) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+    """What paints: every method that is no action."""
+    methods = [item for item in cls.body if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    return [item for item in methods if "action" not in map(_call_name, item.decorator_list)]
 
-    Read from the source. Each class has an ``id`` of its own, so a component is its
-    class name. Not seen: a name that two files define, what ``content()`` gets from a
-    variable or a helper, and an imported component while ux-components is not installed.
+
+def _states(cls: ast.ClassDef) -> set[str]:
+    return {
+        target.id
+        for item in cls.body
+        if isinstance(item, (ast.Assign, ast.AnnAssign)) and _call_name(item.value or item) in ("MorphState", "RefState")
+        for target in (item.targets if isinstance(item, ast.Assign) else [item.target])
+        if isinstance(target, ast.Name)
+    }
+
+
+def _shown_sometimes(cls: ast.ClassDef, states: set[str]) -> set[ast.AST]:
+    """What the methods of *cls* do only for some values of its *states*."""
+    found: set[ast.AST] = set()
+    for method in _methods(cls):
+        names: set[str] = set()  # local names that hold a state
+
+        def asks(node: ast.AST) -> bool:
+            return any(
+                (isinstance(n, ast.Attribute) and _call_name(n.value) == "self" and n.attr in states)
+                or (isinstance(n, ast.Name) and n.id in names)
+                for n in ast.walk(node)
+            )
+
+        for node in ast.walk(method):
+            some: list[ast.AST] = []
+            if isinstance(node, ast.Assign) and asks(node.value):
+                names.update(target.id for target in node.targets if isinstance(target, ast.Name))
+            elif isinstance(node, ast.IfExp) and asks(node.test):
+                some = [node.body, node.orelse]
+            elif isinstance(node, ast.BoolOp) and asks(node.values[0]):
+                some = node.values[1:]
+            elif isinstance(node, ast.If) and asks(node.test):
+                some = [*node.body, *node.orelse]
+                if any(isinstance(n, ast.Return) for one in some for n in ast.walk(one)):
+                    some += [n for n in ast.walk(method) if getattr(n, "lineno", 0) > (node.end_lineno or 0)]
+            found.update(n for one in some for n in ast.walk(one))
+    return found
+
+
+def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
+    """Teach: a component belongs into one panel.
+
+    A panel is a component that shows something only in some of its states. While one is
+    closed, the page works, so nobody sees the mistake. Two that are always shown need no
+    warning: the page stops at the first look.
+
+    Read from the source, in ``render()``, in any other method such as ``content()``, and in
+    the inputs of a component (also in a function of that file). A component without an ``id=``
+    is its class name. Not seen: a name that two files define, a component from a variable or
+    from another file's function, an imported one while
+    ux-components is not installed, and a panel that hides by other means than its state.
     """
     kit = components_dir()
+    trees: dict[Path, tuple[Path, ast.Module, dict[str, str]]] = {}
+    classes: dict[str, dict[Path, ast.ClassDef]] = {}
     bases: dict[str, set[str]] = {}
-    defined_in: dict[str, set[Path]] = {}
-    live: set[str] = set()  # has state or actions
-    contents: list[tuple[Path, str, ast.AST, dict[str, str]]] = []
     todo_files = list(map(Path, paths))
     for raw in todo_files:  # grows by the kit's own files that the app imports
         try:
@@ -400,47 +448,81 @@ def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
                 if kit and (node.module or "").split(".")[0] == "ux_components":
                     theirs = (kit / f"{a.name.lower()}.py" for a in node.names)
                     todo_files.extend(f for f in theirs if f not in todo_files)
+        trees[raw.resolve()] = (raw, tree, real)
         for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            defined_in.setdefault(node.name, set()).add(raw.resolve())
-            bases.setdefault(node.name, set()).update(real.get(n, n) for n in map(_call_name, node.bases))
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    if "action" in map(_call_name, item.decorator_list):
-                        live.add(node.name)
-                    if item.name == "content":
-                        contents.append((raw, node.name, item, real))
-                elif isinstance(item, (ast.Assign, ast.AnnAssign)) and item.value is not None:
-                    if _call_name(item.value) in ("MorphState", "RefState"):
-                        live.add(node.name)
+            if isinstance(node, ast.ClassDef):
+                classes.setdefault(node.name, {})[raw.resolve()] = node
+                bases.setdefault(node.name, set()).update(real.get(n, n) for n in map(_call_name, node.bases))
 
-    def family(name: str) -> set[str]:
+    @cache
+    def family(name: str) -> frozenset[str]:
         found, todo = set(), [name]
         while todo:
             if (one := todo.pop()) not in found:
                 found.add(one)
                 todo.extend(bases.get(one, ()))
-        return found
+        return frozenset(found)
 
-    held: dict[str, dict[str, Path]] = {}
-    for path, panel, body, real in contents:
-        if not family(panel) & _CONTENT_PANELS:
-            continue
-        for call in ast.walk(body):
-            if not isinstance(call, ast.Call) or call.args or call.keywords:
-                continue  # one with state takes no arguments in a page
-            name = real.get(_call_name(call), _call_name(call))
-            classes = family(name)
-            if classes & live and all(len(defined_in.get(one, ())) < 2 for one in classes):
-                held.setdefault(name, {})[panel] = path
+    def nodes(name: str) -> list[ast.ClassDef]:
+        return [cls for one in family(name) for cls in classes.get(one, {}).values()]
+
+    def unknown(name: str) -> bool:
+        return any(one not in classes and one != "Component" for one in family(name))
+
+    def is_component(name: str) -> bool:
+        return ("Component" in family(name) or unknown(name)) if name in classes else name[:1].isupper()
+
+    @cache
+    def states(name: str) -> frozenset[str]:
+        return frozenset(state for cls in nodes(name) for state in _states(cls))
+
+    @cache
+    def is_panel(name: str) -> bool:
+        """What it shows depends on its state, or nobody can know."""
+        return unknown(name) or any(
+            isinstance(n, ast.Call) for cls in nodes(name) for n in _shown_sometimes(cls, set(states(name)))
+        )
+
+    @cache
+    def is_shared(name: str) -> bool:
+        """It has state or actions, so its id may stand on a page once."""
+        return all(len(classes.get(one, ())) < 2 for one in family(name)) and any(
+            _states(cls) or len(_methods(cls)) < sum(isinstance(i, (ast.FunctionDef, ast.AsyncFunctionDef)) for i in cls.body)
+            for cls in nodes(name)
+        )
+
+    held: dict[str, dict[str, tuple[Path, bool]]] = {}  # component -> who shows it, where, only sometimes?
+    for raw, tree, real in trees.values():
+        functions = {f.name: f for f in tree.body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+        def look(node: ast.AST, holder: str, closed: bool, some: set[ast.AST], in_input: bool = False) -> None:
+            for child in ast.iter_child_nodes(node):
+                now, shut, inside = holder, closed or child in some, in_input
+                if isinstance(child, ast.ClassDef):
+                    if is_component(child.name):
+                        hidden = _shown_sometimes(child, set(states(child.name)))
+                        for method in _methods(child):
+                            look(method, child.name, method.name != "render" and is_panel(child.name), hidden)
+                    continue
+                if isinstance(child, ast.Call) and is_component(name := real.get(_call_name(child), _call_name(child))):
+                    given = {k.arg: k.value for k in child.keywords}
+                    if holder and not given.keys() & {"id", None} and is_shared(name):
+                        _, before = held.setdefault(name, {}).get(holder, (raw, False))
+                        held[name][holder] = (raw, before or shut)
+                    now = f"{name}(id={given['id'].value!r})" if isinstance(given.get("id"), ast.Constant) else name
+                    shut, inside = shut or is_panel(name), True
+                elif in_input and isinstance(child, ast.Name) and child.id in functions:
+                    look(functions[child.id], now, shut, some)
+                look(child, now, shut, some, inside)
+
+        look(tree, "", False, set())
     return [
-        f"residual in {', '.join(sorted({str(p) for p in panels.values()}))}: {' and '.join(sorted(panels))} hold the "
-        f"same component, {name}. A page with both open stops with an error. Keep it in one panel, or give the second "
-        f"one a class and an id of its own: class Second{name}({name}): id = 'second_{name.lower()}'. "
-        "It is fine when the panels are never on one page."
+        f"residual in {', '.join(sorted({str(p) for p, _ in panels.values()}))}: {' and '.join(sorted(panels))} hold the "
+        f"same component, {name}. A page that shows both at once stops with an error. Keep it in one of them, or give the "
+        f"second one a class and an id of its own: class Second{name}({name}): id = 'second_{name.lower()}'. "
+        "It is fine when they are never on one page."
         for name, panels in sorted(held.items())
-        if len(panels) > 1
+        if len(panels) > 1 and any(sometimes for _, sometimes in panels.values())
     ]
 
 

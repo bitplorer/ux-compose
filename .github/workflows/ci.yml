@@ -12,6 +12,11 @@ env:
   # The commit of ux-components that this workflow tests with.
   UX_COMPONENTS_REF: bc4b3d94835693d4e0953ee63fe9720b202186f0
 
+# A new push to a PR stops the run of the old commit. On main a run ends; of those that wait, the newest stays.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # serve dev and the unit suite on every OS. full-stack below also runs
   # the whole suite on Linux.

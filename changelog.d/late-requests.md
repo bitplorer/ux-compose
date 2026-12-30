@@ -1,0 +1,1 @@
+- **Security:** A request is refused if the visitor's sign-in ended while its body was still being sent. The sign-in is asked again when the body is complete.

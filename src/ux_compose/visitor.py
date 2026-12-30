@@ -661,7 +661,13 @@ class VisitorMiddleware:
         # context that its receive or send ran in, so neither runs as this visitor.
         async def receive_as_nobody() -> dict:
             with self._bound(None):
-                return await receive()
+                message = await receive()
+            whole = message["type"] == "http.request" and not message.get("more_body")
+            if whole and not reads and visit.user is not None and not visit.by_host:
+                # The body can come long after the headers: ask again, before anything acts on it.
+                now = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins)
+                visit.subject, visit.user, visit.came = now.subject, now.user, now.came
+            return message
 
         async def send_page(message: dict) -> None:
             if message["type"] == "http.response.start":

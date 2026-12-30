@@ -120,8 +120,10 @@ class Album(Component):
 - **The ending is only what the visitor says.** A `.png` can hold HTML. ux-channel's
   [Files](https://github.com/bitplorer/ux-channel/blob/main/python/docs/asgi/FASTAPI.md#files) says how to serve such a file.
 - While the files come the visitor can click other things, and the action then sees what those changed. The rules of the
-  form's other fields and `once=True` are checked when all files are there. If the visitor signs out meanwhile, the
-  upload still ends as theirs.
+  form's other fields and `once=True` are checked when all files are there.
+- **A sign-in that ends while the files come** (`sign_out`, `sign_out_everywhere`, its time is over) refuses the upload:
+  the action does not run. `current_user()` and what you look up in the action, such as a role, are of the moment when all
+  files are there. With [your own sign-in](SIGN_IN.md#your-own-sign-in-instead) only the start of the request is known, so there ask your store in the action.
 - The progress bar and the Cancel button need `ux-channel.js`. Without the script the browser sends the form
   itself, and all of it has to fit 256 KB (`channel_settings={"max_request_bytes": ...}`).
 

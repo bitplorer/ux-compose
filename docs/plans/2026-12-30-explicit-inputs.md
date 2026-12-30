@@ -450,6 +450,11 @@ Task 10 has no list, as there is nothing to use yet.
 
 ## The design of inputs (works)
 
+> **Changed by the owner on 2026-12-31:** a component has no `__init__`. Its inputs are the typed parameters of `render(self, ...)`, with
+> defaults. CSS classes stand directly at their tags, and only `class_name` comes from outside. `classes={...}`, `class_<part>` and
+> `known_parts` go away. The prototype is Badge, Switch and Table. What this section says about `__init__` and `classes` is
+> how it is on main until then.
+
 - **Inputs are parameters of `__init__`**: typed, default in the signature, kept on `self` under the same name.
   `render(self)` takes nothing. Not parameters of `render`, because an action needs them too: `choose`
   checks the key against `items`, and the paint after a click has nobody who would pass them again.
@@ -838,19 +843,19 @@ do and what most apps need. The doubles stay untouched. Removing them is one las
 
 | PR in ux-components | What comes in |
 |---|---|
-| #27 `classes` (open) | the recipe, Dialog, Badge |
-| #28 (open) | Dialog, Toast, Otp, Slider: the other half of the work |
-| #29 (open, on #27) | Table: both orders, a table to read. Feed: a line at the end, and the focus on the first new title. Pagination: keeps the focus. Stats: a line under the number |
-| #30 (open, on #27) | Command: `items` for each visitor, Enter runs the first hit, arrow keys. Popover: `hover`. Switch: a hint, `disabled`. Breadcrumb: `items` as a function |
-| after #24 | Dropdown, ContextMenu (from OverflowMenu), MultiSelect (from Chips), ToggleGroup: choices that are disabled, and all choices in view. Combobox and Typeahead: Enter takes the first hit |
-| then | one mechanical change: every other component from `class_<part>` to `classes` |
+| #27 `classes` (on main) | the recipe, Dialog, Badge |
+| #28 (on main) | Dialog, Toast, Otp, Slider: the other half of the work |
+| #29 (reviewed) | Table: both orders, amounts and dates by value, a table to read. Feed: a line at the end, and the focus on the first new title. Pagination: keeps the focus. Stats: a line under the number |
+| #30 (reviewed) | Command: `items` for each visitor, Enter runs the first hit (names before hints), arrow keys. Popover: `hover`. Switch: a hint, `disabled`. Breadcrumb: `items` as a function |
+| after the new form is on main, and written in it | Dropdown, ContextMenu (from OverflowMenu), MultiSelect (from Chips), ToggleGroup: choices that are disabled, and all choices in view. Combobox and Typeahead: Enter takes the first hit. Table: `None` in a cell shows nothing, the error for a row with too few cells names its key, the cells of a column are of one kind. Breadcrumb: `ol` |
 
 - **`disabled` is checked in the action too**, and so are `items` from a function: an old page cannot run what its visitor no longer sees.
 - **Enter takes the first hit for the text that was sent**, not for the list that the page shows, which can be older. An empty text takes nothing.
   `post_form` allows one submit button, so the button for a browser without the script is the same one.
 - **Waits for ux-channel:** arrow down from the field into its list, and a key such as Ctrl+K. **Waits for ux-compose:** a public way to
   set `data-theme`, for ThemeSwitch.
-- **#24 waits** for the ux-channel change that stops a quick second Enter from choosing the first item of a menu that has just opened.
+- **#24 is in review** (904656cc). A quick second Enter on what has just opened does nothing since the seventh pin (#33), and a Chrome test holds that.
+- **Popover with `hover`:** its button only opens (`popovertargetaction="show"`). With the default, a click closed what the pointer had just opened.
 
 **What the first batch and its reviews changed in the recipe**
 

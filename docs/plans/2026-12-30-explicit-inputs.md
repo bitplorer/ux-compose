@@ -684,6 +684,50 @@ click on its first button) as an artifact. The log names each class without CSS.
 It lands after ux-components #2, as the ux-compose pinned before does not compile the classes of an imported component.
 Of two doubles with one id (Table and DataTable, Progress and ProgressMeter, Slider and SliderField) it shows one.
 
+## Arrow keys (list only, the place is not decided)
+
+After the patterns of the APG (from memory, to check against its pages before writing). Today nothing here handles an arrow key, and Tab
+reaches each option, so everything works from the keyboard, but with more presses.
+
+| Pattern | Components | Moves the focus | Chooses |
+|---|---|---|---|
+| Radio group: `radiogroup`, `radio` | togglegroup rating themeswitch plans; to convert: timeline resizable filterbar colorpicker questionnaire | All four arrows, round at the ends | The move itself. Space, if none is chosen |
+| Tabs: `tablist`, `tab` | tabs; to convert: login | Left and right, round. Home, End | Enter or Space |
+| List that opens: `listbox`, `option` | select multiselect | Opening goes to the chosen option, or the first. Up and down, no round. Home, End, a letter | Enter or Space. In multiselect the list stays open |
+| Field with a list: `combobox`, `listbox` | combobox command typeahead | The focus stays in the field. Up and down move `aria-activedescendant` | Enter. Escape closes |
+| Menu of actions: `menu`, `menuitem` | dropdown fab contextmenu | Opening goes to the first. Up and down, round. Home, End, a letter | Enter or Space. Escape closes and goes back to the button |
+| Row of menus: `menubar` | menubar | Left and right between the menus, down into one, then as above | As above |
+| Toolbar: `toolbar` | toolbar | Left and right. Home, End | Nothing: each button has its own Enter and Space |
+| Tree: `tree`, `treeitem` | tree | Up and down over what is visible. Right opens or goes in, left closes or goes out. Home, End, a letter | Enter |
+| Grid of days: `grid`, `gridcell` | calendar datepicker | Left and right a day, up and down a week, Home and End in the week, Page Up and Page Down a month | Enter or Space |
+
+**Nothing to do:** accordion, pagination, stepper, table, breadcrumb and testimonials are plain buttons and links. Navmenu, usermenu and navbar are menus of
+links: plain links, reached with Tab, without `role="menu"`. Searchbar shows results that nobody can choose: a plain list, no `listbox`.
+Slider is an `<input type="range">` and has its keys from the browser.
+
+**One helper can do six rows:** radio group, tabs, list, menu, row of menus and toolbar are the same thing with four answers: which role
+holds, which role is inside, which arrows, and whether the move chooses. The first three can be read from the roles in the page, so a component would
+write nothing. The combobox (no focus move), the tree (opens and closes) and the grid (weeks, months) are something else.
+
+**What to decide or to watch**
+
+1. A move that chooses is a click, and each click is a request and an `on_change`. Four arrows over a rating would be four. Two ways: choose when the
+   visitor stops for a moment, or a native `<input type="radio">`, which has all its keys from the browser and works
+   without a script. The second needs no helper for the largest row. The look of the five components then hangs on `:checked` instead of `aria-checked`.
+2. One Tab stop for a group (`tabindex="-1"` on the others) may come only from the helper. From the server it would lock out those without the script.
+   A paint takes it away again, so the helper has to set it again after each one.
+3. The focus has to survive the paint after a choice. The items have no `id` today; whether Channel keeps the focus without one is not tried.
+4. Up and down scroll the page, so the helper stops that, but only for a key that it handles. Never with Ctrl, Alt or Meta, and never in a text field.
+5. In a page that reads from right to left, left and right change places.
+
+## More panels without server state (proposal, not decided)
+
+Popover, HoverCard and Tooltip show only what the app gave. They could open with the browser's popover (`popover="auto"`, `popovertarget`) as NavMenu, UserMenu
+and Navbar do: no request, no state, no old page, closed on the next page. It costs: a body made by a function would be painted while closed,
+and the place needs CSS anchors (Chrome and Edge 129, Safari 26, Firefox 147; before that the middle of the window, as the author of
+batch 2 found). Not for Dialog and Sheet, whose content depends on the visitor's choice. Menus with actions (Fab, ContextMenu, Menubar, Dropdown)
+wait for the arrow keys.
+
 ## Work in progress
 
 | What | Branch | State |
@@ -699,16 +743,19 @@ Of two doubles with one id (Table and DataTable, Progress and ProgressMeter, Sli
 The recipe, the test that holds it and the list by batch are in ux-components #8 (draft, waits for the pin): `CONTRIBUTING.md`,
 `tests/unit/test_component_style.py`, `tests/to_convert.txt`. That branch needs all seven above, pinned.
 
-**Batches.** Batch 1 (choosing) is ux-components #11, batch 2 (floating) is being written on another branch, both on top of #8.
+**Batches**, all drafts on top of #8: 1 (choosing) #11, 2 (floating) #10, 3 (page sections) #13, 4 (layout) #12.
 
 **What the first batch and its reviews changed in the recipe**
 
 - One visitor can have two pages open, and the state is one. So a deed carries what its button showed, and does nothing if that has
   changed. What the main branch had of this is ux-components #9.
-- What `bind` sends is text. An action parameter that is an `int` or a list is refused when a button sends it, so it is `str`.
-- `return notify()` does not paint if no state changed. An old page gets its paint from `update_with(self)`.
-- Neither Channel nor the components handle the arrow keys. So no `tabindex="-1"`: Tab reaches each option. Arrow keys for radio
-  groups, tabs and lists would be a feature of ux-channel.
+- A click says what the visitor wants, not "the other one": `on: bool`. Twice has the same result as once, and `on_...` runs once. An action with nothing
+  to do returns `update_with(self)`, as `None` and `notify()` do not paint if no state changed. One shared test presses each button twice.
+  "Each press counts." in the docstring marks a "+1".
+- What `bind` sends keeps its type: `on: bool`, `page: int`. An earlier note here said that it is text, which was wrong.
+- A tuple in a state comes back as a list in the next request, so compare `tuple(self.value)`.
+- Neither Channel nor the components handle the arrow keys. So no `tabindex="-1"`: Tab reaches each option. See "Arrow keys" above.
+- A button that only says that something was done is no component. Card, Hero, Cta and EmptyState have a link or a button of the app.
 - What leads to another page is a link, not an action.
 - HoverCard and Popover are doubles too (coordinator: leave HoverCard).
 

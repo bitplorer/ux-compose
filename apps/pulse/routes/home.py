@@ -1,7 +1,7 @@
 """Page unit: home.py → Home — Document trees + Tailwind className."""
 from __future__ import annotations
 
-from ux_compose import Component, MorphState, action, control, notify, update_with
+from ux_compose import Component, MorphState, action, bind, notify, update_with
 from ux_compose import div, span, h1, p, a, button, section, article
 
 
@@ -11,9 +11,6 @@ class Home(Component):
     greeting = MorphState("Welcome")
 
     def render(self):
-        n = int(self.pulse or 0)
-        attrs = control("home.beat")
-
         return section(
             span(
                 "page unit · stem match · App.mount",
@@ -25,16 +22,16 @@ class Home(Component):
                 className="mt-6 max-w-[14ch] font-serif text-5xl font-medium tracking-tight text-stone-900 dark:text-stone-100",
             ),
             p(
-                "Document trees · Tailwind className · semantic control() · "
+                "Document trees · Tailwind className · **bind(self.action) · "
                 "channel when live · HTMX opt-in only. Levels are additive attach APIs.",
                 className="mt-4 max-w-xl text-lg text-stone-600 dark:text-stone-400",
             ),
             div(
                 button(
-                    f"Pulse · {n}",
+                    f"Pulse · {self.pulse}",
                     type="button",
                     className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900",
-                    **attrs,
+                    **bind(self.beat),
                 ),
                 a(
                     "Open shop",
@@ -81,6 +78,6 @@ class Home(Component):
 
     @action(caps=())
     def beat(self):
-        self.pulse = int(self.pulse or 0) + 1
+        self.pulse += 1
         self.greeting = "Still here" if self.pulse > 3 else "Welcome"
         return update_with(self, extra_ops=[notify(f"pulse={self.pulse}")])

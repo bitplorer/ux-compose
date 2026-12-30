@@ -138,7 +138,7 @@ def _wrap_get(child: Any):
 
 def _page():
     cart = UX.behavior.get("cart")
-    return _wrap_get(div(catalog_grid(), cart.render(), id="stage", className="stage"))
+    return _wrap_get(div(catalog_grid(cart), cart.render(), id="stage", className="stage"))
 
 
 def build_asgi():

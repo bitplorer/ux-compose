@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ux_behavior.wire import debug_requests_dev
-from ux_compose import Component, MorphState, action, control, update_with, doctor
+from ux_compose import Component, MorphState, action, bind, update_with, doctor
 from ux_compose import div, span, h1, h3, p, button, section, article, ul, li
 
 
@@ -40,10 +40,10 @@ class Settings(Component):
                     p("Progressive capabilities · Isolation · page-unit evidence", className="text-sm text-stone-500"),
                 ),
                 button(
-                    f"Refresh · {int(self.refresh_tick or 0)}",
+                    f"Refresh · {self.refresh_tick}",
                     type="button",
                     className="rounded-full border px-4 py-2 text-sm",
-                    **control("settings.refresh"),
+                    **bind(self.refresh),
                 ),
                 className="flex flex-wrap items-start justify-between gap-4",
             ),
@@ -68,5 +68,5 @@ class Settings(Component):
 
     @action(caps=())
     def refresh(self):
-        self.refresh_tick = int(self.refresh_tick or 0) + 1
+        self.refresh_tick += 1
         return update_with(self)

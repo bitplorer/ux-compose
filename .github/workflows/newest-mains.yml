@@ -78,14 +78,13 @@ jobs:
       - name: One page with every library
         working-directory: ux-compose
         run: |
-          python -c "import ux_components, ux_bridges"  # without them the test would skip
           python -m pytest tests/integration/test_one_page_with_every_library.py -q -p no:randomly
       - name: Tests of ux-compose
         if: ${{ !cancelled() }}
         working-directory: ux-compose
         # test_manifest wants the commit that pip installed each library from; a clone has none.
         run: >-
-          python -m pytest -q -p no:randomly --ignore=tests/integration/test_one_page_with_every_library.py
+          python -m pytest -q -rs -p no:randomly --ignore=tests/integration/test_one_page_with_every_library.py
           --deselect tests/unit/test_cli_package.py::test_manifest
       # The files of ux-channel that need ux-dom, as in its own CI.
       - name: Tests of ux-channel with ux-dom

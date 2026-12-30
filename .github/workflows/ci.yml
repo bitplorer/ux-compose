@@ -9,8 +9,9 @@ permissions:
   contents: read
 
 env:
-  # The commit of ux-components that this workflow tests with.
+  # The commits of ux-components and ux-bridges that this workflow tests with.
   UX_COMPONENTS_REF: 5957b83ec4798b602b7d2ad9354a6ee805aed8a6
+  UX_BRIDGES_REF: 79585fc12bf47a877823141afec2dd19b681960a
 
 # A new push to a PR stops the run of the old commit. On main a run ends; of those that wait, the newest stays.
 concurrency:
@@ -167,7 +168,7 @@ jobs:
       - name: Full suite
         env:
           UX_KEEP_VALUE_REQUIRE_BROWSER: "1"
-        run: python -m pytest tests/ -q -p no:randomly
+        run: python -m pytest tests/ -q -rs -p no:randomly --ignore=tests/integration/test_one_page_with_every_library.py
       - name: Nested-shell fragment-law
         run: python -m pytest tests/feature -q -m cto_red --tb=short -p no:randomly
       - name: Host import isolation
@@ -175,6 +176,13 @@ jobs:
           for seed in 1 2 3 42 12345; do
             python -m pytest tests/unit/test_host.py -q -p randomly --randomly-seed="$seed" --tb=line
           done
+      # Last, so no test above sees the two packages. Without their own pins: they must fit this branch.
+      - name: One page with every library
+        run: |
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --no-deps \
+            "ux-components @ git+https://github.com/bitplorer/ux-components@$UX_COMPONENTS_REF" \
+            "ux-bridges @ git+https://github.com/bitplorer/ux-bridges@$UX_BRIDGES_REF"
+          python -m pytest tests/integration/test_one_page_with_every_library.py -q -p no:randomly
 
   # The components are a repository of their own and pin one ux-compose commit. This runs
   # their tests on this branch. It only reports: a PR may break them on purpose, and their

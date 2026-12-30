@@ -1,0 +1,6 @@
+- The parameters of `render` are the inputs of a component, and its actions read them as `self.<name>`, with the defaults. No `__init__` is needed. `Badge(value="two")` gives the start value of a state, which is no parameter of `render`.
+- An input with the name of a state, an action or an attribute raises when the class is made. Before, one of them won without a word.
+- A wrong name in `Badge(lable=...)` raises with the nearest right one. mypy and pyright no longer check the arguments of a constructor that comes from `render`.
+- An action that changes a list or a dict of an input in place raises, as it would stay for every visitor.
+- A page such as `/shop/[sku]` was painted with the default of `sku` after an action. Now this raises, and so does `self.sku` in an action. Send it with the button, and put what an action changes into a component of its own.
+- An error in such a page comes through as it is. Before, a `TypeError` led to a second paint without the address, which showed the page with its defaults. A page gets those parts of its address that its `render` takes.

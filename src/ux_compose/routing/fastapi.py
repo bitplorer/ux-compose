@@ -27,6 +27,7 @@ from ux_compose.routing.asgi import answer_other_methods, route_for, route_metho
 from ux_compose.routing.core import (
     DirectoryRoutes,
     apply_html_document,
+    call_with_path,
     is_json_payload,
     is_stream_payload,
     open_html_stream,
@@ -73,12 +74,7 @@ def _call_render(inst: Any, path_params: dict) -> Any:
     render = getattr(inst, "render", None) or getattr(inst, "__render__", None)
     if not callable(render):
         return inst
-    if path_params:
-        try:
-            return render(**path_params)
-        except TypeError:
-            pass
-    return render()
+    return call_with_path(render, path_params)
 
 
 def _as_html_response(tree: Any) -> Any:
@@ -140,11 +136,7 @@ def page_endpoint(
         if request is not None:
             path_params = dict(getattr(request, "path_params", {}) or {})
         if rec.kind == "explicit" and rec.handler is not None:
-            handler = rec.handler
-            try:
-                tree = handler(**path_params) if path_params else handler()
-            except TypeError:
-                tree = handler()
+            tree = call_with_path(rec.handler, path_params)
         else:
             inst = _live_instance(rec, resolve_unit, path_params)
             if inst is None:

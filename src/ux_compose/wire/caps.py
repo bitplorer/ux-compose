@@ -22,6 +22,7 @@ from ux_behavior import ValidationError
 from ux_behavior.fields import Field
 from ux_behavior.validate import action_signature, bind_action_args
 
+from ux_compose.component import from_address
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
 from ux_compose.visitor import (
@@ -424,8 +425,9 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
 
     def _refused(intent: Any, exc: ValidationError) -> ActionError:
         fields = {field: [text] for field, text in exc.fields.items()}
+        now = behavior.get(component_id)  # build() puts another object in its place after this was made
         with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
-            ops = ops_to_wire(update_with(component))
+            ops = [] if from_address(now) else ops_to_wire(update_with(now))
         return ActionError("validation", exc.message, ops_list=ops, fields=fields)
 
     def _check(bound: dict[str, Any]) -> None:

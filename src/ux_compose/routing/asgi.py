@@ -21,6 +21,7 @@ from ux_compose.routing.core import (
     RouteRecord,
     RouterHooks,
     apply_html_document,
+    call_with_path,
     is_json_payload,
     is_stream_payload,
     open_html_stream,
@@ -112,11 +113,7 @@ def answer_other_methods(router: Any, answer: Callable, also: Callable[[dict], b
 def _invoke(rec: RouteRecord, hooks: RouterHooks, path_params: dict) -> Any:
     resolve = hooks.resolve_unit if hooks else None
     if rec.kind == "explicit" and rec.handler is not None:
-        handler = rec.handler
-        try:
-            return handler(**path_params) if path_params else handler()
-        except TypeError:
-            return handler()
+        return call_with_path(rec.handler, path_params)
     page_cls = rec.page_cls
     if page_cls is None:
         return None
@@ -127,10 +124,7 @@ def _invoke(rec: RouteRecord, hooks: RouterHooks, path_params: dict) -> Any:
         inst = page_cls()
     render = getattr(inst, "render", None) or getattr(inst, "__render__", None)
     if callable(render):
-        try:
-            return render(**path_params) if path_params else render()
-        except TypeError:
-            return render()
+        return call_with_path(render, path_params)
     return inst
 
 

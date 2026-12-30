@@ -88,6 +88,26 @@ class Sku:
         return div(sku, id="sku")
 ```
 
+An action has no address. In one, `self.sku` raises, and an update of the page after an action raises too. So put what an
+action changes into a component of its own, and let the button send what it needs:
+
+```python
+class Cart(Component):  # in components/cart.py, and app.add(Cart) after build()
+    items = MorphState(())
+
+    def render(self):
+        return div(f"{len(self.items)} in the cart")
+
+    @action
+    def buy(self, sku: str = ""):
+        self.items = (*self.items, sku)
+
+
+class Sku(Component):  # routes/shop/[sku].py
+    def render(self, sku: str = ""):
+        return div(sku, button("Buy", **bind(Cart().buy, sku=sku)), Cart())
+```
+
 ---
 
 ## JSON from a page unit

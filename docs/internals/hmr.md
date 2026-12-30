@@ -203,7 +203,7 @@ HMR WebSocket /__uxcompose/hmr drops
     v
 client reconnects, softReload() gets location.href (cache: no-store) until it is 200
     |                        3 s late → bar "waiting for ui worker"
-    |                        keep polling; never give up
+    |                        keep polling; never give up; a new save takes over, so one loop runs
     v
 the same answer is painted
     then restores focus / selection / scroll (id, else name)

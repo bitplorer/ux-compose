@@ -1,0 +1,2 @@
+- **Breaking:** in the image of `uxcompose deploy` the app cannot write next to `app.py`. Keep databases and uploads in the folder `DATA_DIR`: `/data` in the image, `/var/lib/uxcompose/<name>` on a vps (#288).
+- `uxcompose deploy` says when it keeps an ignore file that is there already, and which lines for keys and databases it lacks. The list has more names (#288).

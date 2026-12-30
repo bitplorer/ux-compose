@@ -17,12 +17,14 @@ Below is a whole login with a SQLite table and the Login card of ux-components.
 
 ## 1. The users
 
-`users.py`, next to `app.py`. It keeps `users.db` there, which must not get into git:
-the `.gitignore` of `create-app` has `*.db` and `*.db-*`, an older one needs them.
+`users.py`, next to `app.py`. On your machine it keeps `users.db` there. On a server it uses the
+folder in `DATA_DIR`, which `uxcompose deploy` sets for Docker, Fly and vps. The file must not get
+into git: the `.gitignore` of `create-app` has `*.db` and `*.db-*`, an older one needs them.
 
 ```python
 import hashlib
 import hmac
+import os
 import secrets
 import sqlite3
 import time
@@ -31,7 +33,7 @@ from threading import Semaphore
 
 from ux_compose.visitor import current_address
 
-DB = "users.db"
+DB = os.path.join(os.environ.get("DATA_DIR", ""), "users.db")
 hashing = Semaphore(4)  # each hash needs 64 MB
 
 

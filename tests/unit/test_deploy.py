@@ -1,6 +1,7 @@
 """Unit: deploy prepare checklist without writing project tree."""
 from __future__ import annotations
 
+import errno
 import re
 import sys
 from pathlib import Path
@@ -9,7 +10,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from ux_compose import WebAssets
 from ux_compose.cli.deploy import _DOCKERFILE, format_deploy_result, main, prepare_deploy
 from ux_compose.doctor import DATA_NAMES, KEY_NAMES
 
@@ -141,7 +145,44 @@ def test_force_keeps_the_gitignore_of_the_app(tmp_path, monkeypatch):
 def test_the_image_does_not_run_as_root():
     runtime = _DOCKERFILE.split("FROM python:3.14-slim")[1].splitlines()
     assert runtime.index("USER app") < next(i for i, line in enumerate(runtime) if line.startswith("CMD"))
-    assert runtime.index("COPY . .") < runtime.index("RUN useradd --system app && chmod 1777 /app")  # it cannot delete the image's files
+    assert "RUN useradd --system app && install -d -o app /data" in runtime
+    assert "    DATA_DIR=/data \\" in runtime
+    assert "chmod" not in _DOCKERFILE and "chown" not in _DOCKERFILE  # /app stays root's
+
+
+@pytest.mark.parametrize("code", [errno.EACCES, errno.EROFS])
+def test_an_app_starts_where_it_cannot_make_its_empty_folders(tmp_path, monkeypatch, code):
+    # git keeps no empty folder, so an image that is built from git has no assets/static/file/js.
+    css = tmp_path / "assets" / "static" / "file" / "css"
+    css.mkdir(parents=True)
+    (css / "output.css").write_text("p{}", encoding="utf-8")
+
+    def refuse(self, *args, **kwargs):
+        raise OSError(code, "not here", str(self))
+
+    monkeypatch.setattr(Path, "mkdir", refuse)
+    asgi = WebAssets(tmp_path / "assets", dry_run=False).mount_css(FastAPI())
+    assert TestClient(asgi).get("/css/output.css").text == "p{}"
+
+def test_the_vps_unit_gives_the_app_a_data_folder(tmp_path, monkeypatch):
+    _app(tmp_path, monkeypatch)
+    prepare_deploy("vps", app_name="demo")
+    unit = (tmp_path / "deploy" / "demo.service").read_text(encoding="utf-8")
+    assert "\nStateDirectory=uxcompose/demo\nStateDirectoryMode=0700\nEnvironment=DATA_DIR=/var/lib/uxcompose/demo\n" in unit
+
+
+@pytest.mark.parametrize("provider", _PROVIDERS)
+def test_deploy_says_what_a_kept_ignore_file_lacks(tmp_path, monkeypatch, provider):
+    _app(tmp_path, monkeypatch)
+    (name,) = [f for f in prepare_deploy(provider, app_name="demo").files_written if f.endswith("ignore")]
+    (kept,) = [n for n in prepare_deploy(provider, app_name="demo").notes if n.startswith("Kept")]
+    assert kept == f"Kept your {name}: nothing was added to it."
+    (tmp_path / name).write_text("**/.env\n# **/*.pem\n", encoding="utf-8")
+    told = format_deploy_result(prepare_deploy(provider, app_name="demo"))
+    assert f"Kept your {name}" in told and "**/*.db " in told and "**/*.pem " in told and "**/.env " not in told
+    (tmp_path / name).write_text("*.db\n", encoding="utf-8")
+    told = format_deploy_result(prepare_deploy(provider, app_name="demo"))
+    assert ("**/*.db " in told) == (name == ".dockerignore")  # there it means the top folder only
 
 
 def test_the_vps_unit_listens_on_this_machine_only(tmp_path, monkeypatch):

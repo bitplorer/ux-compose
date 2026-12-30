@@ -122,9 +122,10 @@ def is_bundle(path: str | Path, *, allow_venv: bool = True) -> bool:
 KEY_NAMES = (
     ".env", ".env.*", "*.env", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
     "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx", "*.gpg",
-    ".netrc", ".npmrc", ".pypirc", ".htpasswd",
+    "*.p8", ".envrc", ".netrc", ".npmrc", ".pypirc", ".htpasswd", "credentials.json",
 )  # fmt: skip
-DATA_NAMES = ("*.db", "*.db-*", "*.sqlite*", ".uxcompose-serve-dev.*")  # what people typed, password hashes
+# What people typed, password hashes. Not *.sql: an app may read its schema at the start.
+DATA_NAMES = ("*.db", "*.db-*", "*.db3*", "*.sqlite*", "*.duckdb*", "*.bak", ".uxcompose-serve-dev.*")
 
 
 def has_name(name: str, patterns: tuple[str, ...]) -> bool:

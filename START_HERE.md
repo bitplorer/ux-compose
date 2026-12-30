@@ -91,7 +91,7 @@ Level-1 offline (no HTTP):
 
 ```python
 from ux_compose import (
-    App, Component, MorphState, action, update_with, notify, control,
+    App, Component, MorphState, action, bind, notify, update_with,
     div, h1, button,
 )
 
@@ -102,7 +102,7 @@ class Cart(Component):
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
-            button("+ tee", **control("cart.add", sku="tee")),
+            button("+ tee", **bind(self.add, sku="tee")),
             id=self.id,
         )
 

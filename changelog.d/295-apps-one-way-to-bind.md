@@ -1,0 +1,1 @@
+- The apps and examples of this repository connect their buttons with `**bind(self.add, ...)` and need no `dirty` state. Pulseboard has its components in one file, without the copies of the old kit.

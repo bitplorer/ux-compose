@@ -10,7 +10,7 @@ class Level(IntEnum):
 
     L0 — Document + static Components + page-unit routing (ux_compose.routing)
     L1 — + Behavior + MorphState + @action (offline interactive)
-    L2 — + Channel + Caps + control()  (HTMX is a separate opt-in control plane)
+    L2 — + Channel + Caps  (HTMX is a separate opt-in control plane)
     L3 — + Motion / Scenes (choreography)
 
     Progressive Superpower Contract: complete install first. Code written
@@ -20,7 +20,7 @@ class Level(IntEnum):
 
     L0 = 0  # Document + static Components + page-unit routing
     L1 = 1  # + Behavior + MorphState + @action (offline interactive)
-    L2 = 2  # + Channel + Caps + control
+    L2 = 2  # + Channel + Caps
     L3 = 3  # + Motion / Scenes
 
     @property

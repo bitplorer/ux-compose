@@ -1,6 +1,6 @@
 # Pulseboard
 
-Atelier Pulse — a live SaaS command center composed from copies out of [ux-components](https://github.com/bitplorer/ux-components).
+Atelier Pulse — a live SaaS command center, written with ux-compose alone.
 
 Dense dark-first desk: six KPI tiles, a three-lane pipeline, activity timeline,
 presence, filter chips, rating, quarter progress, forecast horizon, skeleton
@@ -38,11 +38,12 @@ Open http://127.0.0.1:8080
 `uxcompose serve dev apps.pulseboard.app:asgi` is the Clock A product path
 (origin + ui + channel). `serve prod` is one process, clocks off.
 
-## Kit used
+## Components
 
-Subclasses of the copies in `components/`, made with `uxcompose add <name>` and owned by this app:
+All of them are in `widgets.py`. Many have a ready-made relative in [ux-components](https://github.com/bitplorer/ux-components).
+This app does not import it: ux-components needs ux-compose, and not the other way round.
 
-| Kit | Pulseboard id | Role |
+| Component | Pulseboard id | Role |
 |-----|---------------|------|
 | Stats | `desk_kpis` | Six named magnitudes |
 | Timeline | `desk_timeline` | Lane-filtered activity |
@@ -55,20 +56,15 @@ Subclasses of the copies in `components/`, made with `uxcompose add <name>` and 
 | Badge | `desk_chips` | Region filter |
 | Feed | `desk_feed` | APG feed |
 | Avatar | `desk_avatar` | Operator mark |
-
-Written for this app:
-
-| Pattern | Id | Encoding |
-|---------|----|----------|
-| Kanban | `desk_kanban` | Three RefState columns + dirty |
-| Presence | `desk_presence` | Self MorphState · peers RefState |
-| Wishlist | `desk_watch` | Ids in RefState + dirty |
-| Cap close | `desk_close` | `quarter.close` · `admin.reset` |
+| Kanban | `desk_kanban` | Three columns, the same for everybody |
+| Presence | `desk_presence` | You, and who else is there |
+| Wishlist | `desk_watch` | Your list |
+| Close | `desk_close` | Needs the Caps `quarter.close` and `admin.reset` |
 
 ## Laws kept
 
 - Isolation: this package never imports `ux_channel`.
-- Quantity stays on `RefState`. Named lanes / theme / presence are `MorphState`.
+- What everybody shares is `RefState(..., shared=True)`. What a visitor chooses is `MorphState`.
 - The brand bar lives on Document wrap. Widget morph stays a fragment.
 - Cap door is Channel / `submit_intent` — not a second Cap Host.
 - Tailwind `className` strings. No companion CSS per card.

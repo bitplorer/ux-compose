@@ -50,7 +50,7 @@ BTN_GHOST = (
     "dark:hover:bg-white/5"
 )
 
-# Kit copies inherit these so cards sit in a product column, not a max-w-xl island.
+# The cards of the desk.
 KIT_CARD = (
     "relative flex w-full min-w-0 flex-col gap-4 overflow-x-hidden "
     "rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm "
@@ -62,6 +62,14 @@ KIT_LEDE = LEDE
 KIT_TILE = (
     "flex flex-col gap-1 rounded-2xl bg-slate-50 px-4 py-4 "
     "dark:bg-[#0c1017]"
+)
+CHIP = (
+    "inline-flex cursor-pointer items-center rounded-full border border-slate-200 bg-slate-50 px-3 text-xs "
+    "font-medium dark:border-white/10 dark:bg-[#0c1017] dark:text-slate-300"
+)
+CHIP_ON = (
+    "inline-flex cursor-pointer items-center rounded-full border-0 bg-slate-900 px-3 text-xs font-medium "
+    "text-white dark:bg-teal-400 dark:text-slate-950"
 )
 KIT_BTN = BTN
 KIT_BTN_GHOST = BTN_GHOST

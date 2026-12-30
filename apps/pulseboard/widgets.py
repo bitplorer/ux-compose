@@ -1,7 +1,5 @@
-"""Kit subclasses + atelier-taught companions for the Pulseboard desk.
+"""The components of the Pulseboard desk. The class strings that several cards share are in theme.py.
 
-``components/`` holds this app's copies (``uxcompose add``). Kanban / presence /
-watchlist / chips are written for this app.
 Isolation: this module never imports ux_channel.
 """
 
@@ -12,34 +10,29 @@ from ux_compose import (
     MorphState,
     RefState,
     action,
+    article,
     bind,
     button,
     div,
     h2,
+    h3,
+    input_,
+    label,
     li,
-    mark_dirty,
     notify,
     p,
+    progress,
     span,
     ul,
     update_with,
 )
 
 from apps.pulseboard import data
-from apps.pulseboard.components.avatar import Avatar
-from apps.pulseboard.components.badge import Badge
-from apps.pulseboard.components.emptystate import EmptyState
-from apps.pulseboard.components.feed import Feed
-from apps.pulseboard.components.progress import Progress
-from apps.pulseboard.components.rating import Rating
-from apps.pulseboard.components.skeleton import Skeleton
-from apps.pulseboard.components.slider import Slider
-from apps.pulseboard.components.stats import Stats
-from apps.pulseboard.components.themeswitch import ThemeSwitch
-from apps.pulseboard.components.timeline import Timeline
 from apps.pulseboard.theme import (
     BTN,
     BTN_GHOST,
+    CHIP,
+    CHIP_ON,
     KIT_BTN,
     KIT_CARD,
     KIT_KICKER,
@@ -50,45 +43,33 @@ from apps.pulseboard.theme import (
 )
 
 
-class PulseKpis(Stats):
-    """Six named magnitudes. Stats kit; extra tiles via ITEMS."""
+class PulseKpis(Component):
+    """Six numbers of the desk, the same for every visitor."""
 
     id = "desk_kpis"
-    ITEMS = data.KPI_ITEMS
-    class_card = KIT_CARD
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE
-    class_grid = "grid grid-cols-2 gap-3 min-[720px]:grid-cols-3"
-    class_tile = KIT_TILE
-    class_num = NUM
-    class_btn = KIT_BTN
-    class_unit = "flex w-full min-w-0 flex-col gap-4"
+    items = RefState(data.KPI_ITEMS, shared=True)
 
-    def render(self, *, shell=None, **slots):
-        from ux_compose.arrange import arrange_slots
-
-        arrange_slots(self, seams=getattr(self, "_SEAMS", {}), shell=False, **slots)
+    def render(self):
         tiles = []
-        for key, lab, val in self._items():
+        for key, name, value in self.items:
             delta = data.KPI_DELTAS.get(key, "")
             tiles.append(
                 div(
-                    span(lab, className=self.class_kicker),
-                    p(val, className=self.class_num, aria_label=f"{lab} {val}"),
+                    span(name, className=KIT_KICKER),
+                    p(value, className=NUM, aria_label=f"{name} {value}"),
                     span(delta, className="text-xs font-medium text-teal-700 dark:text-teal-300") if delta else "",
-                    className=self.class_tile,
+                    className=KIT_TILE,
                     role="group",
-                    aria_label=lab,
+                    aria_label=name,
                 )
             )
         return div(
-            span("Today", className=self.class_kicker),
-            h2("The desk", className=self.class_title),
-            p("Six named magnitudes. A sale rewrites RefState, then dirty morphs.", className=self.class_lede),
-            div(*tiles, className=self.class_grid),
+            span("Today", className=KIT_KICKER),
+            h2("The desk", className=KIT_TITLE),
+            p("Six named numbers. A sale changes them for everybody.", className=KIT_LEDE),
+            div(*tiles, className="grid grid-cols-2 gap-3 min-[720px]:grid-cols-3"),
             div(
-                button("A sale lands", type="button", className=self.class_btn, **bind(self.tick_up)),
+                button("A sale lands", type="button", className=KIT_BTN, **bind(self.tick_up)),
                 button("Restate", type="button", className=BTN_GHOST, **bind(self.refresh)),
                 className="flex flex-wrap gap-2",
             ),
@@ -98,13 +79,11 @@ class PulseKpis(Stats):
 
     @action(caps=())
     def refresh(self):
-        self.items = tuple(self.ITEMS)
-        self.dirty = "b" if self.dirty == "a" else "a"
+        self.items = data.KPI_ITEMS
         return update_with(self, extra_ops=[notify("desk restated")])
 
     @action(caps=())
     def tick_up(self):
-        """A sale lands — rewrite display strings, then dirty."""
         self.items = (
             ("mrr", "MRR", "$186.4k"),
             ("net", "Net new", "$15.0k"),
@@ -113,132 +92,245 @@ class PulseKpis(Stats):
             ("seats", "Active seats", "1,271"),
             ("nps", "NPS", "64"),
         )
-        self.dirty = "b" if self.dirty == "a" else "a"
         return update_with(self, extra_ops=[notify("a sale landed")])
 
 
-class PulseTimeline(Timeline):
+class PulseTimeline(Component):
+    """What happened, filtered by lane."""
+
     id = "desk_timeline"
-    LANES = data.TIMELINE_LANES
-    EVENTS = data.TIMELINE_EVENTS
-    class_card = KIT_CARD
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE
-    class_chips = "flex flex-wrap gap-1"
-    class_chip = (
-        "inline-flex min-h-9 cursor-pointer items-center rounded-full border "
-        "border-slate-200 bg-slate-50 px-3 text-xs font-medium "
-        "dark:border-white/10 dark:bg-[#0c1017] dark:text-slate-300"
-    )
-    class_chip_on = (
-        "inline-flex min-h-9 cursor-pointer items-center rounded-full border-0 "
-        "bg-slate-900 px-3 text-xs font-medium text-white dark:bg-teal-400 "
-        "dark:text-slate-950"
-    )
-    class_list = (
-        "m-0 flex list-none flex-col gap-3 border-l border-slate-200 p-0 pl-4 "
-        "dark:border-white/10"
-    )
-    class_row = "relative text-sm"
-    class_unit = "flex w-full min-w-0 flex-col gap-4"
+    which = MorphState("all")
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        chips = [
+            button(
+                name,
+                type="button",
+                role="radio",
+                aria_checked="true" if key == self.which else "false",
+                className=f"min-h-9 {CHIP_ON if key == self.which else CHIP}",
+                **bind(self.choose, key=key),
+            )
+            for key, name in data.TIMELINE_LANES
+        ]
+        rows = [
+            li(
+                span(name, className="text-xs font-medium uppercase tracking-widest text-stone-400"),
+                p(title, className="m-0"),
+                className="relative text-sm",
+            )
+            for lane, title, name in data.TIMELINE_EVENTS
+            if self.which in ("all", lane)
+        ]
+        return div(
+            div(*chips, className="flex flex-wrap gap-1", role="radiogroup", aria_label="Lane"),
+            ul(
+                *rows,
+                className="m-0 flex list-none flex-col gap-3 border-l border-slate-200 p-0 pl-4 dark:border-white/10",
+                role="list",
+            ),
+            id=self.id,
+            className="flex w-full min-w-0 flex-col gap-4",
+            data_which=self.which,
+        )
+
+    @action(caps=())
+    def choose(self, key: str = ""):
+        self.which = key if key in dict(data.TIMELINE_LANES) else "all"
+        return update_with(self, extra_ops=[notify(self.which)])
 
 
-class PulseRating(Rating):
+class PulseRating(Component):
+    """Stars. Each has a name as its key."""
+
     id = "desk_rating"
-    STARS = data.RATING_STARS
     value = MorphState("four")
-    class_card = KIT_CARD
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE
-    class_star = (
-        "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center "
-        "rounded-full border-0 bg-transparent text-lg text-slate-300"
-    )
-    class_star_on = (
-        "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center "
-        "rounded-full border-0 bg-transparent text-lg text-amber-400"
-    )
-    class_unit = "flex w-full min-w-0 flex-col gap-3"
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        keys = [key for key, _ in data.RATING_STARS]
+        count = keys.index(self.value) + 1
+        stars = [
+            button(
+                "★",
+                type="button",
+                id=f"{self.id}-opt-{key}",
+                role="radio",
+                aria_checked="true" if key == self.value else "false",
+                aria_label=f"{name} of {len(keys)}",
+                tabindex="0" if key == self.value else "-1",
+                className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full "
+                f"border-0 bg-transparent text-lg {'text-amber-400' if at <= count else 'text-slate-300'}",
+                **bind(self.choose, key=key),
+            )
+            for at, (key, name) in enumerate(data.RATING_STARS, start=1)
+        ]
+        return div(
+            h2("How it sits", id=f"{self.id}-label", className=KIT_TITLE),
+            p(f"{count} of {len(keys)}. The key is a name.", className=KIT_LEDE),
+            div(*stars, className="flex gap-1", role="radiogroup", aria_labelledby=f"{self.id}-label"),
+            id=self.id,
+            className="flex w-full min-w-0 flex-col gap-3",
+            data_value=self.value,
+        )
+
+    @action(caps=())
+    def choose(self, key: str = ""):
+        if key in dict(data.RATING_STARS):
+            self.value = key
+        return update_with(self, extra_ops=[notify(self.value)])
 
 
-class PulseProgress(Progress):
+class PulseProgress(Component):
+    """How far the quarter is, the same for every visitor."""
+
     id = "desk_progress"
     value = RefState(68, shared=True)
-    class_card = KIT_CARD
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE
-    class_bar = (
-        "h-2.5 w-full overflow-hidden rounded-full bg-slate-100 "
-        "dark:bg-[#0c1017] [&::-webkit-progress-bar]:bg-slate-100 "
-        "[&::-webkit-progress-value]:bg-teal-500 dark:[&::-webkit-progress-bar]:bg-[#0c1017]"
-    )
-    class_btn = KIT_BTN
-    class_unit = "flex w-full min-w-0 flex-col gap-3"
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        return div(
+            h2("On the board", id=f"{self.id}-title", className=KIT_TITLE),
+            p(f"{self.value} of 100", className=KIT_LEDE),
+            progress(
+                value=str(self.value),
+                max="100",
+                className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 "
+                "dark:bg-[#0c1017] [&::-webkit-progress-bar]:bg-slate-100 "
+                "[&::-webkit-progress-value]:bg-teal-500 dark:[&::-webkit-progress-bar]:bg-[#0c1017]",
+                role="progressbar",
+                aria_valuemin="0",
+                aria_valuemax="100",
+                aria_valuenow=str(self.value),
+                aria_labelledby=f"{self.id}-title",
+            ),
+            button("Advance", type="button", className=KIT_BTN, **bind(self.advance)),
+            id=self.id,
+            className="flex w-full min-w-0 flex-col gap-3",
+            data_value=str(self.value),
+        )
+
+    @action(caps=())
+    def advance(self):
+        self.value = min(100, self.value + 20)
+        return update_with(self)
 
 
-class PulseSlider(Slider):
+class PulseSlider(Component):
+    """How far the forecast looks ahead, for each visitor."""
+
     id = "desk_horizon"
     value = MorphState(90)
-    class_card = KIT_CARD
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE
-    class_label = "text-sm font-medium"
-    class_input = "w-full accent-teal-600"
-    class_unit = "flex w-full min-w-0 flex-col gap-3"
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        return div(
+            h2("How much", id=f"{self.id}-label", className=KIT_TITLE),
+            p(f"{self.value} of 100", className=KIT_LEDE),
+            label("Amount", className="text-sm font-medium", html_for=f"{self.id}-range"),
+            input_(
+                type="range",
+                name="value",
+                id=f"{self.id}-range",
+                min="0",
+                max="100",
+                value=str(self.value),
+                className="w-full accent-teal-600",
+                role="slider",
+                aria_valuemin="0",
+                aria_valuemax="100",
+                aria_valuenow=str(self.value),
+                aria_labelledby=f"{self.id}-label",
+                data_channel_on="change",
+                **bind(self.set_value),
+            ),
+            id=self.id,
+            className="flex w-full min-w-0 flex-col gap-3",
+            data_value=str(self.value),
+        )
+
+    @action(caps=())
+    def set_value(self, value: int = 90):
+        self.value = max(0, min(100, value))
+        return update_with(self, extra_ops=[notify(str(self.value))])
 
 
-class PulseEmpty(EmptyState):
+class PulseEmpty(Component):
+    """The saved views before there is one."""
+
     id = "desk_empty"
-    TITLE = "No saved views yet"
-    BODY = "Pin a forecast slice. Opening this region is public — Caps stay off this control."
-    ACTION = "Pin West desk"
-    class_card = (
-        KIT_CARD + " items-center border-dashed px-6 py-10 text-center"
-    )
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE + " max-w-sm"
-    class_btn = KIT_BTN
-    class_unit = "flex w-full min-w-0 flex-col items-center gap-3 text-center"
+    filled = MorphState(False)
 
-    def on_act(self) -> str:
-        return "West desk pinned"
+    def render(self):
+        if self.filled:
+            content = (
+                span("Ready", className=KIT_KICKER),
+                h2("A piece is here", id=f"{self.id}-title", className=KIT_TITLE),
+                p("The empty state morphs away. Clear to see it again.", className=f"{KIT_LEDE} max-w-sm"),
+                button("Clear", type="button", className=KIT_BTN, **bind(self.clear)),
+            )
+        else:
+            content = (
+                h2("No saved views yet", id=f"{self.id}-title", className=KIT_TITLE),
+                p(
+                    "Pin a forecast slice. Opening this region is public — Caps stay off this control.",
+                    className=f"{KIT_LEDE} max-w-sm",
+                    role="status",
+                ),
+                button("Pin West desk", type="button", className=KIT_BTN, **bind(self.pin)),
+            )
+        return div(
+            *content,
+            id=self.id,
+            className="flex w-full min-w-0 flex-col items-center gap-3 text-center",
+            aria_labelledby=f"{self.id}-title",
+            data_filled="1" if self.filled else "0",
+        )
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    @action(caps=())
+    def pin(self):
+        self.filled = True
+        return update_with(self, extra_ops=[notify("West desk pinned")])
+
+    @action(caps=())
+    def clear(self):
+        self.filled = False
+        return update_with(self)
 
 
-class PulseSkeleton(Skeleton):
+class PulseSkeleton(Component):
+    """Bars while the desk loads."""
+
     id = "desk_skeleton"
-    class_card = KIT_CARD
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE
-    class_bar = "h-3 animate-pulse rounded-full bg-slate-200 dark:bg-white/10"
-    class_btn = BTN_GHOST
-    class_unit = "flex w-full min-w-0 flex-col gap-4"
+    loading = MorphState(True)
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        bars = [
+            div("", className=f"h-3 animate-pulse rounded-full bg-slate-200 dark:bg-white/10 {width}")
+            for width in ("w-2/3", "w-full", "w-5/6")
+        ]
+        return div(
+            div(*bars, className="flex flex-col gap-3", aria_hidden="true")
+            if self.loading
+            else p("The catalog arrived. Bars were never content.", className=KIT_LEDE),
+            button(
+                "Show content" if self.loading else "Load again",
+                type="button",
+                className=BTN_GHOST,
+                **bind(self.toggle),
+            ),
+            id=self.id,
+            className="flex w-full min-w-0 flex-col gap-4",
+            aria_busy="true" if self.loading else "false",
+            data_loading="1" if self.loading else "0",
+        )
+
+    @action(caps=())
+    def toggle(self):
+        self.loading = not self.loading
+        return update_with(self)
 
 
-class PulseTheme(ThemeSwitch):
+class PulseTheme(Component):
+    """Ink, paper or as the room."""
+
     id = "desk_theme"
     value = MorphState("dark")
     THEMES = (
@@ -246,101 +338,136 @@ class PulseTheme(ThemeSwitch):
         ("light", "Paper", "Gallery day"),
         ("system", "House", "Follow the room"),
     )
-    class_card = "flex min-w-0 flex-col gap-2"
-    class_kicker = KIT_KICKER
-    class_title = "sr-only"
-    class_lede = "sr-only"
-    class_group = "flex flex-wrap gap-1"
-    class_opt = (
-        "inline-flex min-h-9 cursor-pointer items-center rounded-full border "
-        "border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 "
-        "dark:border-white/10 dark:bg-transparent dark:text-slate-300"
-    )
-    class_opt_on = (
-        "inline-flex min-h-9 cursor-pointer items-center rounded-full border-0 "
-        "bg-slate-900 px-3 text-xs font-medium text-white dark:bg-teal-400 "
-        "dark:text-slate-950"
-    )
-    class_name = "text-xs font-medium"
-    class_hint = "sr-only"
-    class_unit = "flex min-w-0 flex-col gap-1"
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        name, hint = {key: said for key, *said in self.THEMES}[self.value]
+        choices = [
+            button(
+                span(shown, className="text-xs font-medium"),
+                span(about, className="sr-only"),
+                type="button",
+                id=f"{self.id}-opt-{key}",
+                role="radio",
+                aria_checked="true" if key == self.value else "false",
+                tabindex="0" if key == self.value else "-1",
+                className="inline-flex min-h-9 cursor-pointer items-center rounded-full px-3 text-xs font-medium "
+                + (
+                    "border-0 bg-slate-900 text-white dark:bg-teal-400 dark:text-slate-950"
+                    if key == self.value
+                    else "border border-slate-200 bg-white text-slate-600 "
+                    "dark:border-white/10 dark:bg-transparent dark:text-slate-300"
+                ),
+                **bind(self.choose, key=key),
+            )
+            for key, shown, about in self.THEMES
+        ]
+        return div(
+            h2("Theme", id=f"{self.id}-label", className="sr-only"),
+            p(f"{name} · {hint}. Choosing is public.", className="sr-only"),
+            div(*choices, className="flex flex-wrap gap-1", role="radiogroup", aria_labelledby=f"{self.id}-label"),
+            id=self.id,
+            className="flex min-w-0 flex-col gap-1",
+            data_theme=self.value,
+            data_value=self.value,
+        )
+
+    @action(caps=())
+    def choose(self, key: str = ""):
+        if key in {known for known, _, _ in self.THEMES}:
+            self.value = key
+        return update_with(self, extra_ops=[notify(self.value)])
 
 
-class PulseBadge(Badge):
-    """Region filter chips — Badge kit, product keys."""
+class PulseBadge(Component):
+    """The region that a visitor looks at."""
 
     id = "desk_chips"
-    ITEMS = data.REGIONS
     value = MorphState("all")
-    class_card = KIT_CARD
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE
-    class_row = "flex flex-wrap gap-2"
-    class_chip = (
-        "inline-flex min-h-8 cursor-pointer items-center rounded-full border "
-        "border-slate-200 bg-slate-50 px-3 text-xs font-medium "
-        "dark:border-white/10 dark:bg-[#0c1017] dark:text-slate-300"
-    )
-    class_chip_on = (
-        "inline-flex min-h-8 cursor-pointer items-center rounded-full border-0 "
-        "bg-slate-900 px-3 text-xs font-medium text-white dark:bg-teal-400 "
-        "dark:text-slate-950"
-    )
-    class_unit = "flex w-full min-w-0 flex-col gap-3"
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        chips = [
+            button(
+                name,
+                type="button",
+                className=f"min-h-8 {CHIP_ON if key == self.value else CHIP}",
+                aria_pressed="true" if key == self.value else "false",
+                **bind(self.choose, key=key),
+            )
+            for key, name in data.REGIONS
+        ]
+        return div(
+            div(*chips, className="flex flex-wrap gap-2"),
+            id=self.id,
+            className="flex w-full min-w-0 flex-col gap-3",
+            data_value=self.value,
+        )
+
+    @action(caps=())
+    def choose(self, key: str = ""):
+        if key in dict(data.REGIONS):
+            self.value = key
+        return update_with(self, extra_ops=[notify(self.value)])
 
 
-class PulseFeed(Feed):
+class PulseFeed(Component):
+    """What the house did, the same for every visitor."""
+
     id = "desk_feed"
-    SEED = data.FEED_SEED
-    MORE = data.FEED_MORE
-    items = RefState(("Harbor · $48k cleared", "Lumen · legal ping", "Northwind · seat spike"), shared=True)
-    class_card = KIT_CARD
-    class_kicker = KIT_KICKER
-    class_title = KIT_TITLE
-    class_lede = KIT_LEDE
-    class_item = (
-        "rounded-2xl bg-slate-50 px-4 py-3 dark:bg-[#0c1017]"
-    )
-    class_btn = BTN_GHOST
-    class_unit = "flex w-full min-w-0 flex-col gap-3"
+    MAX_ROWS = 100
+    items = RefState(data.FEED_SEED, shared=True)
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        posts = [
+            article(
+                h3(title, id=f"{self.id}-h-{at}", className="m-0 text-sm font-medium"),
+                className="rounded-2xl bg-slate-50 px-4 py-3 dark:bg-[#0c1017]",
+                role="article",
+                aria_labelledby=f"{self.id}-h-{at}",
+            )
+            for at, title in enumerate(self.items)
+        ]
+        return div(
+            p(f"{len(posts)} notes.", className=KIT_LEDE),
+            div(*posts, className="flex flex-col gap-2", role="feed", aria_label="Feed"),
+            button("Load more", type="button", className=BTN_GHOST, **bind(self.append)),
+            id=self.id,
+            className="flex w-full min-w-0 flex-col gap-3",
+        )
+
+    @action(caps=())
+    def append(self):
+        more = data.FEED_MORE[len(self.items) % len(data.FEED_MORE)]
+        self.items = (*self.items, more)[-self.MAX_ROWS :]
+        return update_with(self, extra_ops=[notify("more")])
 
 
-class PulseAvatar(Avatar):
+class PulseAvatar(Component):
+    """Who is at the desk."""
+
     id = "desk_avatar"
-    name = RefState("Noor Vale")
-    class_card = "flex items-center gap-3"
-    class_kicker = "sr-only"
-    class_title = "sr-only"
-    class_lede = "sr-only"
-    class_mark = (
-        "flex h-10 w-10 items-center justify-center rounded-full bg-teal-700 "
-        "text-sm font-semibold text-white dark:bg-teal-400 dark:text-slate-950"
-    )
-    class_btn = "sr-only"
-    class_unit = "flex items-center gap-3"
 
-    def render(self, *, shell=None, **slots):
-        return super().render(shell=False, **slots)
+    def render(self):
+        return div(
+            p("Noor Vale", className="sr-only"),
+            span(
+                "NV",
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-700 "
+                "text-sm font-semibold text-white dark:bg-teal-400 dark:text-slate-950",
+                role="img",
+                aria_label="Noor Vale",
+            ),
+            id=self.id,
+            className="flex items-center gap-3",
+        )
 
 
 class PulseKanban(Component):
-    """Three RefState columns, one dirty."""
+    """Three columns of deals, the same for every visitor."""
 
     id = "desk_kanban"
     qualify = RefState(data.DEALS_QUALIFY, shared=True)
     negotiate = RefState(data.DEALS_NEGOTIATE, shared=True)
     close = RefState(data.DEALS_CLOSE, shared=True)
-    dirty = MorphState("idle")
     COLS = ("qualify", "negotiate", "close")
     LABELS = {"qualify": "Qualify", "negotiate": "Negotiate", "close": "Close"}
 
@@ -390,7 +517,6 @@ class PulseKanban(Component):
             div(*cols, className="grid gap-3 min-[860px]:grid-cols-3"),
             id=self.id,
             className=KIT_CARD,
-            data_dirty=str(self.dirty or "idle"),
         )
 
     @action(caps=())
@@ -400,7 +526,6 @@ class PulseKanban(Component):
         for col in self.COLS:
             setattr(self, col, tuple(x for x in self._col(col) if x != sku))
         setattr(self, to, tuple(self._col(to) + [sku]))
-        mark_dirty(self)
         return update_with(self, extra_ops=[notify(f"{sku} → {to}")])
 
 
@@ -410,7 +535,6 @@ class PulsePresence(Component):
     id = "desk_presence"
     self_state = MorphState("here")
     peers = RefState(data.PEERS, shared=True)
-    dirty = MorphState("idle")
 
     def render(self):
         me = str(self.self_state or "here")
@@ -473,7 +597,6 @@ class PulseWatchlist(Component):
 
     id = "desk_watch"
     ids = MorphState(("harbor", "kepler"))
-    dirty = MorphState("idle")
 
     def render(self):
         held = set(self.ids or ())
@@ -510,7 +633,6 @@ class PulseWatchlist(Component):
         elif sku:
             cur.append(sku)
         self.ids = tuple(cur)
-        mark_dirty(self)
         return update_with(self, extra_ops=[notify(sku)])
 
 
@@ -556,6 +678,7 @@ class PulseClose(Component):
     def wipe(self):
         self.closed = False
         return update_with(self, extra_ops=[notify("board wiped")])
+
 
 BOARD_CLASSES: tuple[type, ...] = (
     PulseKpis,

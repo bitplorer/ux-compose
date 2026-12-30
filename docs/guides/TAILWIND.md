@@ -67,18 +67,17 @@ whatever `output.css` is already on disk. Production CSS is
 Same classes FastAPI authors put on templates. The tree is Python.
 
 ```python
-from ux_compose import div, button, control
-
-tree = div(
-    button(
-        "+1",
-        type="button",
-        className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
-        **control("hello.inc"),
-    ),
-    id="hello",
-    className="rounded-2xl border border-stone-200 bg-white p-6",
-)
+def render(self):
+    return div(
+        button(
+            "+1",
+            type="button",
+            className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+            **bind(self.inc),
+        ),
+        id=self.id,
+        className="rounded-2xl border border-stone-200 bg-white p-6",
+    )
 ```
 
 `Component.render()` stays a **fragment** (the morph payload). Do not put the
@@ -123,6 +122,11 @@ the app imports `ux_components`. Components copied with `uxcompose add` are file
 app, which the glob covers. If only another installed package imports `ux_components`,
 add `import ux_components` to the app. The first import while `serve dev` runs needs a
 restart; the terminal says so. Another package with classes of its own is not found.
+
+If the package has a `theme.css` (the colors by name that its classes use), it comes along in the
+same way. To change a color, set it in your own `@theme { --color-accent: ...; }`: yours always wins.
+The first `uxcompose add` copies that file to `assets/css/theme.css` and adds its `@import` below
+Tailwind's. From then on it is yours: no later `add` changes it, also not with `--force`.
 
 A `tailwind.config.js` is optional on
 v4; if you add one, scan the product files, not the library's demo globs:

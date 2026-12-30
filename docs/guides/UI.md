@@ -105,49 +105,46 @@ class Note(Component):
 
 ## A component inside a dialog
 
-Dialog, Sheet, Popover, HoverCard and Card of
-[ux-components](https://github.com/bitplorer/ux-components) show a text. Write `content()`
-to put a component or tags there instead. Here the [sign-in](SIGN_IN.md) card
+Dialog of [ux-components](https://github.com/bitplorer/ux-components) shows its `body`:
+a text, tags, or a function that returns a component. Here the [sign-in](SIGN_IN.md) card
 opens in a dialog, `components/sign_in.py`:
 
 ```python
 from components.dialog import Dialog
 from components.login import Login as LoginCard
-from ux_compose import RefState
 
 
 class Login(LoginCard):
     id = "login"  # authenticate() as in the sign-in guide
 
 
-class SignIn(Dialog):
-    id = "sign_in"
-    shell = False  # without the demo card around it
-    title = RefState("Sign in")
-
-    def content(self):
-        return Login()
+login_dialog = Dialog(
+    id="login_dialog",
+    trigger="Sign in",
+    title="Sign in",
+    body=lambda target: Login(),
+    confirm_label="",  # the form has its own button
+)
 ```
 
-`app.add(Login, SignIn)` goes into `main()`, after `build()`. The page has
-`SignIn()` and a button that opens it. Give that button an id, because the focus
-goes back to it:
+`app.add(Login, login_dialog)` goes into `main()`, after `build()`. The page shows
+`login_dialog`: the button that opens the dialog, and the dialog itself.
 
-```python
-button("Sign in", type="button", id="open-sign-in", **control("sign_in.ask"))
-```
+Sheet, Popover, HoverCard and Card have no `body` yet. There, write a class with a method
+`content()` that returns the component.
 
 - **It is painted with the panel**, for each visitor with their own state. So
-  make the component inside `content()`, never once at the start of the app.
+  make the component inside the function, never once at the start of the app.
 - **Use a component in one panel only.** For a second panel give it a class and an
   id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
   open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns
-  about it, but it reads only what `content()` names itself, not what depends on the visitor.
+  about it, but it reads only what a `content()` names itself: not a `body`, and not what
+  depends on the visitor.
 - **The panel keeps only its closing button.** What else can be done belongs to
   the content: no "Delete", no "Done".
 - **A refused form** leaves the panel open and shows its messages.
 - **To close it after success:** `sign_in()` does it by itself, since the visitor
-  starts anew. For a form of your own, write the action in the panel's class and
+  starts anew. For a form of your own, write the action in a class made from the panel and
   end it with `self.open = False` and `return update_with(self)`.
 
 ---

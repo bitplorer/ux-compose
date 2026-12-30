@@ -105,8 +105,11 @@ def serve_dev(tmp_path):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
     hello = root / "routes" / "hello.py"  # with an element that a JavaScript library fills
     hello.write_text(
-        hello.read_text(encoding="utf-8").replace(
-            'button("+1"', 'div(data_channel_bridge_id="w", data_channel_bridge_package="w"), button("+1"', 1
+        re.sub(  # on one line, where the tests below find the button
+            r'button\(\s*"\+1"',
+            'div(data_channel_bridge_id="w", data_channel_bridge_package="w"), button("+1"',
+            hello.read_text(encoding="utf-8"),
+            count=1,
         ),
         encoding="utf-8",
     )

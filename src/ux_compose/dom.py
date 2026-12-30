@@ -2,7 +2,7 @@
 
 Authors write::
 
-    from ux_compose import Component, div, h1, button, control
+    from ux_compose import Component, div, h1
 
     class Cart(Component):
         def render(self):

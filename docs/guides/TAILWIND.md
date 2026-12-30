@@ -67,18 +67,17 @@ whatever `output.css` is already on disk. Production CSS is
 Same classes FastAPI authors put on templates. The tree is Python.
 
 ```python
-from ux_compose import div, button, control
-
-tree = div(
-    button(
-        "+1",
-        type="button",
-        className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
-        **control("hello.inc"),
-    ),
-    id="hello",
-    className="rounded-2xl border border-stone-200 bg-white p-6",
-)
+def render(self):
+    return div(
+        button(
+            "+1",
+            type="button",
+            className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+            **bind(self.inc),
+        ),
+        id=self.id,
+        className="rounded-2xl border border-stone-200 bg-white p-6",
+    )
 ```
 
 `Component.render()` stays a **fragment** (the morph payload). Do not put the

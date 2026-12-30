@@ -59,12 +59,12 @@ def test_scaffold_routes_hello_py_source_is_fragment():
 
 
 def test_scaffold_hello_source_teaches_gated_pulse_without_shell_chrome():
-    """Official hello: MorphState pulses + @action(caps=('pulse',)) + control mint."""
+    """Official hello: MorphState pulses + @action(caps=('pulse',)) + a bound button."""
     src = ROUTES_HELLO_PY
     assert "pulses = MorphState" in src
     assert '@action(caps=("pulse.refresh",))' in src
     assert "def pulse" in src
-    assert 'control("hello.pulse")' in src
+    assert "**bind(self.pulse)" in src
     assert "import ux_channel" not in src
     assert "from ux_channel" not in src
     _assert_hello_source_is_fragment(src, label="ROUTES_HELLO_PY pulse")

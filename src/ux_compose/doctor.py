@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import errno
+import fnmatch
 import importlib.machinery
 import json
 import os
@@ -15,6 +16,8 @@ from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
+
+from ux_compose.shared_content import scan_shared_content
 
 __all__ = [
     "doctor",
@@ -114,6 +117,20 @@ def is_bundle(path: str | Path, *, allow_venv: bool = True) -> bool:
     return bundle_changes(path, allow_venv=allow_venv) == []
 
 
+# Files that stay on this machine. Doctor looks for these names, `uxcompose deploy` and
+# `create-app` write them into the ignore files, and a bundle refuses the keys.
+KEY_NAMES = (
+    ".env", ".env.*", "*.env", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
+    "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx", "*.gpg",
+    ".netrc", ".npmrc", ".pypirc", ".htpasswd",
+)  # fmt: skip
+DATA_NAMES = ("*.db", "*.db-*", "*.sqlite*", ".uxcompose-serve-dev.*")  # what people typed, password hashes
+
+
+def has_name(name: str, patterns: tuple[str, ...]) -> bool:
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+
+
 # App source dirs at the root. Never skipped as a venv or bundle: two planted files would hide them.
 SOURCE_DIRS = frozenset({"routes", "components", "assets", "deploy"})
 
@@ -127,8 +144,8 @@ def is_skipped_dir(path: Path, root: Path) -> bool:
     return path.name.startswith(BUNDLE_TMP) or is_venv(path) or is_bundle(path)
 
 
-def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
-    """``*.py`` under ``root`` outside skipped dirs; ``notes`` gets one line per changed bundle."""
+def _walk_files(root: Path, notes: list[str] | None = None) -> list[Path]:
+    """Files under ``root`` outside skipped dirs; ``notes`` gets one line per changed bundle."""
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
@@ -145,8 +162,12 @@ def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
                 f"{here} is a uxcompose bundle holding {', '.join(changes[:5])} "
                 "(not written by uxcompose), so it is scanned as app source"
             )
-        found.extend(Path(dirpath) / f for f in sorted(filenames) if f.endswith(".py"))
+        found.extend(here / f for f in sorted(filenames))
     return found
+
+
+def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
+    return [p for p in _walk_files(root, notes) if p.name.endswith(".py")]
 
 
 def _norm(path: Path | str) -> str:
@@ -344,15 +365,6 @@ def scan_render_chrome(paths: Iterable[str | Path]) -> list[str]:
     return diagnostics
 
 
-_CONTENT_PANELS = frozenset({"Dialog", "Sheet", "Popover", "HoverCard", "Card"})
-
-
-def _call_name(node: ast.expr) -> str:
-    """The name in ``name``, ``name(...)`` and ``module.name(...)``, else ""."""
-    node = node.func if isinstance(node, ast.Call) else node
-    return getattr(node, "attr", getattr(node, "id", ""))
-
-
 def components_dir() -> Path | None:
     """The folder of the installed ux-components, or None. Runs nothing of it."""
     spec = find_spec("ux_components")
@@ -373,75 +385,6 @@ def imports_components(root: str | Path) -> bool:
             if any(name.split(".")[0] == "ux_components" for name in names):
                 return True
     return False
-
-
-def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
-    """Teach: a component belongs into the ``content()`` of one panel.
-
-    Read from the source. Each class has an ``id`` of its own, so a component is its
-    class name. Not seen: a name that two files define, what ``content()`` gets from a
-    variable or a helper, and an imported component while ux-components is not installed.
-    """
-    kit = components_dir()
-    bases: dict[str, set[str]] = {}
-    defined_in: dict[str, set[Path]] = {}
-    live: set[str] = set()  # has state or actions
-    contents: list[tuple[Path, str, ast.AST, dict[str, str]]] = []
-    todo_files = list(map(Path, paths))
-    for raw in todo_files:  # grows by the kit's own files that the app imports
-        try:
-            tree = ast.parse(raw.read_text(encoding="utf-8"))
-        except Exception:
-            continue  # scan_isolation has said so
-        real: dict[str, str] = {}  # what this file calls it -> its class name
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                real.update({a.asname or a.name: a.name for a in node.names})
-                if kit and (node.module or "").split(".")[0] == "ux_components":
-                    theirs = (kit / f"{a.name.lower()}.py" for a in node.names)
-                    todo_files.extend(f for f in theirs if f not in todo_files)
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            defined_in.setdefault(node.name, set()).add(raw.resolve())
-            bases.setdefault(node.name, set()).update(real.get(n, n) for n in map(_call_name, node.bases))
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    if "action" in map(_call_name, item.decorator_list):
-                        live.add(node.name)
-                    if item.name == "content":
-                        contents.append((raw, node.name, item, real))
-                elif isinstance(item, (ast.Assign, ast.AnnAssign)) and item.value is not None:
-                    if _call_name(item.value) in ("MorphState", "RefState"):
-                        live.add(node.name)
-
-    def family(name: str) -> set[str]:
-        found, todo = set(), [name]
-        while todo:
-            if (one := todo.pop()) not in found:
-                found.add(one)
-                todo.extend(bases.get(one, ()))
-        return found
-
-    held: dict[str, dict[str, Path]] = {}
-    for path, panel, body, real in contents:
-        if not family(panel) & _CONTENT_PANELS:
-            continue
-        for call in ast.walk(body):
-            if not isinstance(call, ast.Call) or call.args or call.keywords:
-                continue  # one with state takes no arguments in a page
-            name = real.get(_call_name(call), _call_name(call))
-            classes = family(name)
-            if classes & live and all(len(defined_in.get(one, ())) < 2 for one in classes):
-                held.setdefault(name, {})[panel] = path
-    return [
-        f"residual in {', '.join(sorted({str(p) for p in panels.values()}))}: {' and '.join(sorted(panels))} hold the "
-        f"same component, {name}. A page with both open stops with an error. Keep it in one panel, or give the second "
-        f"one a class and an id of its own: class Second{name}({name}): id = 'second_{name.lower()}'. "
-        "It is fine when the panels are never on one page."
-        for name, panels in sorted(held.items())
-        if len(panels) > 1
-    ]
 
 
 _FASTAPI_RESERVED_PATHS = frozenset({"/docs", "/redoc", "/openapi.json"})
@@ -677,22 +620,29 @@ def _dockerignored(dockerignore: Path, path: str) -> bool:
     return ignored
 
 
-def _dotenv_row(root: Path) -> str:
-    if not (root / ".env").exists():
-        return _row("OK", ".env", "absent")
+def _private_file_rows(root: Path) -> list[str]:
+    """One row per file that stays on this machine (``KEY_NAMES``, ``DATA_NAMES``)."""
+    found = [p for p in _walk_files(root) if has_name(p.name, KEY_NAMES + DATA_NAMES)]
+    return [_private_file_row(root, p) for p in found] or [_row("OK", ".env", "absent")]
+
+
+def _private_file_row(root: Path, path: Path) -> str:
+    rel = path.relative_to(root).as_posix()
     if (root / "Dockerfile").is_file():
         try:
-            ignored = _dockerignored(root / ".dockerignore", ".env")
+            ignored = _dockerignored(root / ".dockerignore", rel)
         except ValueError as exc:
             return _row(
                 "FAIL",
-                ".env",
+                rel,
                 f"present; .dockerignore pattern {str(exc)!r} cannot be checked "
                 "(backslash before a letter or digit)",
             )
         if not ignored:
-            return _row("FAIL", ".env", "present and not in .dockerignore — docker build would copy it")
-    return _row("WARN", ".env", "present — do not ship; set secrets on the host")
+            return _row("FAIL", rel, "present and not in .dockerignore — docker build would copy it")
+    if has_name(path.name, KEY_NAMES):
+        return _row("WARN", rel, "present — do not ship; set secrets on the host")
+    return _row("WARN", rel, "present — do not ship")
 
 
 def scan_product_readiness(
@@ -755,7 +705,7 @@ def scan_product_readiness(
         )
     else:
         rows.append(_row("OK", "DEBUG", "prod mode"))
-    rows.append(_dotenv_row(root))
+    rows.extend(_private_file_rows(root))
     render = root / "render.yaml"
     if render.is_file():
         if "UX_CHANNEL_SECRET" in render.read_text(encoding="utf-8"):

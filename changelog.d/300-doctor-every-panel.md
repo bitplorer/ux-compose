@@ -1,0 +1,1 @@
+- `uxcompose doctor` finds one component in two panels whether it comes from `render()`, from a method such as `content()`, or from an input such as `Dialog(body=Login())`, and in a panel of your own too. In doubt it stays silent: two files of `routes/` are two pages, and two places that always show the component stop the page at the first look.

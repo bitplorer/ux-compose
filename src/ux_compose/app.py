@@ -109,6 +109,7 @@ class App:
                 "ux-compose hard-depends on the pinned specialist stack."
             ) from exc
         self._behavior = Behavior.boot(self.name, strict_caps=self.strict_caps)
+        self._behavior.domain("focus", "1", pairs=(("ui", "focus"),))
         self._level = max(self._level, Level.L1)
         try:
             import ux_motion  # noqa: F401

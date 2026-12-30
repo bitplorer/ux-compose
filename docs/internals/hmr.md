@@ -100,6 +100,9 @@ origin says why and starts the worker when a save repairs it. A Channel
 worker that dies is started again. `serve dev` ends when the first start ran no
 file of the app (a wrong folder), or when the ui's reloader dies.
 
+While there is no Channel worker and none starts, origin answers `/ux-channel*`
+with a 503 itself. It asks no port, which on Windows another program could have.
+
 A sibling Tailwind `--watch` writes `output.css`. That is a compiler
 next to the three servers, not a fourth server.
 
@@ -201,14 +204,14 @@ ui reloader sees *.py -- ui worker dies
 HMR WebSocket /__uxcompose/hmr drops
     |
     v
-client reconnects, waits until GET location.href is 200
+client reconnects, softReload() gets location.href (cache: no-store) until it is 200
     |                        3 s late → bar "waiting for ui worker"
     |                        keep polling; never give up
     v
-softReload() fetches the same URL (HTML, cache: no-store)
+the same answer is painted
     then restores focus / selection / scroll (id, else name)
     |
-    +-- parse / type / HTTP fail --------------+
+    +-- parse / type fail ---------------------+
     v                                              |
 morphLive(html)                                    v
     |                                   hardReload() = location.reload()
@@ -287,8 +290,7 @@ cannot apply a coherent patch:
 
 | Trigger | Why |
 |---------|-----|
-| Health GET stays non-200 | banner stays; polling continues |
-| Soft fetch is not `ok` | `hmr-http` |
+| The GET fails or is not 200 | no reload: banner stays, polling continues |
 | Response is not `text/html` | `hmr-type` |
 | Parse yields no `body` | `hmr-parse` |
 | No `[id]` targets, and no Idiomorph or with Channel | `hmr-no-target` |

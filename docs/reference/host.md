@@ -648,7 +648,7 @@ one limit.
 
 | Where | What `uxcompose deploy` writes | The app sees |
 |---|---|---|
-| VPS, nginx or Caddy on the same host | nothing; the default fits | the visitor |
+| VPS, nginx or Caddy on the same host | nothing; the default fits, and the app listens on `127.0.0.1` only | the visitor |
 | Docker | nothing | the visitor, once you name your proxy |
 | Fly | `172.16.0.0/16`, where Fly's proxy connects from | the visitor, once you add your app's addresses from `fly ips list` |
 | Render | `--no-proxy-headers`; Render sets `*` and publishes no addresses | the proxy, the same for all |

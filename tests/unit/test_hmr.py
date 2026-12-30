@@ -34,7 +34,6 @@ def test_client_morphs_on_reconnect():
     assert "function softReload" in CLIENT_JS
     assert "function morphLive" in CLIENT_JS
     assert "function hardReload" in CLIENT_JS
-    assert "waitUntilWorkerServes(softReload)" in CLIENT_JS
     assert "location.reload()" in CLIENT_JS
     assert "DOMParser" in CLIENT_JS
     assert "Idiomorph" in CLIENT_JS

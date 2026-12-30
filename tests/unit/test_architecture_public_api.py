@@ -13,6 +13,7 @@ REQUIRED = {
     "bind",
     "control",
     "notify",
+    "focus",
     "update_with",
     "morph_play",
     "build",

@@ -30,6 +30,8 @@ import shlex
 import subprocess
 import sys
 
+from ux_compose.doctor import DATA_NAMES, KEY_NAMES
+
 
 APP_PY = dedent('''\
     """Progressive ux-compose app (level={level_repr}, host={host}).
@@ -694,20 +696,19 @@ def compose_requirement() -> tuple[str, str | None]:
     )
 
 
-GITIGNORE = dedent('''\
-    # secrets
-    .env
-
-    # SQLite: what people typed, their emails and password hashes
-    *.db
-    *.db-*
-
-    # `uxcompose serve dev`: pid, shared state
-    .uxcompose-serve-dev.*
-
-    .venv/
-    __pycache__/
-''')
+# The .gitignore of a new app, and every ignore file `uxcompose deploy` writes. `**/`: Docker needs it for a subfolder.
+GITIGNORE = "\n".join(
+    [
+        "# keys and settings of this machine",
+        *(f"**/{name}" for name in KEY_NAMES),
+        "",
+        "# what people typed, their emails and password hashes",
+        *(f"**/{name}" for name in DATA_NAMES),
+        "",
+        *(f"**/{name}" for name in (".venv", ".git", "__pycache__", "*.pyc", ".pytest_cache", "*.egg-info")),
+        "",
+    ]
+)
 
 
 README = dedent('''\

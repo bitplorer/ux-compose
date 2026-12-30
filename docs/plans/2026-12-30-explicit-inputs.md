@@ -799,9 +799,25 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
 - **Batch 6** (shop and lists) is #16 on top of #8, Questionnaire is #17 on top of #14.
 - **#8 and #10 are on main** (5797c193) with the pin to ux-compose e0ff9373. **#18 carries all the rest**: #11 to #17 and batch 7. The old test files conflicted in almost
   every pair, so one PR with a merge commit for each branch replaced seven rounds. The seven PRs stay open until the owner closes them.
-- **After #18:** batches 8 and 9 (forms), Consent with `focus` once the pin has it, `data-channel-keys` once ux-channel #466 is in the pin, a test of ShopView with two visitors.
+- **#18 is on main** (0b8a2ec), so all batches but the forms are done. #7 (pictures) and #11 to #17 stay open until the owner decides.
+- **After #18**, two small PRs on main: #19 tests that what is open in ShopView is of one visitor. #20 gives Fieldset and
+  Resizable `radios()`, with a test that no converted component writes a role by hand whose arrow keys nobody handles.
+- **Waits for the next pin:** ux-components `feat/keys-focus-copy`, no PR yet. It has `data-channel-keys` in every menu, list, tab
+  list and toolbar (with a test for all components), `focus` in Consent, and CopyClip. The pin needs ux-compose #299 (`focus`)
+  and ux-channel #466 (keys), #469 (unusual ids) and #473 (copying).
+- **CopyClip** copies in the browser with `data-channel-copy`, no request. Tried in real Chrome: "Copied." comes with the
+  clipboard allowed, "Not copied." with it refused. It needs HTTPS (localhost is fine).
+- **51 components on main still have the old imports**, all in `tests/to_convert.txt`:
+  - CopyClip: done on `feat/keys-focus-copy`.
+  - 22 forms. Batch 8: colorpicker fileupload filterbar formlayout login newsletter otp searchbar slider spinbutton. Batch 9:
+    autosave chat checkoutflow combobox command comments coupon inlineedit limitednote passwordfield typeahead wizard. Radio groups
+    made by hand are in colorpicker and filterbar, tabs in login.
+  - 25 doubles, which stay as they are until the owner answers: activityfeed alertdialog attachment breadcrumbs chips choicegroup
+    confirm confirmmodal datatable datefield emptyretry filedrop hovercard kpistrip offlinebanner otpgate overflowmenu palette
+    progressmeter search signupform sliderfield theme toasts toggle.
+  - 3 open questions for the owner: motionbox pages planes.
 - **Batch 7** (rest) is #18, a draft on top of #15: Consent, Lightbox, NotifyCenter, Presence, PullRefresh, Settings, Shortcuts. Four stay as they are until
-  more is known: CopyClip waits for ux-channel, which gets a click that copies the text of a named element, all in the client. For the owner: Pages does what Feed and
+  more is known: CopyClip waited for ux-channel (see above). For the owner: Pages does what Feed and
   Pagination do; MotionBox and Planes only explain how ux-compose works.
 - **ux-dom replaces a `data:image/svg+xml` address**, so a default picture is a GIF or PNG.
 - **Two new rules** (recipe in #18): a deed on what the visitor has just chosen in a field takes the state and carries no `shown`

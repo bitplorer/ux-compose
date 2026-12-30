@@ -61,3 +61,21 @@ def test_live_control_attrs_rejects_attribute_name_breakout():
 
     with pytest.raises(ValueError, match="attribute name"):
         control_attrs(_Mint(), "add", **_BREAKOUT)
+
+
+@pytest.mark.parametrize("name", ["_row", "ctx", "principal"])
+def test_a_name_that_only_the_server_fills_is_an_error_when_the_button_is_painted(name):
+    """What a click sends under such a name is dropped, so the action would run without it."""
+    from ux_compose import App, Component, action
+
+    class Row(Component):
+        id = "row"
+
+        @action(caps=())
+        def save(self, **kwargs):
+            return []
+
+    for paint in (lambda: bind(Row().save, **{name: 5}), lambda: control("row.save", **{name: 5}),
+                  lambda: App("Offline").control("row.save", **{name: 5})):
+        with pytest.raises(ValueError, match=f"'{name}'"):
+            paint()

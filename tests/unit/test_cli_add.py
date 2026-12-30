@@ -165,6 +165,22 @@ def test_the_file_of_the_app_stays_as_it_was_written(root, input_css):
     assert input_css.read_bytes() == old[3:].replace(b".a {", b'@import "./theme.css";\r\n.a {')
 
 
+def test_a_comment_after_the_import_of_tailwind_stays_whole(root, input_css):
+    input_css.write_text('@import "tailwindcss"; /* one\ntwo */\n', encoding="utf-8")
+    copy_component("card", root=root)
+    assert input_css.read_text(encoding="utf-8") == '@import "tailwindcss";\n@import "./theme.css"; /* one\ntwo */\n'
+
+
+def test_add_names_the_colors_that_the_apps_own_file_lacks(root, input_css, capsys):
+    theme = input_css.with_name("theme.css")
+    theme.write_text("/* --color-ink: red; */\n", encoding="utf-8")
+    assert main(["add", "card", "--root", str(root)]) == 0
+    assert "no effect: --color-ink\n" in capsys.readouterr().out
+    theme.write_text("@theme { --color-ink: red; }\n", encoding="utf-8")
+    assert main(["add", "panel", "--root", str(root)]) == 0
+    assert "no effect" not in capsys.readouterr().out
+
+
 def test_without_an_input_css_nothing_is_copied(root, input_css):
     input_css.unlink()
     with pytest.raises(KitCopyError, match="no assets/css/input.css"):

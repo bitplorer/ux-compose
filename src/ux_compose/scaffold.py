@@ -202,18 +202,18 @@ ROUTES_HELLO_PY = dedent('''\
                 button(
                     "+1",
                     type="button",
-                    className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                    className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90",
                     **bind(self.inc),
                 ),
                 span(self.pulses, className="text-2xl font-semibold tabular-nums"),
                 button(
                     "pulse",
                     type="button",
-                    className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                    className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90",
                     **bind(self.pulse),
                 ),
                 id=self.id,
-                className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
+                className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm",
             )
 
         @action(caps=())
@@ -248,7 +248,7 @@ ROUTES_INDEX_PY = dedent('''\
                 p("Hello lives at /hello."),
                 a("Open hello", href=href),
                 id=self.id,
-                className="flex flex-col gap-2 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
+                className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 shadow-sm",
             )
 ''')
 
@@ -257,16 +257,26 @@ INPUT_CSS = dedent('''\
     @import "tailwindcss";
     @source "../../**/*.{py,html,js}";
 
+    /* "light dark" here follows the device. set_theme("dark") in an action does it for one visitor. */
+    :root { color-scheme: light; }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+
+    /* light-dark(light, dark). Each name is a class: bg-surface, text-ink, border-line.
+       ux-components uses the same names, and what is set here wins over its colors. */
+    @theme {
+      --color-page: light-dark(#f3efe6, #0c0a09);
+      --color-surface: light-dark(#ffffff, #1c1917);
+      --color-ink: light-dark(#1c1917, #f5f5f4);
+      --color-line: light-dark(#e7e5e4, #3b3532);
+      --color-accent: light-dark(#292524, #e7e5e4);
+      --color-on-accent: light-dark(#fafaf9, #1c1917);
+      --font-display: "Fraunces", Georgia, serif;
+      --font-body: "Source Sans 3", system-ui, sans-serif;
+    }
+
     @layer base {
-      :root {
-        --bg: #f3efe6;
-        --surface: #fffdf8;
-        --fg: #161513;
-        --accent: #2f3b38;
-        --font-display: "Fraunces", Georgia, serif;
-        --font-body: "Source Sans 3", system-ui, sans-serif;
-      }
-      html { background: var(--bg); color: var(--fg); }
+      html { background: var(--color-page); color: var(--color-ink); }
       body { margin: 0; font-family: var(--font-body); }
     }
 

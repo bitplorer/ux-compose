@@ -423,6 +423,13 @@ def _normalize_plan_ops(scene_or_plan: Any) -> List[Any]:
     return [_as_play(compiled)]
 
 
+def _selector(target: str) -> str:
+    """``#`` starts a selector the author wrote. Anything else is an id."""
+    from ux_compose.wire.caps import id_target
+
+    return target if target.startswith("#") else id_target(target)
+
+
 def update_with(
     component: Any,
     plan: Any = None,
@@ -445,10 +452,10 @@ def update_with(
     drops scripts, handlers, unsafe URLs and ``hx-*`` / ``x-*``. Pass a
     ``Markup`` only for HTML you trust; tree ``render()`` output is trusted.
     """
-    target = getattr(component, "id", None) or getattr(
+    target = str(getattr(component, "id", None) or getattr(
         component, "__name__", component if isinstance(component, str) else "component"
-    )
-    tid = f"#{target}" if not str(target).startswith("#") else str(target)
+    ))
+    tid = _selector(target)
 
     morph_payload: dict[str, Any] = {
         "target": tid,
@@ -458,9 +465,9 @@ def update_with(
         morph_payload["fields"] = list(fields)
     if html is not None:
         trusted = html_text(html, sink="update_with(html=)")
-        morph_payload["html"] = TrustedHtml(_fragment_for_target(trusted, tid))
+        morph_payload["html"] = TrustedHtml(_fragment_for_target(trusted, target))
     else:
-        morph_payload["html"] = _render_html(component, target_id=tid)
+        morph_payload["html"] = _render_html(component, target_id=target)
     # strip helper kwargs that are not morph fields
     for k, v in kwargs.items():
         if k not in ("extra_ops",):
@@ -481,9 +488,8 @@ def morph_play(target: str, plan: Any, *, component: Any) -> List[Any]:
     append motion plan ops. ``component`` is required (0.2.0)."""
     if component is None:
         raise TypeError("morph_play requires a component (None would clear the node)")
-    tid = target if str(target).startswith("#") else f"#{target}"
-    html = _render_html(component, target_id=tid)
-    ops: List[Any] = [_real_update(tid, html)]
+    html = _render_html(component, target_id=target)
+    ops: List[Any] = [_real_update(_selector(str(target)), html)]
     ops.extend(_normalize_plan_ops(plan))
     return ops
 

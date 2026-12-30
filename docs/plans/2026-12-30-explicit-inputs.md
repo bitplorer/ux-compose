@@ -725,6 +725,14 @@ Of two doubles with one id (Table and DataTable, Progress and ProgressMeter, Sli
 Decided: radio groups become native `<input type="radio">`. One helper in the client of ux-channel serves tabs, lists, menus, the row of menus and the toolbar.
 Moving never sends a request.
 
+- **Radio groups:** ux-components #14, on top of #11: Rating, ThemeSwitch, ToggleGroup, and `radios()` for all. Plans follows when #13 and #14 are together, and
+  the radio groups of batches 5, 6 and 8 use it from the start. Two things a real browser showed: a radio needs `data-channel-on="change"`, as Channel takes a
+  click for itself, and an id, or the focus goes to the first one after a paint.
+- **The rest:** ux-channel #466, in review. When it is pinned, one small PR for all: each element with the role `menu`, `menubar`, `listbox`, `tablist` or
+  `toolbar` gets `data-channel-keys`, also a menu inside a menubar. Each item gets the id `<id>-item-<key>` and no `name`. Without an id Channel takes all items for one control and drops a
+  second click within 280 ms, so two quick ticks in MultiSelect can lose one. That is read in its code; test it there with two quick ticks.
+- **Dropdown** is a `listbox` that opens like a menu. It keeps a value, so it stays one. If its items are commands, it is a Fab or a ContextMenu.
+
 After the patterns of the APG (from memory, to check against its pages before writing). Today nothing here handles an arrow key, and Tab
 reaches each option, so everything works from the keyboard, but with more presses.
 
@@ -782,7 +790,7 @@ wait for the arrow keys.
 The recipe, the test that holds it and the list by batch are in ux-components #8 (draft, waits for the pin): `CONTRIBUTING.md`,
 `tests/unit/test_component_style.py`, `tests/to_convert.txt`. That branch needs all seven above, pinned.
 
-**Batches**, all drafts on top of #8: 1 (choosing) #11, 2 (floating) #10, 3 (page sections) #13, 4 (layout) #12.
+**Batches**, all drafts on top of #8: 1 (choosing) #11, 2 (floating) #10, 3 (page sections) #13, 4 (layout) #12. Radio groups #14.
 
 **What the first batch and its reviews changed in the recipe**
 

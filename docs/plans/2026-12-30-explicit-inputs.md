@@ -805,6 +805,7 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
 - **Waits for the next pin:** ux-components `feat/keys-focus-copy`, no PR yet. It has `data-channel-keys` in every menu, list, tab
   list and toolbar (with a test for all components), `focus` in Consent, and CopyClip. The pin needs ux-compose #299 (`focus`)
   and ux-channel #466 (keys), #469 (unusual ids) and #473 (copying).
+  Also there: a key never stands right after `<id>-`, where a fixed part such as `label` can have the same id. It is `<id>-item-<key>`.
 - **CopyClip** copies in the browser with `data-channel-copy`, no request. Tried in real Chrome: "Copied." comes with the
   clipboard allowed, "Not copied." with it refused. It needs HTTPS (localhost is fine).
 - **51 components on main still have the old imports**, all in `tests/to_convert.txt`:

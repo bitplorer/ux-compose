@@ -68,7 +68,7 @@ class Cart(Component):
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
-            button("+ tee", **control("cart.add", sku="tee")),
+            button("+ tee", **bind(self.add, sku="tee")),
             button("+ hat", **bind(self.add, sku="hat")),
             id=self.id,
         )

@@ -11,13 +11,13 @@ Every block is meant to run (or to be the exact fragment you drop into a running
 
 ### Public names in this cookbook
 
-`update_with`, `scene`, `rise`, `notify`, `doctor`, `App`, `Component`, `MorphState`, `action`, `bind`, `control`, `div`, `button`, `morph_play`, `Path`, `scan_surfaces`, `validate_surfaces`, `mount_surfaces`, `build`, `Level`
+`update_with`, `scene`, `rise`, `notify`, `doctor`, `App`, `Component`, `MorphState`, `action`, `bind`, `div`, `button`, `morph_play`, `Path`, `scan_surfaces`, `validate_surfaces`, `mount_surfaces`, `build`, `Level`
 
 ## Contents
 
 - [Product path](#co-install)
 - [Level 1 Cart (MorphState + ux-dom tree)](#co-core)
-- [bind() vs control() in compose](#co-bind)
+- [bind(): a button and its action](#co-bind)
 - [doctor() laws](#co-doctor)
 - [uxcompose CLI surface](#co-cli-full)
 - [Progressive levels 0–3](#co-levels)
@@ -58,7 +58,7 @@ render() returns a ux-dom tag tree, not an HTML string. Level 1 code remains cor
 
 ```python
 from ux_compose import (
-    App, Component, MorphState, action, update_with, notify, control,
+    App, Component, MorphState, action, bind, notify, update_with,
     div, h1, button,
 )
 
@@ -69,7 +69,7 @@ class Cart(Component):
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
-            button("+ tee", **control("cart.add", sku="tee")),
+            button("+ tee", **bind(self.add, sku="tee")),
             id=self.id,
         )
 
@@ -84,14 +84,15 @@ print(app.dispatch("cart.add", sku="tee"))
 print(int(app.level), app.level.label)
 ```
 
-### bind() vs control() in compose
+### bind(): a button and its action
 
 <a id="co-bind"></a>
 
-Prefer bind / .ui. control(str) stays for progressive HTML you do not have a method object for; it takes the full name, `<id>.<method>`.
+`**bind(self.add, sku="tee")` gives the button its action and the arguments for it. The arguments are signed: a visitor cannot send others.
+For an action of another component write `**bind(cart.add, sku="tee")`.
 
 ```python
-from ux_compose import App, Component, MorphState, action, bind, control, notify, div, button
+from ux_compose import Component, MorphState, action, bind, notify, div, button
 
 class Cart(Component):
     id = "cart"
@@ -99,8 +100,8 @@ class Cart(Component):
 
     def render(self):
         return div(
-            button("+ tee", **bind(self.add, sku="tee")),   # preferred
-            button("+ hat", **control("cart.add", sku="hat")),   # stringly hatch
+            button("+ tee", **bind(self.add, sku="tee")),
+            button("+ hat", **bind(self.add, sku="hat")),
             id=self.id,
         )
 
@@ -329,7 +330,7 @@ If you are rewriting the Cart to 'go live', you have violated the contract. Atta
 ```python
 # L0  Document + static Components  (page units: DirectoryRoutes on compose)
 # L1  + Behavior + MorphState + @action     ← write here first
-# L2  + Channel + Caps + control()          ← App.use_channel
+# L2  + Channel + Caps                      ← App.use_channel
 # L3  + Motion / Scenes                     ← App.use_motion + update_with
 #
 # Progressive Superpower Contract: L1 code stays correct at higher levels (attach Channel/Motion).

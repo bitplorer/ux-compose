@@ -66,14 +66,14 @@ class Hello(Component):
         return update_with(self)
 ```
 
-`@action(caps=())` is open mint / no Cap predicate (Intent still requires the
-control-minted cap under Cap Host require). Stamp the button with
-`control("hello.inc")` so GET HTML carries `data-channel-cap`.
+`@action(caps=())` asks for no permission. The button gets the action with
+`**bind(self.inc)`, and with it the signed Cap (`data-channel-cap`) without which
+the action does not run.
 
 L1 without HTTP: return a ux-dom tag tree. A `str` still serializes as
 `text/html` (not JSON, not streamed) but is not a Document-absent product path.
 A `str` / `bytes` body is untrusted: ux-dom `sanitize_html` drops scripts,
-handlers, unsafe URLs and `data-channel-*`, so a button made with `control()`
+handlers, unsafe URLs and `data-channel-*`, so a button made with `bind()`
 belongs in a tree. Return `markupsafe.Markup(html)` only for HTML you trust.
 The same holds for morph HTML: `update_with(html=str)`,
 `ux_behavior.update(target, str)` and a motion `enter(html=str)` are
@@ -155,18 +155,21 @@ then everyone who reaches the route has the permission. Forms need no route.
 ### Forms
 
 ```python
-from ux_compose import action, bind, button, field, post_form
+from ux_compose import action, bind, button, input_, label, post_form
 
 def render(self):
-    return post_form(field("note"), button("Save", type="submit", **bind(self.save)))
+    return post_form(
+        label("Note", input_(name="note")),
+        button("Save", type="submit", **bind(self.save)),
+    )
 
 @action(caps=("note.write",))
 def save(self, note: str = ""): ...
 ```
 
-`post_form(...)` and `act(...)` make a form that works with `ux-channel.js` and
-without it. Without the script the browser posts it to Channel, with the Cap that
-the page was painted with. After a success the visitor is back on the page (303).
+`post_form(...)` makes a form that works with `ux-channel.js` and without it.
+Without the script the browser posts it to Channel, with the Cap that the page was
+painted with. After a success the visitor is back on the page (303).
 After a refusal the page is painted again with status 422: the message is in the
 form, the error at its field, and the typed text is kept (never a password, a
 one-time code, card data or a file).
@@ -185,7 +188,8 @@ def save(self, note: str = ""):
 
 With the script the component is painted again, without it the page: the same message, the
 same error at the same field. Nothing of it is stored, so it is gone with the next success
-or reload. A form has one action button; put a second action in its own `act(...)`.
+or reload. A form has one action button; put a second action in a
+`post_form(...)` of its own.
 
 - **The page can run once more after a refused form.** It is a GET of the same
   visitor through the whole app, so your login and access checks run again, and a

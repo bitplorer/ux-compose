@@ -11,9 +11,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-UX_DOM_SHA = "0b1ccf8c95c8ed206bd2a891033ddb709ab6a059"
-UX_CHANNEL_SHA = "a7f4adebb56d0380161784d90aa582ef1708f98f"
-UX_BEHAVIOR_SHA = "cfd1d3f739d88584db1ee49c39a861d06390675e"
+UX_DOM_SHA = "7af1a3a5076cd4c41c4026b25bfdd7cb588526fc"
+UX_CHANNEL_SHA = "eedc456c2d8029d92e2f36f6cf7bfd6b9ade39ff"
+UX_BEHAVIOR_SHA = "39ae61ac326d6136d2b3d3c706ce2e79061d659d"
 UX_MOTION_SHA = "9f53f34ea133c5deb3c2ce80027ee1ffeb81498f"
 
 

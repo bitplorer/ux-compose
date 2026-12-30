@@ -157,6 +157,14 @@ def test_the_theme_of_tailwind_is_not_the_apps(root, input_css):
     assert '@import "./theme.css";' in input_css.read_text(encoding="utf-8")
 
 
+def test_the_file_of_the_app_stays_as_it_was_written(root, input_css):
+    old = b'\xef\xbb\xbf/* @import "./theme.css";\r\n@import "tailwindcss"; */\r\n@import "tailwindcss";\r\n.a { color: red }\r\n'
+    input_css.write_bytes(old)
+    copy_component("card", root=root)
+    # The mark is gone: Tailwind stops at an @import that comes before one.
+    assert input_css.read_bytes() == old[3:].replace(b".a {", b'@import "./theme.css";\r\n.a {')
+
+
 def test_without_an_input_css_nothing_is_copied(root, input_css):
     input_css.unlink()
     with pytest.raises(KitCopyError, match="no assets/css/input.css"):

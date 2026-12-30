@@ -185,16 +185,20 @@ def _copy_theme(kit_dir: Path, app_root: Path) -> Path | None:
         raise KitCopyError(f"no assets/css/input.css in {app_root}, so the component would have no colors")
     input_css = io[0]
     dest = input_css.with_name("theme.css")
-    text = input_css.read_text(encoding="utf-8")
-    if not re.search(r"@import\s+[\"'](\./)?theme\.css", text):
+    text = input_css.read_text(encoding="utf-8-sig", newline="")  # an @import before a byte order mark is invalid
+    code = re.sub(r"/\*.*?\*/", lambda comment: re.sub(r"[^\n]", " ", comment[0]), text, flags=re.S)
+    if not re.search(r"@import\s+[\"'](\./)?theme\.css", code):
         # Right below Tailwind, so whatever the app imports or sets after it wins.
-        lines = re.finditer(r"^@import\s+[\"']tailwindcss[^;]*;.*\n?", text, re.M)
+        lines = re.finditer(r"^@import\s+[\"']tailwindcss[^;]*;.*\n?", code, re.M)
         at = max((line.end() for line in lines), default=0)
-        input_css.write_text(f'{text[:at]}@import "./theme.css";\n{text[at:]}', encoding="utf-8")
-    if dest.exists():
+        end = "\r\n" if "\r\n" in text else "\n"
+        input_css.write_text(f'{text[:at]}@import "./theme.css";{end}{text[at:]}', encoding="utf-8", newline="")
+    try:
+        with dest.open("x", encoding="utf-8") as out:  # "x" also refuses a link that points nowhere
+            # No "default" any more: here the app decides, also over the package's.
+            out.write(src.read_text(encoding="utf-8").replace("@theme default", "@theme"))
+    except FileExistsError:
         return None
-    # No "default" any more: here the app decides, also over the package's.
-    dest.write_text(src.read_text(encoding="utf-8").replace("@theme default", "@theme"), encoding="utf-8")
     return dest
 
 

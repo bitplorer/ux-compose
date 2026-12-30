@@ -1,6 +1,7 @@
 """One component in two panels: doctor warns, and the error of the page names both (#251)."""
 from __future__ import annotations
 
+import ast
 import sys
 
 import pytest
@@ -168,6 +169,40 @@ def test_doctor_is_silent_without_a_second_panel(tmp_path, code):
 )
 def test_doctor_comes_to_an_end(tmp_path, code):
     assert _warnings(_app(tmp_path, login=LOGIN, drawer=DRAWER, page=HEAD + code)) == []
+
+
+def _chain(n):
+    steps = "".join(f"def f{i}(target):\n    return Drawer(body=div(f{i + 1}, f{i + 1}))\n" for i in range(n))
+    return steps + f"def f{n}(target):\n    return Login()\na = Drawer(id='a', body=f0)"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        _chain,
+        lambda n: _page("A", "\n        ".join(f"if self.open == {i}: return div(Login())" for i in range(n))),
+        lambda n: _page("A", "if self.open == 0: return div()" + "".join(
+            f"\n        elif self.open == {i}: return div(Login())" for i in range(1, n))),
+    ],
+    ids=["functions in a chain", "early returns", "elif"],
+)
+def test_twice_the_code_is_twice_the_work(tmp_path, monkeypatch, code):
+    children, steps = ast.iter_child_nodes, [0]
+
+    def count(node):
+        steps[0] += 1
+        return children(node)
+
+    monkeypatch.setattr(ast, "iter_child_nodes", count)
+    file = tmp_path / "page.py"
+
+    def work(n):
+        file.write_text(LOGIN + DRAWER + code(n), encoding="utf-8")
+        steps[0] = 0
+        scan_shared_content([file])
+        return steps[0]
+
+    assert work(24) < 2.5 * work(12)
 
 
 def test_the_page_paints_a_second_class_without_an_id_line():

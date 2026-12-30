@@ -10,6 +10,7 @@ import posixpath
 import re
 import socket
 import sys
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
@@ -402,19 +403,29 @@ def _shown_sometimes(cls: ast.ClassDef, states: set[str]) -> set[ast.AST]:
                 for n in ast.walk(node)
             )
 
-        for node in ast.walk(method):
-            some: list[ast.AST] = []
+        inside = list(ast.walk(method))
+        returns = sorted(n.lineno for n in inside if isinstance(n, ast.Return))
+        some: set[ast.AST] = set()
+        after = float("inf")  # the first early return under a condition ends on this line
+        for node in inside:
             if isinstance(node, ast.Assign) and asks(node.value):
                 names.update(target.id for target in node.targets if isinstance(target, ast.Name))
             elif isinstance(node, ast.IfExp) and asks(node.test):
-                some = [node.body, node.orelse]
+                some.update((node.body, node.orelse))
             elif isinstance(node, ast.BoolOp) and asks(node.values[0]):
-                some = node.values[1:]
+                some.update(node.values[1:])
             elif isinstance(node, ast.If) and asks(node.test):
-                some = [*node.body, *node.orelse]
-                if any(isinstance(n, ast.Return) for one in some for n in ast.walk(one)):
-                    some += [n for n in ast.walk(method) if getattr(n, "lineno", 0) > (node.end_lineno or 0)]
-            found.update(n for one in some for n in ast.walk(one))
+                some.update((*node.body, *node.orelse))
+                end = node.end_lineno or 0
+                if bisect_right(returns, end) > bisect_left(returns, node.lineno):
+                    after = min(after, end)
+        todo: list[tuple[ast.AST, bool]] = [(method, False)]
+        while todo:  # one walk for all conditions
+            node, sometimes = todo.pop()
+            sometimes = sometimes or node in some or getattr(node, "lineno", 0) > after
+            if sometimes:
+                found.add(node)
+            todo.extend((child, sometimes) for child in ast.iter_child_nodes(node))
     return found
 
 

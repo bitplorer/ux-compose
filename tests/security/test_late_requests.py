@@ -1,0 +1,104 @@
+"""A sign-in that ends while a request of it is still on its way."""
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi import Request
+
+from tests.asgi_http import asgi_http
+from tests.visitor_flow import ORIGIN, boot, next_cookie, page_controls, post, visit
+from ux_compose import Component, action, bind, button, current_user, div, sign_in, sign_out, sign_out_everywhere
+from ux_compose.visitor import SignIns
+
+ran: list = []
+
+
+class Desk(Component):
+    id = "desk"
+
+    def render(self):
+        return div(
+            *(button("Do", type="button", **bind(a)) for a in (self.enter, self.leave, self.everywhere, self.write)),
+        )
+
+    @action
+    def enter(self):
+        return sign_in("ann")
+
+    @action
+    def leave(self):
+        return sign_out()
+
+    @action
+    def everywhere(self):
+        return sign_out_everywhere("ann")
+
+    @action
+    def write(self):
+        ran.append(current_user())
+
+
+@pytest.fixture
+def asgi():
+    ran.clear()
+    return boot(Desk)[1]
+
+
+def intent(page: str, name: str) -> dict:
+    control = next(c for c in page_controls(page) if c["action"] == f"desk.{name}")
+    return {"action": control["action"], "args": control["sealed"], "cap": control["cap"]}
+
+
+def signed_in(asgi) -> str:
+    cookie, page = visit(asgi)
+    return next_cookie(cookie, post(asgi, cookie, intent(page, "enter")))
+
+
+def click(asgi, cookie: str, name: str) -> None:
+    answer = post(asgi, cookie, intent(visit(asgi, cookie)[1], name))
+    assert answer.json()["ok"], answer.text
+
+
+def late(asgi, cookie: str, meanwhile, first: int = -1, path: str = "/ux-channel/action") -> tuple[int, dict]:
+    """A click on "write"; *meanwhile* runs while its body is on its way."""
+    body = json.dumps(intent(visit(asgi, cookie)[1], "write")).encode()
+    kind = "application/ux-channel+json"
+    heads = {**ORIGIN, "host": "testserver", "x-channel": "1", "cookie": cookie, "content-type": kind, "accept": kind}
+    code, _, answer = asgi_http(asgi, path, method="POST", body=body, headers=heads, meanwhile=meanwhile, first=first)
+    return code, json.loads(answer)
+
+
+@pytest.mark.parametrize("first", [-1, 0], ids=["last-byte", "whole-body"])
+@pytest.mark.parametrize("end", ["leave", "everywhere"])
+def test_a_request_whose_sign_in_ends_before_it_is_complete_does_not_run(asgi, first, end):
+    slow, other = signed_in(asgi), signed_in(asgi)
+    code, answer = late(asgi, slow, lambda: click(asgi, slow if end == "leave" else other, end), first)
+    assert (code, answer["error"]["code"], ran) == (401, "unauthorized", [])
+
+
+def test_a_sign_out_of_another_browser_does_not_stop_it(asgi):
+    slow, other = signed_in(asgi), signed_in(asgi)
+    code, answer = late(asgi, slow, lambda: click(asgi, other, "leave"))
+    assert code == 200 and answer["ok"] and ran == ["ann"]
+
+
+def test_without_an_answer_of_the_store_nothing_runs_and_the_visitor_can_try_again(asgi, monkeypatch):
+    @asgi.post("/own")
+    async def own(request: Request):
+        try:
+            await request.body()
+        except Exception:
+            return {"the app": "caught it"}
+        ran.append("own")
+
+    cookie = signed_in(asgi)
+
+    def broken(*_):
+        raise ConnectionError("no store")
+
+    for path in ("/ux-channel/action", "/own"):
+        with monkeypatch.context() as patch:
+            code, answer = late(asgi, cookie, lambda: patch.setattr(SignIns, "user", broken), path=path)
+        assert (code, answer["error"]["message"], ran) == (503, "Please try again in a moment.", [])
+    assert late(asgi, cookie, lambda: None)[0] == 200 and ran == ["ann"]

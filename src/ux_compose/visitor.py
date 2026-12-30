@@ -657,14 +657,32 @@ class VisitorMiddleware:
             visit.theme = _theme(scope)
         page = Page(_address(scope), refused=scope.get(REFUSED)) if http else None
 
+        started = unknown = False  # the answer; who is signed in, as the store failed
+
         # uvicorn can start the next request of the connection with a copy of the
         # context that its receive or send ran in, so neither runs as this visitor.
         async def receive_as_nobody() -> dict:
+            nonlocal unknown
             with self._bound(None):
-                return await receive()
+                message = await receive()
+            whole = message["type"] == "http.request" and not message.get("more_body")
+            if whole and not reads and visit.user is not None and not visit.by_host:
+                # The body can come long after the headers: ask again, before anything acts on it.
+                try:
+                    now = await asyncio.to_thread(resolve, self.key, scope, self.sign_ins)
+                except Exception:
+                    logger.exception("the store cannot say who is signed in")
+                    unknown = not started
+                    raise
+                visit.subject, visit.user, visit.came = now.subject, now.user, now.came
+            return message
 
         async def send_page(message: dict) -> None:
+            nonlocal started
+            if unknown:  # what the app makes of the failed read; ours goes out below
+                return
             if message["type"] == "http.response.start":
+                started = True
                 headers = list(message.get("headers", []))
                 if b"x-content-type-options" not in {k.lower() for k, _ in headers}:
                     headers.append((b"x-content-type-options", b"nosniff"))
@@ -688,8 +706,15 @@ class VisitorMiddleware:
                 await send(message)
 
         scope[SCOPE_KEY] = visit
-        with self._bound(visit, page):
-            await self.app(scope, receive_as_nobody, send_page)
+        try:
+            with self._bound(visit, page):
+                await self.app(scope, receive_as_nobody, send_page)
+        except Exception:
+            if not unknown:
+                raise
+        if unknown:
+            for message in _unavailable(scope):
+                await send(message)
 
 
 def _cookie_header(name: str, value: str, max_age: Optional[int]) -> tuple[bytes, bytes]:

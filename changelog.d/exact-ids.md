@@ -1,0 +1,1 @@
+- A paint and `focus()` reach the element with exactly this id, also an id with a space: for CSS `#a b` is a `<b>` inside of `#a`. An id that CSS would read as something else now goes out as `[id="..."]`; `#hello` stays `#hello`. `serve dev` finds the field with the focus again after a save, whatever characters its name has.

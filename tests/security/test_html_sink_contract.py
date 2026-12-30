@@ -79,8 +79,6 @@ def _render(value):
 
 
 def _update_with(value):
-    if value is None:
-        pytest.skip("html=None means: render the component")
     return ops_to_wire(update_with(C(), html=value))[0]["html"]
 
 
@@ -97,8 +95,6 @@ def _swap_op(value):
 
 
 def _motion(value):
-    if value is None:
-        pytest.skip("a track without html is not an HTML sink")
     plan = {"kind": "plan", "tracks": [{"target": "#c", "role": "enter", "html": value}]}
     return ops_to_wire([{"op": "transition.play", "plan": plan}])[0]["plan"]["tracks"][0]["html"]
 
@@ -118,10 +114,13 @@ SINKS = {
     "motion_enter": (_motion, "motion enter html", False),
     "brand_wrap": (_brand, "brand_wrap child", True),
 }
+# html=None is no HTML there: update_with renders the component, a motion has nothing to paint.
+NOT_WITH_NONE = {"update_with", "motion_enter"}
 
 
-@pytest.mark.parametrize("sink", SINKS)
-@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize(
+    "sink, case", [(sink, case) for case in CASES for sink in SINKS if case != "none" or sink not in NOT_WITH_NONE]
+)
 def test_every_type_at_every_python_sink(sink, case):
     call, label, contains = SINKS[sink]
     make, expected = CASES[case]

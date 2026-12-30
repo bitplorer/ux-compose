@@ -16,6 +16,7 @@ are reserved tree verbs today, and more will land. Sharing that MRO with
 from __future__ import annotations
 
 import copy
+import difflib
 import functools
 import inspect
 import logging
@@ -197,10 +198,16 @@ class _RenderMeta:
         self.simple = not any(p.kind in (_P.POSITIONAL_ONLY, _P.VAR_POSITIONAL) for p in params)
 
 
-def _to_kwargs(owner: str, meta: _RenderMeta, args: tuple, kwargs: dict) -> tuple[tuple, dict]:
+def _states(cls: type) -> list[str]:
+    found = {name: inspect.getattr_static(cls, name, None) for name in dir(cls)}
+    return [name for name, value in found.items() if isinstance(value, Field) and name[0] != "_"]
+
+
+def _to_kwargs(cls: type, meta: _RenderMeta, args: tuple, kwargs: dict) -> tuple[tuple, dict]:
     """Normalise call args: positional → named kwargs (simple signatures)."""
     if not meta.simple:
         return args, kwargs
+    owner = cls.__name__
     if len(args) > len(meta.positional):
         raise TypeError(f"{owner}: takes {len(meta.positional)} positional params, got {len(args)}")
     out = dict(zip(meta.positional, args))
@@ -208,7 +215,9 @@ def _to_kwargs(owner: str, meta: _RenderMeta, args: tuple, kwargs: dict) -> tupl
         if k in out:
             raise TypeError(f"{owner}: multiple values for {k!r}")
         if k not in meta.names and not meta.var_kw:
-            raise TypeError(f"{owner}: unexpected keyword argument {k!r}")
+            near = difflib.get_close_matches(k, [*meta.names, *_states(cls), "id"], 1)
+            end = f". Did you mean {near[0]!r}?" if near else ""
+            raise TypeError(f"{owner}: unexpected keyword argument {k!r}{end}")
         out[k] = v
     return (), out
 
@@ -222,6 +231,11 @@ class _Input:
     def __get__(self, inst: Any, owner: type | None = None) -> Any:
         if inst is None:
             return self
+        if self.name in getattr(inst, "_ux_from_url", ()) and "_ux_in_render" not in vars(inst):
+            raise AttributeError(
+                f"{type(inst).__name__}.{self.name} comes from the address of the page, which an action does not have. "
+                f"Let the button send it: **bind(self.<action>, {self.name}={self.name})"
+            )
         value = vars(inst).get("_ux_kwargs", {}).get(self.name, self.default)
         if value is _P.empty:
             raise AttributeError(f"{self.name} is not given: write {type(inst).__name__}({self.name}=...)")
@@ -263,9 +277,8 @@ def _init_of(cls: Any) -> Any:
         _param_init(self, *args, **kwargs)
 
     meta = cls.render.__ux_meta__
-    names = {name for name in dir(cls) if isinstance(inspect.getattr_static(cls, name, None), Field) and name[0] != "_"}
     more = [_P("id", _P.KEYWORD_ONLY, default="", annotation=str)] if "id" not in meta.names else []
-    more += [_P(name, _P.KEYWORD_ONLY, default=inspect.getattr_static(cls, name).default) for name in sorted(names)]
+    more += [_P(name, _P.KEYWORD_ONLY, default=inspect.getattr_static(cls, name).default) for name in _states(cls)]
     params = list(meta.sig.parameters.values())
     at = len(params) - meta.var_kw
     __init__.__signature__ = meta.sig.replace(parameters=[*params[:at], *more, *params[at:]])  # type: ignore
@@ -291,7 +304,7 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
         for state in [k for k in kwargs if isinstance(inspect.getattr_static(type(self), k, None), Field)]:
             setattr(self, state, kwargs.pop(state))
         if meta.simple:
-            _, self._ux_kwargs = _to_kwargs(name, meta, args, kwargs)
+            _, self._ux_kwargs = _to_kwargs(type(self), meta, args, kwargs)
         else:
             try:
                 bound = meta.sig.bind_partial(self, *args, **kwargs)
@@ -414,13 +427,31 @@ def _with_id(inst: Any, node: Any) -> Any:
     return node
 
 
+def _same_as_actions_see(inst: Any, before: dict, given: dict) -> None:
+    for name, value in given.items():
+        found = inspect.getattr_static(type(inst), name, None)
+        if not isinstance(found, _Input) or value is _P.empty:
+            continue
+        seen = before.get(name, found.default)
+        if value is not seen and value != seen:
+            cls = type(inst).__name__
+            raise RuntimeError(  # a router takes a TypeError for a render without parameters
+                f"{cls}: super().render({name}=...) is not self.{name}, so the page would show another one than its "
+                f"actions see. Write {cls}({name}=...), or make it the default of {name} in render of {cls} and pass "
+                f"that on: super().render({name}={name})"
+            )
+
+
 def _run(fn: Any, meta: _RenderMeta, inst: Any, args: tuple, kwargs: dict) -> Any:
     """``fn`` on the copy of this paint. In it ``self.items`` is ``items``, also for a method that ``fn`` calls."""
     if not meta.simple:
         return fn(inst, *args, **kwargs)
     d = vars(inst)
     before = d.get("_ux_kwargs", {})
-    d["_ux_kwargs"] = {**before, **meta.defaults, **dict(zip(meta.positional, args)), **kwargs}
+    given = {**meta.defaults, **dict(zip(meta.positional, args)), **kwargs}
+    if type(inst)._ux_live and fn is not getattr(type(inst).render, "__ux_render__", None):  # super().render(...)
+        _same_as_actions_see(inst, before, given)
+    d["_ux_kwargs"] = {**before, **given}
     try:
         return fn(inst, *args, **kwargs)
     finally:
@@ -449,8 +480,15 @@ def _bind_render(fn):
     @functools.wraps(fn)
     def render(self, *args, **kwargs):
         d = self.__dict__
-        if not d.get("_ux_in_render") and (found := _registered(self)) is not self:
-            return found.render(*args, **kwargs)
+        if not d.get("_ux_in_render"):
+            if (found := _registered(self)) is not self:
+                return found.render(*args, **kwargs)
+            for name in getattr(self, "_ux_from_url", ()):
+                if name in meta.names and name not in {*kwargs, *meta.positional[: len(args)]}:
+                    raise RuntimeError(
+                        f"{type(self).__name__}: {name} comes from the address of the page, and an update after an "
+                        f"action has no address. Put what the action changes into a component of its own"
+                    )
         stored = d.get("_ux_kwargs")
         if stored is None and "_ux_args" not in d:
             # Hot path: nothing bound on this instance, so nothing to replay.
@@ -470,7 +508,7 @@ def _bind_render(fn):
         stored = _own_tags(stored)
         if meta.simple:
             if args:
-                args, kwargs = _to_kwargs(type(self).__name__, meta, args, kwargs)
+                args, kwargs = _to_kwargs(type(self), meta, args, kwargs)
             if stored:
                 kwargs = {**stored, **kwargs}
             if required:

@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import inspect
+import textwrap
 
 import pytest
 
 from tests.visitor_flow import boot, browser_post, visit
 from ux_compose import App, Component, MorphState, action, bind, button, div, p
+from ux_compose.build import build
 
 
 class Pick(Component):
@@ -143,6 +145,79 @@ def test_a_subclass_whose_render_takes_nothing_has_the_defaults():
     assert (plain.value, plain.label) == ("one", "Pick")
     with pytest.raises(TypeError, match="Plain: unexpected keyword argument 'label'"):
         Plain(label="Mine")
+
+
+@pytest.mark.parametrize("given", [{"items": (("oak", "Oak"),)}, {}], ids=["another value", "forgotten"])
+def test_a_page_never_shows_an_input_that_its_actions_do_not_see(given):
+    class Trees(Pick):
+        def render(self, items=(("ash", "Ash"),)):
+            return div(super().render(**given))
+
+    with pytest.raises(RuntimeError, match=r"Trees: super\(\).render\(items=\.\.\.\) is not self.items"):
+        Trees().render()
+
+
+def test_what_no_action_reads_may_change_on_the_way_up():
+    class Title(Component):
+        def render(self, title="oak"):
+            return div(title)
+
+    class Loud(Title):
+        def render(self, title="ash"):
+            return super().render(title=title.upper())
+
+    assert "ASH" in Loud().__render__()
+
+
+def test_an_action_does_not_get_a_default_for_what_the_address_of_the_page_gives(tmp_path):
+    pages = tmp_path / "url_input_app" / "routes" / "shop"
+    pages.mkdir(parents=True)
+    (tmp_path / "url_input_app" / "__init__.py").write_text("", encoding="utf-8")
+    source = """
+        from ux_compose import Component, MorphState, action, bind, button, div
+
+        class Sku(Component):
+            bought = MorphState("")
+
+            def _name(self):
+                return self.sku
+
+            def render(self, sku="none", note="local"):
+                return div(self._name(), button("Buy", **bind(self.buy, sku=sku)))
+
+            @action
+            def buy(self, sku: str = ""):
+                self.bought = sku + self.note
+                return []
+
+            @action
+            def wrong(self):
+                self.bought = self.sku
+
+            @action
+            def repaint(self):
+                self.bought = "x"
+    """
+    (pages / "[sku].py").write_text(textwrap.dedent(source), encoding="utf-8")
+    app, asgi = build(tmp_path / "url_input_app", live="null")[:2]
+    from starlette.testclient import TestClient
+
+    # No paint before it: another worker may have painted the page.
+    with pytest.raises(AttributeError, match=r"Sku.sku comes from the address of the page.*bind\(self\..*, sku=sku\)"):
+        app.behavior.dispatch("sku.wrong")
+    assert "oak" in TestClient(asgi).get("/shop/oak").text
+    app.behavior.dispatch("sku.buy", sku="oak")
+    assert app.behavior.get("sku").bought == "oaklocal"
+    with pytest.raises(RuntimeError, match="Sku: sku comes from the address of the page.*a component of its own"):
+        app.behavior.dispatch("sku.repaint")
+
+
+@pytest.mark.parametrize(("name", "near"), [("lable", "label"), ("itmes", "items"), ("valeu", "value"), ("zzz", None)])
+def test_a_wrong_name_is_told_with_the_nearest_one(name, near):
+    with pytest.raises(TypeError) as error:
+        Pick(**{name: ""})
+    end = f". Did you mean {near!r}?" if near else ""
+    assert str(error.value) == f"Pick: unexpected keyword argument {name!r}{end}"
 
 
 def test_a_method_that_paints_reads_what_this_paint_got():

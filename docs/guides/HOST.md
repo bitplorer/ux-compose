@@ -88,6 +88,9 @@ class Sku:
         return div(sku, id="sku")
 ```
 
+An action has no address. In one, `self.sku` raises: let the button send it, `**bind(self.buy, sku=sku)`. An update of
+the page after an action raises too, so put what an action changes into a component of its own.
+
 ---
 
 ## JSON from a page unit

@@ -1544,6 +1544,8 @@ class DirectoryRoutes:
             if page_cls is None:
                 continue
 
+            # An action has no path: ``Component`` refuses to read these in one.
+            page_cls._ux_from_url = frozenset(seg[1:-1] for seg in path.split("/") if seg.startswith("{"))
             # Page GET is always synthetic. HTTP verbs do not live on the
             # Component (FastAPI must not inspect classmethods). Extra APIs
             # are author routes on the FastAPI process.

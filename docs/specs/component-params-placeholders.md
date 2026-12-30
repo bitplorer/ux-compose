@@ -329,3 +329,20 @@ The shims this spec describes (``ux_compose.kit``, ``kit.catalog``, ``kit.copy``
 ``kit_construct``) were removed in 0.2.0, because ux-compose was never published
 to PyPI. Q9/Q10 "one release of warnings" no longer applies. Paths in the sections
 above are historical. This removal overlaps the open Q13 and waits on Shivam.
+
+## Addendum: inputs in actions
+
+The render signature stays the one contract (Decision P1). New:
+
+- **`self.<name>`** is the input in actions and methods: what the constructor got, else the default. During a paint it is
+  what this paint got. It is one descriptor per input on the class, so nothing is written on the shared instance.
+- **One meaning per name.** An input with the name of a state, an action or an attribute raises when the class is made.
+- **Start values.** The constructor takes each state by name. States are not parameters of `render`.
+- **No other value than the actions see.** `super().render(name=...)` of a component with state or actions raises
+  if the value is not `self.name`. To make it work would need a run of the subclass's `render` in every action.
+- **Inputs from the address of a page** raise in an action, and when the page is painted without them. The routes tell the
+  class their names at the start, so this is the same on a worker that never painted the page.
+- **Types.** No type can say "the parameters of `render`". A checker takes any argument to the constructor and
+  any `self.<name>`.
+- **`_SEAMS`** (the slots that `arrange_slots` writes) is the older form of inputs. Classes with it get no inputs on `self`.
+  It goes together with `arrange.py`.

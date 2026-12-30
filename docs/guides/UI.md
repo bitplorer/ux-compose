@@ -106,20 +106,59 @@ app.add(Tasks)
 
 A page that would get one of these wrong raises, and the error names the line to write.
 
-A component of your own takes its inputs in `__init__`, with a default for each, and passes the id on. `Content` is the type
-of what is shown: a text, a tag or a component.
+### Inputs of a component
+
+The inputs of a component are the parameters of its `render`, with a default for each. An action reads them as `self.<name>`.
+`Content` is the type of what is shown: a text, a tag or a component.
 
 ```python
-from ux_compose import Component, Content, div, h2
+from collections.abc import Callable
 
-class Note(Component):
-    def __init__(self, title: Content = "Title", *, id: str = "") -> None:
-        super().__init__(id=id)
-        self.title = title
+from ux_compose import Component, Content, MorphState, action, bind, button, div
 
-    def render(self):
-        return div(h2(self.title), id=self.id)
+class Choice(Component):
+    value = MorphState("one")
+
+    def render(
+        self,
+        items: tuple[tuple[str, Content], ...] = (("one", "One"), ("two", "Two")),
+        on_change: Callable[[str], None] | None = None,
+        class_name: str = "",
+    ):
+        return div(
+            *(button(shown, **bind(self.choose, key=key)) for key, shown in items),
+            className=class_name or "flex gap-2",
+        )
+
+    @action
+    def choose(self, key: str = ""):
+        if key in dict(self.items):
+            if self.on_change:
+                self.on_change(key)
+            self.value = key
+
+wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
 ```
+
+- **A state is no parameter of `render`.** `Choice(value="oak")` gives the start value of each visitor. An input with the
+  name of a state, an action or another attribute raises when the class is made. If `render` has no parameters, a start value
+  stands in the class only.
+- **`id=`** works for every component. A wrong name raises, and the error has the nearest right one.
+- **An input stays as it was given.** `wood.items = ...` raises, as one object serves all visitors. What changes is a
+  `MorphState`, or give a function as the input and call it in `render` and in the action.
+- **A subclass** takes further inputs, or changes a default, and passes the others on:
+
+  ```python
+  class Trees(Choice):
+      value = MorphState("oak")
+
+      def render(self, items=(("oak", "Oak"), ("ash", "Ash")), note="", **inputs):
+          return div(super().render(items=items, **inputs), note)
+  ```
+
+  If the page would show another value than the actions see, as with `super().render(items=OTHER)`, it raises.
+- **mypy and pyright** check the names and types inside `render`. They accept any argument in `Choice(...)`, and any name in
+  `self.<name>`: a mistake there shows when the line runs.
 
 ## A component inside a dialog
 

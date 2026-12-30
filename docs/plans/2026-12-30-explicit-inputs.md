@@ -556,6 +556,42 @@ The kit pins a commit of ux-compose, and ux-compose does not know the kit.
    atelier_shop, create-app, docs; tests that refuse the old forms.
 4. **ux-components:** last pin, and the test that nothing of the old is imported.
 
+### Step C: what the new ux-components change in this repository
+
+Searched on main 47f4fb03 for `ux_components`, the renamed actions, the old constants, `shell`, `content()` and `on_act`. The commit of ux-components is
+in one place, `.github/workflows/ci.yml:13`. No template of create-app and no example uses a component of the package.
+
+**Together with that commit, or the CI is red**
+
+| Where | What |
+|---|---|
+| `.github/workflows/ci.yml:82` (used in 89, 93, 100) | It looks for `grid-area:card` as "a class of Badge". Badge has no card any more. Take a class that Badge has now and create-app has not |
+
+**Teaches what no longer works**
+
+| Where | What |
+|---|---|
+| `docs/guides/UI.md:79-124` | `SignIn(Dialog)` with `shell`, `title = RefState(...)` and `content()`. The `title` raises and names the fix. `shell` and `content()` are ignored without a word: the dialog would show "Body" and a confirm button. Now `Dialog(title="Sign in", body=Login(), trigger="", confirm_label="", id="sign_in")`; line 110 is `**bind(sign_in.ask)` |
+| `src/ux_compose/doctor.py:347`, `:378-440` | The warning about one component in two panels reads only `content()`. With `body=` it finds nothing. Read `body=` as well, or drop it: the page itself raises and names both |
+| `tests/unit/test_two_panels.py:21-40`, `:142-190` | Tests of that warning, with panels made by hand. They stay green and test the old form |
+| `docs/ARCHITECTURE.md:207` | "in the `content()` of two panels" |
+| `src/ux_compose/cli/copy_component.py:157-164` | The note for `add toast --page` names `toast.push` and its `message`. Both are still there in batch 2; read it again then |
+| `src/ux_compose/cli/copy_component.py:28`, `docs/ARCHITECTURE.md:63` | "Copies keep the import of `arrange`": true until the last batch |
+
+**Looked at, works:** `tests/integration/test_one_page_with_every_library.py:51` (`class Ask(Dialog): id = "ask"`; the three ids that it clicks are there, tried without a browser),
+`copy_component.py:165-174` (`--page` writes a subclass with an `id` only), `apps/nook/README.md:58-59`.
+
+**Later, with the Login of batch 8:** `docs/guides/SIGN_IN.md:101-150`, `tests/feature/test_sign_in_guide.py:20-50` (a card made by hand after the old one),
+`tests/integration/test_one_page_with_every_library.py:41-48`.
+
+**With the removal of `arrange.py`, not with the commit above:** the copies in `apps/pulseboard/components/` (avatar badge emptystate feed progress rating skeleton
+slider stats themeswitch timeline), their subclasses in `apps/pulseboard/widgets.py`, `apps/pulseboard/surround.py`, `src/ux_compose/component.py`, `docs/specs/component-params-placeholders.md`, and the tests
+`security/test_constructor_slots.py`, `security/test_render_slots_per_render.py`, `security/test_state_backed_slots.py`, `test_arrange_slots.py`, `unit/test_component_params.py`,
+`unit/test_cli_add.py`, `unit/test_pulseboard_board.py`, `unit/test_source_locks.py`. The copies keep working until then: they do not import the package.
+
+**The one silent case is an old subclass.** A constant (`TITLE = ...`), `shell` or a method `content()` on a subclass of a new component does nothing and says nothing;
+a name that is an input raises. No user has such a class yet.
+
 ## What changed while working
 
 - **Parameters of `render` became parameters of the constructor.** The first idea lost the inputs at the first click.
@@ -684,7 +720,10 @@ click on its first button) as an artifact. The log names each class without CSS.
 It lands after ux-components #2, as the ux-compose pinned before does not compile the classes of an imported component.
 Of two doubles with one id (Table and DataTable, Progress and ProgressMeter, Slider and SliderField) it shows one.
 
-## Arrow keys (list only, the place is not decided)
+## Arrow keys
+
+Decided: radio groups become native `<input type="radio">`. One helper in the client of ux-channel serves tabs, lists, menus, the row of menus and the toolbar.
+Moving never sends a request.
 
 After the patterns of the APG (from memory, to check against its pages before writing). Today nothing here handles an arrow key, and Tab
 reaches each option, so everything works from the keyboard, but with more presses.

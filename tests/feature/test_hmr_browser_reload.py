@@ -179,8 +179,8 @@ def test_py_save_morphs_open_page_through_origin(serve_dev, browser):
     )
 
     browser.until("document.body.innerText.includes('+1 HMR')")
-    assert browser.evaluate("asked") > 1
     assert browser.navigations == 0
+    assert browser.evaluate("asked") > 1
     assert browser.evaluate("window.__hmrMark") == "kept"
 
 

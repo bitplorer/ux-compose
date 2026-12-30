@@ -11,7 +11,7 @@ REQUIRED = {
     "RefState",
     "action",
     "bind",
-    "control",
+    "post_form",
     "notify",
     "focus",
     "update_with",
@@ -23,13 +23,6 @@ REQUIRED = {
 
 
 ADDED = {
-    "act",
-    "mark_dirty",
-    "field",
-    "status",
-    "optional_plan",
-    "optional_fade",
-    "optional_slide",
     "AttachNote",
     "attach_notes",
 }
@@ -85,3 +78,27 @@ def test_every_tag_comes_from_ux_compose_itself():
     assert not missing
     for name in ("ol", "blockquote", "figure", "figcaption", "kbd"):
         assert "".join(dom.html_text(getattr(ux, name)("x"), sink="test").split()) == f"<{name}>x</{name}>"
+
+
+def test_the_older_ways_to_write_a_component_stay_gone():
+    """``bind`` connects a button, and the parameters of ``render`` are the inputs (#295). No second way."""
+    import importlib.util
+
+    import ux_compose.author
+    import ux_compose.helpers
+
+    assert importlib.util.find_spec("ux_compose.arrange") is None
+    for name in ("control", "act", "field", "status", "mark_dirty", "optional_plan", "optional_fade", "optional_slide"):
+        for place in (ux, ux.App, ux.Component, ux_compose.author, ux_compose.helpers):
+            assert not hasattr(place, name), (place, name)
+
+    class Old(ux.Component):
+        id = "old"
+        _SEAMS = {"items": "ITEMS"}
+        ITEMS = ()
+
+        def render(self, items=("One",)):
+            return ux.div(*items)
+
+    old = Old(items=("Two",))
+    assert old.items == ("Two",) and old.ITEMS == (), "a class with _SEAMS is like any other"

@@ -144,11 +144,6 @@ def test_helpers_use_specialist_facades_not_parallel_shims():
     # Serialize is ux-dom's, behind the one HTML sink contract (dom.html_text).
     assert "from ux_compose.dom import TrustedHtml, html_text" in src
     assert "to_html_bytes" in inspect.getsource(inspect.getmodule(helpers.html_text))
-    from ux_compose.author import optional_plan
-
-    plan = optional_plan("x", "#y", ms=10)
-    assert plan is not None
-    assert type(plan).__name__ in {"Scene", "Plan"} or hasattr(plan, "enter") or hasattr(plan, "ops")
 
 
 def test_brand_is_document_path_not_string_shell():

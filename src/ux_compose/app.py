@@ -344,26 +344,6 @@ class App:
         kwargs = _unpack_action_kwargs(kwargs)
         return self._behavior.dispatch(action, **kwargs) or []
 
-    def control(self, action: str, /, **args) -> dict:
-        from ux_compose.helpers import _require_control_arg_names
-
-        _require_control_arg_names(args)
-        self.use_behavior()
-        if self._channel is not None:
-            from ux_compose.wire.caps import control_attrs
-
-            # Product verb (hello.inc), not Behavior.control's ux_behavior.dispatch remap.
-            return control_attrs(self._channel, action, **args)
-        # Behavior.control names its action parameter. A payload key of the
-        # same name is caller data and is rendered through the offline attrs.
-        if "action" not in args and self._behavior is not None and hasattr(self._behavior, "control"):
-            return self._behavior.control(action, **args)
-        if "action" not in args:
-            from ux_compose.helpers import control
-            return control(action, **args)
-        from ux_compose.helpers import _action_attrs
-        return _action_attrs(action, args)
-
     @property
     def channel(self):
         """The Channel of ``use_channel()``, to hand to an add-on: ``ux_rtc.attach(asgi, app.channel)``.

@@ -5,7 +5,6 @@ import textwrap
 import threading
 
 from ux_compose import App, Component, div
-from ux_compose.arrange import arrange_slots
 from ux_compose.build import build
 
 WAIT_S = 30  # only a broken test gets here
@@ -13,12 +12,9 @@ WAIT_S = 30  # only a broken test gets here
 
 class Titled(Component):
     id = "titled"
-    _SEAMS = {"title": "TITLE"}
-    TITLE = "Piece"
 
-    def render(self, **slots):
-        arrange_slots(self, **slots)
-        return div(self.TITLE, id=self.id)
+    def render(self, title="Piece"):
+        return div(self.title, id=self.id)
 
 
 def _app(*components):
@@ -27,7 +23,7 @@ def _app(*components):
     return app.behavior
 
 
-def test_a_visitors_slots_do_not_show_in_the_next_render():
+def test_a_visitors_inputs_do_not_show_in_the_next_render():
     titled = _app(Titled).get("titled")
     before = titled.__render__()
     assert "ALICE" in str(titled.render(title="ALICE"))
@@ -51,20 +47,16 @@ def test_what_a_render_without_params_writes_ends_with_it():
     assert "Hi guest" in hello.__render__()
 
 
-def test_a_render_without_params_sees_the_slots_it_gave_to_super():
+def test_a_render_without_params_paints_what_it_gave_to_super():
     class Mine(Titled):
         id = "mine"
-        seen = []
 
         def render(self):
-            tree = super().render(title="Mine")
-            self.seen.append(self.TITLE)
-            return tree
+            return super().render(title="Mine")
 
     mine = _app(Mine).get("mine")
-    before = mine.TITLE
     assert "Mine" in mine.__render__()
-    assert (mine.seen, mine.TITLE) == (["Mine"], before)
+    assert mine.title == "Piece"
 
 
 def test_one_visitors_url_does_not_show_in_the_next_page(tmp_path):
@@ -78,24 +70,20 @@ def test_one_visitors_url_does_not_show_in_the_next_page(tmp_path):
         textwrap.dedent(
             """
             from ux_compose import Component, div
-            from ux_compose.arrange import arrange_slots
 
             class Title(Component):
                 id = "visit"
-                _SEAMS = {"title": "TITLE"}
-                TITLE = "Piece"
 
-                def render(self, **slots):
-                    arrange_slots(self, **slots)
-                    return div(self.TITLE, id=self.id)
+                def render(self, title="Piece"):
+                    return div(title, id=self.id)
             """
         ),
         encoding="utf-8",
     )
     built = build(tmp_path / "slot_route_app", live="null")
-    app, asgi = built[0], built[1]
+    asgi = built[1]
     assert "alice-secret" in TestClient(asgi).get("/visit/alice-secret").text
-    assert "alice-secret" not in app.behavior.get("visit").__render__()
+    assert "alice-secret" not in TestClient(asgi).get("/visit/bob").text
 
 
 def test_two_renders_at_once_both_get_the_stored_params():
@@ -121,8 +109,8 @@ def test_two_renders_at_once_both_get_the_stored_params():
         first.join()
 
 
-def test_two_renders_at_once_keep_their_own_slots():
-    """The second render starts after the first has set its slots and before it reads them."""
+def test_two_renders_at_once_keep_what_each_wrote():
+    """The second render starts after the first has written on self and before it reads that."""
     first_set, go = threading.Event(), threading.Event()
     seen = {}
 

@@ -37,9 +37,8 @@ Folders are import/copy laws. Full table: [docs/ARCHITECTURE.md](docs/ARCHITECTU
 
 - Components are made in the repository `ux-components`, never here. `uxcompose add` copies
   from the installed package `ux_components` and rewrites `ux_components.X`.
-  `arrange.py` stays **next to** `component.py` so copies keep the
-  library import. `components/`, `kit/` and `kit_construct.py` were
-  removed; do not recreate them.
+  `components/`, `kit/`, `kit_construct.py` and `arrange.py` were removed; do not
+  recreate them. The inputs of a component are the parameters of its `render`.
 - `cli/` is the product command layer. `cli/__init__.py` is argv dispatch only.
   Library modules do not import `ux_compose.cli`. `doctor.py`, `build.py`,
   `scaffold.py`, and `tailwind.py` stay at the package root (public algebra).
@@ -52,9 +51,8 @@ Folders are import/copy laws. Full table: [docs/ARCHITECTURE.md](docs/ARCHITECTU
 ## Author-facing surface (do not invent names)
 
 From `__all__` (author verbs): `App`, `Component`, `MorphState`, `RefState`,
-`action`, `bind`, `control`, `notify`, `update_with`, `morph_play`,
-`act`, `mark_dirty`, `field`, `status`, `optional_plan`, `optional_fade`,
-`optional_slide`, `AttachNote`, `attach_notes`, `Level`, `doctor`.
+`action`, `bind`, `post_form`, `notify`, `update_with`, `morph_play`,
+`AttachNote`, `attach_notes`, `Level`, `doctor`.
 
 Host / surface / motion also on `__all__`: `build`, `WebAssets`,
 `DirectoryRoutes`, `DirectoryASGI`, `RouterHooks`, `Surface` /

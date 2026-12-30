@@ -86,7 +86,7 @@ def _live_channel() -> Any:
     """Isolation: Channel instance from App.use_channel, never ux_channel import.
 
     ImportError (wire/caps missing) → offline (None). Other errors fail loud
-    so live ``control()`` cannot impersonate the no-cap dual-attr path.
+    so a live ``bind()`` cannot impersonate the no-cap dual-attr path.
     """
     try:
         from ux_compose.wire.caps import live_channel
@@ -115,8 +115,8 @@ def _minted_attrs(verb: str, args: dict) -> dict | None:
 def bind(action_obj, **kwargs):
     """Symbol-safe UI attrs via ux-behavior.bind.
 
-    String verbs stay compose ``control()`` orchestration (Cap mint through
-    ``wire.caps``). @action methods use ux-behavior — no parallel bind.
+    A string is the name of an action, for a button outside its component.
+    @action methods use ux-behavior — no parallel bind.
     When Cap Host is live, mint via ``wire.caps.control_attrs``. Empty mint
     fails loud.
     """
@@ -153,7 +153,6 @@ def _action_attrs(verb: str, args: dict) -> dict:
     what ``ux-channel.js`` click-binds. When a live Channel is registered,
     mint ``data-channel-cap`` via wire.caps (no ``ux_channel`` import).
     """
-    _require_control_arg_names(args)
     minted = _minted_attrs(verb, args)
     if minted is not None:
         return minted
@@ -167,11 +166,6 @@ def _action_attrs(verb: str, args: dict) -> dict:
     for k, v in args.items():
         attrs[f"data-ux-arg-{k}"] = str(v)
     return attrs
-
-
-def control(action: str, **args) -> dict:
-    """Progressive control attrs (string action name). Prefer bind() / .ui in new code."""
-    return _action_attrs(action, args)
 
 
 def _serialize_tree(tree: Any) -> TrustedHtml:
@@ -500,4 +494,4 @@ def morph_play(target: str, plan: Any, *, component: Any) -> List[Any]:
     return ops
 
 
-__all__ = ["notify", "focus", "control", "bind", "update_with", "morph_play"]
+__all__ = ["notify", "focus", "bind", "update_with", "morph_play"]

@@ -17,22 +17,15 @@ from ux_compose import (
     Component,
     Level,
     MorphState,
-    RefState,
     WebAssets,
-    act,
     action,
     bind,
     button,
-    control,
     div,
     doctor,
-    field,
     h1,
-    mark_dirty,
     notify,
-    optional_plan,
     scene,
-    status,
     rise,
     update_with,
 )
@@ -101,18 +94,18 @@ def test_level1_cart_dispatch_matches_start_here():
     assert "Items: 1" in page
 
 
-def test_bind_uses_method_name_and_control_keeps_the_string():
+def test_bind_takes_a_method_or_the_name_of_an_action():
     app = App.boot("Shop", strict_caps=False, level=1)
     app.add(Cart)
     inst = app.behavior.get("cart")
 
-    via_control = control("add", sku="tee")
+    via_name = bind("add", sku="tee")
     via_bind = bind(inst.add, sku="hat")
 
-    assert via_control["data-ux-action"] == "add"
-    assert via_control["data-channel-action"] == "add"
-    assert json.loads(via_control["data-channel-args"]) == {"sku": "tee"}
-    assert via_control["data-ux-arg-sku"] == "tee"
+    assert via_name["data-ux-action"] == "add"
+    assert via_name["data-channel-action"] == "add"
+    assert json.loads(via_name["data-channel-args"]) == {"sku": "tee"}
+    assert via_name["data-ux-arg-sku"] == "tee"
 
     assert via_bind["data-ux-action"] == "cart.add"
     assert via_bind["data-channel-action"] == "cart.add"
@@ -187,48 +180,6 @@ def test_update_with_morphs_live_render_and_keeps_html_off_the_plan():
     assert plan.get("id") == "box-pop"
     assert "html" not in plan
     assert any("pop" in str(_payload(op)) for op in ops)
-
-
-def test_author_helpers_match_example_forms():
-    tree = act("counter.inc", "Increase", kind="primary", sku="tick")
-    html = _html(tree)
-    assert 'data-channel-action="counter.inc"' in html
-    assert 'method="post"' in html
-    assert 'data-ux-arg-sku="tick"' in html
-    assert 'data-ux-action="counter.inc"' in html
-    assert 'class="btn-primary"' in html
-
-    assert 'value="x&lt;y"' in _html(field("secret", "x<y", placeholder="Passphrase"))
-    quiet = _html(status(""))
-    assert "sr" in quiet
-    assert "status-note" not in quiet
-    saved = _html(status("saved"))
-    assert 'role="status"' in saved
-    assert "saved" in saved
-
-
-def test_mark_dirty_flips_the_qualitative_flag_foundation_uses():
-    class Planes(Component):
-        id = "planes"
-        shown = MorphState("hello")
-        silent = RefState(0)
-        dirty = MorphState("idle")
-
-        def render(self):
-            return div(id=self.id)
-
-        @action(caps=())
-        def ref_and_mark_dirty(self):
-            self.silent = int(self.silent or 0) + 1
-            mark_dirty(self)
-            return update_with(self, optional_plan("planes", f"#{self.id}"))
-
-    app = App.boot("Foundation", strict_caps=False, level=1)
-    app.add(Planes)
-    app.dispatch("planes.ref_and_mark_dirty")
-    inst = app.behavior.get("planes")
-    assert int(inst.silent) == 1
-    assert str(inst.dirty) in {"tick", "tock"}
 
 
 def test_same_cart_still_dispatches_after_motion_attach():

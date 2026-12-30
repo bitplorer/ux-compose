@@ -191,8 +191,7 @@ login_dialog = Dialog(
 `app.add(Login, login_dialog)` goes into `main()`, after `build()`. The page shows
 `login_dialog`: the button that opens the dialog, and the dialog itself.
 
-Sheet, Popover and Card have the same `body`. For HoverCard, write a class with a method
-`content()` that returns the component.
+Sheet, Popover and Card have the same `body`.
 
 - **It is painted with the panel**, for each visitor with their own state.
 - **Use a component in one panel only.** For a second panel give it a class and an

@@ -16,7 +16,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from ux_compose import bind, optional_fade, optional_plan, optional_slide, update_with
+from ux_compose import bind, fade, rise, scene, slide, update_with
 from ux_compose.doctor import scan_isolation
 from ux_compose.helpers import _fragment_for_target, _owner_extract_by_id
 from ux_compose.live_client import CHANNEL_ENDPOINT
@@ -249,9 +249,9 @@ def test_matrix_4_morph_then_motion_after_result(pulse):
     ux, asgi, _ = pulse
     lab = ux._behavior.get("lab")
     for plan, token in (
-        (optional_fade("pulse-lab-fade", "#lab"), "fade"),
-        (optional_plan("pulse-lab-rise", "#lab"), "rise"),
-        (optional_slide("pulse-lab-slide", "#lab"), "slide"),
+        (scene("pulse-lab-fade").enter("#lab", fade.enter(ms=120)), "fade"),
+        (scene("pulse-lab-rise").enter("#lab", rise.enter(ms=140)), "rise"),
+        (scene("pulse-lab-slide").enter("#lab", slide.enter(x=16, ms=180)), "slide"),
     ):
         ops = update_with(lab, plan)
         assert isinstance(ops, list) and len(ops) >= 2

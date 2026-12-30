@@ -11,7 +11,7 @@ from __future__ import annotations
 __version__ = "0.2.0"
 
 from ux_compose.component import Component, Content, MorphState, RefState, ValidationError, action
-from ux_compose.helpers import bind, control, focus, notify, update_with, morph_play
+from ux_compose.helpers import bind, focus, notify, update_with, morph_play
 from ux_compose.app import App
 from ux_compose.surfaces import (
     Surface,
@@ -26,16 +26,7 @@ from ux_compose.doctor import doctor, DoctorResult
 from ux_compose.build import build
 from ux_compose.assets import WebAssets
 from ux_compose.routing import DirectoryASGI, DirectoryRoutes, RouterHooks
-from ux_compose.author import (
-    act,
-    field,
-    mark_dirty,
-    optional_fade,
-    optional_plan,
-    optional_slide,
-    post_form,
-    status,
-)
+from ux_compose.author import post_form
 from ux_compose.attach_notes import AttachNote, attach_notes
 from ux_compose.visitor import current_user, sign_in, sign_out, sign_out_everywhere
 from ux_compose.theme import current_theme, set_theme
@@ -122,7 +113,6 @@ __all__ = [
     "ValidationError",
     "action",
     "bind",
-    "control",
     "current_user",
     "sign_in",
     "sign_out",
@@ -133,13 +123,6 @@ __all__ = [
     "focus",
     "update_with",
     "morph_play",
-    "act",
-    "mark_dirty",
-    "field",
-    "status",
-    "optional_plan",
-    "optional_fade",
-    "optional_slide",
     "post_form",
     "AttachNote",
     "attach_notes",

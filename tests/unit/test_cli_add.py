@@ -27,14 +27,14 @@ resolve = {**CATALOG, **PORTS}.__getitem__
 ''',
     "card.py": '''"""A card."""
 from ux_compose import Component, div
-from ux_compose.arrange import wrap_in_card
+from ux_compose.dom import article
 
 
 class Card(Component):
     id = "card"
 
     def render(self):
-        return wrap_in_card(self, div("in the card"), id=self.id)
+        return article(div("in the card"), id=self.id)
 ''',
     "panel.py": '"""A panel."""\nfrom ux_components.edge import EDGE\nfrom ux_compose import Component\n\n\nclass Panel(Component):\n    id = "panel"\n    edge = EDGE\n',
     "edge.py": '"""Shared by panels."""\nfrom ux_components.base import BASE\n\nEDGE = BASE + 1\n',
@@ -93,7 +93,7 @@ def test_a_copy_is_the_apps_own_and_keeps_the_library_imports(kit, root):
     written = copy_component("card", root=root)
     text = written["py"].read_text(encoding="utf-8")
     assert text.startswith('"""Ownable copy of ux_components.card')
-    assert "from ux_compose.arrange import wrap_in_card" in text
+    assert "from ux_compose.dom import article" in text
     assert "A card." in text
     assert written["page"] is None and (root / "components" / "__init__.py").is_file()
     ast.parse(text)

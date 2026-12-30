@@ -233,17 +233,17 @@ def _cli_imports(source: str, rel_parts: tuple[str, ...]) -> list[str]:
 
 
 # The base allow-listed kit/catalog.py and kit/copy.py (cli re-export shims).
-# This branch deleted kit/ and kit_construct.py; helpers live in arrange.py.
+# kit/ and kit_construct.py are deleted.
 # An allow-list entry for a missing file would hide a reintroduction, so the
 # set stays empty and those paths are locked absent below.
 RUNTIME_ALLOWED: set[str] = set()
 
 
 def test_folder_law_no_components_no_cli_imports():
-    """Components live in ux-components; arrange is a library import; kit/ and
+    """Components live in ux-components; arrange.py, kit/ and
     kit_construct are gone. CLI is the cli/ package, not the root."""
     assert list((SRC / "components").rglob("*.py")) == []
-    assert (SRC / "arrange.py").is_file()
+    assert not (SRC / "arrange.py").exists()
     assert not (SRC / "kit_construct.py").exists()
     assert list((SRC / "kit").rglob("*.py")) == []  # *.py: a stale empty dir is not kit
     for rel in ("kit/catalog.py", "kit/copy.py"):
@@ -260,8 +260,6 @@ def test_folder_law_no_components_no_cli_imports():
     assert "Do **not** add `cli/`" not in arch
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "Folder law" in agents
-    copy = _read("cli/copy_component.py")
-    assert "Widget helpers live in ``ux_compose.arrange``" in copy
     for rel in RUNTIME_ALLOWED:
         assert (SRC / rel).is_file(), f"stale allow-list entry {rel}"
     offenders = {}
@@ -358,12 +356,6 @@ def test_render_chrome_scan_has_no_first_hit_break():
         assert "stunning-root" in joined
         assert 'class="nav"' in joined
         assert len(diags) >= 2
-
-
-def test_copy_keeps_arrange_library_import_lock():
-    copy = _read("cli/copy_component.py")
-    assert "Widget helpers live in ``ux_compose.arrange``" in copy
-    assert r"from ux_compose\.arrange" not in copy
 
 
 def test_flow_citations_point_at_ownership():
@@ -611,7 +603,7 @@ def test_encyclopedia_teaches_cut3_leftovers():
         ("import importlib\nimportlib.import_module('.routing', 'ux_compose')", ("app.py",), False),
         ('"""See ux_compose.cli for the CLI."""', ("app.py",), False),
         ("from ux_compose import components", ("app.py",), False),
-        ("from . import arrange", ("app.py",), False),
+        ("from . import assets", ("app.py",), False),
         ("from ..routing import core", ("components", "tabs.py"), False),
         ("import ux_compose.client", ("app.py",), False),
     ],

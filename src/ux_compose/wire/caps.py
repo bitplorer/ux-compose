@@ -42,7 +42,7 @@ _INTENT: ContextVar[Any] = ContextVar("ux_compose_intent", default=None)  # the 
 
 
 def register_live_channel(channel: Any) -> None:
-    """Process + ContextVar registry so helpers.control can mint without App in scope.
+    """Process + ContextVar registry so bind() can mint without App in scope.
 
     Set from ``App.use_channel``. ``channel=None`` clears the live door
     (offline helpers keep dual action attrs, no Cap).

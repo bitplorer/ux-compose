@@ -16,7 +16,7 @@ import pytest
 from itsdangerous import URLSafeTimedSerializer
 
 from ux_behavior import AuthorityError
-from ux_compose import App, Component, action
+from ux_compose import App, Component, action, bind
 
 HAS_CHANNEL = importlib.util.find_spec("ux_channel") is not None
 
@@ -236,15 +236,15 @@ def test_uncapped_wire_context_does_not_trust_a_later_cap():
     assert ran["n"] == 0
 
 
-def test_control_and_mint_cap_take_the_action_name_positionally():
+def test_bind_and_mint_cap_take_the_action_name_positionally():
     """A payload key named action is caller data, same as App.dispatch.
 
-    ``control('box.open', action='x')`` and ``mint_cap('box.save', action='x')``
+    ``bind('box.open', action='x')`` and ``mint_cap('box.save', action='x')``
     pass the key through. The action name itself stays the positional argument.
     """
     app = App.boot("Box", level=1, strict_caps=False)
     app.use_channel()
-    attrs = app.control("box.open", action="x")
+    attrs = bind("box.open", action="x")
     assert json.loads(attrs["data-channel-args"])["action"] == "x"
     cap = app.mint_cap("box.save", action="x")
     assert isinstance(cap, str) and len(cap) > 8
@@ -273,25 +273,12 @@ def test_mint_cap_rejects_a_conflicting_payload_action():
     assert claims["args_hash"] == CapService.hash_args({"action": "x"})
 
 
-def test_control_without_a_channel_keeps_the_payload_action():
-    """Offline control still renders a payload key named action.
-
-    Behavior.control names that parameter. The guard keeps this call off
-    that signature and on the offline attrs.
-    """
+def test_bind_without_a_channel_keeps_the_payload_action():
+    """Offline too, a payload key named action is painted."""
     app = App.boot("Box", level=1, strict_caps=False)
     assert app._channel is None
-    attrs = app.control("box.open", action="x")
+    attrs = bind("box.open", action="x")
     assert json.loads(attrs["data-channel-args"])["action"] == "x"
-
-
-def test_control_without_a_payload_action_delegates():
-    """With no payload key named action, the no-channel path still renders."""
-    app = App.boot("Box", level=1, strict_caps=False)
-    assert app._channel is None
-    attrs = app.control("box.open", note="kept")
-    assert "kept" in json.dumps(attrs)
-    assert "box.open" in json.dumps(attrs)
 
 
 def _cap_claims(app, token: str) -> dict:

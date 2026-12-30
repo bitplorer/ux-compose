@@ -9,7 +9,6 @@ import re
 from tests import visitor_flow
 from tests.visitor_flow import page_controls
 from ux_compose import Component, ValidationError, action, bind, button, div, input_, option, p, post_form, select, textarea
-from ux_compose.author import act
 from ux_compose.wire.caps import live_channel, submit_intent
 
 
@@ -91,7 +90,7 @@ class Two(Component):
 
     def render(self):
         return div(
-            act("two.buy", "Buy oak", sku="oak"),
+            post_form(button("Buy oak", type="submit", **bind(self.buy, sku="oak"))),
             post_form(input_(type="checkbox", name="gift", value="yes"), button("Buy", type="submit", **bind(self.buy))),
             id=self.id,
         )

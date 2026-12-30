@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ux_compose.helpers import bind, control
+from ux_compose.helpers import bind
 from ux_compose.live_client import (
     CHANNEL_BRIDGE_URL,
     CHANNEL_ENDPOINT,
@@ -62,15 +62,6 @@ def test_live_client_source_does_not_import_ux_channel():
         elif isinstance(node, ast.ImportFrom):
             mod = node.module or ""
             assert not mod.startswith("ux_channel")
-
-
-def test_control_emits_dual_action_attrs():
-    attrs = control("hello.inc", sku="tee")
-    assert attrs["data-ux-action"] == "hello.inc"
-    assert attrs["data-channel-action"] == "hello.inc"
-    assert attrs["data-ux-arg-sku"] == "tee"
-    assert "data-channel-args" in attrs
-    assert "tee" in attrs["data-channel-args"]
 
 
 def test_bind_string_fallback_emits_dual_attrs():
@@ -187,12 +178,12 @@ def test_build_document_none_does_not_attach_live_client(tmp_path: Path):
         tmp_path,
         {
             "routes/hello.py": (
-                "from ux_compose import Component, MorphState, action, control, update_with\n"
+                "from ux_compose import Component, MorphState, action, bind, update_with\n"
                 "class Hello(Component):\n"
                 "    id = 'hello'\n"
                 "    n = MorphState(0)\n"
                 "    def render(self):\n"
-                "        attrs = control('hello.inc')\n"
+                "        attrs = bind('hello.inc')\n"
                 "        n = int(self.n or 0)\n"
                 "        return '<div id=\"hello\">%s<button %s>+1</button></div>' % (\n"
                 "            n, ' '.join(f'{k}=\"{v}\"' for k, v in attrs.items())\n"

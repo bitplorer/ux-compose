@@ -1,0 +1,190 @@
+"""The inputs of a component are the parameters of ``render``. Its actions read them as ``self.<name>``."""
+from __future__ import annotations
+
+import inspect
+
+import pytest
+
+from tests.visitor_flow import boot, browser_post, visit
+from ux_compose import App, Component, MorphState, action, bind, button, div, p
+
+
+class Pick(Component):
+    value = MorphState("one")
+
+    def render(self, items=(("one", "One"), ("two", "Two")), label="Pick", on_change=None):
+        return div(
+            *(button(text, aria_pressed=str(key == self.value), **bind(self.choose, key=key)) for key, text in items),
+            aria_label=label,
+        )
+
+    @action
+    def choose(self, key: str = ""):
+        if key in dict(self.items):
+            if self.on_change:
+                self.on_change(key)
+            self.value = key
+
+
+def _app(*components):
+    app = App.boot("inputs", strict_caps=False)
+    app.add(*components)
+    return app
+
+
+def test_an_action_reads_what_the_app_gave_and_the_defaults():
+    got = []
+    pick = Pick(on_change=got.append)
+    app = _app(pick)
+    app.dispatch("pick.choose", key="two")
+    app.dispatch("pick.choose", key="none of them")
+    assert (got, pick.value, pick.label) == (["two"], "two", "Pick")
+
+
+def test_two_instances_have_their_own_inputs():
+    first, second = Pick([("a", "A")], id="first"), Pick([("b", "B")], id="second", label="Second")
+    app = _app(first, second)
+    app.dispatch("first.choose", key="b")
+    app.dispatch("second.choose", key="b")
+    assert (first.value, second.value, first.label, second.label) == ("one", "b", "Pick", "Second")
+
+
+def test_a_state_takes_its_start_value_by_name_and_each_visitor_has_their_own():
+    _app_, asgi, pick = boot(Pick(value="two"))
+    ann, page = visit(asgi)
+    assert page.count('aria-pressed="True"') == 1 and pick.value == "two"
+    assert browser_post(asgi, ann, "pick.choose", {"key": "one"}).status_code == 200
+    chosen = [visit(asgi, who)[1].split('aria-pressed="True"')[1].split("<")[0].split(">")[1].strip() for who in (ann, "")]
+    assert chosen == ["One", "Two"]
+
+
+def test_what_one_visitor_does_leaves_nothing_on_the_shared_object():
+    pick = Pick(label="Mine")
+    app = _app(pick)
+    before = dict(vars(pick))
+    pick.render(items=[("ann", "Ann")])
+    app.dispatch("pick.choose", key="two")
+    assert {k: v for k, v in vars(pick).items() if k != "value"} == {k: v for k, v in before.items() if k != "value"}
+    assert "ann" not in dict(pick.items)
+
+
+@pytest.mark.parametrize("name", ["value", "choose", "control"])
+def test_an_input_has_a_name_of_its_own(name):
+    def render(self, **_kw):
+        return div()
+
+    render.__signature__ = inspect.Signature(
+        [inspect.Parameter("self", inspect.Parameter.POSITIONAL_ONLY), inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default="")]
+    )
+    with pytest.raises(TypeError, match=rf"Mine\.{name} is .* and an input of render"):
+        type(Component)("Mine", (Pick,), {"render": render})
+
+
+@pytest.mark.parametrize("hidden", [(("three", "Three"),), MorphState(())], ids=["attribute", "state"])
+def test_a_subclass_cannot_hide_an_input_of_render(hidden):
+    with pytest.raises(TypeError, match=r"Mine\.items is .* and an input of render"):
+        type(Component)("Mine", (Pick,), {"items": hidden})
+
+
+def test_an_input_is_not_assigned():
+    class Sets(Pick):
+        @action
+        def swap(self):
+            self.items = ()
+
+    sets = Sets()
+    with pytest.raises(AttributeError, match=r"Sets\(items=\.\.\.\)"):
+        sets.items = ()
+    with pytest.raises(AttributeError, match=r"Sets\(items=\.\.\.\)"):
+        _app(sets).behavior.dispatch("sets.swap")
+
+
+def test_a_subclass_changes_a_default_and_adds_an_input():
+    class Trees(Pick):
+        value = MorphState("oak")
+
+        def render(self, items=(("oak", "Oak"), ("ash", "Ash")), note="", **inputs):
+            return div(super().render(items=items, **inputs), p(note))
+
+    class Pines(Trees):
+        pass
+
+    for cls in (Trees, Pines):
+        got = []
+        trees = cls(note="Local", label="Trees", on_change=got.append)
+        page = trees.__render__()
+        assert "Oak" in page and "Local" in page and 'aria-label="Trees"' in page
+        _app(trees).dispatch(f"{trees.id}.choose", key="ash")
+        assert got == ["ash"] and trees.value == "ash"
+
+
+def test_a_subclass_gives_a_method_of_its_own_as_an_input():
+    class Mine(Pick):
+        got = MorphState("")
+
+        def __init__(self):
+            super().__init__(on_change=self.keep, value="two")
+
+        def keep(self, key):
+            self.got = key
+
+    mine = Mine()
+    _app(mine).dispatch("mine.choose", key="one")
+    assert (mine.got, mine.value) == ("one", "one")
+
+
+def test_a_subclass_whose_render_takes_nothing_has_the_defaults():
+    class Plain(Pick):
+        def render(self):
+            return div(super().render())
+
+    plain = Plain(id="second", value="two")
+    _app(plain).dispatch("second.choose", key="one")
+    assert (plain.value, plain.label) == ("one", "Pick")
+    with pytest.raises(TypeError, match="Plain: unexpected keyword argument 'label'"):
+        Plain(label="Mine")
+
+
+def test_a_method_that_paints_reads_what_this_paint_got():
+    class Rows(Component):
+        def _all(self):
+            return [p(row) for row in self.rows]
+
+        def render(self, rows=("start",)):
+            return div(*self._all())
+
+    class Mine(Rows):
+        def render(self, note="", **inputs):
+            return div(super().render(rows=("super",), **inputs), *self._all())
+
+    assert "start" in Rows().__render__() and "given" in Rows(rows=["given"]).__render__()
+    rows = Rows(rows=["given"])
+    assert "now" in str(rows.render(rows=["now"])) and "given" in str(rows.render())
+    assert "super" in Mine().__render__() and "start" in Mine().__render__()
+
+
+def test_a_function_is_an_input_like_any_other_and_runs_at_each_paint():
+    rows = ["one"]
+
+    class Rows(Component):
+        def render(self, rows=lambda: ()):
+            return div(*map(p, rows()))
+
+    shown = Rows(rows=lambda: tuple(rows))
+    assert "two" not in shown.__render__()
+    rows.append("two")
+    assert "two" in shown.__render__() and Rows().rows() == ()
+
+
+def test_an_input_that_is_needed_and_missing_says_so():
+    class Needs(Component):
+        def render(self, title):
+            return div(title)
+
+    with pytest.raises(AttributeError, match=r"Needs\(title=\.\.\.\)"):
+        Needs().title
+    assert Needs("Hello").title == "Hello"
+
+
+def test_the_class_shows_its_inputs_and_start_values():
+    assert list(inspect.signature(Pick).parameters) == ["items", "label", "on_change", "id", "value"]

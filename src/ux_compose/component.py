@@ -23,7 +23,7 @@ import operator
 import weakref
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, AsyncIterator, Iterator
+from typing import TYPE_CHECKING, Any, AsyncIterator, Iterator
 
 from ux_behavior import (  # type: ignore
     Component as _BehaviorComponent,
@@ -74,6 +74,9 @@ class Component(_BehaviorComponent):
     - id: stable target for morph + motion (default ClassName.lower(); override with id=)
     - MorphState fields: dirty → morph unit
     - RefState fields: silent memory
+    - The parameters of render() are the inputs: ``Badge(items=...)`` is painted with them each time.
+      An action or a method reads them as ``self.items``, with the default if the app gave none.
+      A state is no parameter. ``Badge(value="two")`` gives each visitor's start value.
     - render() → ux-dom tree. Prefer tags::
 
           return div(h1(self.count))
@@ -98,10 +101,11 @@ class Component(_BehaviorComponent):
         super().__init_subclass__(**kwargs)
         if "render" in cls.__dict__ and not hasattr(cls.__dict__["render"], "__ux_render__"):
             cls.render = _bind_render(cls.__dict__["render"])
+        _set_inputs(cls)
         # Classes whose render takes params get the binding __init__ (spec §2);
         # zero-param classes keep the behavior base __init__ (no extra frame).
         if getattr(cls.render, "__ux_meta__", None) is not None and "__init__" not in cls.__dict__:
-            cls.__init__ = _param_init
+            cls.__init__ = _init_of(cls)
         if "__init__" not in cls.__dict__:
             _refuse_shadowed_input(cls)
         # Auto-id when class body omitted id= (behavior base also does this)
@@ -120,11 +124,15 @@ class Component(_BehaviorComponent):
             if mod.startswith("ux_dom.dom") and base.__name__ in _DOM_TREE_NAMES:
                 raise TypeError(_mro_collision_msg(cls, base))
 
-    def __init__(self, *, id: str = "") -> None:
-        """``id=``: for a second one of its kind. The class has one already."""
-        super().__init__()
-        if id:
-            self.id = id
+    if TYPE_CHECKING:  # no type can say "the parameters of render", so a checker takes any argument and any input
+        def __init__(self, *args: Any, **kwargs: Any) -> None: ...
+        def __getattr__(self, name: str) -> Any: ...
+    else:
+        def __init__(self, *, id: str = "") -> None:
+            """``id=``: for a second one of its kind. The class has one already."""
+            super().__init__()
+            if id:
+                self.id = id
 
     def __new__(cls, *args: Any, **kwargs: Any):
         inst = super().__new__(cls)
@@ -174,7 +182,7 @@ _REQUIRED_KINDS = (_P.POSITIONAL_OR_KEYWORD, _P.KEYWORD_ONLY)
 class _RenderMeta:
     """Signature facts for one ``render``, computed once per class."""
 
-    __slots__ = ("names", "positional", "required", "var_kw", "simple", "sig")
+    __slots__ = ("names", "positional", "required", "var_kw", "simple", "sig", "defaults")
 
     def __init__(self, fn) -> None:
         self.sig = inspect.signature(fn)
@@ -184,6 +192,7 @@ class _RenderMeta:
         self.required = tuple(
             p.name for p in params if p.kind in _REQUIRED_KINDS and p.default is p.empty
         )
+        self.defaults = {p.name: p.default for p in params if p.name in self.names and p.name != "id"}
         self.var_kw = any(p.kind is _P.VAR_KEYWORD for p in params)
         self.simple = not any(p.kind in (_P.POSITIONAL_ONLY, _P.VAR_POSITIONAL) for p in params)
 
@@ -204,6 +213,65 @@ def _to_kwargs(owner: str, meta: _RenderMeta, args: tuple, kwargs: dict) -> tupl
     return (), out
 
 
+class _Input:
+    """``self.items`` in an action or a method: what the app gave to the constructor, or the default in ``render``."""
+
+    def __init__(self, name: str, default: Any) -> None:
+        self.name, self.default = name, default
+
+    def __get__(self, inst: Any, owner: type | None = None) -> Any:
+        if inst is None:
+            return self
+        value = vars(inst).get("_ux_kwargs", {}).get(self.name, self.default)
+        if value is _P.empty:
+            raise AttributeError(f"{self.name} is not given: write {type(inst).__name__}({self.name}=...)")
+        return value
+
+    def __set__(self, inst: Any, value: Any) -> None:
+        if "_ux_in_render" in vars(inst):  # the copy of one paint
+            vars(inst)["_ux_kwargs"] = {**vars(inst).get("_ux_kwargs", {}), self.name: value}
+            return
+        # One object serves all visitors, and what an action sees must be what the page shows.
+        name = type(inst).__name__
+        raise AttributeError(
+            f"{name}.{self.name} is an input, which only {name}({self.name}=...) sets. "
+            "What a visitor changes is a MorphState with a name of its own"
+        )
+
+
+def _set_inputs(cls: type) -> None:
+    """An ``_Input`` for each parameter of ``render``. With any other meaning for the name, one would win silently."""
+    meta = getattr(cls.__dict__.get("render"), "__ux_meta__", None)
+    # Not with ``_SEAMS``: there ``arrange_slots`` writes the attributes.
+    own = meta.defaults if meta and meta.simple and not hasattr(cls, "_SEAMS") else {}
+    inherited = {name for base in cls.__mro__[1:] for name, value in vars(base).items() if isinstance(value, _Input)}
+    for name in {*own, *inherited}:
+        found = inspect.getattr_static(cls, name, None)
+        if name in cls.__dict__ or found is not None and not isinstance(found, _Input):
+            raise TypeError(
+                f"{cls.__qualname__}.{name} is a {type(found).__name__} and an input of render. A start value of a "
+                f"state is no parameter of render: {cls.__name__}({name}=...) takes it. Else give one another name"
+            )
+    for name, default in own.items():
+        setattr(cls, name, _Input(name, default))
+
+
+def _init_of(cls: Any) -> Any:
+    """The constructor of a class whose ``render`` has parameters, with the signature that ``help()`` shows."""
+
+    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+        _param_init(self, *args, **kwargs)
+
+    meta = cls.render.__ux_meta__
+    names = {name for name in dir(cls) if isinstance(inspect.getattr_static(cls, name, None), Field) and name[0] != "_"}
+    more = [_P("id", _P.KEYWORD_ONLY, default="", annotation=str)] if "id" not in meta.names else []
+    more += [_P(name, _P.KEYWORD_ONLY, default=inspect.getattr_static(cls, name).default) for name in sorted(names)]
+    params = list(meta.sig.parameters.values())
+    at = len(params) - meta.var_kw
+    __init__.__signature__ = meta.sig.replace(parameters=[*params[:at], *more, *params[at:]])  # type: ignore
+    return __init__
+
+
 def _param_init(self, *args: Any, **kwargs: Any) -> None:
     """Bind call-site args to ``render``'s signature (uidom pattern, spec §2).
 
@@ -212,12 +280,16 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
     """
     _BehaviorComponent.__init__(self)
     if args or kwargs:
-        meta = type(self).render.__ux_meta__
+        render = type(self).render
+        # A subclass whose render takes nothing has this constructor too.
+        meta = getattr(render, "__ux_meta__", None) or _RenderMeta(render)
         name = type(self).__name__
         if "id" in kwargs and "id" not in meta.names:
             self.id = kwargs["id"] or self.id
             if type(self)._ux_live or not meta.var_kw:  # else it is an attribute as well, for **attrs of render
                 del kwargs["id"]
+        for state in [k for k in kwargs if isinstance(inspect.getattr_static(type(self), k, None), Field)]:
+            setattr(self, state, kwargs.pop(state))
         if meta.simple:
             _, self._ux_kwargs = _to_kwargs(name, meta, args, kwargs)
         else:
@@ -342,6 +414,19 @@ def _with_id(inst: Any, node: Any) -> Any:
     return node
 
 
+def _run(fn: Any, meta: _RenderMeta, inst: Any, args: tuple, kwargs: dict) -> Any:
+    """``fn`` on the copy of this paint. In it ``self.items`` is ``items``, also for a method that ``fn`` calls."""
+    if not meta.simple:
+        return fn(inst, *args, **kwargs)
+    d = vars(inst)
+    before = d.get("_ux_kwargs", {})
+    d["_ux_kwargs"] = {**before, **meta.defaults, **dict(zip(meta.positional, args)), **kwargs}
+    try:
+        return fn(inst, *args, **kwargs)
+    finally:
+        d["_ux_kwargs"] = before
+
+
 def _bind_render(fn):
     """Wrap a subclass ``render`` so stored params replay once and gaps become placeholders.
 
@@ -376,12 +461,12 @@ def _bind_render(fn):
 
                     return render_missing(self, missing)
             if d.get("_ux_in_render"):
-                return fn(self, *args, **kwargs)
+                return _run(fn, meta, self, args, kwargs)
             with _paint(self) as inst:
-                return _with_id(inst, fn(inst, *args, **kwargs))
+                return _with_id(inst, _run(fn, meta, inst, args, kwargs))
         if d.get("_ux_in_render"):
             # super().render(...) inside an outer render: pass through untouched.
-            return fn(self, *args, **kwargs)
+            return _run(fn, meta, self, args, kwargs)
         stored = _own_tags(stored)
         if meta.simple:
             if args:
@@ -407,7 +492,7 @@ def _bind_render(fn):
 
                     return render_missing(self, missing)
         with _paint(self) as inst:
-            return _with_id(inst, fn(inst, *args, **kwargs))
+            return _with_id(inst, _run(fn, meta, inst, args, kwargs))
 
     render.__ux_render__ = fn
     render.__ux_meta__ = meta

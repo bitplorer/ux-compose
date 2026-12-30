@@ -124,10 +124,9 @@ def test_a_get_route_after_the_page_changes_nothing(shop):
     assert http.head("/login").status_code == 200
 
 
+# Only with a Channel: it makes the check.
+@pytest.mark.parametrize("site", [("fastapi", "auto"), ("asgi", "auto")], ids="-".join, indirect=True)
 def test_the_cross_site_check_of_a_route_stays(site):
-    if site.app._channel is None:
-        pytest.skip("needs a Channel")
-
     async def save(request):
         site.app.csrf_guard(request)
         return PlainTextResponse("saved")

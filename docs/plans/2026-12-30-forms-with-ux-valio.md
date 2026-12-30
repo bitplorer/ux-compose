@@ -1,6 +1,6 @@
 # Forms checked with ux-valio
 
-Status: prototype. This file changes with every finding; see "Changes on the way".
+Status: built, in review as ux-compose #306. This file changes with every finding; see "Changes on the way".
 
 ## Goal
 
@@ -104,9 +104,9 @@ Python get type hints and no check at run time.
 ## Order of the PRs
 
 1. ux-valio: `fill`, `message=`, `FieldError`, `T | None` (#145, merged).
-2. ux-dom: pin of ux-valio. Then the common pin.
-3. ux-behavior: a form as a parameter (#56, open).
-4. ux-compose: paint of an early refusal, guide. Waits for 2 and 3.
+2. ux-dom: pin of ux-valio (merged). Then the common pin (#305, merged).
+3. ux-behavior: a form as a parameter (#56, merged).
+4. ux-compose: paint of an early refusal, guide (#306).
 5. ux-components: the form components in the new style.
 
 ## Left out, on purpose
@@ -123,7 +123,7 @@ Python get type hints and no check at run time.
   then no other field was checked. A change of ux-channel was the first idea. `| Any` in the
   signature that Channel reads does it without one.
 - The first call of the check (before a once-Cap is spent) painted nothing: with the script a
-  visitor saw a toast only. `_refusal` in `wire/caps.py` now paints for both calls.
+  visitor saw a toast only. `_refused` in `wire/caps.py` now paints for both calls.
 - ux-behavior read the types of an action at every call, about 0.5 ms. It reads them one time now.
 - ux-behavior #48 takes only plain values for a parameter without a type. An action that asks
   for the caller has to write `principal: Principal | None = None`; one test here did not.

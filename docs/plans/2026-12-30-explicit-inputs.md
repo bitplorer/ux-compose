@@ -460,7 +460,8 @@ Task 10 has no list, as there is nothing to use yet.
 - **Content** (`str`, a tag or a component) is the type of every input that is shown. Text is escaped.
 - **Different for each visitor:** give a function (`rows=my_rows`) or a component (`body=Login()`).
 - **`on_...` functions do the work of the app.** A text that they return is a notice. `None` does nothing and says so.
-- **Look:** `class_name` for the outer element, `class_<part>` for the others, `attrs` for the rest of the outer one.
+- **Look:** `class_name` for the outer element, `attrs` for the rest of it. The default classes of the others stand in `render` at
+  their tag, and `classes={"panel": "..."}` replaces them by name (the owner, 2026-12-30; before it was `class_<part>`).
 - **Names are the same everywhere:** `items`, `value`, `label`, `title`, `body`, `empty`, `trigger`, `key`, `on_change`.
 - **ux-valio** is not used here. It checks fields of a class, and would take the defaults out of the signature. Its
   place is the values that come from a browser.
@@ -537,7 +538,7 @@ has to carry the Cap.
 | Typed text | `set_field(field=, value=, <name>=)`, named arguments | the field's own name, one argument |
 | Icons | svg 3 files, characters 13 | characters with an `aria-label`, svg where there is none |
 | Selected look | two class strings, Tailwind `aria-pressed:` | the variant: look and meaning cannot differ |
-| Class names | 140 names, `class_btn_ghost`, `class_x`, `class_sr` | `class_name` and `class_<part>` |
+| Class names | 140 names, `class_btn_ghost`, `class_x`, `class_sr` | `class_name` and `classes` |
 | Old CSS | `btn-*`, `widget`, `kicker` in the 54 examples | Tailwind, as the copied file has no stylesheet |
 | Own content | `content()`, a subclass, a render slot | an input of the type `Content` |
 | Two components for one thing | Dialog, AlertDialog, Confirm, ConfirmModal; Table, DataTable; Toast, Toasts; Breadcrumb, Breadcrumbs; Otp, OtpGate | one each. [The list](#components-that-do-the-same-for-the-owner) |
@@ -653,6 +654,7 @@ of each tag it was given, also of one in a list or dict. Not covered: a tag in a
 
 Of 134 components, 24 repeat another one. Mostly it is one of the 54 example modules next to a styled one. The batches
 convert the one in the first column and do not touch the others. Nothing is removed without the owner's yes.
+What the others can do and the first one could not goes into the first one: see [Better components](#better-components).
 
 | Stays | Repeats it | What the other one has that is really different |
 |---|---|---|
@@ -810,8 +812,9 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
   action. So `focus` goes where a second Enter does no harm: in Consent to the answer that is kept, not to "Allow all".
 - **CopyClip** copies in the browser with `data-channel-copy`, no request. Tried in real Chrome: "Copied." comes with the
   clipboard allowed, "Not copied." with it refused. It needs HTTPS (localhost is fine).
-- **33 components have the old imports** after #24, all in `tests/to_convert.txt`:
-  - 5 forms: ux-components `feat/checked-forms` converts checkoutflow, formlayout, login and newsletter, and removes wizard. It merges main after #24.
+- **#25 and #26 are on main**: checkoutflow, formlayout, login and newsletter are converted, wizard is removed.
+- **33 components had the old imports** before #25, all in `tests/to_convert.txt`:
+  - 5 forms: done with #25.
   - 25 doubles, which stay as they are until the owner answers: activityfeed alertdialog attachment breadcrumbs chips choicegroup
     confirm confirmmodal datatable datefield emptyretry filedrop hovercard kpistrip offlinebanner otpgate overflowmenu palette
     progressmeter search signupform sliderfield theme toasts toggle.
@@ -827,6 +830,27 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
 - **Roles that promise keys:** `grid`, `tree` and `feed` are gone with batch 5, since nothing handled their keys. A table, nested lists and a list of
   articles need Tab only. So the helper of ux-channel does not need to know them.
 - **Countdown** shows the time of its last paint. Live comes with the live update.
+
+### Better components
+
+The owner on 2026-12-30: components with better functionality, and no old imports. Each component that stays gets what its double can
+do and what most apps need. The doubles stay untouched. Removing them is one last PR, and it waits for the owner's explicit yes.
+
+| PR in ux-components | What comes in |
+|---|---|
+| #27 `classes` (open) | the recipe, Dialog, Badge |
+| #28 (open) | Dialog, Toast, Otp, Slider: the other half of the work |
+| #29 (open, on #27) | Table: both orders, a table to read. Feed: a line at the end, and the focus on the first new title. Pagination: keeps the focus. Stats: a line under the number |
+| #30 (open, on #27) | Command: `items` for each visitor, Enter runs the first hit, arrow keys. Popover: `hover`. Switch: a hint, `disabled`. Breadcrumb: `items` as a function |
+| after #24 | Dropdown, ContextMenu (from OverflowMenu), MultiSelect (from Chips), ToggleGroup: choices that are disabled, and all choices in view. Combobox and Typeahead: Enter takes the first hit |
+| then | one mechanical change: every other component from `class_<part>` to `classes` |
+
+- **`disabled` is checked in the action too**, and so are `items` from a function: an old page cannot run what its visitor no longer sees.
+- **Enter takes the first hit for the text that was sent**, not for the list that the page shows, which can be older. An empty text takes nothing.
+  `post_form` allows one submit button, so the button for a browser without the script is the same one.
+- **Waits for ux-channel:** arrow down from the field into its list, and a key such as Ctrl+K. **Waits for ux-compose:** a public way to
+  set `data-theme`, for ThemeSwitch.
+- **#24 waits** for the ux-channel change that stops a quick second Enter from choosing the first item of a menu that has just opened.
 
 **What the first batch and its reviews changed in the recipe**
 

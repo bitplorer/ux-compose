@@ -565,13 +565,13 @@ in one place, `.github/workflows/ci.yml:13`. No template of create-app and no ex
 
 | Where | What |
 |---|---|
-| `.github/workflows/ci.yml:82` (used in 89, 93, 100) | It looks for `grid-area:card` as "a class of Badge". Badge has no card any more. Take a class that Badge has now and create-app has not |
+| `.github/workflows/ci.yml:82` (used in 89, 93, 100) | It looks for `grid-area:card` as "a class of Badge". Badge has no card any more. `.min-h-8` fits: Badge has it, the templates of create-app have not |
 
 **Teaches what no longer works**
 
 | Where | What |
 |---|---|
-| `docs/guides/UI.md:79-124` | `SignIn(Dialog)` with `shell`, `title = RefState(...)` and `content()`. The `title` raises and names the fix. `shell` and `content()` are ignored without a word: the dialog would show "Body" and a confirm button. Now `Dialog(title="Sign in", body=Login(), trigger="", confirm_label="", id="sign_in")`; line 110 is `**bind(sign_in.ask)` |
+| `docs/guides/UI.md`, `SignIn(Dialog)` (about 109-145) | `SignIn(Dialog)` with `shell`, `title = RefState(...)` and `content()`. The `title` raises and names the fix. `shell` and `content()` are ignored without a word: the dialog would show "Body" and a confirm button. Now `Dialog(title="Sign in", body=Login(), trigger="", confirm_label="", id="sign_in")`; line 110 is `**bind(sign_in.ask)` |
 | `src/ux_compose/doctor.py:347`, `:378-440` | The warning about one component in two panels reads only `content()`. With `body=` it finds nothing. Read `body=` as well, or drop it: the page itself raises and names both |
 | `tests/unit/test_two_panels.py:21-40`, `:142-190` | Tests of that warning, with panels made by hand. They stay green and test the old form |
 | `docs/ARCHITECTURE.md:207` | "in the `content()` of two panels" |
@@ -797,10 +797,14 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
   Fixed in #8, #11, #13, #14 and #15, with a shared test. Still to do on their branches: Dropdown (#10), AppShell, Carousel, Fieldset, MasterDetail
   and Resizable (#12), batch 6.
 - **Batch 6** (shop and lists) is #16 on top of #8, Questionnaire is #17 on top of #14.
-- **Batch 7** (rest) is a draft on top of #15: Consent, Lightbox, NotifyCenter, Presence, PullRefresh, Settings, Shortcuts. Four stay as they are until
-  the owner decides: CopyClip copies nothing, as neither ux-channel nor ux-compose can write to the clipboard; Pages does what Feed and
+- **#8 is on main** (8a10825c) with the pin to ux-compose e0ff9373. #11 and #13 have it; #14, #15 and #18 follow one by one.
+- **Batch 7** (rest) is #18, a draft on top of #15: Consent, Lightbox, NotifyCenter, Presence, PullRefresh, Settings, Shortcuts. Four stay as they are until
+  more is known: CopyClip waits for ux-channel, which gets a click that copies the text of a named element, all in the client. For the owner: Pages does what Feed and
   Pagination do; MotionBox and Planes only explain how ux-compose works.
 - **ux-dom replaces a `data:image/svg+xml` address**, so a default picture is a GIF or PNG.
+- **Two new rules** (recipe in #18): a deed on what the visitor has just chosen takes the state and carries no `shown`; a button with nothing to do
+  after its own press stays, with `aria-disabled` and without `bind`, so the focus is not lost.
+- **`focus`** (ux-compose #299) is for a button that is gone after its own press. Consent uses it once the pin has it.
 - **Roles that promise keys:** `grid`, `tree` and `feed` are gone with batch 5, since nothing handled their keys. A table, nested lists and a list of
   articles need Tab only. So the helper of ux-channel does not need to know them.
 - **Countdown** shows the time of its last paint. Live comes with the live update.

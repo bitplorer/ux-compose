@@ -8,8 +8,8 @@ Each widget is **one `Component`**. Copy the class into `routes/{stem}.py`
 (stem == class name) or `app.add(TheClass)`. The same class is valid at L1
 (offline `dispatch`) and L3 (`use_channel` + `use_motion`). Zero rewrite.
 
-Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
-`bind`, `notify`, `update_with`, `div`, `button`, `span`, … from `ux_compose`.
+Public names only: `Component`, `MorphState`, `RefState`, `action`, `bind`,
+`notify`, `update_with`, `div`, `button`, `span`, … from `ux_compose`.
 
 **State rule used throughout**
 
@@ -229,7 +229,7 @@ flipping a switch is not an authority event.
 ```python
 from ux_compose import (
     Component, MorphState, action, notify, update_with,
-    div, h2, p, button, control,
+    div, h2, p, button, bind,
 )
 
 class Toggle(Component):
@@ -246,7 +246,7 @@ class Toggle(Component):
                 label,
                 type="button",
                 className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
-                **control("toggle.flip"),
+                **bind(self.flip),
             ),
             id=self.id,
             className="rounded-2xl border border-stone-200 bg-white p-6",
@@ -270,7 +270,7 @@ later without rewrite. Opening a tab is public.
 ```python
 from ux_compose import (
     Component, MorphState, action, notify, update_with,
-    div, h2, p, section, button, control,
+    div, h2, p, section, button, bind,
 )
 
 TABS = (
@@ -296,7 +296,7 @@ class Tabs(Component):
                     "rounded-full px-3 py-2 text-sm "
                     + ("bg-stone-900 text-stone-50" if key == current else "bg-stone-100")
                 ),
-                **control("tabs.select", tab=key),
+                **bind(self.select, tab=key),
             )
             for key, label, _ in TABS
         ]
@@ -332,7 +332,7 @@ The destructive confirm is Cap-protected.
 ```python
 from ux_compose import (
     Component, MorphState, RefState, action, notify, update_with,
-    div, h2, p, button, control,
+    div, h2, p, button, bind,
 )
 
 
@@ -351,8 +351,8 @@ class ConfirmModal(Component):
                     "Open dialog",
                     type="button",
                     className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
-                    **control(
-                        "demomodal.open_modal",
+                    **bind(
+                        self.open_modal,
                         title="Delete this piece?",
                         body="This cannot be undone.",
                     ),
@@ -365,8 +365,8 @@ class ConfirmModal(Component):
             h2(str(self.title)),
             p(str(self.body)),
             div(
-                button("Cancel", type="button", **control("demomodal.close")),
-                button("Confirm", type="button", **control("demomodal.confirm")),
+                button("Cancel", type="button", **bind(self.close)),
+                button("Confirm", type="button", **bind(self.confirm)),
                 className="mt-4 flex gap-2",
             ),
             id=self.id,
@@ -397,34 +397,29 @@ class ConfirmModal(Component):
 
 ## Counter (live-safe)
 
-The count is per visitor, so it is session-plane `MorphState` (each visitor's
-own value, painted on that visitor's page GET; a `RefState` is per visitor
-too, but a page GET paints its app-wide seed). A
-qualitative `dirty` MorphState marks the unit so it morphs. Reset is
-Cap-protected (Authority Clock).
+The count is per visitor, so it is a `MorphState`: each visitor has their own, and
+a reload shows it. Setting it paints the counter again. Reset asks for a
+permission of its own.
 
 ```python
 from ux_compose import (
-    Component, MorphState, RefState, action, notify, update_with,
-    mark_dirty, div, h2, p, span, button, control,
+    Component, MorphState, action, notify, update_with,
+    div, h2, p, span, button, bind,
 )
 
 
 class Counter(Component):
     id = "counter"
     n = MorphState(0)
-    last = MorphState("")
-    dirty = MorphState("idle")
 
     def render(self):
-        n = int(self.n or 0)
         return div(
             h2("Counter"),
-            p(span(str(n), className="text-2xl font-semibold tabular-nums")),
+            p(span(self.n, className="text-2xl font-semibold tabular-nums")),
             div(
-                button("−", type="button", **control("counter.dec")),
-                button("+", type="button", **control("counter.inc", sku="tick")),
-                button("Reset", type="button", **control("counter.reset")),
+                button("−", type="button", aria_label="One less", **bind(self.dec)),
+                button("+", type="button", aria_label="One more", **bind(self.inc)),
+                button("Reset", type="button", **bind(self.reset)),
                 className="flex gap-2",
             ),
             id=self.id,
@@ -432,24 +427,18 @@ class Counter(Component):
         )
 
     @action(caps=())
-    def inc(self, sku: str = ""):
-        self.n = int(self.n or 0) + 1
-        self.last = sku or "inc"
-        mark_dirty(self)
+    def inc(self):
+        self.n += 1
         return update_with(self, extra_ops=[notify(f"n={self.n}")])
 
     @action(caps=())
     def dec(self):
-        self.n = max(0, int(self.n or 0) - 1)
-        self.last = "dec"
-        mark_dirty(self)
+        self.n = max(0, self.n - 1)
         return update_with(self, extra_ops=[notify(f"n={self.n}")])
 
     @action(caps=("admin.reset",))
     def reset(self):
         self.n = 0
-        self.last = ""
-        mark_dirty(self)
         return update_with(self, extra_ops=[notify("reset")])
 ```
 
@@ -464,7 +453,7 @@ Plan. ux-motion is a hard dependency.
 ```python
 from ux_compose import (
     Component, MorphState, RefState, action, notify, update_with,
-    control, div, h1, span, button, scene, rise,
+    bind, div, h1, span, button, scene, rise,
 )
 
 
@@ -485,7 +474,7 @@ class Cart(Component):
                 "+ tee",
                 type="button",
                 className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
-                **control("cart.add", sku="tee"),
+                **bind(self.add, sku="tee"),
             ),
             id=self.id,
             className="rounded-2xl border border-stone-200 bg-white p-6",

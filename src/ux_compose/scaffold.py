@@ -176,19 +176,18 @@ DOCUMENT_PY = dedent('''\
 
 
 ROUTES_HELLO_PY = dedent('''\
-    """Page unit — module stem matches class name (hello.py → Hello).
+    """The page /hello. A page has the name of its file: hello.py, Hello.
 
-    Author contract: return ux-dom tag trees with Tailwind className.
-    control() emits data-ux-action + data-channel-action (live click bind)
-    and mints a Cap when Cap Host is live. hello.inc is open mint / no Cap
-    predicate (Intent still requires the control-minted cap under Cap Host
-    require). hello.pulse is fail-closed (caps=("pulse.refresh",)). HTMX is opt-in at
-    Document layer. render() stays a #hello fragment (the morph payload).
-    Host wraps Document — never the brand bar inside render().
+    render() returns the tags of this component alone. document.py puts the rest
+    of the page around them, and after an action only this component is sent again.
+
+    **bind(self.inc) makes a button run the action inc. The action works only from
+    a button that this app painted. caps=() asks for no permission; pulse asks for
+    one of its own, "pulse.refresh".
     """
     from __future__ import annotations
 
-    from ux_compose import Component, MorphState, action, control, notify, update_with
+    from ux_compose import Component, MorphState, action, bind, notify, update_with
     from ux_compose import div, span, button
 
 
@@ -198,31 +197,33 @@ ROUTES_HELLO_PY = dedent('''\
         pulses = MorphState(0)
 
         def render(self):
-            n = int(self.n or 0)
-            pulses = int(self.pulses or 0)
-            inc_attrs = control("hello.inc")
-            pulse_attrs = control("hello.pulse")
-            btn = (
-                "rounded-full bg-stone-900 text-stone-50 "
-                "px-4 py-2 text-sm font-medium hover:bg-stone-800"
-            )
             return div(
-                span(str(n), className="text-2xl font-semibold tabular-nums"),
-                button("+1", type="button", className=btn, **inc_attrs),
-                span(str(pulses), className="text-2xl font-semibold tabular-nums"),
-                button("pulse", type="button", className=btn, **pulse_attrs),
+                span(self.n, className="text-2xl font-semibold tabular-nums"),
+                button(
+                    "+1",
+                    type="button",
+                    className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                    **bind(self.inc),
+                ),
+                span(self.pulses, className="text-2xl font-semibold tabular-nums"),
+                button(
+                    "pulse",
+                    type="button",
+                    className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                    **bind(self.pulse),
+                ),
                 id=self.id,
                 className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
             )
 
         @action(caps=())
         def inc(self):
-            self.n = int(self.n or 0) + 1
+            self.n += 1
             return update_with(self, extra_ops=[notify("incremented")])
 
         @action(caps=("pulse.refresh",))
         def pulse(self):
-            self.pulses = int(self.pulses or 0) + 1
+            self.pulses += 1
             return update_with(self, extra_ops=[notify("pulsed")])
 ''')
 
@@ -742,7 +743,7 @@ README = dedent('''\
     ```
 
     Without a Channel (`level=1` or `live="null"`) pages render, but a click on
-    a `control()` button does nothing. `build()` logs a warning for each component.
+    a button does nothing. `build()` logs a warning for each component.
 
     Host is set **only** in `build(host=...)` — swap without rewriting page units.
 

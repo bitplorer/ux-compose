@@ -195,7 +195,7 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
             # A save changes the page and the action. Nothing is open: a new Channel, the same state.
             hello = root / "routes" / "hello.py"
             good = hello.read_text(encoding="utf-8")
-            better = good.replace('"+1"', '"+10"').replace("int(self.n or 0) + 1", "int(self.n or 0) + 10")
+            better = good.replace('"+1"', '"+10"').replace("self.n += 1\n", "self.n += 10\n")
             with _held(channel_pid):
                 hello.write_text(better, encoding="utf-8")
                 _wait(said("channel worker restarted"), HANG, "a Channel with the new code", log, proc)

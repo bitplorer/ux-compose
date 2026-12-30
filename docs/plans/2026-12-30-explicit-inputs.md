@@ -796,7 +796,11 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
 - **Ask the app first, then remember** (rule since the review of #15): a value that `on_change` refused with an error was kept, also after a reload.
   Fixed in #8, #11, #13, #14 and #15, with a shared test. Still to do on their branches: Dropdown (#10), AppShell, Carousel, Fieldset, MasterDetail
   and Resizable (#12), batch 6.
-- **Batch 6** (shop and lists) is written on a branch of its own on top of #8, Questionnaire as a small PR on top of #14.
+- **Batch 6** (shop and lists) is #16 on top of #8, Questionnaire is #17 on top of #14.
+- **Batch 7** (rest) is a draft on top of #15: Consent, Lightbox, NotifyCenter, Presence, PullRefresh, Settings, Shortcuts. Four stay as they are until
+  the owner decides: CopyClip copies nothing, as neither ux-channel nor ux-compose can write to the clipboard; Pages does what Feed and
+  Pagination do; MotionBox and Planes only explain how ux-compose works.
+- **ux-dom replaces a `data:image/svg+xml` address**, so a default picture is a GIF or PNG.
 - **Roles that promise keys:** `grid`, `tree` and `feed` are gone with batch 5, since nothing handled their keys. A table, nested lists and a list of
   articles need Tab only. So the helper of ux-channel does not need to know them.
 - **Countdown** shows the time of its last paint. Live comes with the live update.

@@ -115,6 +115,16 @@ def test_matrix_1_dom_build_document_html(pulse):
         assert "data-uxcompose-brand" in page.text
 
 
+@pytest.mark.parametrize(("env", "shown"), [("production", False), ("development", True)])
+def test_settings_shows_the_doctor_report_in_development_only(monkeypatch, env, shown):
+    monkeypatch.setenv("UX_CHANNEL_ENV", env)
+    from apps.pulse.routes.settings import Settings
+
+    html = str(Settings().render())
+    assert 'id="settings"' in html
+    assert ("doctor level" in html, "Capabilities" in html) == (shown, shown)
+
+
 def test_matrix_1_dom_extract_by_id_fragment_path(pulse):
     """Compose helpers prefer ux-dom extract_by_id; fragment has no brand bar."""
     _, asgi, _ = pulse

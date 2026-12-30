@@ -16,6 +16,7 @@ not a second SSoT.
 """
 from __future__ import annotations
 
+import errno
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,9 +77,13 @@ class WebAssets:
             self.ensure()
 
     def ensure(self) -> "WebAssets":
-        self.static.css.mkdir(parents=True, exist_ok=True)
-        self.static.js.mkdir(parents=True, exist_ok=True)
-        self.input_css.parent.mkdir(parents=True, exist_ok=True)
+        for folder in (self.static.css, self.static.js, self.input_css.parent):
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                # On a server the app may not write here. Only a build needs the folders.
+                if exc.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+                    raise
         return self
 
     def mount_css(self, asgi: Any, *, url: str = CSS_URL_PREFIX) -> Any:

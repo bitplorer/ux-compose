@@ -1,6 +1,7 @@
 """Page unit: settings.py → Settings — doctor + progressive capabilities."""
 from __future__ import annotations
 
+from ux_behavior.wire import debug_requests_dev
 from ux_compose import Component, MorphState, action, control, update_with, doctor
 from ux_compose import div, span, h1, h3, p, button, section, article, ul, li
 
@@ -10,6 +11,8 @@ class Settings(Component):
     refresh_tick = MorphState(0)
 
     def render(self):
+        if not debug_requests_dev():
+            return section(h1("Settings"), p("The doctor report is shown in development only."), id=self.id)
         report = doctor([], fail=False)
         caps = report.capabilities or {}
 

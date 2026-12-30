@@ -75,8 +75,9 @@ jobs:
         run: |
           lags=0
           for lib in ux-bridges ux-components; do
-            uv pip compile -q ux-compose/pyproject.toml "$lib/pyproject.toml" -o /dev/null ||
-              { echo "::error::$lib lags behind: it cannot be installed next to ux-compose, so raise its pins"; lags=1; }
+            uv pip compile -q --exclude-newer "$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
+              ux-compose/pyproject.toml "$lib/pyproject.toml" -o /dev/null ||
+              { echo "::error::$lib cannot be installed next to ux-compose, see above. If the pins differ, $lib lags behind: raise them"; lags=1; }
           done
           exit "$lags"
       - name: Tests of ux-compose

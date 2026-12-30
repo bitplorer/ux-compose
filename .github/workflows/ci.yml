@@ -178,8 +178,10 @@ jobs:
           done
       # Last, so no test above sees the two packages. Without their own pins: they must fit this branch.
       - name: One page with every library
+        env:
+          UV_EXCLUDE_NEWER: ${{ steps.cooldown.outputs.cutoff }} # also for setuptools, which builds the two
         run: |
-          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --no-deps \
+          uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" --no-deps \
             "ux-components @ git+https://github.com/bitplorer/ux-components@$UX_COMPONENTS_REF" \
             "ux-bridges @ git+https://github.com/bitplorer/ux-bridges@$UX_BRIDGES_REF"
           python -m pytest tests/integration/test_one_page_with_every_library.py -q -p no:randomly

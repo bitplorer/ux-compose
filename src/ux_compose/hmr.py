@@ -6,7 +6,7 @@ Two clocks in this module, both on:
                    new worker, cold import, new page class
 
   browser HMR      WebSocket at ``/__uxcompose/hmr``
-                   reconnect after worker death → health → morph page units
+                   reconnect after worker death → morph page units
                    location.reload() only if morph fails
                    bar if the ui worker stays down; keep polling
                    ``/__uxcompose/note`` (origin): old code still runs,
@@ -42,7 +42,7 @@ CLIENT_JS = r"""
   window.__UXCOMPOSE_HMR__ = true;
 
   function wsUrl() {
-    var u = new URL("__uxcompose/hmr", location.href);
+    var u = new URL("/__uxcompose/hmr", location.href);
     u.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     return u.toString();
   }
@@ -117,7 +117,7 @@ CLIENT_JS = r"""
     try { window.scrollTo(s.x, s.y); } catch (e) {}
     var el = s.id ? document.getElementById(s.id) : null;
     if (!el && s.name && s.tag) {
-      el = document.querySelector(s.tag + '[name="' + String(s.name).replace(/"/g, "") + '"]');
+      el = document.querySelector(s.tag + '[name="' + CSS.escape(s.name) + '"]');
     }
     if (!el) return;
     try { el.focus(); } catch (e) {}
@@ -180,33 +180,34 @@ CLIENT_JS = r"""
     if (!n) throw new Error("hmr-no-target");
   }
 
+  // One request: a worker that goes away again is asked again. To load the page anew would lose
+  // what is typed in it.
+  var asking = null;
   function softReload() {
-    var snap = snapshotUi();
-    fetch(location.href, { cache: "no-store", credentials: "same-origin" })
-      .then(function (r) {
-        if (!r.ok) throw new Error("hmr-http");
-        var ct = r.headers.get("content-type") || "";
-        if (ct.indexOf("text/html") === -1) throw new Error("hmr-type");
-        return r.text();
-      })
-      .then(morphLive)
-      .then(function () { restoreUi(snap); })
-      .catch(hardReload);
+    asking = new AbortController();
+    askForPage(asking.signal);
   }
 
-  function waitUntilWorkerServes(onReady) {
-    var tick = function () {
-      fetch(location.href, { cache: "no-store", credentials: "same-origin" })
-        .then(function (r) {
-          if (r.ok) { workerBack(); onReady(); }
-          else retry();
-        })
-        .catch(retry);
-    };
-    var retry = function () {
-      setTimeout(tick, 100);
-    };
-    tick();
+  function askForPage(signal) {
+    if (signal.aborted) return;
+    fetch(location.href, { cache: "no-store", credentials: "same-origin", signal: signal })
+      .then(function (r) {
+        if (!r.ok) throw new Error("hmr-http");
+        // Another type is not read: it can be a stream without an end.
+        return (r.headers.get("content-type") || "").indexOf("text/html") === -1 ? null : r.text();
+      })
+      .then(function (html) {
+        if (signal.aborted) return;
+        workerBack();
+        var snap = snapshotUi();
+        Promise.resolve()
+          .then(function () {
+            if (html === null) throw new Error("hmr-type");
+            return morphLive(html);
+          })
+          .then(function () { restoreUi(snap); })
+          .catch(hardReload);
+      }, function () { setTimeout(function () { askForPage(signal); }, 100); });
   }
 
   var current;
@@ -219,10 +220,11 @@ CLIENT_JS = r"""
     }
     current = ws;
     ws.onopen = function () {
-      if (isReconnect) waitUntilWorkerServes(softReload);
+      if (isReconnect) softReload();
     };
     ws.onclose = function (ev) {
       if (ev.code === 1000) return;
+      if (asking) asking.abort();  // a page with an error is asked for long; the next worker starts anew
       workerAway();
       setTimeout(function () { connect(true); }, 400);
     };

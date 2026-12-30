@@ -75,9 +75,9 @@ def boot(component: Any, name: str = "Visitor") -> tuple[Any, Any, Any]:
     return app, asgi, inst
 
 
-def visit(asgi: Any, cookie: str | None = None) -> tuple[str, str]:
-    """GET ``/``. Returns ``(cookie for the next request, page HTML)``."""
-    r = asgi_get(asgi, "/", headers={"cookie": cookie} if cookie else None)
+def visit(asgi: Any, cookie: str | None = None, path: str = "/") -> tuple[str, str]:
+    """GET *path*. Returns ``(cookie for the next request, page HTML)``."""
+    r = asgi_get(asgi, path, headers={"cookie": cookie} if cookie else None)
     assert r.status_code == 200, r.text[:240]
     set_cookie = r.headers.get("set-cookie")
     if set_cookie:

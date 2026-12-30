@@ -1,0 +1,6 @@
+- ux-dom @ `0b1ccf8`, ux-channel @ `a7f4ade`, ux-behavior @ `cfd1d3f` and ux-motion @ `9f53f34`. **Breaking** where marked; more in their changelogs.
+  - ux-dom: **Security, breaking:** a plain string with HTML loses its `data-channel-*`, `data-sse-*` and `data-ws-*` attributes. Write a button with an action as a tree, or mark HTML that you trust with `Markup`.
+  - ux-dom: **Security, breaking:** an address from a template variable is checked after `render_jinja` has filled it in. In `hx-get` and the like it can only be on the same site.
+  - ux-channel: a click made by a script or by assistive technology counts for its own control.
+  - ux-channel and ux-motion: an element is found by its exact id, also with a dot, a quote or a digit in front.
+  - ux-valio @ `42f603d`, which comes with ux-dom: **Breaking:** URLs, numbers, hostnames and nested TypedDicts are checked more strictly. An address that is not http or https needs `URLValidator(schemes=...)`.

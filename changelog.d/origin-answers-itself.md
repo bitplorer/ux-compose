@@ -1,0 +1,3 @@
+- While the Channel worker of `serve dev` does not start, a click gets an answer at once and does not run. On Linux and macOS it waited, and could run after the repair.
+- `serve dev` on Windows: when another program has the port of the Channel worker at a restart, the new worker starts as soon as the port is free. Before, it stayed down until the next save.
+- `serve dev` replaces a Channel worker that died also while calls to it are open.

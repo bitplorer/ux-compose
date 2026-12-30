@@ -145,53 +145,21 @@ def test_architecture_concern_table_is_the_module_map():
     arch = (DOCS / "ARCHITECTURE.md").read_text(encoding="utf-8")
     assert "## Concern → file (lock)" in arch
     assert "Do **not** add `docs/MODULE_MAP.md`" in arch
-    for owner in (
-        "wire/boot.py",
-        "wire/caps.py",
-        "wire/cek.py",
-        "cli/__init__.py",
-        "routing/host.py",
-        "routing/fastapi.py",
-        "routing/asgi.py",
-        "arrange.py",
-        "serve_state.py",
-        "dx/probe.py",
-        "live_client.py",
-        "hmr.py",
-    ):
-        assert owner in arch, owner
+    # The second cell of each row: the owner of a concern, or the file of a command.
+    tables = [arch.split(head, 1)[1].split("\n\n", 1)[0] for head in ("| Concern | Owner file(s) |", "| Verb | Command |")]
+    owners = " ".join(row.split("|")[2] for table in tables for row in table.splitlines()[1:])
+    named = set(re.findall(r"`([\w/]+\.py)`", owners))
+    files = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")}
+    gone = named - files
+    assert not gone, "docs/ARCHITECTURE.md names files that do not exist"
+    missing = {name for name in files - named if not name.endswith(("__init__.py", "__main__.py"))}
+    assert not missing, "give each new file a row in the concern table of docs/ARCHITECTURE.md"
     assert not (DOCS / "MODULE_MAP.md").exists()
     index = (DOCS / "INDEX.md").read_text(encoding="utf-8")
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "MODULE_MAP.md" in index
     assert "MODULE_MAP.md" in agents
     assert "Concern→file" in index or "Concern → file" in arch
-
-
-def test_architecture_owner_column_names_delivery_files():
-    """MAP-2: concern table names delivery files. Still no MODULE_MAP.md."""
-    arch = (DOCS / "ARCHITECTURE.md").read_text(encoding="utf-8")
-    for owner in (
-        "tunnel.py",
-        "deploy.py",
-        "serve_restart.py",
-        "author.py",
-        "progressive.py",
-        "dom.py",
-        "attach_notes.py",
-    ):
-        assert owner in arch, owner
-    assert not (DOCS / "MODULE_MAP.md").exists()
-    for rel in (
-        "cli/tunnel.py",
-        "cli/deploy.py",
-        "cli/serve_restart.py",
-        "author.py",
-        "progressive.py",
-        "dom.py",
-        "attach_notes.py",
-    ):
-        assert (SRC / rel).is_file(), rel
 
 
 _CLI = "ux_compose.cli"
@@ -522,7 +490,8 @@ def test_catalog_scan_and_http_discover_are_two_walkers():
 def test_wire_imports_only_frozen_channel_paths():
     """Isolation Law: wire/ may import only Channel, ChannelConfig, Principal
     (the visitor as Channel caller), reading_as / no_visitor (page reads as that visitor),
-    client_ip_from_scope (whose rate limit a call counts for), Intent, ActionPolicy (``@action(once=True)``),
+    client_ip_from_scope (whose rate limit a call counts for), having (the selector for an id),
+    Intent, ActionPolicy (``@action(once=True)``),
     ActionError (a ``ValidationError`` as a failed Result).
     ActionRegistry is not a compose door. All are promised in ux-channel's PUBLIC_API_FREEZE.md,
     and nothing in src/ reads a private attribute of its registry."""
@@ -536,6 +505,7 @@ def test_wire_imports_only_frozen_channel_paths():
         ("ux_channel.host", ("no_visitor", "reading_as")),
         ("ux_channel", ("Intent",)),
         ("ux_channel.security", ("client_ip_from_scope",)),
+        ("ux_channel.protocol.targets", ("having",)),
     }
     wire = SRC / "wire"
     for path in sorted(wire.rglob("*.py")):

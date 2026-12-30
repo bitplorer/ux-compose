@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 import pytest
-from ux_dom.response import MAX_BUFFER_CHARS, HtmlStreamOverflow, sanitize_html
+from ux_dom.response import MAX_BUFFER_CHARS, HtmlStreamOverflow, HtmlTooLarge, sanitize_html
 
 from tests.asgi_http import asgi_get
 from tests.chrome import chrome_bin
@@ -161,6 +161,19 @@ _ROUTES = {
         "            yield '<p>ok</p>'\n"
         "            yield '<div>secret'\n"
         f"            yield 'x' * {MAX_BUFFER_CHARS + 10}\n"
+        "        return gen()\n"
+    ),
+    "nodes.py": (
+        "class Nodes:\n"
+        "    def render(self):\n"
+        "        return 'secret' + '<b></b>' * 100_000\n"
+    ),
+    "latenodes.py": (
+        "class Latenodes:\n"
+        "    def render(self):\n"
+        "        async def gen():\n"
+        "            yield '<p>ok</p>'\n"
+        "            yield '<div>secret' + '<b></b>' * 100_000\n"
         "        return gen()\n"
     ),
 }
@@ -336,10 +349,18 @@ def _raw_asgi(app, path: str) -> tuple[list[dict], BaseException | None]:
     return sent, None
 
 
-def test_stream_overflow_after_first_byte_aborts_the_response(host_app):
+def test_a_string_over_the_limits_is_a_500(host_app):
     _host, asgi = host_app
-    sent, exc = _raw_asgi(asgi, "/lateflood")
-    assert isinstance(exc, HtmlStreamOverflow), repr(exc)
+    sent, _exc = _raw_asgi(asgi, "/nodes")  # Starlette answers, then raises
+    assert sent[0]["type"] == "http.response.start" and sent[0]["status"] == 500
+    assert b"secret" not in b"".join(m.get("body", b"") for m in sent)
+
+
+@pytest.mark.parametrize("path", ["/lateflood", "/latenodes"])
+def test_too_much_html_after_the_first_byte_aborts_the_response(host_app, path):
+    _host, asgi = host_app
+    sent, exc = _raw_asgi(asgi, path)
+    assert isinstance(exc, HtmlTooLarge), repr(exc)
     assert sent[0]["type"] == "http.response.start" and sent[0]["status"] == 200
     bodies = [m for m in sent if m["type"] == "http.response.body"]
     assert b"".join(m.get("body", b"") for m in bodies) == b"<p>ok</p>"

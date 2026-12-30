@@ -21,10 +21,10 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]
 dependencies = [
-    "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@97b46e5bc2a410dcb2369897de77471e14c747cd",
-    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@8eb3a2326be92ac95b37652bf9c5e616abd10652#subdirectory=python",
-    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@f84e73c9de435ad53d2daa552e7106f375077a2b",
-    "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@b190eea81469e5dba5465acfb3aeee9ea974ac91",
+    "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@7af1a3a5076cd4c41c4026b25bfdd7cb588526fc",
+    "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@eedc456c2d8029d92e2f36f6cf7bfd6b9ade39ff#subdirectory=python",
+    "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@39ae61ac326d6136d2b3d3c706ce2e79061d659d",
+    "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@9f53f34ea133c5deb3c2ce80027ee1ffeb81498f",
     "cek-host>=0.2.0",
     "cek-surface>=0.2.0",
     # HTTP host stack: routing/fastapi.py, routing/asgi.py and `uxcompose serve`
@@ -120,43 +120,3 @@ omit = ["*/tests/*"]
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
-
-# Code map: scripts/codemap.py, see docs/internals/CODEMAP.md.
-[tool.codemap]
-packages = ["src/ux_compose"]
-domain = "docs/internals/domain.toml"
-
-# The folder law of docs/ARCHITECTURE.md: the library does not import the CLI.
-[tool.codemap.layers]
-"ux_compose" = "library"
-"ux_compose.app" = "library"
-"ux_compose.arrange" = "library"
-"ux_compose.assets" = "library"
-"ux_compose.attach_notes" = "library"
-"ux_compose.author" = "library"
-"ux_compose.brand" = "library"
-"ux_compose.build" = "library"
-"ux_compose.component" = "library"
-"ux_compose.doctor" = "library"
-"ux_compose.dom" = "library"
-"ux_compose.helpers" = "library"
-"ux_compose.hmr" = "library"
-"ux_compose.htmx" = "library"
-"ux_compose.live_client" = "library"
-"ux_compose.placeholder" = "library"
-"ux_compose.progressive" = "library"
-"ux_compose.scaffold" = "library"
-"ux_compose.surfaces" = "library"
-"ux_compose.surfaces_host" = "library"
-"ux_compose.tailwind" = "library"
-"ux_compose.visitor" = "library"
-"ux_compose.cli" = "cli"
-"ux_compose.dx" = "dx"
-"ux_compose.routing" = "routing"
-"ux_compose.wire" = "wire"
-
-[tool.codemap.layer_rules]
-library = ["dx", "routing", "wire"]
-routing = ["library"]
-wire = ["library"]
-dx = []

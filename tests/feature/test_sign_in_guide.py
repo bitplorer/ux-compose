@@ -14,41 +14,42 @@ from ux_compose.build import build
 GUIDE = Path(__file__).resolve().parents[2] / "docs/guides/SIGN_IN.md"
 # What the guide uses of the Login card of ux-components, which tests its own.
 CARD = """
-from types import SimpleNamespace
-
-from ux_compose import (
-    Component, MorphState, ValidationError, action, bind, button, div, input_, post_form, sign_in, update_with,
-)
+from ux_compose import Component, MorphState, ValidationError, action, bind, button, div, input_, post_form, sign_in, update_with
 
 
 class Login(Component):
-    mode = MorphState("login")
+    joining = MorphState(False)
 
-    @staticmethod
-    def Accept(user_id):
-        return SimpleNamespace(user_id=user_id)
-
-    @staticmethod
-    def Reject(message):
-        raise ValidationError(message)
+    def __init__(self, *, after, on_login, on_signup, id=""):
+        super().__init__(id=id)
+        self.after, self.on_login, self.on_signup = after, on_login, on_signup
 
     def render(self):
-        fields = [input_(name=name) for name in ("email", "password", "name")]
+        names = ("name", "email", "password") if self.joining else ("email", "password")
+        does = self.signup if self.joining else self.login
         return div(
-            button("Sign up", type="button", **bind(self.set_mode, mode="signup")),
-            post_form(*fields, button("Go", type="submit", **bind(self.submit))),
+            button("Sign up", type="button", **bind(self.show, signup=True)),
+            post_form(*(input_(name=name) for name in names), button("Go", type="submit", **bind(does))),
             id=self.id,
         )
 
-    @action(caps=())
-    def set_mode(self, mode="login"):
-        self.mode = mode
+    def _enter(self, user_id):
+        if user_id is None:
+            raise ValidationError("That did not work.")
+        return sign_in(user_id, to=self.after)
+
+    @action
+    def show(self, signup: bool = False):
+        self.joining = signup
         return update_with(self)
 
-    @action(caps=())
-    def submit(self, email="", password="", name=""):
-        user = self.authenticate(email=email, password=password, name=name, signup=self.mode == "signup")
-        return sign_in(user.user_id, to=self.after)
+    @action(caps=("auth.login",))
+    def login(self, email: str = "", password: str = ""):
+        return self._enter(self.on_login(email, password))
+
+    @action(caps=("auth.signup",))
+    def signup(self, name: str = "", email: str = "", password: str = ""):
+        return self._enter(self.on_signup(name, email, password))
 """
 ANN = {"email": "Ann@example.test", "password": "correct horse 1"}
 
@@ -95,8 +96,8 @@ class Browser:
 
 
 def _sign_up(site, **kw):
-    site.click("/login", "login.set_mode", {"mode": "signup"})
-    return site.click("/login", "login.submit", typed={**ANN, "name": "Ann B"}, **kw)
+    site.click("/login", "login.show")
+    return site.click("/login", "login.signup", typed={**ANN, "name": "Ann B"}, **kw)
 
 
 def test_sign_up_work_sign_out_sign_in(site):
@@ -107,7 +108,7 @@ def test_sign_up_work_sign_out_sign_in(site):
     assert "User 1 wrote 1 notes" in site.get("/desk").text
     assert site.click("/desk", "desk.leave") == [{"op": "navigate", "href": "/login"}]
     assert site.get("/desk").status_code == 303
-    assert site.click("/login", "login.submit", typed=ANN) == [{"op": "navigate", "href": "/desk"}]
+    assert site.click("/login", "login.login", typed=ANN) == [{"op": "navigate", "href": "/desk"}]
     assert "User 1 wrote 0 notes" in site.get("/desk").text  # the state of the last sign-in is gone
 
 
@@ -115,7 +116,7 @@ def test_a_wrong_password_an_unknown_address_and_a_taken_one(site):
     _sign_up(site)
     site.click("/desk", "desk.leave")
     for typed in ({**ANN, "password": "wrong horse 1"}, {**ANN, "email": "bob@example.test"}):
-        assert "That did not work" in str(site.click("/login", "login.submit", typed=typed, status=422))
+        assert "That did not work" in str(site.click("/login", "login.login", typed=typed, status=422))
     assert "That did not work" in str(_sign_up(site, status=422))
     assert site.get("/desk").status_code == 303
 

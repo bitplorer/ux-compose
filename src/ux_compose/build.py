@@ -48,7 +48,7 @@ def _rebind_detached_pages(app: Any, registry: dict, bundle: Any, records: list)
     Scan already registered this id in this build. The path-unique module
     is dropped when the build ends, so the dotted instance has to take
     its place. That swap is bookkeeping: it must not go through
-    ``behavior.add``, which logs COMPONENT_REPLACE. A page whose registry
+    ``behavior.add``, which refuses an id that is taken. A page whose registry
     instance is already the dotted class is left as it is.
     """
     behavior = getattr(app, "_behavior", None)

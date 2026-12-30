@@ -130,13 +130,6 @@ PYTHONPATH=src:. python -m pytest tests/ -q
 See [docs/guides/TESTING.md](docs/guides/TESTING.md). Regression tests under `tests/regression/`
 lock the hard-cut (no product CLI dual path).
 
-## Code map
-
-Read [docs/internals/codemap/index.json](docs/internals/codemap/index.json) before you change code:
-owners, public names, imports, routes. After a change run `python scripts/codemap.py --write-changed`
-and commit the result. On a merge conflict there, take either side and run it again
-([CODEMAP.md](docs/internals/CODEMAP.md)).
-
 ## Changelog
 
 Changelog lines go into a file of their own in `changelog.d/`, not into `CHANGELOG.md` ([CONTRIBUTING.md](CONTRIBUTING.md#changelog)).
@@ -155,7 +148,7 @@ Channel's `FileStateStore`. Channel prefers Redis when `REDIS_URL` is set
 channel — that would drop HMR for route edits.
 
 Cap door is `Channel.boot` (not `ActionRegistry.from_config` — that name
-is not a frozen wire import). Pin: ux-channel @ `8eb3a23` (cek-host 0.2.0;
+is not a frozen wire import). Pin: ux-channel @ `eedc456` (cek-host 0.2.0;
 Cut C floor `985e58a`).
 
 ## Product host (Clock A)

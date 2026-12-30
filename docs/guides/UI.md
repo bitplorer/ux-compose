@@ -23,11 +23,29 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)`. Text, numbers, lists and dicts; assign a new list, a change in place is lost |
 | Password, OTP code, any secret | not stored: read it from the action argument |
 | One-shot message | `notify(...)` |
+| The focus, when the pressed button is gone after the update | `update_with(self, extra_ops=[focus("other-button")])` |
 | Protected verb | `@action(caps=("…",))` |
 
 Channel's session plane stores a number under any key and refuses a
 `Quantity`. It cannot tell a price from a slider value, so money and stock
 stay in the Host DB, and a count stays derived (count the skus).
+
+**Two quick clicks do not save over each other.** With Channel, the actions of one component run one after the other for
+each visitor, `def` and `async def`. So an action may read a field, change it and write it back.
+
+- Other visitors and other components do not wait. An object that two visitors use in an action, such as a client or a
+  dict in your module, can be in use by both at the same time.
+- The turn belongs to the component that was clicked. If the buttons of two cards change one cart, let both call the
+  action of the cart, `**bind(cart.add, sku=...)`. An action of a card that changes the cart itself is not protected.
+- A component with a `shared=True` field, or with a store of the app, has one line for all visitors, who take turns in
+  it. Keep its actions short, and give each call to another service a time limit.
+- A click waits 10 seconds at most, and the page then sends it once more. If that waits in vain too, the visitor reads
+  "Still busy with your last click. Try again.", or in a line for all visitors "Others are using this right now. Try
+  again." The action has not started.
+- This holds in one server process. Money and stock need their own check in the database: a transaction, or a condition
+  in the update.
+
+Why: [ADR 0007](../adr/0007-actions-take-turns.md).
 
 Register and drive from the backend:
 
@@ -65,10 +83,22 @@ app.add(Tasks)
 
 - **An action of `Tasks`** paints only `Tasks` again. An action of `Desk` paints
   both, each as it is now.
-- **Two of the same kind** need two ids, since each id has its own state:
-  `class Work(Tasks): id = "work"`.
-- **Arguments** belong to that line too, as every update needs them:
-  `app.add(Tabs(items=[...]))`, and `Tabs()` in the page.
+- **Two of the same kind, or one with arguments:** make the object once, in a file of its own, and use that object
+  everywhere. Each id has its own state:
+
+  ```python
+  # components/work.py
+  work = Tasks(id="work")
+
+  # app.py, after build()
+  app.add(work)
+
+  # in the page
+  div(work, button("Clear", **bind(work.clear)))
+  ```
+
+  One object serves all visitors, so give it nothing that belongs to one of them. Take the same name for the
+  object and the id: an id with `-` is refused, since the name of an action allows none.
 - **A component without state and actions** needs none of this. Use it as often
   as you like, with arguments: `Badge("new")`.
 - **Outside a page and an action**, in a script or a test, `Tasks()` shows its
@@ -76,51 +106,61 @@ app.add(Tasks)
 
 A page that would get one of these wrong raises, and the error names the line to write.
 
+A component of your own takes its inputs in `__init__`, with a default for each, and passes the id on. `Content` is the type
+of what is shown: a text, a tag or a component.
+
+```python
+from ux_compose import Component, Content, div, h2
+
+class Note(Component):
+    def __init__(self, title: Content = "Title", *, id: str = "") -> None:
+        super().__init__(id=id)
+        self.title = title
+
+    def render(self):
+        return div(h2(self.title), id=self.id)
+```
+
 ## A component inside a dialog
 
-Dialog, Sheet, Popover, HoverCard and Card of
-[ux-components](https://github.com/bitplorer/ux-components) show a text. Write `content()`
-to put a component or tags there instead. Here the [sign-in](SIGN_IN.md) card
+Dialog of [ux-components](https://github.com/bitplorer/ux-components) shows its `body`:
+a text, tags or a component. Here the [sign-in](SIGN_IN.md) card
 opens in a dialog, `components/sign_in.py`:
 
 ```python
 from components.dialog import Dialog
 from components.login import Login as LoginCard
-from ux_compose import RefState
 
 
 class Login(LoginCard):
-    id = "login"  # authenticate() as in the sign-in guide
+    id = "login"  # __init__() and join() as in the sign-in guide
 
 
-class SignIn(Dialog):
-    id = "sign_in"
-    shell = False  # without the demo card around it
-    title = RefState("Sign in")
-
-    def content(self):
-        return Login()
+login_dialog = Dialog(
+    id="login_dialog",
+    trigger="Sign in",
+    title="Sign in",
+    body=Login(),
+    confirm_label="",  # the form has its own button
+)
 ```
 
-`app.add(Login, SignIn)` goes into `main()`, after `build()`. The page has
-`SignIn()` and a button that opens it. Give that button an id, because the focus
-goes back to it:
+`app.add(Login, login_dialog)` goes into `main()`, after `build()`. The page shows
+`login_dialog`: the button that opens the dialog, and the dialog itself.
 
-```python
-button("Sign in", type="button", id="open-sign-in", **control("sign_in.ask"))
-```
+Sheet, Popover and Card have the same `body`. For HoverCard, write a class with a method
+`content()` that returns the component.
 
-- **It is painted with the panel**, for each visitor with their own state. So
-  make the component inside `content()`, never once at the start of the app.
+- **It is painted with the panel**, for each visitor with their own state.
 - **Use a component in one panel only.** For a second panel give it a class and an
   id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
   open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns
-  about it, but it reads only what `content()` names itself, not what depends on the visitor.
+  about it when the source shows it, and stays silent in doubt.
 - **The panel keeps only its closing button.** What else can be done belongs to
   the content: no "Delete", no "Done".
 - **A refused form** leaves the panel open and shows its messages.
 - **To close it after success:** `sign_in()` does it by itself, since the visitor
-  starts anew. For a form of your own, write the action in the panel's class and
+  starts anew. For a form of your own, write the action in a class made from the panel and
   end it with `self.open = False` and `return update_with(self)`.
 
 ---

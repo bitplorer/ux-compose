@@ -73,8 +73,9 @@ control-minted cap under Cap Host require). Stamp the button with
 L1 without HTTP: return a ux-dom tag tree. A `str` still serializes as
 `text/html` (not JSON, not streamed) but is not a Document-absent product path.
 A `str` / `bytes` body is untrusted: ux-dom `sanitize_html` drops scripts,
-handlers and unsafe URLs. Return `markupsafe.Markup(html)` only for HTML you
-trust. The same holds for morph HTML: `update_with(html=str)`,
+handlers, unsafe URLs and `data-channel-*`, so a button made with `control()`
+belongs in a tree. Return `markupsafe.Markup(html)` only for HTML you trust.
+The same holds for morph HTML: `update_with(html=str)`,
 `ux_behavior.update(target, str)` and a motion `enter(html=str)` are
 sanitized on the wire (which also drops `hx-*` / `x-*`); a tree `render()`
 and `Markup` go as written.
@@ -150,7 +151,8 @@ After a refusal the page is painted again with status 422: the message is in the
 form, the error at its field, and the typed text is kept (never a password, a
 one-time code, card data or a file).
 
-To refuse values, raise `ValidationError` before you change state:
+Rules for the fields can stand in the type of the parameter, see [FORMS.md](FORMS.md).
+For what only your app knows, raise `ValidationError` before you change state:
 
 ```python
 from ux_compose import ValidationError
@@ -178,6 +180,9 @@ or reload. A form has one action button; put a second action in its own `act(...
 - `@action(once=True)` is for what must happen one time, such as placing an order: a
   second click gets the first answer. Several workers need `REDIS_URL` for that; without
   it a production app warns at boot.
+- An `async def` action lets other clicks of the same visitor run at each `await`. A limit
+  checked before the `await` can be passed by then: check it after, right before you write.
+  With several workers only the store can decide, such as a unique key in your database.
 - A page with Caps goes out with `Cache-Control: private, no-store`. Any other page has
   `private, no-cache` if you set none ([all cases](../reference/host.md#visitor-identity)).
 - A page that takes more than 10 seconds, such as a live stream, is not painted again: the

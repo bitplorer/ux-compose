@@ -3,8 +3,8 @@
 Sign-in and a dialog of ux-components (opened with ux-motion), a refused form, a list and a
 chart of ux-bridges. Then a save restarts the workers, and the visitor keeps everything.
 
-It needs ux-components and ux-bridges, which are no dependency of ux-compose. The daily job
-``newest-mains`` installs them. By hand, next to an installed ux-compose with its pins:
+It needs ux-components and ux-bridges, which are no dependency of ux-compose. CI installs them,
+and so does the daily job ``newest-mains``. By hand, next to an installed ux-compose with its pins:
 
     pip install --no-deps "ux-components @ git+https://github.com/bitplorer/ux-components.git" \
         "ux-bridges @ git+https://github.com/bitplorer/ux-bridges.git"
@@ -13,7 +13,9 @@ Chart.js and SortableJS come from jsDelivr, as in an app.
 """
 from __future__ import annotations
 
+import importlib
 import json
+import os
 from textwrap import dedent
 
 import httpx
@@ -22,8 +24,11 @@ import pytest
 from tests.chrome import Chrome, wait_for
 from tests.integration.test_serve_dev_smoke import HANG, _start, _stop, _wait
 
-pytest.importorskip("ux_components")
-pytest.importorskip("ux_bridges")
+for library in ("ux_components", "ux_bridges"):
+    if "CI" in os.environ:  # a skip there would hide that the test never runs
+        importlib.import_module(library)
+    else:
+        pytest.importorskip(library)
 
 PAGE = dedent('''\
     from ux_bridges import chart, sortable
@@ -41,11 +46,14 @@ PAGE = dedent('''\
     class Login(LoginCard):
         id = "login"
 
-        def authenticate(self, *, email, password, name, signup):
-            return self.Accept("ann") if password == "correct horse 1" else self.Reject("That did not work.")
+        def __init__(self):
+            super().__init__(on_login=self.check, signed_in=self.greet)
 
-        def greeting(self, user_id):
-            return f"Hello {user_id}"
+        def check(self, email, password):
+            return "ann" if password == "correct horse 1" else None
+
+        def greet(self):
+            return f"Hello {current_user()}"
 
 
     class Ask(Dialog):
@@ -208,10 +216,10 @@ def test_a_visitor_uses_every_library_and_keeps_the_state_over_a_restart(site, c
     _shows(chrome, "User: None")
 
     # Sign-in: refused, then let in. The page is a new one then.
-    _fill(chrome, login_email="ann@example.test", login_password="wrong horse 1")
+    _fill(chrome, login_field_email="ann@example.test", login_field_password="wrong horse 1")
     _click(chrome, "#login-form [type=submit]")
     _shows(chrome, "That did not work.")
-    _fill(chrome, login_password="correct horse 1")
+    _fill(chrome, login_field_password="correct horse 1")
     _click(chrome, "#login-form [type=submit]")
     _shows(chrome, "User: ann", "Hello ann")
     # Without the script a form still posts, but as a page load, and a plain button does nothing.

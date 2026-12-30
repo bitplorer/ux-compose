@@ -12,14 +12,15 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from annotationlib import Format
+from collections.abc import Iterator
 from contextvars import ContextVar
-from inspect import Parameter, signature
+from inspect import Parameter, iscoroutinefunction
 from types import MethodType
 from typing import Any, Mapping, Optional
 
 from ux_behavior import ValidationError
-from ux_behavior.validate import bind_action_args
+from ux_behavior.fields import Field
+from ux_behavior.validate import action_signature, bind_action_args
 
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
@@ -226,6 +227,16 @@ def _visitor() -> dict:
 
 
 _HTML_OPS = frozenset({"morph", "swap"})
+_PLAIN_ID = re.compile(r"-?[^\W\d][\w-]*")
+
+
+def id_target(id: str) -> str:
+    """The selector of the element with this id: ``#id``, where CSS reads all of it as the id."""
+    if _PLAIN_ID.fullmatch(id):
+        return f"#{id}"
+    from ux_channel.protocol.targets import having  # Isolation: only wire/
+
+    return having("id", id)
 
 
 def _wire_html(html: Any, sink: str) -> str:
@@ -281,7 +292,7 @@ def ops_to_wire(ops: Any) -> list[dict]:
             html = payload.get("patch") if payload.get("patch") is not None else payload.get("html", "")
             target = str(payload.get("target") or "")
             if target and not target.startswith(("#", "[")):
-                target = f"#{target}"
+                target = id_target(target)
             out.append({"op": "morph", "target": target, "html": _wire_html(html, "morph html")})
         elif name in ("append", "notify", "toast") or ns in ("log", "notify"):
             out.append(
@@ -291,6 +302,10 @@ def ops_to_wire(ops: Any) -> list[dict]:
                     "level": str(payload.get("level", "info")),
                 }
             )
+        elif fq == "ui.focus":
+            target = str(payload.get("target") or "")
+            target = target if target.startswith(("#", "[")) else id_target(target)
+            out.append({"op": "focus", "target": target, "select": bool(payload.get("select"))})
         elif fq == "nav.push":
             href = str(payload.get("href") or "")
             out.append({"op": "navigate", "href": href} if href else {"op": "reload"})
@@ -388,15 +403,16 @@ def _note_intent(intent: Any, _args: Any) -> None:
 
 
 def _bridge_handler(behavior: Any, name: str) -> Any:
-    """The Channel handler for one action. Channel reads the action's own signature: it converts the
-    arguments and fills ``principal`` and ``ctx`` when the action asks for them. A ``ValidationError``
-    is a failed Result; its ops paint the component with the errors and the typed text in its form."""
+    """The Channel handler for one action. Channel reads the action's own signature, with the fields of
+    a form in place of the form: it converts the arguments and fills ``principal`` and ``ctx`` when the
+    action asks for them. A ``ValidationError`` is a failed Result; its ops paint the component with the
+    errors and the typed text in its form."""
     from ux_channel import ActionError  # Isolation: only wire/
 
     component_id, method = name.rsplit(".", 1)
     component = behavior.get(component_id)
     action = MethodType(getattr(component, method).__func__, component)
-    sig = signature(action, annotation_format=Format.FORWARDREF)
+    sig = action_signature(action)
     # Not `*args` or `**args`: those are no parameter called `args`.
     named = {p.name for p in sig.parameters.values() if p.kind not in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)}
 
@@ -404,24 +420,33 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         # Channel adds the principal unasked; ux-behavior would unpack "args" over the checked arguments.
         return {k: v for k, v in kw.items() if k in named or k not in ("principal", "args")}
 
+    def _refused(intent: Any, exc: ValidationError) -> ActionError:
+        fields = {field: [text] for field, text in exc.fields.items()}
+        with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
+            ops = ops_to_wire(update_with(component))
+        return ActionError("validation", exc.message, ops_list=ops, fields=fields)
+
     def _check(bound: dict[str, Any]) -> None:
         # Channel asks before it spends a once-Cap: a call that cannot run spends none.
         try:
             bind_action_args(action, _posted(bound))
         except ValidationError as exc:
-            fields = {field: [text] for field, text in exc.fields.items()}
-            raise ActionError("validation", exc.message, fields=fields) from exc
+            raise _refused(_INTENT.get(), exc) from exc
 
-    def _handler(**kw: Any) -> list[dict]:
-        kw = _posted(kw)
-        intent = _INTENT.get()  # now: the action may send another one
-        try:
-            return ops_to_wire(behavior.dispatch_verified(name, kw))
-        except ValidationError as exc:
-            fields = {field: [text] for field, text in exc.fields.items()}
-            with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
-                ops = ops_to_wire(update_with(component))
-            raise ActionError("validation", exc.message, ops_list=ops, fields=fields) from exc
+    if iscoroutinefunction(action):
+        async def _handler(**kw: Any) -> list[dict]:
+            intent = _INTENT.get()  # now: the action may send another one
+            try:
+                return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
+            except ValidationError as exc:
+                raise _refused(intent, exc) from exc
+    else:
+        def _handler(**kw: Any) -> list[dict]:
+            intent = _INTENT.get()  # now: the action may send another one
+            try:
+                return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
+            except ValidationError as exc:
+                raise _refused(intent, exc) from exc
 
     params = list(sig.parameters.values())
     if not any(param.kind is Parameter.VAR_KEYWORD for param in params):
@@ -430,14 +455,37 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
     _handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
     _handler._precheck = (_handler, _check)  # type: ignore[attr-defined]
     _handler.__wrapped__ = action  # type: ignore[attr-defined]  # its module resolves the annotations
+    _handler._ux_owner = _Owner(behavior, component)  # type: ignore[attr-defined]
     return _handler
+
+
+class _Owner:
+    """``(component, per_visitor)`` for Channel, which runs the actions of one component one after the other.
+
+    ``per_visitor``: each visitor has a line of their own, if every field is kept for each visitor. One line for
+    all where a field is ``shared=True`` or in a store of the app: ux-compose cannot know how that one keeps it.
+    Asked at each click, because ``state.use`` can come after the actions are registered.
+    """
+
+    def __init__(self, behavior: Any, component: Any) -> None:
+        self.behavior, self.component = behavior, component
+
+    def __iter__(self) -> Iterator[Any]:
+        kept = self.behavior.state.report
+        names = {name: value for cls in reversed(type(self.component).__mro__) for name, value in vars(cls).items()}
+        yield self.component
+        yield not any(
+            fld.shared or fld.plane != "ref" and (fld.custom_backend is not None or kept[fld.plane] != "channel")
+            for fld in names.values()
+            if isinstance(fld, Field)
+        )
 
 
 def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     """Register product @action names on Channel so Caps mint against author names.
 
     Channel verifies the Cap at the edge. The handler then calls
-    ``dispatch_verified(name, payload)``. Trust is that one call. A task
+    ``dispatch_verified(name, payload)``, or its async twin for an ``async def``. Trust is that one call. A task
     started while the action runs does not inherit it. A bool does not
     grant trust. Attaching Channel does not skip the check by itself
     (ux-behavior >=0.4.0). ``@action(once=True)`` becomes Channel's policy: every

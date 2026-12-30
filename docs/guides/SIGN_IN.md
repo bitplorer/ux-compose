@@ -17,12 +17,14 @@ Below is a whole login with a SQLite table and the Login card of ux-components.
 
 ## 1. The users
 
-`users.py`, next to `app.py`. It keeps `users.db` there, which must not get into git:
-the `.gitignore` of `create-app` has `*.db` and `*.db-*`, an older one needs them.
+`users.py`, next to `app.py`. On your machine it keeps `users.db` there. On a server it uses the
+folder in `DATA_DIR`, which `uxcompose deploy` sets for Docker, Fly and vps. The file must not get
+into git: the `.gitignore` of `create-app` has `*.db` and `*.db-*`, an older one needs them.
 
 ```python
 import hashlib
 import hmac
+import os
 import secrets
 import sqlite3
 import time
@@ -31,7 +33,7 @@ from threading import Semaphore
 
 from ux_compose.visitor import current_address
 
-DB = "users.db"
+DB = os.path.join(os.environ.get("DATA_DIR", ""), "users.db")
 hashing = Semaphore(4)  # each hash needs 64 MB
 
 
@@ -108,16 +110,17 @@ from components.login import Login as LoginCard
 
 class Login(LoginCard):
     id = "login"
-    after = "/desk"
 
-    def authenticate(self, *, email, password, name, signup):
-        user_id = users.add(email, password) if signup else users.check(email, password)
-        if user_id is None:
-            return self.Reject("That did not work. Check the address and the password.")
-        return self.Accept(user_id)
+    def __init__(self):
+        super().__init__(after="/desk", on_login=users.check, on_signup=self.join)
+
+    def join(self, name, email, password):
+        return users.add(email, password)
 ```
 
-Until you write `authenticate`, the card refuses everyone. When somebody is
+`on_login` and `on_signup` return the user's id, or `None` to refuse. To say why, raise a
+`ValidationError`. The card has checked the fields before that, with a [form](FORMS.md). Without
+`on_login` it refuses everyone, and without `on_signup` nobody can sign up. When somebody is
 signed in it shows a "Sign out" button.
 
 Signing up with an email that has an account is refused, so a visitor can find out
@@ -176,8 +179,8 @@ return sign_in(user.id)              # this browser stays signed in
 ```
 
 Without the last line, `return sign_out_everywhere(user.id)` signs this browser out too.
-Save first, and commit: a login that is under way with the old password is refused with "Please sign in
-again", and one that begins after the call must meet the new password. That holds for a login that checks the password and calls `sign_in`
+Save first, and commit: a login that is under way with the old password is refused with "Please wait a
+few seconds, then sign in again", and one that begins after the call must meet the new password. That holds for a login that checks the password and calls `sign_in`
 in one action. If yours asks for a code in a second step, forget the unfinished
 logins of that user when you save the new password. An admin can call it
 for somebody else and stays signed in. A stolen password needs a new password as
@@ -210,8 +213,12 @@ well, or the thief signs in again.
   in a moment" (503) and stays signed in.
 - **With more than one worker** set `REDIS_URL`. Without it each worker keeps its
   own sign-ins, and the start says "kept in this process only: … state".
-  Keep the clocks of your servers in time: if one is a second ahead, a login that it
-  began up to a second before a `sign_out_everywhere` elsewhere still gets in.
+  Keep the clocks of your servers within 5 seconds of each other. So that a login that
+  began before a `sign_out_everywhere` on another worker never gets in, one that begins in
+  the 5 seconds after it is refused as well, with "Please wait a few seconds, then sign in again".
+  What the two clocks differ adds to these 5 seconds, or takes from them.
+  The worker that ran it knows the order and refuses only what began before. The
+  `sign_in` after it in the same action works at once.
 
 `sign_in` and the two `sign_out` functions need the request of an action that a page runs. In a
 script, a test without a request or a WebSocket they raise.

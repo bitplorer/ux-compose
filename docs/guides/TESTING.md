@@ -141,6 +141,10 @@ On a pull request, a second job runs the tests of
 that `ci.yml` names. It does not block. When tests fail, one comment on the pull request
 lists them. Raise the commit in `ci.yml` after ux-components has raised its own pin.
 
+`test_one_page_with_every_library.py` needs ux-components and
+[ux-bridges](https://github.com/bitplorer/ux-bridges). CI installs both at the end, at the
+commits that `ci.yml` names, and there the test fails without them. On your machine it is skipped.
+
 ## CI suggestion
 
 ```yaml

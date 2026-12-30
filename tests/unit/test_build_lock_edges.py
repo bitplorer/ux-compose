@@ -13,11 +13,12 @@ import textwrap
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from tests.asgi_http import asgi_get
-from tests.import_hold import time_import_waits
+from tests.import_hold import note_wait_limits
 
 pytestmark = pytest.mark.import_isolation
 
@@ -91,7 +92,7 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
         monkeypatch.setenv(_ENV, env)
     gate_name = f"gate_{name}"
     folder, gate = _hold_foreign(tmp_path, monkeypatch, name, gate_name)
-    waits = time_import_waits(monkeypatch)
+    limits = note_wait_limits(monkeypatch)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -119,7 +120,7 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
         assert isinstance(err, BuildLockTimeout), out.get("text")
         assert err.timeout == 0.25
         assert "after 0.25s" in str(err)
-        assert 0 < sum(waits) < 5, waits
+        assert all(limit is not None and limit < 1 for limit in limits), limits
         assert "text" not in out
     finally:
         gate.RELEASE.set()
@@ -145,6 +146,26 @@ def test_unset_env_times_out_at_the_default(tmp_path, monkeypatch):
     Treating a missing variable as no limit leaves this thread in the wait.
     """
     _expect_default_budget(tmp_path, monkeypatch, "unsetapp", None)
+
+
+@pytest.mark.parametrize("limit", [0.0, 0.25, 3.0])
+def test_a_wait_ends_at_its_limit(monkeypatch, limit: float):
+    """The import never ends. The clock is a fake, so a busy machine changes nothing."""
+    import ux_compose.routing.core as routing_core
+
+    now = [100.0]
+
+    def pass_time(seconds: float) -> float:
+        now[0] += seconds
+        assert now[0] < 100 + limit + 0.05, "the wait runs over its limit"
+        return now[0]
+
+    clock = SimpleNamespace(monotonic=lambda: pass_time(0.001), sleep=pass_time)
+    monkeypatch.setattr(routing_core, "time", clock)
+    monkeypatch.setattr(routing_core, "_other_thread_importing", lambda name: True)
+    lock = routing_core.package_build_lock("neverending")
+    assert routing_core._wait_for_import_or_name_lock(["neverending"], lock, limit) is False
+    assert now[0] >= 100 + limit
 
 
 def test_env_none_waits_past_a_tiny_default(tmp_path, monkeypatch):

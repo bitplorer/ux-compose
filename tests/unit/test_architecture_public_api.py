@@ -13,6 +13,7 @@ REQUIRED = {
     "bind",
     "control",
     "notify",
+    "focus",
     "update_with",
     "morph_play",
     "build",
@@ -75,3 +76,12 @@ def test_host_surface_motion_names_still_exported():
 def test_nomen_cut_drops_maybe_and_tick_names():
     leftover = {"tick", "maybe_plan", "maybe_fade", "maybe_slide"} & set(ux.__all__)
     assert not leftover, leftover
+
+
+def test_every_tag_comes_from_ux_compose_itself():
+    from ux_compose import dom
+
+    missing = set(dom.__all__) - {"require_dom"} - set(ux.__all__)
+    assert not missing
+    for name in ("ol", "blockquote", "figure", "figcaption", "kbd"):
+        assert "".join(dom.html_text(getattr(ux, name)("x"), sink="test").split()) == f"<{name}>x</{name}>"

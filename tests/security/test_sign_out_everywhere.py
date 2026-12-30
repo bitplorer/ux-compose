@@ -144,7 +144,7 @@ def test_a_login_under_way_with_the_old_password_is_refused(site, monkeypatch, l
     owner, thief = _in(asgi), _browser(asgi)
     monkeypatch.setattr(Desk, "meanwhile", staticmethod(lambda: _act(owner, "password")))
     refused = _act(thief, login)
-    assert refused.status_code == 422 and "Please sign in again." in refused.text
+    assert refused.status_code == 422 and "Please wait a few seconds, then sign in again." in refused.text
     assert _user(thief) == "None"
     assert _user(owner) == (ANN if login == "slow" else "None")  # one_device ended it before it was refused
     monkeypatch.undo()
@@ -297,9 +297,69 @@ def test_a_clock_that_is_behind_does_not_move_the_mark_back(clock):
     first = records.end_all(ANN, clock.now)
     clock.now -= 5
     records.end_all(ANN, clock.now)
-    assert records.store.get("sign-ins/" + records.who(ANN))["out"] == first
+    assert records.store.get("sign-ins/" + records.who(ANN))["out"] >= first
     with pytest.raises(ValidationError):
         records.open(ANN, 1000, clock.now)
+
+
+# --- two servers whose clocks differ ----------------------------------------------------
+
+
+@pytest.fixture
+def servers(clock):
+    """Two on one store. The tests move the clock when they go from one to the other."""
+    store = _Store(clock)
+    return [SignIns(b"k" * 32, store, lambda subject: None, 0) for _ in range(2)]
+
+
+@pytest.mark.parametrize("ahead", [-3, 0, 0.5, 3])
+def test_a_login_from_before_a_sign_out_everywhere_is_refused_on_another_clock(clock, servers, ahead):
+    here, there = servers
+    began = clock.now + ahead
+    clock.now += 0.1
+    here.end_all(ANN, clock.now)
+    clock.now += ahead
+    with pytest.raises(ValidationError, match="wait a few seconds"):
+        there.open(ANN, 1000, began)
+    assert there.end_all(ANN, began) is None  # it cannot clear itself either
+    with pytest.raises(ValidationError):
+        there.open(ANN, 1000, began)
+    clock.now += 10
+    assert here.user(here.open(ANN, 1000, clock.now)[0]) == ANN  # one that begins later has the new password
+
+
+@pytest.mark.parametrize("ahead", [-3, 0, 0.5, 3])
+def test_the_request_that_signs_out_everywhere_can_sign_in(clock, servers, ahead):
+    here, there = servers
+    there.end_all(ANN, clock.now)  # long ago
+    clock.now += 60 + ahead
+    began = clock.now
+    clock.now += 0.1
+    cleared = here.end_all(ANN, began)
+    cleared = here.end_all(ANN, began, cleared)  # twice is as good as once
+    assert here.user(here.open(ANN, 1000, began, cleared)[0]) == ANN
+
+
+@pytest.mark.parametrize("ahead", [-3, 0, 3])
+def test_but_not_after_somebody_else_did_it_too(clock, servers, ahead):
+    here, there = servers
+    began = clock.now
+    cleared = here.end_all(ANN, began)
+    clock.now += ahead
+    there.end_all(ANN, clock.now)
+    clock.now += 0.1 - ahead
+    with pytest.raises(ValidationError):
+        here.open(ANN, 1000, began, cleared)
+    assert here.end_all(ANN, began, cleared) is None
+    with pytest.raises(ValidationError):
+        here.open(ANN, 1000, began)
+
+
+def test_the_worker_that_did_it_lets_the_user_in_again_at_once(clock, servers):
+    here, _there = servers
+    here.end_all(ANN, clock.now)
+    clock.now += 0.1
+    assert here.user(here.open(ANN, 1000, clock.now)[0]) == ANN
 
 
 # --- several workers ------------------------------------------------------------------

@@ -317,6 +317,19 @@ def test_dotenv_with_deploy_docker_dockerignore_only_warns(app):
     assert _row(scan_product_readiness(app, env=PROD), ".env").startswith("[WARN] .env:")
 
 
+@pytest.mark.parametrize("name", [".env.production", "users.db", "shop.sqlite3", "certs/site.key", ".uxcompose-serve-dev.json",
+                                  ".envrc", "certs/push.p8", "credentials.json", "users.db3", "stats.duckdb.wal", "users.bak"])
+def test_every_private_file_is_checked(app, name):
+    (app / name).parent.mkdir(exist_ok=True)
+    (app / name).write_text("x\n", encoding="utf-8")
+    assert _row(scan_product_readiness(app, env=PROD), name).startswith(f"[WARN] {name}: present")
+    (app / "Dockerfile").write_text("FROM python:3.14\nCOPY . .\n", encoding="utf-8")
+    (app / ".dockerignore").write_text(".env\n", encoding="utf-8")
+    assert _row(scan_product_readiness(app, env=PROD), name).startswith(f"[FAIL] {name}: present and not in")
+    prepare_deploy("fly", cwd=app, force=True)
+    assert _row(scan_product_readiness(app, env=PROD), name).startswith(f"[WARN] {name}: present")
+
+
 # deploy:<provider>
 
 

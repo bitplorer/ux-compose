@@ -154,7 +154,7 @@ Level 1 page units stay correct at L2/L3. Zero rewrite. Not an optional-package 
 - HMR / tunnel are delivery under `uxcompose serve dev`, not Document APIs
 - Frozen serve verbs: `dev` / `prod` / `restart-channel`. argv
   `development` / `production` / `restart_channel` fail closed
-- Cap door is `Channel.boot` (pin ux-channel @ `8eb3a23`; Cut C floor `985e58a`)
+- Cap door is `Channel.boot` (pin ux-channel @ `eedc456`; Cut C floor `985e58a`)
 - Authors do not import `ux_channel` outside compose `wire/`
 - Do not reimplement specialists in this repo
 
@@ -182,7 +182,7 @@ Public names are `ux_compose.__all__` (re-exported specialists + compose’s own
 | Export | Role |
 |--------|------|
 | `App` | Composition root: `boot`, `add`, `mount`, `use_channel`, `use_motion`, `dispatch` |
-| `Component`, `MorphState`, `RefState`, `action`, `bind`, `control`, `notify`, `update_with` | Behavior surface (via ux-behavior) |
+| `Component`, `MorphState`, `RefState`, `action`, `bind`, `control`, `notify`, `focus`, `update_with` | Behavior surface (via ux-behavior) |
 | `div`, `h1`, `button`, … | Tag constructors (via ux-dom) |
 | `scene`, `fade`, `rise`, `morph_play` | Motion surface (via ux-motion) |
 | `Surface`, `mount_surfaces`, `scan_surfaces` | Surface bundles |

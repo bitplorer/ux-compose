@@ -95,6 +95,14 @@ The secret of the session and the state store stay the same, so a used
 once-Cap, a revoked ticket and an ended sign-in stay so. An app that gives the
 Channel a store in memory of its own loses what is in it.
 
+An error in the app does not end `serve dev`, also not at the first start:
+origin says why and starts the worker when a save repairs it. A Channel
+worker that dies is started again. `serve dev` ends when the first start ran no
+file of the app (a wrong folder), or when the ui's reloader dies.
+
+While there is no Channel worker and none starts, origin answers `/ux-channel*`
+with a 503 itself. It asks no port, which on Windows another program could have.
+
 A sibling Tailwind `--watch` writes `output.css`. That is a compiler
 next to the three servers, not a fourth server.
 
@@ -171,7 +179,7 @@ If `httpx`, `starlette`, or `websockets` are missing, `serve dev`
 prints `pip install -e ".[serve]"` (from the clone; not on PyPI) and exits 1.
 
 It does **not** fall back to one uvicorn with reload.
-If a worker dies after bind, origin stops.
+If the ui's reloader dies after bind, origin stops; a Channel worker is started again.
 Tailwind missing: CSS watch is skipped, the three processes still run.
 SIGINT, SIGTERM or SIGHUP to origin stops every child's process group
 (SIGTERM, 3 s, then SIGKILL). Requests that are open get 3 s before that.
@@ -196,14 +204,14 @@ ui reloader sees *.py -- ui worker dies
 HMR WebSocket /__uxcompose/hmr drops
     |
     v
-client reconnects, waits until GET location.href is 200
+client reconnects, softReload() gets location.href (cache: no-store) until it is 200
     |                        3 s late → bar "waiting for ui worker"
-    |                        keep polling; never give up
+    |                        keep polling until the socket drops again; so one loop runs
     v
-softReload() fetches the same URL (HTML, cache: no-store)
+the same answer is painted
     then restores focus / selection / scroll (id, else name)
     |
-    +-- parse / type / HTTP fail --------------+
+    +-- parse / type fail ---------------------+
     v                                              |
 morphLive(html)                                    v
     |                                   hardReload() = location.reload()
@@ -282,8 +290,7 @@ cannot apply a coherent patch:
 
 | Trigger | Why |
 |---------|-----|
-| Health GET stays non-200 | banner stays; polling continues |
-| Soft fetch is not `ok` | `hmr-http` |
+| The GET fails or is not 200 | no reload: banner stays, polling continues |
 | Response is not `text/html` | `hmr-type` |
 | Parse yields no `body` | `hmr-parse` |
 | No `[id]` targets, and no Idiomorph or with Channel | `hmr-no-target` |

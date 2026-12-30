@@ -26,10 +26,44 @@ from tests.chrome import Chrome, free_port
 from ux_compose.scaffold import create_app
 
 
+LIMIT_S = 180  # serve dev and each new worker import the whole stack: 35 s on a busy laptop
+
+# A save before the live-reload client is connected changes nothing, so the tests wait for its sockets.
+_NOTE_SOCKETS = """
+    window.openSockets = [];
+    window.WebSocket = class extends WebSocket {
+        constructor(...asked) {
+            super(...asked);
+            this.addEventListener("open", () => openSockets.push(new URL(this.url).pathname));
+        }
+    };"""
+
+
 class _Browser(Chrome):
     """``Chrome`` that counts main-frame navigations while it waits."""
 
     navigations = 0
+
+    def open(self, url: str) -> None:
+        """Open a page of serve dev and wait until live reload is connected."""
+        self.call("Page.enable", session=self.session)
+        self.call("Page.addScriptToEvaluateOnNewDocument", {"source": _NOTE_SOCKETS}, self.session)
+        self.call("Page.navigate", {"url": url}, self.session)
+        connected = "['/__uxcompose/hmr', '/__uxcompose/note'].every((path) => openSockets.includes(path))"
+        self.until(f"location.href === {json.dumps(url)} && document.readyState === 'complete' && {connected}")
+
+    def until(self, expression: str) -> None:
+        """Wait until ``expression`` is true. It may throw: a document that loads has no body yet."""
+        deadline = time.time() + LIMIT_S
+        while True:
+            try:
+                got = self.evaluate(expression)
+            except RuntimeError as error:
+                got = error
+            if got is True:
+                return
+            assert time.time() < deadline, f"after {LIMIT_S} s still {got!r}: {expression}"
+            time.sleep(0.2)
 
     def _note(self, raw: dict) -> None:
         if raw.get("method") == "Page.frameNavigated":
@@ -90,8 +124,8 @@ def serve_dev(tmp_path):
             stdin=subprocess.DEVNULL,
         )
     try:
-        deadline = time.time() + 60
-        while time.time() < deadline:
+        deadline = time.time() + LIMIT_S
+        while time.time() < deadline and proc.poll() is None:
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/hello", timeout=3) as r:
                     if r.status == 200:
@@ -99,8 +133,9 @@ def serve_dev(tmp_path):
             except OSError:
                 time.sleep(0.3)
         else:
-            pytest.fail("serve dev did not answer /hello:\n" + log.read_text())
-        yield root, port, log
+            pytest.fail("serve dev did not answer /hello:\n" + log.read_text(encoding="utf-8", errors="replace"))
+        yield root, port
+        print(log.read_text(encoding="utf-8", errors="replace"))  # pytest shows it when a test fails
     finally:
         proc.send_signal(signal.SIGTERM)
         try:
@@ -125,14 +160,15 @@ def browser():
 
 
 def test_py_save_morphs_open_page_through_origin(serve_dev, browser):
-    root, port, log = serve_dev
-    browser.goto(f"http://127.0.0.1:{port}/hello")
-    deadline = time.time() + 10
-    while not browser.evaluate("window.__UXCOMPOSE_HMR__ === true"):
-        assert time.time() < deadline, "HMR client did not start"
-        time.sleep(0.1)
-    time.sleep(0.5)  # let the HMR socket open
-    browser.evaluate("window.__hmrMark = 'kept'")
+    root, port = serve_dev
+    browser.open(f"http://127.0.0.1:{port}/hello")
+    # A worker that has just started may be gone again: every other answer is a 503.
+    browser.evaluate("""
+        window.__hmrMark = "kept";
+        window.asked = 0;
+        const get = window.fetch;
+        window.fetch = (...a) => a[0] === location.href && ++asked % 2 ? Promise.resolve(new Response("", {status: 503})) : get(...a);
+        0""")
     assert "+1 HMR" not in browser.evaluate("document.body.innerText")
     browser.navigations = 0
 
@@ -142,37 +178,59 @@ def test_py_save_morphs_open_page_through_origin(serve_dev, browser):
         encoding="utf-8",
     )
 
-    deadline = time.time() + 60  # a new ui worker, as slow as the first start
-    text = ""
-    while time.time() < deadline:
-        text = browser.evaluate("document.body.innerText")
-        if "+1 HMR" in text:
-            break
-        time.sleep(0.2)
-    assert "+1 HMR" in text, "page did not change within 60 s:\n" + log.read_text()
+    browser.until("document.body.innerText.includes('+1 HMR')")
     assert browser.navigations == 0
+    assert browser.evaluate("asked") > 1
     assert browser.evaluate("window.__hmrMark") == "kept"
 
 
+def test_a_save_reaches_a_page_below_a_folder_and_one_of_a_mounted_app(serve_dev, browser):
+    root, port = serve_dev
+
+    deep = root / "routes" / "shop" / "deep.py"
+    deep.parent.mkdir()
+    deep.write_text(
+        "from ux_compose import Component, div\n\n\nclass Deep(Component):\n    id = 'deep'\n\n"
+        "    def render(self):\n        return div('deep one', id=self.id)\n",
+        encoding="utf-8",
+    )
+    app = root / "app.py"
+    app.write_text(
+        app.read_text(encoding="utf-8")
+        + "\n\nfrom starlette.applications import Starlette\nfrom starlette.responses import HTMLResponse\n"
+        "from starlette.routing import Route\n\n"
+        "admin = Starlette(routes=[Route('/users/all', lambda _: HTMLResponse('<body>admin one</body>'))])\n"
+        "asgi.mount('/admin', admin)\n",
+        encoding="utf-8",
+    )
+    for path, file, text in (("/shop/deep", deep, "deep"), ("/admin/users/all", app, "admin")):
+        deadline = time.time() + LIMIT_S
+        while True:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=3) as r:
+                    if f"{text} one" in r.read().decode():
+                        break
+            except OSError:
+                pass
+            assert time.time() < deadline, f"{path} does not show {text} one"
+            time.sleep(0.3)
+        browser.open(f"http://127.0.0.1:{port}{path}")
+        browser.until(f"document.body.innerText.includes('{text} one')")
+        file.write_text(file.read_text(encoding="utf-8").replace(f"{text} one", f"{text} two"), encoding="utf-8")
+        browser.until(f"document.body.innerText.includes('{text} two')")
+
+
 def test_a_javascript_widget_lives_on_over_a_save(serve_dev, browser):
-    root, port, log = serve_dev
+    root, port = serve_dev
     hello = root / "routes" / "hello.py"
 
-    def until(expression: str) -> None:
-        deadline = time.time() + 60  # a new ui worker, as slow as the first start
-        while not browser.evaluate(expression):
-            assert time.time() < deadline, f"never: {expression}\n{log.read_text()}"
-            time.sleep(0.2)
-
-    browser.goto(f"http://127.0.0.1:{port}/hello")
-    until("window.__UXCOMPOSE_HMR__ === true")
-    time.sleep(0.5)  # let the HMR socket open
+    browser.open(f"http://127.0.0.1:{port}/hello")
     browser.evaluate((files("ux_channel") / "static" / "ux-bridge.js").read_text(encoding="utf-8"))
     browser.evaluate(
         "uxBridge.register('w', {fills: true, mount: (el) => { el.innerHTML = '<b>built</b>'; return {}; }});"
         "uxBridge.scan(document); 0"
     )
-    until("(window.built = document.querySelector('[data-channel-bridge-id] b')) !== null")
+    browser.until("(window.built = document.querySelector('[data-channel-bridge-id] b')) !== null")
 
     # What a document can hold around the page: the server adds ``extra`` from now on.
     browser.evaluate("""
@@ -190,7 +248,7 @@ def test_a_javascript_widget_lives_on_over_a_save(serve_dev, browser):
     def save(label: str) -> None:
         old = hello.read_text(encoding="utf-8")
         hello.write_text(re.sub(r'button\("\+1[^"]*"', f'button("+1 {label}"', old, count=1), encoding="utf-8")
-        until(f"document.body.innerText.includes('+1 {label}')")
+        browser.until(f"document.body.innerText.includes('+1 {label}')")
 
     save("HMR")
     assert browser.evaluate("document.querySelector('[data-channel-bridge-id] b') === window.built")
@@ -212,24 +270,16 @@ _FORM = """<form>
 
 
 def test_a_save_keeps_what_is_typed_but_not_sent(serve_dev, browser):
-    root, port, log = serve_dev
+    root, port = serve_dev
     hello = root / "routes" / "hello.py"
     first = hello.read_text(encoding="utf-8").replace("import div,", "import raw, div,", 1)
 
     def save(label: str, form: str) -> None:
         hello.write_text(first.replace('button("+1"', f'raw({form!r}), button("+1 {label}"', 1), encoding="utf-8")
 
-    def until(expression: str) -> None:
-        deadline = time.time() + 60  # a new ui worker, as slow as the first start
-        while not browser.evaluate(expression):
-            assert time.time() < deadline, f"never: {expression}\n{log.read_text()}"
-            time.sleep(0.2)
-
-    browser.goto(f"http://127.0.0.1:{port}/hello")
-    until("window.__UXCOMPOSE_HMR__ === true")
-    time.sleep(0.5)  # let the HMR socket open
+    browser.open(f"http://127.0.0.1:{port}/hello")
     save("form", _FORM)
-    until("document.body.innerText.includes('+1 form')")
+    browser.until("document.body.innerText.includes('+1 form')")
     browser.evaluate("""
         const at = (name) => document.querySelector(`[name=${name}]`);
         const change = (el) => ["input", "change"].forEach((e) => el.dispatchEvent(new Event(e, {bubbles: true})));
@@ -242,28 +292,62 @@ def test_a_save_keeps_what_is_typed_but_not_sent(serve_dev, browser):
 
     head, tail = _FORM.rsplit("<option>M", 1)
     save("again", f"{head}<option selected>M{tail}")
-    until("document.body.innerText.includes('+1 again')")
+    browser.until("document.body.innerText.includes('+1 again')")
     assert browser.evaluate(
         "JSON.stringify([...document.querySelectorAll('#hello input, #hello textarea, #hello select')].map((el) =>"
         " /checkbox|radio/.test(el.type) ? el.checked : [...(el.selectedOptions || [el])].map((o) => o.value).join()))"
     ) == json.dumps(["typed item", "typed note", "typed pw", True, False, True, "M", "S,L", "M"], separators=(",", ":"))
 
 
-def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):
-    root, port, log = serve_dev
-    browser.goto(f"http://127.0.0.1:{port}/hello")
-    bar = "(document.getElementById('uxcompose-hmr-fail') || {}).textContent || ''"
+def test_saves_with_an_error_and_then_a_good_one_paint_once(serve_dev, browser):
+    """The worker starts, and its page answers 500 until the code is right again."""
+    root, port = serve_dev
+    hello = root / "routes" / "hello.py"
+    good = hello.read_text(encoding="utf-8").replace("import div,", "import raw, div,", 1)
+    good = good.replace('button("+1"', 'raw("<input name=item>"), button("+1 form"', 1)
 
-    def wait_for(text: str) -> None:
-        deadline = time.time() + 60  # a new ui worker, as slow as the first start
-        while (shown := browser.evaluate(bar)) != text and not (text and text in shown):
-            assert time.time() < deadline, f"bar shows {shown!r}, not {text!r}:\n{log.read_text()}"
-            time.sleep(0.2)
+    browser.open(f"http://127.0.0.1:{port}/hello")
+    hello.write_text(good, encoding="utf-8")
+    browser.until("document.body.innerText.includes('+1 form')")
+    browser.evaluate("""
+        const item = document.querySelector("[name=item]");
+        item.value = "typed";
+        item.dispatchEvent(new Event("input", {bubbles: true}));
+        window.paints = 0;
+        const paint = uxChannel.applyResult;
+        uxChannel.applyResult = (...a) => { paints++; return paint.apply(uxChannel, a); };
+        window.failed = 0;
+        const get = window.fetch;
+        window.fetch = async (...a) => {
+            const answer = await get(...a);
+            if (a[0] === location.href && answer.status === 500) failed++;
+            return answer;
+        };
+        0""")
+    browser.navigations = 0
+
+    for n in range(3):
+        browser.evaluate("openSockets = []; failed = 0; 0")
+        broken = re.sub(r"( +)def render\(.*\n", lambda m: f"{m[0]}{m[1]}    raise ValueError({n})\n", good, count=1)
+        hello.write_text(broken, encoding="utf-8")
+        browser.until("openSockets.includes('/__uxcompose/hmr') && failed > 2")
+
+    hello.write_text(good.replace("+1 form", "+1 right"), encoding="utf-8")
+    browser.until("document.body.innerText.includes('+1 right')")
+    time.sleep(1)  # for one more paint, which must not come
+    assert browser.evaluate("paints") == 1
+    assert browser.navigations == 0
+    assert browser.evaluate("document.querySelector('[name=item]').value") == "typed"
+
+
+def test_code_that_does_not_start_shows_on_the_page(serve_dev, browser):
+    root, port = serve_dev
+    browser.open(f"http://127.0.0.1:{port}/hello")
+    bar = "(document.getElementById('uxcompose-hmr-fail') || {}).textContent || ''"
 
     hello = root / "routes" / "hello.py"
     good = hello.read_text(encoding="utf-8")
-    time.sleep(0.5)  # let the sockets open
     hello.write_text(good + "\nnope\n", encoding="utf-8")
-    wait_for("name 'nope' is not defined")
+    browser.until(f"({bar}).includes(\"name 'nope' is not defined\")")
     hello.write_text(good, encoding="utf-8")
-    wait_for("")
+    browser.until(f"({bar}) === ''")

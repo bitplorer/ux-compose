@@ -98,6 +98,19 @@ Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
   never writes a value: render `generateValue: true`; fly `fly secrets set`;
   docker `docker run -e UX_CHANNEL_SECRET`; railway `railway variables
   --set`; vps `EnvironmentFile=/etc/<name>.env`; checklist step 3.
+- `uxcompose deploy` writes an ignore file for every target, so keys and
+  databases stay here: `.dockerignore` (docker, fly, and the rsync step of
+  vps), `.railwayignore`, and for render `.gitignore`. A file that is there
+  already is kept, and deploy prints which of these lines it lacks;
+  `--force` replaces it, except a `.gitignore`.
+- The image runs as the user `app`, who cannot write in `/app`. An app
+  keeps its own files in the folder `DATA_DIR`: `/data` in the image,
+  `/var/lib/uxcompose/<name>` on a vps. Without a volume on `/data` they go with the
+  container; on Fly that takes a `[mounts]` part in `fly.toml`. If the app
+  cannot write there, the volume belongs to root:
+  `fly ssh console -C "chown app /data"`.
+- The vps unit listens on `127.0.0.1`: nginx or Caddy on that server takes
+  the visitors.
 - `uxcompose deploy` says which proxies uvicorn believes about a visitor's
   address, see [host reference](../reference/host.md#visitor-address-behind-a-proxy).
 - The app name in those files is the folder name in lowercase, every other
@@ -150,10 +163,10 @@ uxcompose doctor --prod --port 8080    # also warn if 0.0.0.0:8080 cannot be bou
 | `requirements` | FAIL: `requirements.txt` missing, or `ux_compose.scaffold.scan_requirements` finds a problem. It reads the file the way pip does: `\` continuations are joined, comments are stripped, option lines (`--index-url`, `-f`, `--hash=…`, …) are skipped, `-e` lines count as requirements, and local `-r` includes are followed relative to the including file (an include cycle — a file in its own include stack — fails, as in pip; a file reached twice through two includes, a diamond, is read once). A `-c` constraints file is not read, but a missing one FAILs, as in pip. It FAILs on a line that is not a requirement, a distribution listed twice, neither a ux-compose nor a ux-components line, both of them (ux-components brings its own ux-compose), or a specialist (ux-dom, ux-channel, ux-behavior, ux-motion) pinned beside ux-compose. Lines pip installs as one distribution are one line: markers that no interpreter satisfies together (`foo; python_version<'3.13'` and `foo; python_version>='3.13'`, or `sys_platform=='win32'` and `sys_platform=='linux'`), or the same pin and marker with different extras (`uvicorn` and `uvicorn[standard]`). Markers that can both hold (`foo; python_version>='3.13'` and `foo; sys_platform=='linux'`) are two lines. Overlap is evaluated with `packaging.markers` on CPython and PyPy 3.8–3.16 × linux/darwin/win32 × their common machines; a marker true on none of those (an exotic machine) overlaps nothing. Every requirement, in every form, is named by what it installs, and a specialist (ux-dom, ux-channel, ux-behavior, ux-motion; any case, `-`/`_`/`.`) FAILs as a pin whatever its form, marker or extras: the declared name (`name`, `name @ url`, `#egg=name`); else a wheel filename (URL, `file://` or local path; query and `#sha256` ignored); else a `github.com/bitplorer/<repo>` URL of these, ux-compose or ux-components (git+https, git+ssh, `/archive/`, `/tarball/`, `/zipball/`, codeload); else an sdist filename (`name-1.0.tar.gz`/`.zip`, not a GitHub archive ref); else a local checkout's `pyproject.toml` `[project].name`, or its folder name when that is a specialist (`-e ./vendor/ux-dom`). Another owner's repo (a fork) and `bitplorer/<other>` do not FAIL. Markers split as pip splits them, so `name @ url;marker` (no space) is `name`. WARN: a remote `-r`/`-c https://…` file, which doctor does not fetch, and any URL that names no distribution (a fork's VCS URL without `#egg=`, an archive whose filename is not `name-version`; pip learns the name only by building it), naming its text: write `name @ url` to have it checked. Any other local path (`-e .`) is the app's own code and is not reported |
 | `secret` | FAIL: `secret_readiness()` returns a "Channel secret refused" line (ux-behavior's `attach_secret_problem`: missing outside dev, under 32 characters, easy to guess, the published dev secret, or `REDIS_URL` without one). The row adds "— set UX_CHANNEL_SECRET on the host"; it never suggests `DEBUG=1`, which the `DEBUG` row FAILs |
 | `DEBUG` | FAIL: `UX_CHANNEL_ENV` is `development`, or it is unset and `DEBUG` is dev (`debug_requests_dev`: `1` / `true` / `yes` / `on`) |
-| `.env` | WARN: present ("do not ship; set secrets on the host"). FAIL: present, a `Dockerfile` exists, and `.dockerignore` does not exclude `.env` the way Docker reads it (`*`, `?`, `[…]`, `**`, `!` re-include, last match wins, leading `/` dropped, `#` comments). A pattern with `\` before a letter or digit FAILs as "cannot be checked" |
+| `.env`, or the path of the file | One row for each file that stays on this machine: a key-shaped name (the list under `build --package`), `*.db`, `*.db-*`, `*.db3*`, `*.sqlite*`, `*.duckdb*`, `*.bak` and `.uxcompose-serve-dev.*`. `uxcompose deploy` writes the same list into the ignore file. WARN: present ("do not ship"). FAIL: present, a `Dockerfile` exists, and `.dockerignore` does not exclude it the way Docker reads it (`*`, `?`, `[…]`, `**`, `!` re-include, last match wins, leading `/` dropped, `#` comments). A pattern with `\` before a letter or digit FAILs as "cannot be checked" |
 | `deploy:render` | FAIL: `render.yaml` exists and does not declare `UX_CHANNEL_SECRET` |
 | `deploy:vps` | FAIL: a `deploy/*.service` unit has neither `EnvironmentFile=` nor `Environment=UX_CHANNEL_SECRET=` |
-| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the deploy targets) cannot bind N with `SO_REUSEADDR`, as uvicorn binds (Windows: `SO_EXCLUSIVEADDRUSE`). The default also probes `127.0.0.1`, since macOS binds `0.0.0.0` beside a listener there. Only "address in use" is reported as in use; any other refusal of `--host` is "cannot bind" with its reason; "cannot resolve host H" when `--host` does not resolve |
+| `port:N` | WARN: only with `--port N`, when `--host` (default `0.0.0.0`, as `serve prod` and the images) cannot bind N with `SO_REUSEADDR`, as uvicorn binds (Windows: `SO_EXCLUSIVEADDRUSE`). The default also probes `127.0.0.1`, since macOS binds `0.0.0.0` beside a listener there. Only "address in use" is reported as in use; any other refusal of `--host` is "cannot bind" with its reason; "cannot resolve host H" when `--host` does not resolve |
 
 `--port` without `--prod` and `--host` without `--port` exit 2. `doctor` without `--prod` prints the
 same report and exit code as before.
@@ -229,7 +242,8 @@ dist/<name>/run.sh
   - a key-shaped file inside an allowed directory: by name (`.env`,
     `.env.*`, `*.env`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`,
     `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`,
-    `*.gpg`, `.netrc`, `.npmrc`, `.pypirc`, `.htpasswd`) or by content
+    `*.gpg`, `*.p8`, `.envrc`, `.netrc`, `.npmrc`, `.pypirc`, `.htpasswd`,
+    `credentials.json`) or by content
     (`PRIVATE KEY-----`, a JSON `"private_key":` in the first 64 KiB), and
     a copied file holding a private key;
   - a copied file with more than one hardlink (`st_nlink > 1`): the same

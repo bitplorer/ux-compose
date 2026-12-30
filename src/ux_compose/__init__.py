@@ -10,8 +10,8 @@ from __future__ import annotations
 
 __version__ = "0.2.0"
 
-from ux_compose.component import Component, MorphState, RefState, ValidationError, action
-from ux_compose.helpers import bind, control, notify, update_with, morph_play
+from ux_compose.component import Component, Content, MorphState, RefState, ValidationError, action
+from ux_compose.helpers import bind, control, focus, notify, update_with, morph_play
 from ux_compose.app import App
 from ux_compose.surfaces import (
     Surface,
@@ -46,6 +46,7 @@ from ux_compose.dom import (  # noqa: E402
     a,
     article,
     aside,
+    blockquote,
     body,
     button,
     circle,
@@ -62,12 +63,14 @@ from ux_compose.dom import (  # noqa: E402
     header,
     html,
     input_,
+    kbd,
     label,
     li,
     link,
     main,
     meta,
     nav,
+    ol,
     option,
     p,
     path,
@@ -90,6 +93,8 @@ from ux_compose.dom import (  # noqa: E402
     ul,
     dialog,
     fieldset,
+    figcaption,
+    figure,
     legend,
     hr,
     img,
@@ -110,6 +115,7 @@ __all__ = [
     "scan_surfaces",
     "validate_surfaces",
     "Component",
+    "Content",
     "MorphState",
     "RefState",
     "ValidationError",
@@ -121,6 +127,7 @@ __all__ = [
     "sign_out",
     "sign_out_everywhere",
     "notify",
+    "focus",
     "update_with",
     "morph_play",
     "act",
@@ -161,6 +168,11 @@ __all__ = [
     "form",
     "input_",
     "ul",
+    "ol",
+    "blockquote",
+    "figure",
+    "figcaption",
+    "kbd",
     "li",
     "header",
     "footer",

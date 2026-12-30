@@ -85,12 +85,6 @@ Mental model: [docs/START_HERE.md](docs/START_HERE.md) (not a second CLI recipe)
 - Hard-cut regressions belong in `tests/regression/`.
 - Docs links from README / START_HERE / INDEX must resolve.
 
-### Code map
-
-`python scripts/codemap.py --write-changed` updates `docs/internals/codemap/`; commit it with your
-code, CI fails when it is stale. On a merge conflict there, take either side and run the command
-again ([CODEMAP.md](docs/internals/CODEMAP.md)).
-
 ### Changelog
 
 Do not edit the `Unreleased` part of `CHANGELOG.md` in a pull request: every merge would then

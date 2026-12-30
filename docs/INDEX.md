@@ -59,6 +59,7 @@ Full cookbook: [guides/SNIPPETS.md](guides/SNIPPETS.md) · product path: [guides
 | **CLI surface** | [guides/CLI.md](guides/CLI.md) |
 | **Serve / HMR** | [guides/serve-hmr-tunnel.md](guides/serve-hmr-tunnel.md) · [internals/hmr.md](internals/hmr.md) |
 | **Sign visitors in** | [guides/SIGN_IN.md](guides/SIGN_IN.md) |
+| **Check a form** | [guides/FORMS.md](guides/FORMS.md) |
 | **Pick-and-use UI** | [guides/UI.md](guides/UI.md) |
 | **DX / tests** | [guides/DX.md](guides/DX.md) · [guides/TESTING.md](guides/TESTING.md) |
 | **Maintainer / agent** | [../AGENTS.md](../AGENTS.md) · [reference/host.md](reference/host.md) · [../CONTRIBUTING.md](../CONTRIBUTING.md) |
@@ -91,6 +92,7 @@ Maintainer:   OWNERSHIP · ARCHITECTURE · internals/hmr · adr/0004 · adr/0005
 | [guides/PATH.md](guides/PATH.md) | End-to-end product path |
 | [guides/HOST.md](guides/HOST.md) | HTML / JSON / stream recipes |
 | [guides/TAILWIND.md](guides/TAILWIND.md) | Production Tailwind |
+| [guides/FORMS.md](guides/FORMS.md) | Write the rules of a form as types |
 | [guides/SIGN_IN.md](guides/SIGN_IN.md) | Sign visitors in and out |
 | [guides/UI.md](guides/UI.md) | Pick-and-use Components |
 | [guides/SNIPPETS.md](guides/SNIPPETS.md) | Copy-paste App / Cart / levels |
@@ -119,7 +121,6 @@ Maintainer:   OWNERSHIP · ARCHITECTURE · internals/hmr · adr/0004 · adr/0005
 | [OWNERSHIP.md](OWNERSHIP.md) | Ownership law (authoritative) |
 | [internals/OWNERSHIP.md](internals/OWNERSHIP.md) | Moved stub → OWNERSHIP.md |
 | [internals/c4.md](internals/c4.md) | C4-style context |
-| [internals/CODEMAP.md](internals/CODEMAP.md) | Generated code map: owners, public names, imports, routes |
 | [internals/hmr.md](internals/hmr.md) | origin + ui + channel, three clocks |
 | [adr/README.md](adr/README.md) | ADR slot |
 | [adr/0001-ownership.md](adr/0001-ownership.md) | Render vs product lifecycle |
@@ -127,6 +128,7 @@ Maintainer:   OWNERSHIP · ARCHITECTURE · internals/hmr · adr/0004 · adr/0005
 | [adr/0004-clarity-and-residuals.md](adr/0004-clarity-and-residuals.md) | One author door, attach notes, OverlayEdge |
 | [adr/0005-serve-dev-split.md](adr/0005-serve-dev-split.md) | serve dev isolates Channel from ui reload |
 | [adr/0006-serve-dev-shared-store.md](adr/0006-serve-dev-shared-store.md) | serve-dev shared session store (Channel-owned) |
+| [adr/0007-actions-take-turns.md](adr/0007-actions-take-turns.md) | The actions of one component run one after the other for each visitor |
 | [examples/README.md](examples/README.md) | Example slot |
 | [../CRITIC.md](../CRITIC.md) | Critic notes |
 

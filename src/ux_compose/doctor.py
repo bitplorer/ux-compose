@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import errno
+import fnmatch
 import importlib.machinery
 import json
 import os
@@ -114,6 +115,20 @@ def is_bundle(path: str | Path, *, allow_venv: bool = True) -> bool:
     return bundle_changes(path, allow_venv=allow_venv) == []
 
 
+# Files that stay on this machine. Doctor looks for these names, `uxcompose deploy` and
+# `create-app` write them into the ignore files, and a bundle refuses the keys.
+KEY_NAMES = (
+    ".env", ".env.*", "*.env", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
+    "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx", "*.gpg",
+    ".netrc", ".npmrc", ".pypirc", ".htpasswd",
+)  # fmt: skip
+DATA_NAMES = ("*.db", "*.db-*", "*.sqlite*", ".uxcompose-serve-dev.*")  # what people typed, password hashes
+
+
+def has_name(name: str, patterns: tuple[str, ...]) -> bool:
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+
+
 # App source dirs at the root. Never skipped as a venv or bundle: two planted files would hide them.
 SOURCE_DIRS = frozenset({"routes", "components", "assets", "deploy"})
 
@@ -127,8 +142,8 @@ def is_skipped_dir(path: Path, root: Path) -> bool:
     return path.name.startswith(BUNDLE_TMP) or is_venv(path) or is_bundle(path)
 
 
-def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
-    """``*.py`` under ``root`` outside skipped dirs; ``notes`` gets one line per changed bundle."""
+def _walk_files(root: Path, notes: list[str] | None = None) -> list[Path]:
+    """Files under ``root`` outside skipped dirs; ``notes`` gets one line per changed bundle."""
     found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
@@ -145,8 +160,12 @@ def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
                 f"{here} is a uxcompose bundle holding {', '.join(changes[:5])} "
                 "(not written by uxcompose), so it is scanned as app source"
             )
-        found.extend(Path(dirpath) / f for f in sorted(filenames) if f.endswith(".py"))
+        found.extend(here / f for f in sorted(filenames))
     return found
+
+
+def _walk_py(root: Path, notes: list[str] | None = None) -> list[Path]:
+    return [p for p in _walk_files(root, notes) if p.name.endswith(".py")]
 
 
 def _norm(path: Path | str) -> str:
@@ -677,22 +696,29 @@ def _dockerignored(dockerignore: Path, path: str) -> bool:
     return ignored
 
 
-def _dotenv_row(root: Path) -> str:
-    if not (root / ".env").exists():
-        return _row("OK", ".env", "absent")
+def _private_file_rows(root: Path) -> list[str]:
+    """One row per file that stays on this machine (``KEY_NAMES``, ``DATA_NAMES``)."""
+    found = [p for p in _walk_files(root) if has_name(p.name, KEY_NAMES + DATA_NAMES)]
+    return [_private_file_row(root, p) for p in found] or [_row("OK", ".env", "absent")]
+
+
+def _private_file_row(root: Path, path: Path) -> str:
+    rel = path.relative_to(root).as_posix()
     if (root / "Dockerfile").is_file():
         try:
-            ignored = _dockerignored(root / ".dockerignore", ".env")
+            ignored = _dockerignored(root / ".dockerignore", rel)
         except ValueError as exc:
             return _row(
                 "FAIL",
-                ".env",
+                rel,
                 f"present; .dockerignore pattern {str(exc)!r} cannot be checked "
                 "(backslash before a letter or digit)",
             )
         if not ignored:
-            return _row("FAIL", ".env", "present and not in .dockerignore — docker build would copy it")
-    return _row("WARN", ".env", "present — do not ship; set secrets on the host")
+            return _row("FAIL", rel, "present and not in .dockerignore — docker build would copy it")
+    if has_name(path.name, KEY_NAMES):
+        return _row("WARN", rel, "present — do not ship; set secrets on the host")
+    return _row("WARN", rel, "present — do not ship")
 
 
 def scan_product_readiness(
@@ -755,7 +781,7 @@ def scan_product_readiness(
         )
     else:
         rows.append(_row("OK", "DEBUG", "prod mode"))
-    rows.append(_dotenv_row(root))
+    rows.extend(_private_file_rows(root))
     render = root / "render.yaml"
     if render.is_file():
         if "UX_CHANNEL_SECRET" in render.read_text(encoding="utf-8"):

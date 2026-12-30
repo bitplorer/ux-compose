@@ -84,7 +84,8 @@ value in it. The field is refused with a neutral sentence, and the log says whic
   `task_*` hook is a `TypeError` at `@action`. Save in the action.
 - **What only the app knows** is for the action: a taken address, a wrong code. There raise
   `ValidationError("Check the form", fields={"email": "This address has an account."})`.
-- **A single value** needs no class: `def set_count(self, count: int)`.
+- **A single value** needs no class: `def set_count(self, count: int)`. But with `ux-channel.js` a text that
+  is no number is only told in a toast there. For a sentence at the field write a class.
 - `from __future__ import annotations` does not work in the module of the form: ux-valio reads
   the types when the class is made, and raises a `TypeError`.
 - The rules are for what a browser sends. What your own code gives to a component has type hints.

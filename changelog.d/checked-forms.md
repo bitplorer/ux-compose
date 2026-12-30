@@ -1,2 +1,2 @@
 - An action can take a whole form: a dataclass with ux-valio fields as the type of its parameter. Every refused field shows a sentence, with and without `ux-channel.js`. Guide: `docs/guides/FORMS.md`.
-- With the script, arguments that are refused before the action runs are painted into the form too, not only shown as a toast.
+- With the script, a refused field of such a form is painted into the page, not only shown as a toast.

@@ -33,7 +33,7 @@ Open http://127.0.0.1:8080
 | `/pipeline` | Kanban focus |
 | `/signals` | Timeline + feed |
 | `/api/health` | Live surfaces |
-| `/api/doctor` | Doctor report |
+| `/api/doctor` | Doctor report, in development only |
 
 `uxcompose serve dev apps.pulseboard.app:asgi` is the Clock A product path
 (origin + ui + channel). `serve prod` is one process, clocks off.

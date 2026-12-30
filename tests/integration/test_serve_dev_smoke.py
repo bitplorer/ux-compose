@@ -84,8 +84,24 @@ def _wait(fn, timeout: float, what: str, log: Path, proc: subprocess.Popen):
     pytest.fail(f"{what} within {timeout}s\n{log.read_text(errors='replace')}")
 
 
-def _start(tmp_path: Path):
+@contextmanager
+def _taken(port: int, log: Path, proc: subprocess.Popen):
+    """Another program has the port, from the moment it is free."""
+    with socket.socket() as other:
+        def bound() -> bool:
+            try:
+                other.bind(("127.0.0.1", port))
+            except OSError:
+                return False
+            return True
+
+        _wait(bound, HANG, "the free port", log, proc)
+        yield
+
+
+def _start(tmp_path: Path, change=lambda root: None):
     root = create_app(tmp_path / "demo", name="demo", level="auto", host="auto").resolve()
+    change(root)
     port = _free_port()
     log = tmp_path / "serve.log"
     env = {**os.environ, "UX_CHANNEL_SECRET": "only-for-tests-0123456789-abcdefghijklmnop", "PYTHONUNBUFFERED": "1"}
@@ -208,6 +224,45 @@ def test_serve_dev_click_reload_and_clean_stop(tmp_path):
     while time.time() < deadline and not all(_binds(p) for p in [port, *ports]):
         time.sleep(0.2)
     assert all(_binds(p) for p in [port, *ports]), log.read_text(errors="replace")
+
+
+def test_a_broken_first_start_is_repaired_and_a_dead_channel_comes_back(tmp_path):
+    good = []
+
+    def break_it(root: Path) -> None:
+        hello = root / "routes" / "hello.py"
+        good.append(hello.read_text(encoding="utf-8"))
+        hello.write_text(good[0] + "\nnope\n", encoding="utf-8")
+
+    root, port, log, env, proc = _start(tmp_path, break_it)
+
+    def channels() -> list[int]:
+        """The pid of each Channel worker that came after the first start."""
+        said = log.read_text(errors="replace")
+        return [int(pid) for pid in re.findall(r"channel worker restarted \S+ \(pid (\d+)\)", said)]
+
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=HANG) as client:
+            reason = "The new code does not start. NameError"
+            _wait(lambda: reason in log.read_text(errors="replace"), HANG, "the reason", log, proc)
+            script = "/ux-channel/static/ux-channel.js"
+            _wait(lambda: client.get(script).status_code == 503, HANG, "an answer of origin", log, proc)
+            (root / "routes" / "hello.py").write_text(good[0], encoding="utf-8")
+            _wait(lambda: client.get("/hello").status_code == 200, HANG, "the repaired page", log, proc)
+            _wait(channels, HANG, "the Channel", log, proc)
+
+            os.kill(channels()[0], signal.SIGTERM)
+            if WINDOWS:  # elsewhere origin holds the port
+                at = re.search(r"channel worker restarted http://127\.0\.0\.1:(\d+)", log.read_text(errors="replace"))
+                with _taken(int(at[1]), log, proc):
+                    waits = "The new worker starts when it is free"
+                    _wait(lambda: waits in log.read_text(errors="replace"), HANG, "the wait", log, proc)
+                    assert len(channels()) == 1
+            _wait(lambda: len(channels()) == 2, HANG, "the Channel again", log, proc)
+            assert client.get(script).status_code == 200
+    finally:
+        stopped = _stop(proc)
+    assert stopped, f"serve dev did not stop\n{log.read_text(errors='replace')}"
 
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows gives a pid away as soon as its last handle closes")

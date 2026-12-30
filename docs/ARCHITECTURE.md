@@ -58,7 +58,7 @@ This table is the module map. Do **not** add `docs/MODULE_MAP.md`.
 | Product host | `routing/host.py`, `routing/fastapi.py`, `routing/asgi.py`, `routing/core.py` | fold FastAPI into DirectoryASGI |
 | Composition | `app.py`, `component.py`, `helpers.py` | clone MorphState / Cap |
 | Surfaces / scan | `surfaces.py`, `surfaces_host.py`, `build.py` | second HTTP pipeline; fold `scan_surfaces` into `DirectoryRoutes.discover` |
-| Doctor | `doctor.py` (laws: `scan_*`; `--prod`: `scan_product_readiness`) | residual scan as kill; importing the app for readiness |
+| Doctor | `doctor.py` (laws: `scan_*`; one component in two panels: `shared_content.py`; `--prod`: `scan_product_readiness`) | residual scan as kill; importing the app for readiness |
 | Component copy | `cli/copy_component.py` (the list is `ux_components.catalog`) | a component, a list of them |
 | Author helpers on copies | `arrange.py` | move to ux-components |
 | HMR | `hmr.py` | `Document.use` HMR |
@@ -146,7 +146,7 @@ Do not put `serve_dev.py` or `cli_build.py` back at the package root.
 | `arrange.py` | `arrange_slots` / `wrap_in_card` / `build_heading` | catalog stems |
 
 `_fragment_for_target` prefers `ux_dom.response.serialize.extract_by_id`
-when importable (ux-dom#20, current pin `97b46e5`; compose#80 C2). The homemade
+when importable (ux-dom#20, current pin `7a34899`; compose#80 C2). The homemade
 walker in `helpers.py` is escape if the owner symbol is absent. Serialize
 is already library-owned (`to_html_bytes`). `Fragment` is an invisible
 tree shell; `parse_html` / `defHTML` are ingest, not extract. String
@@ -204,7 +204,7 @@ do not leak. This is not a message bus and not part of HMR.
 | Found | Prefer |
 |-------|--------|
 | `stunning-root` / nav brand in `render()` | `brand_wrap(document, brand=…)` / `build(wrap=document)` |
-| one component in the `content()` of two panels | one panel, or a second class with its own id |
+| one component in two panels (from `render()`, `content()` or an input) | one panel, or a second class with its own id |
 
 ## Design rules (do not recreate)
 

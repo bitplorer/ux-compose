@@ -104,6 +104,22 @@ def test_a_post_runs_and_goes_back_to_the_page(site):
     assert "lines=1" in site.get("/shop").text
 
 
+@pytest.mark.parametrize(
+    "address, back",
+    [("/shop?q=" + "x" * 480, None), ("/shop?q=" + "x" * 500, "/shop"), ("/" + "x" * 10_000, "/")],
+    ids=["whole", "without the query", "none"],
+)
+def test_a_long_address_does_not_make_the_page_longer(site, address, back):
+    @site.asgi.get("/{long}")
+    def long_path(long: str):
+        return HTMLResponse(str(site.app_.behavior.get("bag").render()))
+
+    page = site.get(address)
+    assert page.status_code == 200
+    r = site.post((form := Forms(page.text).of("bag.add", sku="oak"))["to"], data=form["fields"], headers=ORIGIN)
+    assert (r.status_code, r.headers["location"]) == (303, address if back is None else back)
+
+
 def test_the_cap_knows_its_page_without_a_referer(site):
     form = Forms(site.get("/shop?q=1").text).of("bag.add", sku="oak")
     r = site.post(form["to"], data=form["fields"], headers=ORIGIN)

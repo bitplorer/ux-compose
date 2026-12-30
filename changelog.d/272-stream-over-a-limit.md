@@ -1,0 +1,1 @@
+- **Fixed:** with `host="asgi"`, a stream that meets any limit of ux-dom for string HTML after its first piece is cut off, so the client sees that it is not complete. Only too much text did that before; too many nodes or open elements would have ended like a whole page.

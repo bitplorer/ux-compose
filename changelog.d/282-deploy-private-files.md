@@ -1,0 +1,3 @@
+- **Security:** `uxcompose deploy` writes an ignore file for every target, and `doctor --prod` checks every key, settings file and database by the same list. The image does not run as root (#282).
+- **Breaking:** the vps unit of `uxcompose deploy` listens on `127.0.0.1`: put nginx or Caddy on the same server (#282).
+- `uxcompose deploy` says for Render and Railway that visitors who are not signed in share one rate limit (#282).

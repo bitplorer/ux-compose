@@ -103,13 +103,17 @@ class _Worker:
         self.keeper = ChannelKeeper(
             gate=self.gate,
             roots=[str(root)],
-            ask=lambda: {"files": self.code.report(), "running": self.running} if self.up else None,
+            ask=self._ask,
             alive=lambda: self.up,
             swap=self._swap,
             request=self._request,
             answer=lambda token, status: self.answers.append(status),
             stopping=threading.Event(),
         )
+
+    def _ask(self) -> dict:
+        assert self.up, "without a worker the port may be another program's"
+        return {"files": self.code.report(), "running": self.running}
 
     def _request(self) -> tuple[str, bool] | None:
         wanted, self.wanted = self.wanted, None
@@ -146,6 +150,58 @@ def test_new_code_replaces_an_idle_worker_once_and_keeps_the_state(worker):
     assert worker.swaps == [False]
     assert worker.gate.note == ""
     assert worker.gate.enter()
+
+
+def test_a_worker_that_died_is_started_again_without_a_save(worker, capsys):
+    worker.keeper.tick()
+    worker.up = False
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False] and worker.gate.note == ""
+    assert capsys.readouterr().err.count("the channel worker ended. Starting it again.") == 1
+
+
+@pytest.mark.parametrize("repair", ["app.py", "missing.py"])
+def test_a_first_start_that_failed_waits_for_the_repair(worker, repair):
+    app = serve_channel._norm(str(worker.root / "app.py"))
+    worker.up = False
+    worker.keeper.started({}, "ImportError: missing", {app: serve_channel._digest(app)})
+    assert "ImportError: missing. Clicks fail until it does." in worker.gate.note
+    assert worker.gate.enter() is None
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == []  # nothing was saved
+    (worker.root / repair).write_text("n = 22\n", encoding="utf-8")
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False] and worker.gate.note == ""
+    assert worker.gate.enter()
+
+
+@pytest.mark.parametrize("repaired", [False, True])
+def test_an_old_worker_that_dies_after_a_broken_save_is_replaced_once(worker, repaired):
+    app = serve_channel._norm(str(worker.root / "app.py"))
+    worker.save("nope\n")
+    worker.error, worker.ran = "NameError: nope", {app: serve_channel._digest(app)}
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False] and "Clicks still run the old code." in worker.gate.note
+
+    worker.up = False
+    worker.error = "" if repaired else worker.error  # what stopped it was outside of the app
+    for _ in range(3):
+        worker.keeper.tick()
+    assert worker.swaps == [False, False]
+    assert worker.gate.enter() is (True if repaired else None)
+    assert ("Clicks fail until it does." in worker.gate.note) is not repaired
+
+
+def test_open_calls_do_not_keep_a_dead_worker(worker):
+    worker.keeper.tick()
+    assert worker.gate.enter()  # on POSIX it waits in the socket that origin holds
+    worker.up = False
+    worker.keeper.tick()
+    assert worker.swaps == [False] and worker.gate.note == ""
 
 
 def test_many_saves_in_a_row_are_one_restart(worker, monkeypatch):
@@ -403,6 +459,27 @@ def test_a_click_waits_for_the_new_worker(monkeypatch):
     late = client.post("/ux-channel/action")
     assert late.status_code == 503 and "did not run" in late.text
     assert client.get("/hello").status_code == 200  # pages do not wait for the Channel
+
+
+def test_without_a_worker_origin_answers_itself(monkeypatch):
+    gate = Gate()
+    gate.missing = True
+    asked = []
+
+    async def answer(self, request):
+        asked.append(request.url.path)
+        return httpx.Response(200)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", answer)
+    monkeypatch.setattr(gate, "WAIT_S", 1e9, raising=False)  # it does not wait for a worker
+    client = TestClient(_origin(gate))
+    click = client.post("/ux-channel/action")
+    assert click.status_code == 503 and "did not run" in click.text
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ux-channel/ws"):
+            pass
+    assert client.get("/hello").status_code == 200
+    assert asked == ["/hello"]
 
 
 @pytest.mark.parametrize("left", [False, True])

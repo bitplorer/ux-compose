@@ -44,6 +44,7 @@ serve dev
   client HEAD-polls /css/output.css and swaps the sheet
   .py save → morph page-unit [id]s; location.reload() only on fail
   ui worker late → banner, keep polling; hide banner on 200
+  error at the first start → the reason in the terminal; a save that repairs it starts the app
 
 serve prod
   browser → one uvicorn (app:asgi)
@@ -76,11 +77,15 @@ with `build` then `serve prod`. Ship with `deploy`.
 Morph choice, in order:
 
 1. `ux-channel.js` is there → it paints each outermost element whose `id` is in the
-   new HTML. JavaScript widgets and open dialogs go on working.
+   new HTML. JavaScript widgets and open dialogs go on working, and fields that you
+   have changed keep what you typed or chose. If the save changes what the server puts
+   into another field of the same form, the form is painted anew and the page says so.
 2. Else `window.Idiomorph` exists → morph `document.body`.
 3. Else replace live nodes whose `id` is in the new HTML
    (`Hello.id = "hello"` is the usual target).
 4. Else hard reload.
+
+Only the first way keeps typed text. A page without `ux-channel.js` loses it at a save.
 
 Hard reload runs when the response is not HTML or parse throws.
 If the worker stays down, the banner stays and polling continues.
@@ -141,8 +146,8 @@ Windows differences, all inside `serve_dev.py`:
 - workers bind `--port N` on 127.0.0.1, not an inherited `--fd`. The
   port is free for a moment first (and the channel's each time its
   worker is replaced), so origin only routes to a worker that proves
-  this run's key; if another process took the port, `serve dev` stops
-  with one line saying so;
+  this run's key; if another process took the port, `serve dev` says
+  so and stops, or at a restart waits until the port is free;
 - `watchfiles` (part of `[serve]`, required on Windows) reloads the ui
   worker on `*.py`;
 - Ctrl-C or Ctrl-Break stops origin, which ends each child tree with

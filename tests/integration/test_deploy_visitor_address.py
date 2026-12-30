@@ -109,7 +109,7 @@ def test_vps_believes_only_the_proxy_on_the_same_host(root):
     with _serving(root, *_recipe(root, "vps")) as seen:
         assert seen("127.0.0.1", [VISITOR]) == VISITOR
         assert seen("127.0.0.1", [FORGED, VISITOR]) == VISITOR
-        assert seen(VISITOR, [FORGED]) == VISITOR  # straight to the open port
+        assert seen(VISITOR, [FORGED]) == VISITOR  # not through the proxy
 
 
 def test_fly_believes_its_proxy_and_the_apps_own_addresses(root):

@@ -37,7 +37,7 @@ class Newsletter(Component):
             id=self.id,
         )
 
-    @action(caps=())
+    @action
     def join(self, form: Joining):
         self.joined = form.email
 ```

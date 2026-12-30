@@ -109,6 +109,7 @@ class App:
                 "ux-compose hard-depends on the pinned specialist stack."
             ) from exc
         self._behavior = Behavior.boot(self.name, strict_caps=self.strict_caps)
+        self._behavior.domain("focus", "1", pairs=(("ui", "focus"),))
         self._level = max(self._level, Level.L1)
         try:
             import ux_motion  # noqa: F401
@@ -308,9 +309,9 @@ class App:
         self.use_behavior()
         for c in components:
             key = getattr(c, "id", None) or c.__name__.lower()
-            self._components[key] = c
             if self._behavior is not None and hasattr(self._behavior, "add"):
-                self._behavior.add(c)
+                self._behavior.add(c)  # raises for a component that it refuses
+            self._components[key] = c
         if self._channel is not None and self._behavior is not None:
             from ux_compose.wire.caps import bridge_actions
             bridge_actions(self._behavior, self._channel)

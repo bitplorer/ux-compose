@@ -103,12 +103,11 @@ Python get type hints and no check at run time.
 
 ## Order of the PRs
 
-1. ux-valio #141, #143, #144 (open). ux-behavior #48 (merged).
-2. ux-valio: `fill`, `message=`, `T | None`.
-3. ux-dom: pin of ux-valio.
-4. ux-behavior: a form as a parameter.
-5. ux-compose: pins, paint of an early refusal, guide.
-6. ux-components: login and newsletter in the new style.
+1. ux-valio: `fill`, `message=`, `FieldError`, `T | None` (#145, merged).
+2. ux-dom: pin of ux-valio. Then the common pin.
+3. ux-behavior: a form as a parameter (#56, open).
+4. ux-compose: paint of an early refusal, guide. Waits for 2 and 3.
+5. ux-components: the form components in the new style.
 
 ## Left out, on purpose
 
@@ -130,4 +129,6 @@ Python get type hints and no check at run time.
   for the caller has to write `principal: Principal | None = None`; one test here did not.
 - The text of every `ValueError` of a hook was shown. `int(value)` raises one with the value in it.
 - An unchecked box needed `default=False`. An author would forget that.
+- The actions of one component now run one after the other for a visitor (#303). The early check
+  is before that line, as Channel asks it, so its paint is a page read like any other GET.
 - `post_set` was to run after all fields are fine. The check runs two times, so a form refuses it.

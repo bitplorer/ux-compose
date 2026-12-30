@@ -1,0 +1,2 @@
+- `uxcompose serve dev` stays up when the app has an error at the first start: it says why and starts the app when a save repairs it. Before, it ended. It still ends when no file of the app could be loaded, as in a wrong folder.
+- When the Channel process of `serve dev` dies, `serve dev` starts it again. Before, all of `serve dev` ended.

@@ -89,12 +89,11 @@ def test_a_misspelt_channel_setting(tmp_path):
 def test_create_app_can_serve_dev_and_keeps_secrets_out_of_git(tmp_path):
     root = create_app(tmp_path / "shop", name="shop")
     assert "ux-compose[serve] @ " in (root / "requirements.txt").read_text(encoding="utf-8")
-    ignored = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     database = [f"users.db{end}" for end in ("", "-wal", "-shm", "-journal")]  # of docs/guides/SIGN_IN.md
-    kept_out = subprocess.run(["git", "check-ignore", *database], cwd=root, capture_output=True, text=True)
-    assert kept_out.stdout.split() == database
-    assert {".env", ".uxcompose-serve-dev.*", ".venv/"} <= set(ignored)
+    private = [*database, ".env", ".env.production", "certs/site.key", ".uxcompose-serve-dev.json", ".venv/x"]
+    kept_out = subprocess.run(["git", "check-ignore", *private], cwd=root, capture_output=True, text=True)
+    assert kept_out.stdout.split() == private
     (root / ".gitignore").write_text("mine\n", encoding="utf-8")
     create_app(root, name="shop")
     assert (root / ".gitignore").read_text(encoding="utf-8") == "mine\n"

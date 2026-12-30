@@ -3,8 +3,13 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -34,13 +39,12 @@ def test_client_morphs_on_reconnect():
     assert "function softReload" in CLIENT_JS
     assert "function morphLive" in CLIENT_JS
     assert "function hardReload" in CLIENT_JS
-    assert "waitUntilWorkerServes(softReload)" in CLIENT_JS
     assert "location.reload()" in CLIENT_JS
     assert "DOMParser" in CLIENT_JS
     assert "Idiomorph" in CLIENT_JS
     assert "hmr-no-target" in CLIENT_JS
     assert "close(1000)" in CLIENT_JS
-    assert 'new URL("__uxcompose/hmr", location.href)' in CLIENT_JS
+    assert 'new URL("/__uxcompose/hmr", location.href)' in CLIENT_JS
     assert "reloadPage" not in CLIENT_JS
 
 
@@ -232,3 +236,59 @@ def test_middleware_stamps_request_nonce():
     )
     body = next(m for m in captured if m["type"] == "http.response.body")
     assert b'<script nonce="reqNonce_1" data-uxcompose-hmr>' in body["body"]
+
+
+# A page with the client in it, and a clock that the test moves. ``answer`` is what a worker says to the page.
+_STAND_IN = """
+const timers = [], sockets = [], window = globalThis;
+let now = 0, asked = 0, painted = 0, reloaded = 0, answer;
+window.setTimeout = (run, ms) => timers.push({run, at: now + ms});
+window.clearTimeout = () => {};
+window.addEventListener = () => {};
+window.scrollTo = () => {};
+window.location = {href: "http://x/hello", protocol: "http:", reload: () => reloaded++};
+window.document = {getElementById: () => null, createElement: () => ({setAttribute() {}, style: {}}), documentElement: {appendChild() {}}};
+window.DOMParser = class { parseFromString() { return {body: {}}; } };
+window.Idiomorph = {morph: () => painted++};
+window.WebSocket = class { constructor(url) { if (url.endsWith("/hmr")) sockets.push(this); } };
+window.fetch = async (url) => {
+    if (url !== location.href) return {ok: false};
+    asked++;
+    const [status, type] = answer;
+    return {ok: status === 200, headers: {get: () => type}, text: async () => type === "text/html" ? "<p>" : new Promise(() => {})};
+};
+async function pass(ms) {
+    for (const end = now + ms; now < end; now += 10) {
+        for (const due of timers.filter((timer) => timer.at <= now)) { timers.splice(timers.indexOf(due), 1); due.run(); }
+        await new Promise(setImmediate);  // what the answers start
+    }
+}
+async function save(...next) {  // the worker goes away, and the new one takes the socket
+    sockets.at(-1).onclose({code: 1012});
+    answer = next;  // it can answer the page before the page has its socket
+    await pass(500);
+    sockets.at(-1).onopen();
+}
+"""
+
+
+def _in_node(steps: str) -> dict:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("needs Node.js")
+    code = f"{_STAND_IN}\n{CLIENT_JS}\n(async () => {{ {steps} console.log(JSON.stringify({{asked, painted, reloaded}})); }})();"
+    done = subprocess.run([node, "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_the_page_is_asked_for_in_one_loop_however_many_saves():
+    saves = 'for (const n of [1, 2, 3]) await save(500, "text/html"); asked = 0; await pass(1000);'
+    assert _in_node(saves)["asked"] <= 11  # each 100 ms
+    good = _in_node(saves + 'await save(200, "text/html"); await pass(1000);')
+    assert (good["painted"], good["reloaded"]) == (1, 0)
+
+
+def test_an_answer_that_is_no_page_loads_the_page_anew_and_is_not_read():
+    got = _in_node('await save(200, "text/event-stream"); await pass(1000);')
+    assert (got["painted"], got["reloaded"]) == (0, 1)

@@ -17,7 +17,6 @@ replaced. A build that is cut short is undone by the next one (``_settle``).
 from __future__ import annotations
 
 import errno
-import fnmatch
 import gzip
 import hashlib
 import json
@@ -38,8 +37,10 @@ from pathlib import Path
 from ux_compose.doctor import (
     BUNDLE_GENERATOR,
     BUNDLE_TMP,
+    KEY_NAMES,
     SOURCE_DIRS,
     bundle_changes,
+    has_name,
     is_bundle,
     is_skipped_dir,
 )
@@ -63,12 +64,6 @@ _DEPLOY = {".service", ".socket", ".timer", ".conf", ".toml", ".yaml", ".yml", "
 # Directory → file suffixes a bundle may carry from it. Everything else is left out and listed.
 ALLOWED = {"routes": _SOURCE, "components": _SOURCE, "assets": _ASSET, "deploy": _DEPLOY}
 assert set(ALLOWED) == SOURCE_DIRS
-# Key-shaped names; inside an allowed directory they refuse the build.
-KEY_NAMES = (
-    ".env", ".env.*", "*.env", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*",
-    "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx", "*.gpg",
-    ".netrc", ".npmrc", ".pypirc", ".htpasswd",
-)  # fmt: skip
 _KEY_CONTENT = (b"PRIVATE KEY-----", b'"private_key":')
 DISTS = ("ux-compose", "ux-dom", "ux-channel", "ux-behavior", "ux-motion")
 _NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9_-])?")  # Windows drops a trailing dot
@@ -138,7 +133,7 @@ def _is_link(path: Path) -> bool:
 
 
 def _key_name(name: str) -> bool:
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in KEY_NAMES)
+    return has_name(name, KEY_NAMES)
 
 
 def _key_content(path: Path) -> bool:

@@ -1,7 +1,7 @@
 """Page unit: shop.py → Shop — commerce trees + Cap-gated checkout."""
 from __future__ import annotations
 
-from ux_compose import Component, MorphState, RefState, action, control, notify, update_with
+from ux_compose import Component, MorphState, RefState, action, bind, notify, update_with
 from ux_compose import div, span, h1, h3, p, button, section, article
 
 CATALOG = (
@@ -17,7 +17,6 @@ def _money(cents: int) -> str:
 
 class Shop(Component):
     id = "shop"
-    dirty = MorphState("idle")
     notice = RefState("")
     # One sku per piece, per visitor: session holds references; counts are derived.
     lines = MorphState(())
@@ -46,7 +45,7 @@ class Shop(Component):
                         button(
                             "Add", type="button",
                             className="rounded-full bg-stone-900 px-3 py-1.5 text-sm text-stone-50 dark:bg-stone-100 dark:text-stone-900",
-                            **control("shop.add", sku=prod["sku"]),
+                            **bind(self.add, sku=prod["sku"]),
                         ),
                         className="mt-4 flex flex-wrap items-center gap-2",
                     ),
@@ -62,8 +61,8 @@ class Shop(Component):
                     h3("Place order", className="font-serif text-xl"),
                     p(f"{n} piece(s) · {total}. Cap-protected (orders.place).", className="mt-2 text-sm text-stone-600"),
                     div(
-                        button("Confirm", type="button", className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50", **control("shop.checkout")),
-                        button("Cancel", type="button", className="rounded-full px-4 py-2 text-sm", **control("shop.close_confirm")),
+                        button("Confirm", type="button", className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50", **bind(self.checkout)),
+                        button("Cancel", type="button", className="rounded-full px-4 py-2 text-sm", **bind(self.close_confirm)),
                         className="mt-4 flex gap-2",
                     ),
                     className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-xl dark:border-stone-700 dark:bg-stone-900",
@@ -76,7 +75,7 @@ class Shop(Component):
             div(
                 div(
                     h1("Atelier objects", className="font-serif text-3xl tracking-tight"),
-                    p("Commerce · Morph dirty · Cap-gated checkout", className="text-sm text-stone-500"),
+                    p("Commerce · Cap-gated checkout", className="text-sm text-stone-500"),
                 ),
                 div(
                     span(total, className="font-serif text-3xl"),
@@ -89,8 +88,8 @@ class Shop(Component):
             div(
                 div(notice, span("Offline add works; checkout needs a live Cap at L2.", className="text-xs text-stone-500"), className="space-y-1"),
                 div(
-                    button("Clear", type="button", className="rounded-full border px-4 py-2 text-sm", **control("shop.clear")),
-                    button("Checkout", type="button", className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50", **control("shop.request_checkout")),
+                    button("Clear", type="button", className="rounded-full border px-4 py-2 text-sm", **bind(self.clear)),
+                    button("Checkout", type="button", className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50", **bind(self.request_checkout)),
                     className="flex gap-2",
                 ),
                 className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200 bg-white p-4 dark:border-stone-700 dark:bg-stone-900",
@@ -108,7 +107,6 @@ class Shop(Component):
             self.notice = "Cart is full"
             return update_with(self, extra_ops=[notify("Cart is full")])
         self.lines = (*(self.lines or ()), sku)
-        self.dirty = "a" if self.dirty == "b" else "b"
         self.notice = f"Added {sku}"
         return update_with(self, extra_ops=[notify(f"+ {sku}")])
 
@@ -116,7 +114,6 @@ class Shop(Component):
     def clear(self):
         self.lines = ()
         self.notice = "Cart cleared"
-        self.dirty = "a" if self.dirty == "b" else "b"
         return update_with(self)
 
     @action(caps=())
@@ -138,5 +135,4 @@ class Shop(Component):
         self.lines = ()
         self.confirm_open = False
         self.notice = f"Order placed · {total}"
-        self.dirty = "a" if self.dirty == "b" else "b"
         return update_with(self, extra_ops=[notify("Order placed")])

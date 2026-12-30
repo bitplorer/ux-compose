@@ -1,8 +1,8 @@
-"""Product-quality fake desk — named keys, never a quantity MorphState."""
+"""Product-quality fake desk — named keys, the same for every visitor."""
 
 from __future__ import annotations
 
-# Stats kit: (key, label, display-value)
+# (key, label, display-value)
 KPI_ITEMS = (
     ("mrr", "MRR", "$184.2k"),
     ("net", "Net new", "$12.8k"),
@@ -21,7 +21,7 @@ KPI_DELTAS = {
     "nps": "+3",
 }
 
-# Timeline kit: (lane, title, body)
+# (lane, title, body)
 TIMELINE_LANES = (
     ("all", "All"),
     ("revenue", "Revenue"),
@@ -39,9 +39,9 @@ TIMELINE_EVENTS = (
 )
 
 FEED_SEED = (
-    ("harbor", "Harbor · $48k cleared"),
-    ("lumen", "Lumen · legal ping"),
-    ("northwind", "Northwind · seat spike"),
+    "Harbor · $48k cleared",
+    "Lumen · legal ping",
+    "Northwind · seat spike",
 )
 FEED_MORE = (
     "Ren snoozed the Oslo thread",

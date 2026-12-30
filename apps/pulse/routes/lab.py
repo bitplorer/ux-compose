@@ -1,15 +1,14 @@
 """Page unit: lab.py → Lab — tabs, counter, form, toast (tag trees)."""
 from __future__ import annotations
 
-from ux_compose import Component, MorphState, RefState, action, control, notify, update_with
+from ux_compose import Component, MorphState, RefState, action, bind, notify, update_with
 from ux_compose import div, span, h1, h3, p, button, section
 
 
 class Lab(Component):
     id = "lab"
     tab = MorphState("counter")
-    count = RefState(0)
-    dirty = MorphState("idle")
+    count = MorphState(0)
     name = RefState("")
     email = RefState("")
     note = RefState("")
@@ -28,19 +27,18 @@ class Lab(Component):
                         "border-stone-400 bg-stone-100 dark:bg-stone-800" if selected else "border-transparent text-stone-500"
                     ),
                     **{"aria-selected": "true" if selected else "false"},
-                    **control("lab.set_tab", tab=key),
+                    **bind(self.set_tab, tab=key),
                 )
             )
 
         if self.tab == "counter":
             body = div(
-                h3("RefState magnitude + Morph dirty", className="font-serif text-lg"),
-                p(str(int(self.count or 0)), className="mt-4 font-serif text-5xl tracking-tight"),
-                p(f"dirty={self.dirty}", className="mt-1 font-mono text-xs text-stone-500"),
+                h3("A count for each visitor", className="font-serif text-lg"),
+                p(self.count, className="mt-4 font-serif text-5xl tracking-tight"),
                 div(
-                    button("\u2212", type="button", className="rounded-full border px-3 py-1.5", **control("lab.dec")),
-                    button("+", type="button", className="rounded-full bg-stone-900 px-3 py-1.5 text-stone-50", **control("lab.inc")),
-                    button("Reset", type="button", className="rounded-full px-3 py-1.5 text-sm", **control("lab.reset")),
+                    button("\u2212", type="button", className="rounded-full border px-3 py-1.5", **bind(self.dec)),
+                    button("+", type="button", className="rounded-full bg-stone-900 px-3 py-1.5 text-stone-50", **bind(self.inc)),
+                    button("Reset", type="button", className="rounded-full px-3 py-1.5 text-sm", **bind(self.reset)),
                     className="mt-4 flex gap-2",
                 ),
                 className="rounded-2xl border border-stone-200 bg-white p-6 dark:border-stone-700 dark:bg-stone-900",
@@ -51,7 +49,7 @@ class Lab(Component):
                 p(f"name={self.name or '\u2014'} \u00b7 email={self.email or '\u2014'}", className="mt-2 text-sm text-stone-600"),
                 div(
                     button("Save sample", type="button", className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
-                           **control("lab.save_form", name="Ada", email="ada@example.com")),
+                           **bind(self.save_form, name="Ada", email="ada@example.com")),
                     span(str(self.valid), className="rounded-full border px-2 py-0.5 text-xs font-mono"),
                     className="mt-4 flex items-center gap-2",
                 ),
@@ -63,8 +61,8 @@ class Lab(Component):
                 h3("Toast plane", className="font-serif text-lg"),
                 p("One-shot messages via notify + local toast state.", className="mt-1 text-sm text-stone-500"),
                 div(
-                    button("Show toast", type="button", className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50", **control("lab.show_toast")),
-                    button("Dismiss", type="button", className="rounded-full px-4 py-2 text-sm", **control("lab.hide_toast")),
+                    button("Show toast", type="button", className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50", **bind(self.show_toast)),
+                    button("Dismiss", type="button", className="rounded-full px-4 py-2 text-sm", **bind(self.hide_toast)),
                     className="mt-4 flex gap-2",
                 ),
                 className="rounded-2xl border border-stone-200 bg-white p-6 dark:border-stone-700 dark:bg-stone-900",
@@ -89,20 +87,17 @@ class Lab(Component):
 
     @action(caps=())
     def inc(self):
-        self.count = int(self.count or 0) + 1
-        self.dirty = "a" if self.dirty == "b" else "b"
+        self.count += 1
         return update_with(self)
 
     @action(caps=())
     def dec(self):
-        self.count = max(0, int(self.count or 0) - 1)
-        self.dirty = "a" if self.dirty == "b" else "b"
+        self.count = max(0, self.count - 1)
         return update_with(self)
 
     @action(caps=())
     def reset(self):
         self.count = 0
-        self.dirty = "idle"
         return update_with(self, extra_ops=[notify("reset")])
 
     @action(caps=())

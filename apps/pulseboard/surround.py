@@ -31,13 +31,7 @@ def _unit(sid: str, fallback: str = ""):
     inst = live(sid)
     if inst is None:
         return p(fallback or f"Missing {sid}", className="text-sm text-slate-500")
-    render = getattr(inst, "render", None)
-    if not callable(render):
-        return p(fallback)
-    try:
-        return render(shell=False)
-    except TypeError:
-        return render()
+    return inst.render()
 
 
 def rail(*, room: str = "overview", atelier: bool = False, prefix: str = ""):

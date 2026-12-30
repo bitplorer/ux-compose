@@ -7,11 +7,10 @@ from __future__ import annotations
 from ux_compose import (
     Component,
     MorphState,
-    RefState,
     action,
     notify,
     update_with,
-    control,
+    bind,
     div,
     h1,
     span,
@@ -23,22 +22,19 @@ from ux_compose import (
 
 class Index(Component):
     id = "livecounter"
-    n = RefState(0)
-    dirty = MorphState("idle")
+    n = MorphState(0)
 
     def render(self):
-        val = int(self.n or 0)
         return div(
-            h1(f"Count: {val}"),
+            h1(f"Count: {self.n}"),
             span("+ via Channel Intent when live"),
-            button("+1", **control("livecounter.inc")),
+            button("+1", **bind(self.inc)),
             id=self.id,
             className="counter",
         )
 
     @action(caps=())
     def inc(self):
-        self.n = int(self.n or 0) + 1
-        self.dirty = "tock" if self.dirty == "tick" else "tick"
+        self.n += 1
         plan = scene("inc").enter(f"#{self.id}", rise.enter(ms=100))
         return update_with(self, plan, extra_ops=[notify(f"n={self.n}")])

@@ -23,6 +23,7 @@ Public names only: `Component`, `MorphState`, `RefState`, `action`, `control`,
 | One app-wide value (stock, a feed, a chat room, presence) | `RefState(..., shared=True)`. Text, numbers, lists and dicts; assign a new list, a change in place is lost |
 | Password, OTP code, any secret | not stored: read it from the action argument |
 | One-shot message | `notify(...)` |
+| The focus, when the pressed button is gone after the update | `update_with(self, extra_ops=[focus("other-button")])` |
 | Protected verb | `@action(caps=("…",))` |
 
 Channel's session plane stores a number under any key and refuses a

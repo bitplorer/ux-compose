@@ -49,6 +49,17 @@ def notify(message: str, **kwargs) -> Any:
     return _real_notify(message, level=level)
 
 
+def focus(target: str, *, select: bool = False) -> Any:
+    """Put the focus on the element with the id *target*, after the update that comes before it in the list.
+
+    For an action whose own button is gone after the update: ``update_with(self, extra_ops=[focus(f"{self.id}-again")])``.
+    Alone it paints nothing. ``select=True`` selects the text of an input as well.
+    """
+    if not target:
+        raise ValueError("focus() needs the id of an element")
+    return _as_op("ui", "focus", {"target": target, "select": select})
+
+
 # Same ASCII identifier the sample servers use for ``_IDENT``.
 # ``data-ux-arg-{name}`` is an attribute name, and HTML has no escape for it.
 _CONTROL_ARG_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -477,4 +488,4 @@ def morph_play(target: str, plan: Any, *, component: Any) -> List[Any]:
     return ops
 
 
-__all__ = ["notify", "control", "bind", "update_with", "morph_play"]
+__all__ = ["notify", "focus", "control", "bind", "update_with", "morph_play"]

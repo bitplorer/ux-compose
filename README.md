@@ -182,7 +182,7 @@ Public names are `ux_compose.__all__` (re-exported specialists + compose’s own
 | Export | Role |
 |--------|------|
 | `App` | Composition root: `boot`, `add`, `mount`, `use_channel`, `use_motion`, `dispatch` |
-| `Component`, `MorphState`, `RefState`, `action`, `bind`, `control`, `notify`, `update_with` | Behavior surface (via ux-behavior) |
+| `Component`, `MorphState`, `RefState`, `action`, `bind`, `control`, `notify`, `focus`, `update_with` | Behavior surface (via ux-behavior) |
 | `div`, `h1`, `button`, … | Tag constructors (via ux-dom) |
 | `scene`, `fade`, `rise`, `morph_play` | Motion surface (via ux-motion) |
 | `Surface`, `mount_surfaces`, `scan_surfaces` | Surface bundles |

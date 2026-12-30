@@ -142,6 +142,25 @@ def test_a_subclass_gives_a_method_of_its_own_as_an_input():
     assert (mine.got, mine.value) == ("one", "one")
 
 
+def test_a_subclass_runs_the_constructor_that_its_parent_wrote():
+    class Mine(Pick):
+        def __init__(self, more=1, **inputs):
+            super().__init__(label="Mine", **inputs)
+            self.more = more
+
+    class Plain(Mine):
+        pass
+
+    class Adds(Mine):
+        def render(self, note="", **inputs):
+            return div(super().render(**inputs), p(note))
+
+    for cls in (Plain, Adds):
+        assert (cls().label, cls().more, cls(more=2, value="two").value) == ("Mine", 1, "two")
+        assert 'aria-label="Mine"' in cls().__render__()
+    assert "Local" in Adds(note="Local").__render__()
+
+
 def test_a_subclass_whose_render_takes_nothing_has_the_defaults():
     class Plain(Pick):
         def render(self):

@@ -106,7 +106,9 @@ class Component(_BehaviorComponent):
         _set_inputs(cls)
         # Classes whose render takes params get the binding __init__ (spec §2);
         # zero-param classes keep the behavior base __init__ (no extra frame).
-        if getattr(cls.render, "__ux_meta__", None) is not None and "__init__" not in cls.__dict__:
+        # An __init__ that an author wrote, here or in a parent, stays.
+        ours = cls.__init__ is Component.__init__ or hasattr(cls.__init__, "__ux_inputs__")
+        if ours and getattr(cls.render, "__ux_meta__", None) is not None:
             cls.__init__ = _init_of(cls)
         if "__init__" not in cls.__dict__ and not hasattr(cls.__init__, "__ux_inputs__"):  # _set_inputs did those
             _refuse_shadowed_input(cls)

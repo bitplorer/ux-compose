@@ -1,0 +1,1 @@
+- A subclass runs the `__init__` that its parent class wrote. Before, it was skipped without an error if `render` has parameters, and the inputs that it gives were missing.

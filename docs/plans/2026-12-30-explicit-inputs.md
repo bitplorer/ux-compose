@@ -933,6 +933,41 @@ Missing in the libraries, by worth:
    `position: fixed` child is then placed in it, not in the window; `simplify`, the default for reduced motion, still
    moves for 80 ms; no way to name `::backdrop`.
 
+### Decided and under way (2026-12-31)
+
+- The names stay as in the table, `ink` too. One `danger`, provisional until the owner has spoken about the look.
+  The change of all components waits for that yes.
+- Toast has no starting messages. The three small things of point 4 are wanted.
+- `move` and `leave`: ux-motion #32 (1.4.0). `simplify` is no longer the default there, and an enter leaves no style.
+- `css_entry` and `add`: ux-compose #318. `create-app` waits for the PR that changes its page to `**bind`, because the
+  classes of the page and `color-scheme` must change together: else white text on a white card on a dark device.
+- From the pictures: Table's button is dark, red only with `danger=True`; a column of numbers stands at the right with
+  its heading; the checkbox for all shows a dash and `aria-checked="mixed"`; the table is a named region that the arrow
+  keys scroll; Dialog has 16 px between its buttons.
+
+### Update in place in ux-channel (a note, nothing started)
+
+The way exists: `morphInto` uses `Idiomorph` if the page has it. No page does, so all of it is untested in real use.
+
+Gains: CSS transitions between two states play; `@starting-style` plays once; hover, a press, a selection of text and
+the scroll place of inner boxes stay (today only the painted element itself and the window get theirs back, so a sort on
+a phone puts the table back to its left edge); images, video and frames are not loaded again; less work for a list with one change.
+
+Breaks, or has to be thought through:
+
+- What the visitor typed. Today the new element starts as the server painted it, then edits come back
+  (`restoreKeepValues`, `restoreEdits`). In place, the old field keeps its live value even when the server wants
+  another one: "clear the field after sending" and `checked` need rules of their own.
+- What only the browser knows stays, wanted or not: `open` of `<details>` and `<dialog>`, `showModal`, `autofocus` (it
+  runs only for a new element), inline styles and `data-uxm-*` of ux-motion, listeners that a script added.
+- Widgets (`uxBridge.keep`), `data-channel-on` and enhancers count on a new element. Each has to run for a changed one.
+- Matching without ids goes by place, so the state of one row can end up at another. Every list needs ids, which our
+  components give and an app may not.
+- `move` and `leave` work with both, since they go by id. `leave` needs the element to be gone, not used for another.
+
+Advice: not now. `move`, `leave` and the knob by ux-motion cover what the components need. If it comes: a switch for one
+component, not for all pages, and first for a list without fields.
+
 ### Each component
 
 Done in the prototype: Dialog, Command (panel), Toast (new message), Switch (knob), Table (colour of a row by CSS; sort

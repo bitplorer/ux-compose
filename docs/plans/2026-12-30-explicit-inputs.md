@@ -797,7 +797,9 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
   Fixed in #8, #11, #13, #14 and #15, with a shared test. Still to do on their branches: Dropdown (#10), AppShell, Carousel, Fieldset, MasterDetail
   and Resizable (#12), batch 6.
 - **Batch 6** (shop and lists) is #16 on top of #8, Questionnaire is #17 on top of #14.
-- **#8 is on main** (8a10825c) with the pin to ux-compose e0ff9373. #11 and #13 have it; #14, #15 and #18 follow one by one.
+- **#8 and #10 are on main** (5797c193) with the pin to ux-compose e0ff9373. **#18 carries all the rest**: #11 to #17 and batch 7. The old test files conflicted in almost
+  every pair, so one PR with a merge commit for each branch replaced seven rounds. The seven PRs stay open until the owner closes them.
+- **After #18:** batches 8 and 9 (forms), Consent with `focus` once the pin has it, `data-channel-keys` once ux-channel #466 is in the pin, a test of ShopView with two visitors.
 - **Batch 7** (rest) is #18, a draft on top of #15: Consent, Lightbox, NotifyCenter, Presence, PullRefresh, Settings, Shortcuts. Four stay as they are until
   more is known: CopyClip waits for ux-channel, which gets a click that copies the text of a named element, all in the client. For the owner: Pages does what Feed and
   Pagination do; MotionBox and Planes only explain how ux-compose works.

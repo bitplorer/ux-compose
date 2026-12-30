@@ -45,6 +45,12 @@ class Joining:
         return value
 
 
+@dataclass
+class Moving:
+    row: int = IntegerValidator(min_value=1)
+    place: int = IntegerValidator(min_value=1)
+
+
 class Index(Component):
     id = "letter"
     joined = MorphState("")
@@ -63,6 +69,7 @@ class Index(Component):
                 button("Join", type="submit", **bind(self.join, source="page")),
             ),
             post_form(input_(type="number", name="count"), button("Set", type="submit", **bind(self.set_count))),
+            post_form(input_(type="number", name="place"), button("Move", type="submit", **bind(self.move, row=5))),
             id=self.id,
         )
 
@@ -73,6 +80,10 @@ class Index(Component):
     @action(caps=(), once=True)
     def set_count(self, count: int):
         self.count = count + 1
+
+    @action(caps=())
+    def move(self, form: Moving):
+        self.joined = repr((form.row, form.place))
 '''
 GOOD = {"email": " Ada@Example.com ", "password": "analytical", "again": "analytical", "age": "36", "nick": ""}
 
@@ -201,6 +212,17 @@ def test_one_number_needs_no_form_class(site):
     assert refused["error"]["fields"] == {"count": ["must be a whole number"]}
     assert send_count("4")["ok"] is True  # nothing ran, so the Cap still works
     assert "count=5" in visit(site, cookie)[1]
+
+
+def test_a_button_gives_a_number_to_the_form(site):
+    cookie, page = visit(site)
+    assert send(site, cookie, "letter.move", place="2")["ok"] is True
+    assert "joined=(5, 2)" in visit(site, cookie)[1]
+    # without the script
+    client = TestClient(site, follow_redirects=False, headers={"accept": "text/html", **ORIGIN})
+    form = Forms(client.get("/").text).of("letter.move")
+    assert client.post(form["to"], data={**form["fields"], "place": "3"}).status_code == 303
+    assert "joined=(5, 3)" in client.get("/").text
 
 
 def test_the_guide_works_as_written(tmp_path, monkeypatch):

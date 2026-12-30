@@ -14,7 +14,7 @@ import json
 import re
 from annotationlib import Format
 from contextvars import ContextVar
-from inspect import Parameter, signature
+from inspect import Parameter, iscoroutinefunction, signature
 from types import MethodType
 from typing import Any, Mapping, Optional
 
@@ -412,16 +412,26 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
             fields = {field: [text] for field, text in exc.fields.items()}
             raise ActionError("validation", exc.message, fields=fields) from exc
 
-    def _handler(**kw: Any) -> list[dict]:
-        kw = _posted(kw)
-        intent = _INTENT.get()  # now: the action may send another one
-        try:
-            return ops_to_wire(behavior.dispatch_verified(name, kw))
-        except ValidationError as exc:
-            fields = {field: [text] for field, text in exc.fields.items()}
-            with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
-                ops = ops_to_wire(update_with(component))
-            raise ActionError("validation", exc.message, ops_list=ops, fields=fields) from exc
+    def _refused(intent: Any, exc: ValidationError) -> ActionError:
+        fields = {field: [text] for field, text in exc.fields.items()}
+        with showing(Refused(name, dict(intent.args), exc.message, fields, dict(intent.form or {}))):
+            ops = ops_to_wire(update_with(component))
+        return ActionError("validation", exc.message, ops_list=ops, fields=fields)
+
+    if iscoroutinefunction(action):
+        async def _handler(**kw: Any) -> list[dict]:
+            intent = _INTENT.get()  # now: the action may send another one
+            try:
+                return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
+            except ValidationError as exc:
+                raise _refused(intent, exc) from exc
+    else:
+        def _handler(**kw: Any) -> list[dict]:
+            intent = _INTENT.get()  # now: the action may send another one
+            try:
+                return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
+            except ValidationError as exc:
+                raise _refused(intent, exc) from exc
 
     params = list(sig.parameters.values())
     if not any(param.kind is Parameter.VAR_KEYWORD for param in params):
@@ -437,7 +447,7 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     """Register product @action names on Channel so Caps mint against author names.
 
     Channel verifies the Cap at the edge. The handler then calls
-    ``dispatch_verified(name, payload)``. Trust is that one call. A task
+    ``dispatch_verified(name, payload)``, or its async twin for an ``async def``. Trust is that one call. A task
     started while the action runs does not inherit it. A bool does not
     grant trust. Attaching Channel does not skip the check by itself
     (ux-behavior >=0.4.0). ``@action(once=True)`` becomes Channel's policy: every

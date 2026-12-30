@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from tests.asgi_http import asgi_get
-from tests.import_hold import time_import_waits
+from tests.import_hold import note_wait_limits
 
 pytestmark = pytest.mark.import_isolation
 
@@ -91,7 +91,7 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
         monkeypatch.setenv(_ENV, env)
     gate_name = f"gate_{name}"
     folder, gate = _hold_foreign(tmp_path, monkeypatch, name, gate_name)
-    waits = time_import_waits(monkeypatch)
+    limits = note_wait_limits(monkeypatch)
     out: dict[str, object] = {}
 
     def loader() -> None:
@@ -119,7 +119,7 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
         assert isinstance(err, BuildLockTimeout), out.get("text")
         assert err.timeout == 0.25
         assert "after 0.25s" in str(err)
-        assert 0 < sum(waits) < 5, waits
+        assert all(limit is not None and limit < 1 for limit in limits), limits
         assert "text" not in out
     finally:
         gate.RELEASE.set()

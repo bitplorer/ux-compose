@@ -1,0 +1,11 @@
+- ux-channel @ `441940d`, ux-behavior @ `8da412b`, ux-dom @ `7a34899` and ux-motion @ `22df959`. **Breaking** where marked; more in their changelogs.
+  - ux-behavior: **Security, breaking:** an action can only assign state fields. `self.last = sku` on a plain attribute raises `AttributeError`; before, it was one value for every visitor. Write a `MorphState`, a `RefState` or, for one value that everybody sees, `MorphState(..., shared=True)`, which is new.
+  - ux-behavior: **Breaking:** `self.lines.append(sku)` on a state field raises `RuntimeError` in an action, because the change was lost. Write `self.lines += [sku]`.
+  - ux-behavior: **Security, breaking:** every argument of an action is checked against its whole type, also inside `list[...]` and `dict[...]`. `principal=None` without a type refuses the signed-in visitor; write `principal: Principal | None = None`.
+  - ux-behavior: **Breaking:** a second component with an id that is taken raises `ValueError`. `bind(Dialog.ask)` on the class raises `TypeError`; bind the action of the component that was added.
+  - ux-behavior: `return notify("Saved")` after a change paints the component too. The paint comes first, then the notice.
+  - ux-channel: **Security, breaking:** an unexpected exception answers `internal error` in every environment, its text is in the log. The setting `expose_internal_errors` and the variable `UX_CHANNEL_EXPOSE_ERRORS` are gone.
+  - ux-channel: **Security, breaking:** an empty list of rights gives no rights, and an agent, a page and a visitor get only what was granted. `MermaidBridge(security_level=...)` is gone, the level is always `strict`.
+  - ux-dom: **Security, breaking:** a `dict` child raises `TypeError`; write `tag(**attrs)`. `document(head=, body=)` takes tags only.
+  - ux-dom: **Security, breaking:** one HTML string may hold 1,048,576 characters, 30,000 nodes and 512 open elements; over that it raises `HtmlTooLarge`. Trees and `Markup` have no limit.
+  - ux-motion: **Security:** the names of form fields do not affect the player.

@@ -78,6 +78,9 @@ without a Document. A generator body goes through `sanitize_html_stream`:
 its `str` / `bytes` chunks are untrusted, its tree and `Markup` chunks are
 sent as written. `Markup` (anything with `__html__`) is explicit trust and
 is never sanitized. A Response object is passed through as-is.
+A string over the limits of ux-dom (1,048,576 characters, 30,000 nodes, 512
+open elements) raises `HtmlTooLarge`, which is a 500 on a route.
+`ux_dom.response.configure_html_limits` changes them; trees and `Markup` have none.
 
 One closed type contract holds at every HTML sink (route body, stream
 chunk, `render()`, morph html, motion `enter` html, `brand_wrap`):
@@ -122,8 +125,9 @@ A page answers only for the exact `scope["path"]` a middleware saw. A trailing
 slash is a 307 to the exact path, as on FastAPI.
 
 A stream that holds more than ux-dom `MAX_BUFFER_CHARS` (1 MiB) characters
-without a safe HTML boundary raises `HtmlStreamOverflow` and none of the
-held text is sent (fail closed, logged). Before the first piece that is a
+without a safe HTML boundary raises `HtmlStreamOverflow`, a kind of
+`HtmlTooLarge`, and none of the held text is sent (fail closed, logged). A piece
+over the limits above does the same. Before the first piece that is a
 **500** `Internal Server Error` with no page bytes (as is any other error
 there). After it, the status line is out: the response is aborted with no
 final chunk, so the client sees a cut-off response, not a complete one.
@@ -305,7 +309,7 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.
 - Channel prefers Redis when `REDIS_URL` is set. serve-dev will not export
-  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `8eb3a23`
+  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `441940d`
   (Python ≥3.14 tip; Cut C floor `985e58a`).
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.

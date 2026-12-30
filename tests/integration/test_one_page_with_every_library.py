@@ -41,11 +41,14 @@ PAGE = dedent('''\
     class Login(LoginCard):
         id = "login"
 
-        def authenticate(self, *, email, password, name, signup):
-            return self.Accept("ann") if password == "correct horse 1" else self.Reject("That did not work.")
+        def __init__(self):
+            super().__init__(on_login=self.check, signed_in=self.greet)
 
-        def greeting(self, user_id):
-            return f"Hello {user_id}"
+        def check(self, email, password):
+            return "ann" if password == "correct horse 1" else None
+
+        def greet(self):
+            return f"Hello {current_user()}"
 
 
     class Ask(Dialog):
@@ -208,10 +211,10 @@ def test_a_visitor_uses_every_library_and_keeps_the_state_over_a_restart(site, c
     _shows(chrome, "User: None")
 
     # Sign-in: refused, then let in. The page is a new one then.
-    _fill(chrome, login_email="ann@example.test", login_password="wrong horse 1")
+    _fill(chrome, login_field_email="ann@example.test", login_field_password="wrong horse 1")
     _click(chrome, "#login-form [type=submit]")
     _shows(chrome, "That did not work.")
-    _fill(chrome, login_password="correct horse 1")
+    _fill(chrome, login_field_password="correct horse 1")
     _click(chrome, "#login-form [type=submit]")
     _shows(chrome, "User: ann", "Hello ann")
     # Without the script a form still posts, but as a page load, and a plain button does nothing.

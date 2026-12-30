@@ -108,16 +108,17 @@ from components.login import Login as LoginCard
 
 class Login(LoginCard):
     id = "login"
-    after = "/desk"
 
-    def authenticate(self, *, email, password, name, signup):
-        user_id = users.add(email, password) if signup else users.check(email, password)
-        if user_id is None:
-            return self.Reject("That did not work. Check the address and the password.")
-        return self.Accept(user_id)
+    def __init__(self):
+        super().__init__(after="/desk", on_login=users.check, on_signup=self.join)
+
+    def join(self, name, email, password):
+        return users.add(email, password)
 ```
 
-Until you write `authenticate`, the card refuses everyone. When somebody is
+`on_login` and `on_signup` return the user's id, or `None` to refuse. To say why, raise a
+`ValidationError`. The card has checked the fields before that, with a [form](FORMS.md). Without
+`on_login` it refuses everyone, and without `on_signup` nobody can sign up. When somebody is
 signed in it shows a "Sign out" button.
 
 Signing up with an email that has an account is refused, so a visitor can find out

@@ -265,9 +265,8 @@ async function pass(ms) {
 }
 async function save(...next) {  // the worker goes away, and the new one takes the socket
     sockets.at(-1).onclose({code: 1012});
-    answer = [503, "text/plain"];
+    answer = next;  // it can answer the page before the page has its socket
     await pass(500);
-    answer = next;
     sockets.at(-1).onopen();
 }
 """

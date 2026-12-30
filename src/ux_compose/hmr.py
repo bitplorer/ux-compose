@@ -184,7 +184,6 @@ CLIENT_JS = r"""
   // what is typed in it.
   var asking = null;
   function softReload() {
-    if (asking) asking.abort();  // the newest save takes over: a page with an error can be asked for long
     asking = new AbortController();
     askForPage(asking.signal);
   }
@@ -225,6 +224,7 @@ CLIENT_JS = r"""
     };
     ws.onclose = function (ev) {
       if (ev.code === 1000) return;
+      if (asking) asking.abort();  // a page with an error is asked for long; the next worker starts anew
       workerAway();
       setTimeout(function () { connect(true); }, 400);
     };

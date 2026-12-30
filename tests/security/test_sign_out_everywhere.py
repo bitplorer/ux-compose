@@ -167,7 +167,7 @@ def test_the_user_is_in_no_cookie_no_key_no_page_and_no_log(site, caplog, monkey
         cookies = str(dict(browser.cookies))
         monkeypatch.setattr(_sign_ins(asgi), "revoke", _broken)
         _act(browser, "everywhere")
-    keys = [key for key in app._channel.state._data if key.startswith("sign-ins/")]
+    keys = [key for key in app._channel.state._data if key.startswith("sec/sign-ins/")]
     assert len(keys) == 1 and "may still be open" in caplog.text
     for place in (page, cookies, keys[0], caplog.text):
         assert "ann-7f3" not in place
@@ -215,7 +215,7 @@ def test_connections_that_could_not_be_closed_are_closed_later(site, monkeypatch
     assert "may still be open" in caplog.text and not revoked(asgi.state.tickets[0])
     _act(here, later)
     assert revoked(asgi.state.tickets[0])
-    [record] = [app._channel.state.get(key) for key in app._channel.state._data if key.startswith("sign-ins/")]
+    [record] = [app._channel.state.get(key) for key in app._channel.state._data if key.startswith("sec/sign-ins/")]
     assert record["ending"] == {}
 
 
@@ -231,7 +231,7 @@ def test_one_that_cannot_be_closed_does_not_keep_the_others_open():
     subjects = [records.open(ANN, 1000, time.time())[0] for _ in range(3)]
     records.end_all(ANN, time.time())
     assert ended == subjects[1:]
-    assert len(records.store.get("sign-ins/" + records.who(ANN))["ending"]) == 1
+    assert len(records.store.get("sec/sign-ins/" + records.who(ANN))["ending"]) == 1
 
 
 # --- the record ---------------------------------------------------------------------
@@ -273,13 +273,13 @@ def test_what_has_ended_or_expired_leaves_the_record_at_the_next_write(clock):
     clock.now += 101
     now = records.open(ANN, 1000, clock.now)[0]
     assert ended == [unused, short]  # a page of theirs may still be open
-    record = records.store.get("sign-ins/" + records.who(ANN))
+    record = records.store.get("sec/sign-ins/" + records.who(ANN))
     assert [records.who(ANN) + "." + one for one in record["in"]] == [now] and record["ending"] == {}
 
 
 def test_the_record_lasts_as_long_as_somebody_needs_it(clock):
     records, _ended = _on(clock)
-    key = "sign-ins/" + records.who(ANN)
+    key = "sec/sign-ins/" + records.who(ANN)
     records.open(ANN, 9000, clock.now)
     records.open(ANN, 5000, clock.now)
     assert records.store.rows[key][1] == clock.now + 9000
@@ -297,7 +297,7 @@ def test_a_clock_that_is_behind_does_not_move_the_mark_back(clock):
     first = records.end_all(ANN, clock.now)
     clock.now -= 5
     records.end_all(ANN, clock.now)
-    assert records.store.get("sign-ins/" + records.who(ANN))["out"] >= first
+    assert records.store.get("sec/sign-ins/" + records.who(ANN))["out"] >= first
     with pytest.raises(ValidationError):
         records.open(ANN, 1000, clock.now)
 
@@ -432,4 +432,4 @@ def test_a_sign_out_everywhere_between_the_read_and_the_write_of_a_sign_in(monke
     monkeypatch.setattr(a.store, "change", change)
     with pytest.raises(ValidationError):
         a.open(ANN, 1000, time.time())
-    assert len(tries) == 2 and b.store.get("sign-ins/" + b.who(ANN))["in"] == {}
+    assert len(tries) == 2 and b.store.get("sec/sign-ins/" + b.who(ANN))["in"] == {}

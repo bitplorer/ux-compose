@@ -11,6 +11,8 @@ REQUIRED = {
     "RefState",
     "action",
     "bind",
+    "UploadFile",
+    "Uploads",
     "control",
     "notify",
     "focus",

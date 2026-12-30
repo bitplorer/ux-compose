@@ -10,11 +10,12 @@ is Host-internal (specialist contract — do not change Behavior).
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import re
 from collections.abc import Iterator
 from contextvars import ContextVar
-from inspect import Parameter, iscoroutinefunction
+from inspect import Parameter, iscoroutinefunction, signature
 from types import MethodType
 from typing import Any, Mapping, Optional
 
@@ -485,6 +486,42 @@ class _Owner:
         )
 
 
+class _NoState:
+    """Stands in for ux-behavior while ``uploads=`` of an action runs: every read of a state raises."""
+
+    def plane_get(self, _plane: str, inst: Any, state: Field) -> Any:
+        raise TypeError(
+            f"{type(inst).__name__}.{state.name} is a state, and the rule is made one time, at the start. "
+            "Read an input of render instead, or check in the action"
+        )
+
+    def ref_get(self, inst: Any, state: Field) -> Any:
+        self.plane_get("", inst, state)
+
+    shared_get = ref_get
+
+
+def _uploads_of(component: Any, action: Any, name: str) -> Any:
+    """The rule of ``@action(uploads=...)``. A function gets the component, so an input of it can be the limit."""
+    from ux_channel import Uploads  # Isolation: only wire/
+
+    rule = getattr(action, "_ux_behavior_uploads", None)
+    if rule is None:
+        return None
+    try:
+        if callable(rule):
+            stateless = copy.copy(component)
+            stateless._behavior = _NoState()
+            rule = rule(stateless)
+        if not isinstance(rule, Uploads):
+            raise TypeError(f"needs an Uploads or a function that returns one, not {type(rule).__name__}")
+        if rule.field not in signature(action.__func__).parameters:
+            raise TypeError(f"the action has no parameter {rule.field!r}")
+    except Exception as exc:
+        raise TypeError(f"uploads= of @action {name!r}: {exc}") from exc
+    return rule
+
+
 def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     """Register product @action names on Channel so Caps mint against author names.
 
@@ -493,7 +530,8 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     started while the action runs does not inherit it. A bool does not
     grant trust. Attaching Channel does not skip the check by itself
     (ux-behavior >=0.4.0). ``@action(once=True)`` becomes Channel's policy: every
-    Cap for the action works one time.
+    Cap for the action works one time. ``@action(uploads=...)`` becomes Channel's rule
+    for its files; without it Channel refuses every file.
     """
     from ux_channel import ActionPolicy  # Isolation: only wire/
 
@@ -511,9 +549,12 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
             continue
 
         component_id, method = name.rsplit(".", 1)
-        once = getattr(getattr(behavior.get(component_id), method), "_ux_behavior_once", False)
+        component = behavior.get(component_id)
+        action = getattr(component, method)
+        policy = ActionPolicy(once=True) if getattr(action, "_ux_behavior_once", False) else None
+        uploads = _uploads_of(component, action, name)
         try:
-            registry.register(name, _bridge_handler(behavior, name), policy=ActionPolicy(once=True) if once else None)
+            registry.register(name, _bridge_handler(behavior, name), policy=policy, uploads=uploads)
         except ValueError as exc:
             why = str(exc)
             if bad := re.search(r"[^A-Za-z0-9_.]", name):

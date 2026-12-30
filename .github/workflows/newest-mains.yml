@@ -57,6 +57,16 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/venv" --exclude-newer "$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
             --overrides newest.txt -e "./ux-compose[dev]" -e ./ux-components -e ./ux-bridges
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      # Without the overrides: pip takes one address per library, so an app that installs both needs equal pins.
+      - name: The pins of the others fit those of ux-compose
+        if: ${{ !cancelled() }}
+        run: |
+          lags=0
+          for lib in ux-bridges ux-components; do
+            uv pip compile -q ux-compose/pyproject.toml "$lib/pyproject.toml" -o /dev/null ||
+              { echo "::error::$lib lags behind: it cannot be installed next to ux-compose, so raise its pins"; lags=1; }
+          done
+          exit "$lags"
       # The versions that the adapters of ux-bridges name.
       - name: The JavaScript libraries
         run: |

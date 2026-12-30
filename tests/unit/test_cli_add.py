@@ -121,6 +121,57 @@ def test_a_changed_copy_stays_until_force(kit, root):
     assert all("# mine" not in path.read_text(encoding="utf-8") for path in mine.values())
 
 
+@pytest.fixture
+def input_css(kit, root):
+    (kit / "theme.css").write_text("@theme default {\n  --color-ink: black;\n}\n", encoding="utf-8")
+    path = root / "assets" / "css" / "input.css"
+    path.parent.mkdir(parents=True)
+    path.write_text('@import "tailwindcss";\n@import "./own.css";\n@source "../../**/*.py";\n', encoding="utf-8")
+    return path
+
+
+def test_the_first_copy_brings_the_colors(root, input_css):
+    theme = copy_component("card", root=root)["css"]
+    assert theme == input_css.with_name("theme.css")
+    # Without "default" the app's file also wins over the one of the installed package.
+    assert theme.read_text(encoding="utf-8").startswith("@theme {")
+    assert input_css.read_text(encoding="utf-8").splitlines()[:3] == [
+        '@import "tailwindcss";', '@import "./theme.css";', '@import "./own.css";',
+    ]
+
+
+def test_the_colors_belong_to_the_app(root, input_css):
+    copy_component("card", root=root)
+    theme = input_css.with_name("theme.css")
+    theme.write_text("/* mine */", encoding="utf-8")
+    before = input_css.read_text(encoding="utf-8")
+    assert copy_component("card", root=root, force=True)["css"] is None
+    assert copy_component("panel", root=root)["css"] is None
+    assert theme.read_text(encoding="utf-8") == "/* mine */"
+    assert input_css.read_text(encoding="utf-8") == before
+
+
+def test_the_theme_of_tailwind_is_not_the_apps(root, input_css):
+    input_css.write_text('@import "tailwindcss/theme.css";\n', encoding="utf-8")
+    copy_component("card", root=root)
+    assert '@import "./theme.css";' in input_css.read_text(encoding="utf-8")
+
+
+def test_the_file_of_the_app_stays_as_it_was_written(root, input_css):
+    old = b'\xef\xbb\xbf/* @import "./theme.css";\r\n@import "tailwindcss"; */\r\n@import "tailwindcss";\r\n.a { color: red }\r\n'
+    input_css.write_bytes(old)
+    copy_component("card", root=root)
+    # The mark is gone: Tailwind stops at an @import that comes before one.
+    assert input_css.read_bytes() == old[3:].replace(b".a {", b'@import "./theme.css";\r\n.a {')
+
+
+def test_without_an_input_css_nothing_is_copied(root, input_css):
+    input_css.unlink()
+    with pytest.raises(KitCopyError, match="no assets/css/input.css"):
+        copy_component("card", root=root)
+    assert not (root / "components").exists()
+
+
 def test_the_page_shows_the_copy(kit, root, monkeypatch):
     copy_component("card", root=root, as_page=True)
     monkeypatch.syspath_prepend(str(root))

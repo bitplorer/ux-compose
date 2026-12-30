@@ -78,6 +78,15 @@ def test_build_has_the_classes_of_imported_components(app, monkeypatch, package)
             assert not path.is_file() or b"site [1]" not in path.read_bytes(), path
 
 
+def test_build_has_the_colors_of_the_package(app, monkeypatch):
+    _install_kit(monkeypatch, app.parent / "site")
+    _import_kit(app)
+    # The stand-in for Tailwind reads what a file imports. The real one reads @theme there.
+    (app.parent / "site/ux_components/theme.css").write_text('@source "./**/*.css";\n/* kit-ink */', encoding="utf-8")
+    assert main(["build", "--skip-import"]) == 0
+    assert (app / CSS).read_text(encoding="utf-8") == "app-own kit-badge kit-ink"
+
+
 @pytest.mark.parametrize(
     "line, counts",
     [

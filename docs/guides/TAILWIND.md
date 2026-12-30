@@ -123,6 +123,11 @@ app, which the glob covers. If only another installed package imports `ux_compon
 add `import ux_components` to the app. The first import while `serve dev` runs needs a
 restart; the terminal says so. Another package with classes of its own is not found.
 
+If the package has a `theme.css` (the colors by name that its classes use), it comes along in the
+same way. To change a color, set it in your own `@theme { --color-accent: ...; }`: yours always wins.
+The first `uxcompose add` copies that file to `assets/css/theme.css` and adds its `@import` below
+Tailwind's. From then on it is yours: no later `add` changes it, also not with `--force`.
+
 A `tailwind.config.js` is optional on
 v4; if you add one, scan the product files, not the library's demo globs:
 

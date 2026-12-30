@@ -76,7 +76,10 @@ class Component(_BehaviorComponent):
     - RefState fields: silent memory
     - render() → ux-dom tree. Prefer tags::
 
-          return div(h1(f"{self.count}"), id=self.id)
+          return div(h1(self.count))
+
+      The outer tag gets ``id=self.id`` if the author gave it no id.
+      Return a new tag each time, not one that is kept.
 
     - @action(caps=...) methods return None | list[Op] | Result
     - control() via helpers for progressive attrs
@@ -331,6 +334,14 @@ def _render_copy(inst):
     return inst
 
 
+def _with_id(inst: Any, node: Any) -> Any:
+    """An update finds a component by its id, so the outer tag has one. What is in it does not count: it may be a visitor's."""
+    if type(inst)._ux_live and isinstance(node, _dom_tag) and type(node).__name__ != "html":
+        if "id" not in node.attributes:
+            node["id"] = inst.id
+    return node
+
+
 def _bind_render(fn):
     """Wrap a subclass ``render`` so stored params replay once and gaps become placeholders.
 
@@ -344,7 +355,7 @@ def _bind_render(fn):
             if self.__dict__.get("_ux_in_render"):
                 return fn(self)
             with _paint(_registered(self)) as inst:
-                return fn(inst)
+                return _with_id(inst, fn(inst))
 
         render.__ux_render__ = fn
         return render
@@ -367,7 +378,7 @@ def _bind_render(fn):
             if d.get("_ux_in_render"):
                 return fn(self, *args, **kwargs)
             with _paint(self) as inst:
-                return fn(inst, *args, **kwargs)
+                return _with_id(inst, fn(inst, *args, **kwargs))
         if d.get("_ux_in_render"):
             # super().render(...) inside an outer render: pass through untouched.
             return fn(self, *args, **kwargs)
@@ -396,7 +407,7 @@ def _bind_render(fn):
 
                     return render_missing(self, missing)
         with _paint(self) as inst:
-            return fn(inst, *args, **kwargs)
+            return _with_id(inst, fn(inst, *args, **kwargs))
 
     render.__ux_render__ = fn
     render.__ux_meta__ = meta

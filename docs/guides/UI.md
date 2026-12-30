@@ -40,7 +40,8 @@ each visitor, `def` and `async def`. So an action may read a field, change it an
 - A component with a `shared=True` field, or with a store of the app, has one line for all visitors, who take turns in
   it. Keep its actions short, and give each call to another service a time limit.
 - A click waits 10 seconds at most, and the page then sends it once more. If that waits in vain too, the visitor reads
-  "Still busy with your last click. Try again.", and the action has not started.
+  "Still busy with your last click. Try again.", or in a line for all visitors "Others are using this right now. Try
+  again." The action has not started.
 - This holds in one server process. Money and stock need their own check in the database: a transaction, or a condition
   in the update.
 

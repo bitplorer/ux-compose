@@ -793,10 +793,10 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
 **Batches**, all drafts on top of #8: 1 (choosing) #11, 2 (floating) #10, 3 (page sections) #13, 4 (layout) #12. Radio groups #14.
   5 (data) #15, on top of #14.
 - **Order on main:** #8 with the pin, then #11, #14, #15, and #10, #12, #13 in any order. Each takes the pin by merging main.
-- **For the next head of a branch, which the pin makes necessary anyway** (small points of the reviews, no head of their own):
-  #13: `previous_label` in Testimonials is called `back_label` in Stepper and Carousel, and Card's docstring says that its title is an `<h3>`.
-  #14: `span` for `div` inside the `<label>` of ThemeSwitch, `Forms` in `tests/visitor_flow.py` takes only the checked radio, a line break at the
-  end of `test_radios_browser.py`.
+- **Ask the app first, then remember** (rule since the review of #15): a value that `on_change` refused with an error was kept, also after a reload.
+  Fixed in #8, #11, #13, #14 and #15, with a shared test. Still to do on their branches: Dropdown (#10), AppShell, Carousel, Fieldset, MasterDetail
+  and Resizable (#12), batch 6.
+- **Batch 6** (shop and lists) is written on a branch of its own on top of #8, Questionnaire as a small PR on top of #14.
 - **Roles that promise keys:** `grid`, `tree` and `feed` are gone with batch 5, since nothing handled their keys. A table, nested lists and a list of
   articles need Tab only. So the helper of ux-channel does not need to know them.
 - **Countdown** shows the time of its last paint. Live comes with the live update.

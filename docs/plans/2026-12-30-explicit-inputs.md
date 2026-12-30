@@ -802,17 +802,16 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
 - **#18 is on main** (0b8a2ec), so all batches but the forms are done. #7 (pictures) and #11 to #17 stay open until the owner decides.
 - **After #18**, two small PRs on main: #19 tests that what is open in ShopView is of one visitor. #20 gives Fieldset and
   Resizable `radios()`, with a test that no converted component writes a role by hand whose arrow keys nobody handles.
-- **Waits for the next pin:** ux-components `feat/keys-focus-copy`, no PR yet. It has `data-channel-keys` in every menu, list, tab
-  list and toolbar (with a test for all components), `focus` in Consent, and CopyClip. The pin needs ux-compose #299 (`focus`)
-  and ux-channel #466 (keys), #469 (unusual ids) and #473 (copying).
-  Also there: a key never stands right after `<id>-`, where a fixed part such as `label` can have the same id. It is `<id>-item-<key>`.
+- **Main is at #23** (5246342e): #19, #20, the forms of batch 8 (#21) and 9 (#22), and the pin with `focus`, the arrow keys and copying.
+- **#24 (`feat/keys-focus-copy`)** is open on it: `data-channel-keys` in every menu, list, tab list and toolbar (with a test for all
+  components), `focus` in Combobox and Consent, and CopyClip. An item has the id `<id>-item-<key>`: right after `<id>-` a key
+  can be the same as a fixed part, such as `label`.
+- **A second quick press and `focus`:** Channel drops a second press of the same action within 280 ms, but not one that lands on another
+  action. So `focus` goes where a second Enter does no harm: in Consent to the answer that is kept, not to "Allow all".
 - **CopyClip** copies in the browser with `data-channel-copy`, no request. Tried in real Chrome: "Copied." comes with the
   clipboard allowed, "Not copied." with it refused. It needs HTTPS (localhost is fine).
-- **51 components on main still have the old imports**, all in `tests/to_convert.txt`:
-  - CopyClip: done on `feat/keys-focus-copy`.
-  - 22 forms. Batch 8: colorpicker fileupload filterbar formlayout login newsletter otp searchbar slider spinbutton. Batch 9:
-    autosave chat checkoutflow combobox command comments coupon inlineedit limitednote passwordfield typeahead wizard. Radio groups
-    made by hand are in colorpicker and filterbar, tabs in login.
+- **33 components have the old imports** after #24, all in `tests/to_convert.txt`:
+  - 5 forms: checkoutflow formlayout login newsletter wizard. ux-components `feat/checked-forms` removes them.
   - 25 doubles, which stay as they are until the owner answers: activityfeed alertdialog attachment breadcrumbs chips choicegroup
     confirm confirmmodal datatable datefield emptyretry filedrop hovercard kpistrip offlinebanner otpgate overflowmenu palette
     progressmeter search signupform sliderfield theme toasts toggle.
@@ -824,7 +823,7 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
 - **Two new rules** (recipe in #18): a deed on what the visitor has just chosen in a field takes the state and carries no `shown`
   (a choice made with a button can be overtaken by the deed); a button with nothing to do
   after its own press stays, with `aria-disabled` and without `bind`, so the focus is not lost.
-- **`focus`** (ux-compose #299) is for a button that is gone after its own press. Consent uses it once the pin has it.
+- **`focus`** (ux-compose #299) is for a button that is gone after its own press. Consent uses it in #24.
 - **Roles that promise keys:** `grid`, `tree` and `feed` are gone with batch 5, since nothing handled their keys. A table, nested lists and a list of
   articles need Tab only. So the helper of ux-channel does not need to know them.
 - **Countdown** shows the time of its last paint. Live comes with the live update.

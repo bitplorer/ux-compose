@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import importlib
-import time
 
 
 def end_import_once_build_saw_it(monkeypatch, gate) -> None:
@@ -21,18 +20,18 @@ def end_import_once_build_saw_it(monkeypatch, gate) -> None:
     monkeypatch.setattr(core, "_wait_for_import_or_name_lock", seen)
 
 
-def time_import_waits(monkeypatch) -> list[float]:
-    """Collect the seconds builds spend waiting for an import, without the build itself."""
+def note_wait_limits(monkeypatch) -> list[float | None]:
+    """Collect the time limit that builds give each wait for an import.
+
+    Empty when a busy machine used up the budget before the first wait. That is right too.
+    """
     core = importlib.import_module("ux_compose.routing.core")
     wait = core._wait_for_import_or_name_lock
-    waits: list[float] = []
+    limits: list[float | None] = []
 
-    def timed(*args):
-        started = time.monotonic()
-        try:
-            return wait(*args)
-        finally:
-            waits.append(time.monotonic() - started)
+    def noted(names, lock, timeout):
+        limits.append(timeout)
+        return wait(names, lock, timeout)
 
-    monkeypatch.setattr(core, "_wait_for_import_or_name_lock", timed)
-    return waits
+    monkeypatch.setattr(core, "_wait_for_import_or_name_lock", noted)
+    return limits

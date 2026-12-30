@@ -29,6 +29,19 @@ Channel's session plane stores a number under any key and refuses a
 `Quantity`. It cannot tell a price from a slider value, so money and stock
 stay in the Host DB, and a count stays derived (count the skus).
 
+**Two quick clicks do not save over each other.** With Channel, the actions of one component run one after the other for
+each visitor, `def` and `async def`. So an action may read a field, change it and write it back.
+
+- Other visitors and other components do not wait. An object that two visitors use in an action, such as a client or a
+  dict in your module, can be in use by both at the same time.
+- A component with a `shared=True` field has one line for all visitors, who take turns in it. Keep its actions short.
+- A click waits 10 seconds at most. Then the visitor reads "Still busy with your last click. Try again.", and the action
+  has not started.
+- This holds in one server process. Money and stock need their own check in the database: a transaction, or a condition
+  in the update.
+
+Why: [ADR 0007](../adr/0007-actions-take-turns.md).
+
 Register and drive from the backend:
 
 ```python

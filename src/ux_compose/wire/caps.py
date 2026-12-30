@@ -19,6 +19,7 @@ from types import MethodType
 from typing import Any, Mapping, Optional
 
 from ux_behavior import ValidationError
+from ux_behavior.fields import Field
 from ux_behavior.validate import bind_action_args
 
 from ux_compose.dom import html_text
@@ -440,6 +441,11 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
     _handler.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
     _handler._precheck = (_handler, _check)  # type: ignore[attr-defined]
     _handler.__wrapped__ = action  # type: ignore[attr-defined]  # its module resolves the annotations
+    # Channel runs the actions of one component one after the other, for each visitor. One line for all
+    # visitors where they can change the same value: `shared=True`, or a store of the app.
+    fields = [fld for cls in type(component).__mro__ for fld in vars(cls).values() if isinstance(fld, Field)]
+    per_visitor = not any(fld.shared or fld.plane == "store" for fld in fields)
+    _handler._ux_owner = (component, per_visitor)  # type: ignore[attr-defined]
     return _handler
 
 

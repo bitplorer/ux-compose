@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 UX_DOM_SHA = "0b1ccf8c95c8ed206bd2a891033ddb709ab6a059"
 UX_CHANNEL_SHA = "a7f4adebb56d0380161784d90aa582ef1708f98f"
 UX_BEHAVIOR_SHA = "cfd1d3f739d88584db1ee49c39a861d06390675e"
-UX_MOTION_SHA = "89c06ee4f1131d1ad9e8eea867e32768328247a0"
+UX_MOTION_SHA = "9f53f34ea133c5deb3c2ce80027ee1ffeb81498f"
 
 
 def test_pyproject_requires_314_and_pins_specialists():

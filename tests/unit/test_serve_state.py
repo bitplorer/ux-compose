@@ -87,14 +87,14 @@ def test_restart_clear_keeps_every_use_record_and_no_visitor_value(tmp_path, mon
         cookie, _html = visit(asgi)
         assert browser_post(asgi, cookie, "counter.inc").status_code == 200
         assert 'class="num">1<' in visit(asgi, cookie)[1]
-        records = ["nonce/n1", "ticket/revoked/t1", "a-later-kind/x1"]
+        records = ["sec/nonce/n1", "sec/revoked/t1", "a-later-kind/x1"]
         for key in records:
             assert store.set_if_absent(key, 1, ttl_s=600)
         store.set("draft", 1)
 
         assert clear_shared_state()
 
-        assert [k for k in store.keys() if not k.startswith("cek/once/")] == records
+        assert [k for k in store.keys() if not k.startswith("sec/once/")] == records
         assert 'class="num">0<' in visit(asgi, cookie)[1]
     finally:
         store.close()

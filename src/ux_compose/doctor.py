@@ -17,6 +17,8 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
 
+from ux_compose.shared_content import scan_shared_content
+
 __all__ = [
     "doctor",
     "DoctorResult",
@@ -363,15 +365,6 @@ def scan_render_chrome(paths: Iterable[str | Path]) -> list[str]:
     return diagnostics
 
 
-_CONTENT_PANELS = frozenset({"Dialog", "Sheet", "Popover", "HoverCard", "Card"})
-
-
-def _call_name(node: ast.expr) -> str:
-    """The name in ``name``, ``name(...)`` and ``module.name(...)``, else ""."""
-    node = node.func if isinstance(node, ast.Call) else node
-    return getattr(node, "attr", getattr(node, "id", ""))
-
-
 def components_dir() -> Path | None:
     """The folder of the installed ux-components, or None. Runs nothing of it."""
     spec = find_spec("ux_components")
@@ -392,75 +385,6 @@ def imports_components(root: str | Path) -> bool:
             if any(name.split(".")[0] == "ux_components" for name in names):
                 return True
     return False
-
-
-def scan_shared_content(paths: Iterable[str | Path]) -> list[str]:
-    """Teach: a component belongs into the ``content()`` of one panel.
-
-    Read from the source. Each class has an ``id`` of its own, so a component is its
-    class name. Not seen: a name that two files define, what ``content()`` gets from a
-    variable or a helper, and an imported component while ux-components is not installed.
-    """
-    kit = components_dir()
-    bases: dict[str, set[str]] = {}
-    defined_in: dict[str, set[Path]] = {}
-    live: set[str] = set()  # has state or actions
-    contents: list[tuple[Path, str, ast.AST, dict[str, str]]] = []
-    todo_files = list(map(Path, paths))
-    for raw in todo_files:  # grows by the kit's own files that the app imports
-        try:
-            tree = ast.parse(raw.read_text(encoding="utf-8"))
-        except Exception:
-            continue  # scan_isolation has said so
-        real: dict[str, str] = {}  # what this file calls it -> its class name
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom):
-                real.update({a.asname or a.name: a.name for a in node.names})
-                if kit and (node.module or "").split(".")[0] == "ux_components":
-                    theirs = (kit / f"{a.name.lower()}.py" for a in node.names)
-                    todo_files.extend(f for f in theirs if f not in todo_files)
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            defined_in.setdefault(node.name, set()).add(raw.resolve())
-            bases.setdefault(node.name, set()).update(real.get(n, n) for n in map(_call_name, node.bases))
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    if "action" in map(_call_name, item.decorator_list):
-                        live.add(node.name)
-                    if item.name == "content":
-                        contents.append((raw, node.name, item, real))
-                elif isinstance(item, (ast.Assign, ast.AnnAssign)) and item.value is not None:
-                    if _call_name(item.value) in ("MorphState", "RefState"):
-                        live.add(node.name)
-
-    def family(name: str) -> set[str]:
-        found, todo = set(), [name]
-        while todo:
-            if (one := todo.pop()) not in found:
-                found.add(one)
-                todo.extend(bases.get(one, ()))
-        return found
-
-    held: dict[str, dict[str, Path]] = {}
-    for path, panel, body, real in contents:
-        if not family(panel) & _CONTENT_PANELS:
-            continue
-        for call in ast.walk(body):
-            if not isinstance(call, ast.Call) or call.args or call.keywords:
-                continue  # one with state takes no arguments in a page
-            name = real.get(_call_name(call), _call_name(call))
-            classes = family(name)
-            if classes & live and all(len(defined_in.get(one, ())) < 2 for one in classes):
-                held.setdefault(name, {})[panel] = path
-    return [
-        f"residual in {', '.join(sorted({str(p) for p in panels.values()}))}: {' and '.join(sorted(panels))} hold the "
-        f"same component, {name}. A page with both open stops with an error. Keep it in one panel, or give the second "
-        f"one a class and an id of its own: class Second{name}({name}): id = 'second_{name.lower()}'. "
-        "It is fine when the panels are never on one page."
-        for name, panels in sorted(held.items())
-        if len(panels) > 1
-    ]
 
 
 _FASTAPI_RESERVED_PATHS = frozenset({"/docs", "/redoc", "/openapi.json"})

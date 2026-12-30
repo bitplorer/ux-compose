@@ -58,7 +58,7 @@ This table is the module map. Do **not** add `docs/MODULE_MAP.md`.
 | Product host | `routing/host.py`, `routing/fastapi.py`, `routing/asgi.py`, `routing/core.py` | fold FastAPI into DirectoryASGI |
 | Composition | `app.py`, `component.py`, `helpers.py` | clone MorphState / Cap |
 | Surfaces / scan | `surfaces.py`, `surfaces_host.py`, `build.py` | second HTTP pipeline; fold `scan_surfaces` into `DirectoryRoutes.discover` |
-| Doctor | `doctor.py` (laws: `scan_*`; `--prod`: `scan_product_readiness`) | residual scan as kill; importing the app for readiness |
+| Doctor | `doctor.py` (laws: `scan_*`; one component in two panels: `shared_content.py`; `--prod`: `scan_product_readiness`) | residual scan as kill; importing the app for readiness |
 | Component copy | `cli/copy_component.py` (the list is `ux_components.catalog`) | a component, a list of them |
 | Author helpers on copies | `arrange.py` | move to ux-components |
 | HMR | `hmr.py` | `Document.use` HMR |
@@ -204,7 +204,7 @@ do not leak. This is not a message bus and not part of HMR.
 | Found | Prefer |
 |-------|--------|
 | `stunning-root` / nav brand in `render()` | `brand_wrap(document, brand=…)` / `build(wrap=document)` |
-| one component in the `content()` of two panels | one panel, or a second class with its own id |
+| one component in two panels (from `render()`, `content()` or an input) | one panel, or a second class with its own id |
 
 ## Design rules (do not recreate)
 

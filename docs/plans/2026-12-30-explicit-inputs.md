@@ -802,7 +802,8 @@ The recipe, the test that holds it and the list by batch are in ux-components #8
   more is known: CopyClip waits for ux-channel, which gets a click that copies the text of a named element, all in the client. For the owner: Pages does what Feed and
   Pagination do; MotionBox and Planes only explain how ux-compose works.
 - **ux-dom replaces a `data:image/svg+xml` address**, so a default picture is a GIF or PNG.
-- **Two new rules** (recipe in #18): a deed on what the visitor has just chosen takes the state and carries no `shown`; a button with nothing to do
+- **Two new rules** (recipe in #18): a deed on what the visitor has just chosen in a field takes the state and carries no `shown`
+  (a choice made with a button can be overtaken by the deed); a button with nothing to do
   after its own press stays, with `aria-disabled` and without `bind`, so the focus is not lost.
 - **`focus`** (ux-compose #299) is for a button that is gone after its own press. Consent uses it once the pin has it.
 - **Roles that promise keys:** `grid`, `tree` and `feed` are gone with batch 5, since nothing handled their keys. A table, nested lists and a list of

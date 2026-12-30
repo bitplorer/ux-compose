@@ -1,0 +1,1 @@
+- `ol`, `blockquote`, `figure`, `figcaption` and `kbd` come from `ux_compose`, as the other tags do.

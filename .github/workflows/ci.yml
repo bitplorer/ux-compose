@@ -10,8 +10,8 @@ permissions:
 
 env:
   # The commits of ux-components and ux-bridges that this workflow tests with.
-  UX_COMPONENTS_REF: 1e2ebc19f6d510483298d9b1c4b6d5d1c2e614b8
-  UX_BRIDGES_REF: aa6e6579a330c3a92e313ee9c37edb54391e5a83
+  UX_COMPONENTS_REF: c015029d0232c5ba58d4eae45d42d699da140c92
+  UX_BRIDGES_REF: 99d6b3438f710b6402f272c9e236b3749f97e4ec
 
 # A new push to a PR stops the run of the old commit. On main a run ends; of those that wait, the newest stays.
 concurrency:
@@ -19,6 +19,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A PR that needs an open PR of another ux library is tested with it, and waits for it here.
+  needs-file:
+    name: needs.txt is gone
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          if [ -e needs.txt ]; then
+            echo "::error::Merge the PRs that needs.txt names first, then put their commits into pyproject.toml and delete the file"
+            exit 1
+          fi
+
   # serve dev and the unit suite on every OS. full-stack below also runs
   # the whole suite on Linux.
   serve-dev-os:
@@ -43,6 +57,9 @@ jobs:
         with:
           version: "0.12.23"
           enable-cache: false
+      - name: Commits of other open PRs (needs.txt)
+        if: hashFiles('needs.txt') != ''
+        run: python ci/needs.py
       - name: Dependency cooldown cutoff
         id: cooldown
         # GNU date -d is not on macOS; Python is.
@@ -85,7 +102,7 @@ jobs:
             uxcompose build --skip-import 2>&1 | tee "$RUNNER_TEMP/build.txt" ||
               fail "uxcompose build failed, or Tailwind could not be downloaded: see the lines above"
           }
-          has_badge() { grep -qF 'aria-pressed\:bg-stone-900' "$css"; } # a class of Badge, not of the app
+          has_badge() { grep -qF 'aria-pressed\:bg-' "$css"; } # a class of Badge, not of the app
           build
           grep -qF 'download exit 0' "$RUNNER_TEMP/build.txt" || fail "not the CLI that uxcompose downloads"
           uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" --no-deps "$kit"
@@ -123,6 +140,9 @@ jobs:
         with:
           version: "0.12.23"
           enable-cache: false
+      - name: Commits of other open PRs (needs.txt)
+        if: hashFiles('needs.txt') != ''
+        run: python ci/needs.py
       - name: Dependency cooldown cutoff
         id: cooldown
         run: |
@@ -221,6 +241,9 @@ jobs:
         with:
           version: "0.12.23"
           enable-cache: false
+      - name: Commits of other open PRs (needs.txt)
+        if: hashFiles('needs.txt') != ''
+        run: python ci/needs.py
       - name: Install this branch, and ux-components without its own pin
         run: |
           cutoff=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)

@@ -1,0 +1,2 @@
+- **Security:** `class Desk(Component, signed_in="/login")` is only for visitors who are signed in: as a page, in every action, and wherever another component or an update paints it. Until now each of these places needed a check of its own.
+- The plain ASGI host sends a `Response` that a page returns, such as a redirect, as FastAPI does.

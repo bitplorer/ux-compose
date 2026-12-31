@@ -72,11 +72,11 @@ def render(self):
         button(
             "+1",
             type="button",
-            className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+            className="rounded-full bg-accent px-4 py-2 text-sm text-on-accent",
             **bind(self.inc),
         ),
         id=self.id,
-        className="rounded-2xl border border-stone-200 bg-white p-6",
+        className="rounded-2xl border border-line bg-surface p-6",
     )
 ```
 
@@ -96,8 +96,8 @@ v4 CSS-first entry. Compose pins the standalone CLI at **v4.1.12**
 @import "tailwindcss";
 @source "../../**/*.{py,html,js}";
 
-/* "light dark" here follows the device. set_theme("dark") in an action does it for one visitor. */
-:root { color-scheme: light; }
+/* Follows the device; "light" alone keeps it light. set_theme("dark") in an action changes it for one visitor. */
+:root { color-scheme: light dark; }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
@@ -127,9 +127,9 @@ v4 CSS-first entry. Compose pins the standalone CLI at **v4.1.12**
 `@source` is how v4 sees `className` in Python. For a `create-app` tree, keep
 the glob covering `app.py` and `routes/`.
 
-The page starts light on every device. With `color-scheme: light dark` in the first `:root` line it follows
-the device. Do that when all your classes use the names: a fixed `bg-white` stays white in the dark, and the text on
-it turns light. How a visitor chooses: [THEME.md](THEME.md).
+The page follows the device. Use the names in your classes: a fixed `bg-white` stays white in the dark, and the text on
+it turns light. An app that has such classes writes `color-scheme: light` in the first `:root` line, and starts light on
+every device. How a visitor chooses: [THEME.md](THEME.md).
 
 Components imported from [ux-components](https://github.com/bitplorer/ux-components)
 need no line here. The package is installed at another path on each machine, so

@@ -1,0 +1,1 @@
+- `uxcompose serve dev --port N`: a worker can no longer get the port `N` by chance; the app did not start then.

@@ -744,15 +744,19 @@ def _stop_windows(live: list[subprocess.Popen]) -> None:
         proc.wait()
 
 
-def listen_loopback() -> socket.socket:
+def listen_loopback(besides: int = 0) -> socket.socket:
     """Bind and listen on 127.0.0.1:0. Keep the socket — do not close it.
 
     uvicorn ``--fd`` inherits this listener. The port is owned from this
     bind until the worker process exits. No probe-and-close gap.
+    ``besides`` is the port of the origin: it is still free, so the system can give it.
     """
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind(("127.0.0.1", 0))
+    if sock.getsockname()[1] == besides:
+        with sock:  # held until the other one has its port
+            return listen_loopback()
     sock.listen(2048)
     sock.set_inheritable(True)
     return sock
@@ -931,8 +935,8 @@ def run(
     )
 
     root = cwd or os.getcwd()
-    ui_sock = listen_loopback()
-    channel_sock = listen_loopback()
+    ui_sock = listen_loopback(besides=port)
+    channel_sock = listen_loopback(besides=port)
     ui_port = int(ui_sock.getsockname()[1])
     channel_port = int(channel_sock.getsockname()[1])
     ui_url = f"http://127.0.0.1:{ui_port}"

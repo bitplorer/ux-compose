@@ -435,6 +435,9 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         try:
             bind_action_args(action, _posted(bound))
         except ValidationError as exc:
+            # The visitor reads a sentence. Why it was refused is only here, as ux-behavior never gets this call.
+            said = f"{name}: {exc.detail or exc.message}"
+            behavior.diagnostics.warn("VALIDATION_FAILED", said, action=name, fields=dict(exc.fields))
             raise _refused(_INTENT.get(), exc) from exc
 
     if iscoroutinefunction(action):

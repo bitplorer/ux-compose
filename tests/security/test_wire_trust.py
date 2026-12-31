@@ -92,7 +92,7 @@ def test_payload_action_binds_and_self_is_not_passed_on():
     assert got == {"id": "box", "action": "keep", "self": "absent"}, repr(accepted)
 
 
-def test_payload_self_on_a_normal_method_is_not_a_500():
+def test_payload_self_on_a_normal_method_is_not_a_500(caplog):
     """A normal method already binds self. A posted self is a validation error.
 
     The action does not run. The wire returns that the same way as any other
@@ -132,6 +132,8 @@ def test_payload_self_on_a_normal_method_is_not_a_500():
     assert error.get("code") != "internal"
     # Morph html is sanitized HTML: the message text is entity-escaped.
     assert "This did not work." in response.text and "keyword" not in response.text
+    [said] = [r.getMessage() for r in caplog.records if "VALIDATION_FAILED" in r.getMessage()]  # the author reads why
+    assert "box.save: " in said and "'self'. It takes: action" in said
     assert "Traceback" not in response.text
     assert ran["n"] == 0
 

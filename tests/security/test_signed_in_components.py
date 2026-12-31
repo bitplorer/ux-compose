@@ -257,6 +257,9 @@ def _every_op_with_a_place(at):
         place = "target" if "target" in params else "id"
         yield name, dict(make(**{**given, place: at if place == "target" else at.removeprefix("#")}))
     yield "behavior", Op("ui", "morph", {"target": "safe" if at == "#safe" else at, "html": "secret"})
+    bridge = channel_ops.bridge_update("safe", {"title": "secret"})
+    yield "seq", channel_ops.seq(channel_ops.toast("x"), channel_ops.seq(bridge))
+    yield "timer", channel_ops.timer_set("t", 5, bridge)
     yield "custom", {"op": "mine.fill", "target": at, "rows": ["secret"]}
     [play] = _normalize_plan_ops(scene("in").enter(at, rise.enter(ms=10), html="<b>secret</b>"))
     yield "plan", play
@@ -287,7 +290,7 @@ def parts():
 def test_no_op_for_it_reaches_a_guest_whatever_it_carries(parts, at, monkeypatch):
     seen = []
     for name, op in _every_op_with_a_place(at):
-        if name.startswith("bridge") and at != "#safe":
+        if name.startswith(("bridge", "seq", "timer")) and at != "#safe":
             continue  # they have an id, not a selector
         with painting_for(parts.behavior):
             [sent] = ops_to_wire([op])
@@ -303,4 +306,4 @@ def test_the_op_of_another_component_stays(parts):
     for op in ({"op": "morph", "target": "#safe-2", "html": "open"}, {"op": "toast", "message": "#safe"},
                {"op": "bridge.update", "id": "list", "props": {"items": [{"id": "safe"}]}}):
         with painting_for(parts.behavior):
-            assert ops_to_wire([op]) == [op]
+            assert ops_to_wire([op, op]) == [op, op]

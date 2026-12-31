@@ -268,10 +268,11 @@ def _wire_dict(op: Mapping) -> dict:
 
 
 def _targets(node: Any) -> Iterator[str]:
-    """Each selector in an op, also in a motion plan."""
+    """Each place that an op names, also in a motion plan and in the ops that ``seq`` or a timer holds."""
     if isinstance(node, Mapping):
-        if isinstance(node.get("target"), str):
-            yield node["target"]
+        yield str(node.get("target", ""))
+        if "op" in node:  # a bridge op has the id alone; an id in its data is a row
+            yield str(node.get("id", ""))
         node = list(node.values())
     if isinstance(node, (list, tuple)):
         for item in node:
@@ -286,14 +287,16 @@ def _without_closed(ops: list[dict]) -> list[dict]:
         return ops
     out: list[dict] = []
     for op in ops:
-        names = [*_targets(op), str(op.get("id", ""))]  # a bridge op has the id alone
+        names = [*_targets(op)]
         for id, part in closed.items():
             # "#desk .rows" too, but not "#desk-2"
             at = re.compile(rf"#{re.escape(id)}(?![\w-])|\[id[~|^$*]?=[\"']?{re.escape(id)}[\"']?\]")
             if any(name == id or at.search(name) for name in names):
                 op = {"op": "morph", "target": id_target(id), "html": str(closed_tag(part))}
+                if op not in out:
+                    out.append(op)
                 break
-        if op not in out[-1:]:
+        else:
             out.append(op)
     return out
 

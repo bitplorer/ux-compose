@@ -24,7 +24,7 @@ dependencies = [
     "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@e934994bedbf58638940c00e58f4b9ef20963360",
     "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@cea247a632f7e3545301b95696e8ff423de4f266#subdirectory=python",
     "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@39ae61ac326d6136d2b3d3c706ce2e79061d659d",
-    "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@91e181be57ab8047d87a604b2bdfe905bff2b1c5",
+    "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@97e6a7f3a29dfc2f19b3b1874507dcf314f5ef5d",
     "cek-host>=0.2.0",
     "cek-surface>=0.2.0",
     # HTTP host stack: routing/fastapi.py, routing/asgi.py and `uxcompose serve`

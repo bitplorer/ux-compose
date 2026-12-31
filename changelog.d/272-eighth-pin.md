@@ -1,4 +1,4 @@
-- ux-dom @ `e934994`, ux-channel @ `cea247a` and ux-motion @ `91e181b`; ux-behavior stays. **Breaking** where marked; more in their changelogs.
+- ux-dom @ `e934994`, ux-channel @ `cea247a` and ux-motion @ `97e6a7f`; ux-behavior stays. **Breaking** where marked; more in their changelogs.
   - ux-channel: a key such as Ctrl+K can click a button (`data-channel-shortcut` with `aria-keyshortcuts`). Down goes from a text field into its list, and a list that opens while somebody types no longer takes the focus.
   - ux-channel: a widget whose adapter script arrives late is mounted. **Breaking:** the timed searches after the start are gone, so a script that adds a host itself calls `uxBridge.scan(document)`.
   - ux-channel: `<html>` has `data-channel-offline` while the server cannot be reached.

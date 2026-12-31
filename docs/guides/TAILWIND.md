@@ -96,15 +96,27 @@ v4 CSS-first entry. Compose pins the standalone CLI at **v4.1.12**
 @import "tailwindcss";
 @source "../../**/*.{py,html,js}";
 
+/* "light dark" here follows the device. set_theme("dark") in an action does it for one visitor. */
+:root { color-scheme: light; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* light-dark(light, dark). Each name is a class: bg-surface, text-ink, border-line.
+   ux-components uses the same names, and what is set here wins over its colors. */
+@theme {
+  --color-page: light-dark(#f3efe6, #0c0a09);
+  --color-surface: light-dark(#ffffff, #1c1917);
+  --color-ink: light-dark(#1c1917, #f5f5f4);
+  --color-line: light-dark(#e7e5e4, #3b3532);
+  --color-accent: light-dark(#292524, #e7e5e4);
+  --color-on-accent: light-dark(#fafaf9, #1c1917);
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Source Sans 3", system-ui, sans-serif;
+}
+
 @layer base {
-  :root {
-    --bg: #f3efe6;
-    --surface: #fffdf8;
-    --fg: #161513;
-    --accent: #2f3b38;
-    --font-display: "Fraunces", Georgia, serif;
-    --font-body: "Source Sans 3", system-ui, sans-serif;
-  }
+  html { background: var(--color-page); color: var(--color-ink); }
+  body { margin: 0; font-family: var(--font-body); }
 }
 
 @layer components {
@@ -114,6 +126,10 @@ v4 CSS-first entry. Compose pins the standalone CLI at **v4.1.12**
 
 `@source` is how v4 sees `className` in Python. For a `create-app` tree, keep
 the glob covering `app.py` and `routes/`.
+
+The page starts light on every device. With `color-scheme: light dark` in the first `:root` line it follows
+the device. Do that when all your classes use the names: a fixed `bg-white` stays white in the dark, and the text on
+it turns light. How a visitor chooses: [THEME.md](THEME.md).
 
 Components imported from [ux-components](https://github.com/bitplorer/ux-components)
 need no line here. The package is installed at another path on each machine, so
@@ -126,7 +142,7 @@ restart; the terminal says so. Another package with classes of its own is not fo
 If the package has a `theme.css` (the colors by name that its classes use), it comes along in the
 same way. To change a color, set it in your own `@theme { --color-accent: ...; }`: yours always wins.
 The first `uxcompose add` copies that file to `assets/css/theme.css` and adds its `@import` below
-Tailwind's. From then on it is yours: no later `add` changes it, also not with `--force`.
+Tailwind's. From then on it is yours: no later `add` changes it, also not with `--force`. If it lacks a name, `add` says which.
 
 A `tailwind.config.js` is optional on
 v4; if you add one, scan the product files, not the library's demo globs:

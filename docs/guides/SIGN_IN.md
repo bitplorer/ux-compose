@@ -105,18 +105,17 @@ Install [ux-components](https://github.com/bitplorer/ux-components) and copy the
 
 ```python
 import users
-from components.login import Login as LoginCard
+from components.login import Login
 
 
-class Login(LoginCard):
-    id = "login"
+def join(name, email, password):
+    return users.add(email, password)
 
-    def __init__(self):
-        super().__init__(after="/desk", on_login=users.check, on_signup=self.join)
 
-    def join(self, name, email, password):
-        return users.add(email, password)
+login = Login(after="/desk", on_login=users.check, on_signup=join)
 ```
+
+A page file holds a class or, as here, a component with its inputs. Its name is that of the file.
 
 `on_login` and `on_signup` return the user's id, or `None` to refuse. To say why, raise a
 `ValidationError`. The card has checked the fields before that, with a [form](FORMS.md). Without

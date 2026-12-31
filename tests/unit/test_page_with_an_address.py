@@ -88,6 +88,8 @@ def test_a_number_in_the_address_is_an_int_and_anything_else_is_no_page(tmp_path
 
 @pytest.mark.parametrize(("name", "params", "said"), [
     ("typo", ", area, skuu", r"\[sku\].py: the address has \{sku\}, but Sku.render\(\) does not take it"),
+    ("rest_only", ", area, *sku", r"the address has \{sku\}, but Sku.render\(\) does not take it"),
+    ("by_place", ", sku, /, area", r"the address has \{sku\}, but Sku.render\(\) does not take it"),
     ("nothing", "", r"the address has \{area\}, but Sku.render\(\) does not take it"),
     ("kind", ", area, sku: list", r"sku of Sku.render\(\) comes from the address, so its type is str or int, not list"),
 ])
@@ -134,3 +136,25 @@ def test_a_file_can_hold_a_component_with_its_inputs(tmp_path):
     assert {"card", "second"} <= set(app.behavior.components())
     assert (from_address(app.behavior.get("card")), from_address(app.behavior.get("second"))) == ([], ["sku"])
     assert "First  0" in visit(asgi, path="/card")[1]  # another visitor
+
+
+OWN = "class Cart(Component):\n    def render(self):\n        return div('own page')\n"
+
+
+@pytest.mark.parametrize("lines", [
+    ("from {name}_shared import cart", OWN),
+    (OWN, "from {name}_shared import cart"),
+    ("from {name}_shared import cart, Basket as Cart",),
+])
+def test_a_file_with_an_object_and_a_class_of_its_name_stops_the_start(tmp_path, monkeypatch, lines, request):
+    """The object would win, and the class may be the page with the checks."""
+    name = f"both_{request.node.callspec.indices['lines']}"
+    root = tmp_path / name
+    (root / "routes").mkdir(parents=True)
+    head = "from ux_compose import Component, div\n"
+    shared = "class Basket(Component):\n    def render(self):\n        return div('shared')\n\nclass Tray(Basket): ...\n\ncart = Tray()\n"
+    (root / f"{name}_shared.py").write_text(head + shared, encoding="utf-8")
+    (root / "routes" / "cart.py").write_text(head + "\n".join(lines).format(name=name), encoding="utf-8")
+    monkeypatch.syspath_prepend(str(root))
+    with pytest.raises(RuntimeError, match=r"cart.py: class Cart and the object Tray\(...\) both have the name of the file"):
+        build(root, live="null")

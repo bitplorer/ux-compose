@@ -368,9 +368,21 @@ def page_object(route_file: Any, file_stem: str) -> Any:
     return next(found, None)
 
 
+def _two_pages(route_file: Any, page: Any, file: Path) -> str | None:
+    """An object beside a class of the same name: the page without the object might be the one with the checks."""
+    for name, cls in vars(route_file).items() if page is not None else ():
+        if isinstance(cls, type) and _stem_key(name) == _stem_key(file.stem) and cls is not type(page):
+            return (
+                f"{file}: class {name} and the object {type(page).__name__}(...) both have the name of the file, "
+                "so either could be the page. Give the one that is not the page another name"
+            )
+    return None
+
+
 def _address_types(page_cls: Any, names: frozenset, file: Path) -> tuple[frozenset, str | None]:
     """The parts of the address that ``render`` takes as an ``int``, and why a part cannot be one of its inputs."""
     params = inspect.signature(page_cls.render, annotation_format=Format.FORWARDREF).parameters if names else {}
+    params = {n: p for n, p in params.items() if p.kind not in (p.POSITIONAL_ONLY, p.VAR_POSITIONAL)}  # given by name
     numbers = set()
     for name in sorted(names):
         kind = params[name].annotation if name in params else str
@@ -1591,8 +1603,10 @@ class DirectoryRoutes:
             )
             names = frozenset(seg[1:-1] for seg in path.split("/") if seg.startswith("{"))
             numbers: frozenset = frozenset()
-            problem = None
-            if page_cls is None:
+            problem = _two_pages(route_file, page, file)
+            if problem is not None:
+                pass
+            elif page_cls is None:
                 if hooks.accept_symbol is None:  # with the hook, no page can be on purpose
                     problem = _no_page(route_file, exported, file)
             elif _returns_nothing(getattr(page_cls, "render", None)):

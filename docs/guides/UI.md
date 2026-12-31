@@ -172,31 +172,27 @@ opens in a dialog, `components/sign_in.py`:
 
 ```python
 from components.dialog import Dialog
-from components.login import Login as LoginCard
+from components.login import Login
 
-
-class Login(LoginCard):
-    id = "login"  # __init__() and join() as in the sign-in guide
-
-
+login = Login()  # with after=, on_login= and on_signup= as in the sign-in guide
 login_dialog = Dialog(
     id="login_dialog",
     trigger="Sign in",
     title="Sign in",
-    body=Login(),
+    body=login,
     confirm_label="",  # the form has its own button
 )
 ```
 
-`app.add(Login, login_dialog)` goes into `main()`, after `build()`. The page shows
+`app.add(login, login_dialog)` goes into `main()`, after `build()`. The page shows
 `login_dialog`: the button that opens the dialog, and the dialog itself.
 
 Sheet, Popover and Card have the same `body`. For HoverCard, write a class with a method
 `content()` that returns the component.
 
 - **It is painted with the panel**, for each visitor with their own state.
-- **Use a component in one panel only.** For a second panel give it a class and an
-  id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
+- **Use a component in one panel only.** For a second panel make another one with an
+  id of its own (`Login(id="vote_login", ...)`). Two panels can both be
   open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns
   about it when the source shows it, and stays silent in doubt.
 - **The panel keeps only its closing button.** What else can be done belongs to

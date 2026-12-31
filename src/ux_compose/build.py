@@ -372,7 +372,6 @@ def build(
                     bind_pages=False,
                 )
 
-
                 registry = dict(getattr(bundle, "unit_registry", {}) or {})
 
                 def _resolve(cls, path, name):

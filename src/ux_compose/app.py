@@ -90,7 +90,6 @@ class App:
         """This App's attach step-downs. Process-wide list is attach_notes()."""
         return self._notes.snapshot()
 
-
     def use_host(self, host: str = "fastapi") -> "App":
         self._host = (host or "auto").lower().strip()
         return self

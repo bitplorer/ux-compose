@@ -5,8 +5,7 @@
 > Ready-made ones: [ux-components](https://github.com/bitplorer/ux-components).
 
 Each widget is **one `Component`**. Copy the class into `routes/{stem}.py`
-(stem == class name) or `app.add(TheClass)`. The same class is valid at L1
-(offline `dispatch`) and L3 (`use_channel` + `use_motion`). Zero rewrite.
+(stem == class name) or `app.add(TheClass)`.
 
 Public names only: `Component`, `MorphState`, `RefState`, `action`, `bind`,
 `notify`, `update_with`, `div`, `button`, `span`, … from `ux_compose`.
@@ -67,10 +66,8 @@ also after a reload (its `MorphState`; a `RefState` starts anew on a page load):
 from components.tasks import Tasks
 
 class Desk(Component):
-    id = "desk"
-
     def render(self):
-        return div(h1("My desk"), Tasks(), id=self.id)
+        return div(h1("My desk"), Tasks())
 ```
 
 A class in a file under `routes/` belongs to the app by itself. One from
@@ -147,6 +144,8 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
 - **An input stays as it was given.** `wood.items = ...` raises, and so does `self.items.append(...)` in an action, as one
   object serves all visitors. What changes is a `MorphState`, or give a function as the input and call it in `render` and in
   the action.
+- **An `async` function as an input** needs an `async def` action or `render` that awaits it. Where all of them are plain `def`, as in
+  ux-components, it raises. Give a plain function there: such an action runs in a thread of its own, so it may wait.
 - **A subclass** takes further inputs, or changes a default, and passes the others on:
 
   ```python
@@ -164,6 +163,21 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
 - **mypy and pyright** check the names and types inside `render`. They accept any argument in `Choice(...)`, and any name in
   `self.<name>`: a mistake there shows when the line runs.
 
+### Colors of a component
+
+Name the color by what it is for, as the examples here do: `bg-surface`, `border-line`, `bg-accent` with `text-on-accent`.
+`create-app` sets these names in `assets/css/input.css`, each with a light and a dark value. A page follows the device, so
+a fixed `bg-white` would stay white in the dark while the text on it turns light. A color of your own is one more line there:
+
+```css
+@theme {
+  --color-brand: light-dark(#1d4ed8, #93c5fd);
+}
+```
+
+Then `bg-brand`, `text-brand` and `border-brand` are classes. An app that uses ux-components has more names, such as
+`text-muted`, `bg-soft` and `text-danger`. How they come along: [TAILWIND.md](TAILWIND.md#2-tokens-and-scan-roots).
+
 ## A component inside a dialog
 
 Dialog of [ux-components](https://github.com/bitplorer/ux-components) shows its `body`:
@@ -172,30 +186,26 @@ opens in a dialog, `components/sign_in.py`:
 
 ```python
 from components.dialog import Dialog
-from components.login import Login as LoginCard
+from components.login import Login
 
-
-class Login(LoginCard):
-    id = "login"  # __init__() and join() as in the sign-in guide
-
-
+login = Login()  # with after=, on_login= and on_signup= as in the sign-in guide
 login_dialog = Dialog(
     id="login_dialog",
     trigger="Sign in",
     title="Sign in",
-    body=Login(),
+    body=login,
     confirm_label="",  # the form has its own button
 )
 ```
 
-`app.add(Login, login_dialog)` goes into `main()`, after `build()`. The page shows
+`app.add(login, login_dialog)` goes into `main()`, after `build()`. The page shows
 `login_dialog`: the button that opens the dialog, and the dialog itself.
 
 Sheet, Popover and Card have the same `body`.
 
 - **It is painted with the panel**, for each visitor with their own state.
-- **Use a component in one panel only.** For a second panel give it a class and an
-  id of its own (`class VoteLogin(Login): id = "vote_login"`). Two panels can both be
+- **Use a component in one panel only.** For a second panel make another one with an
+  id of its own (`Login(id="vote_login", ...)`). Two panels can both be
   open for a visitor, and a page with one id twice raises. `uxcompose doctor` warns
   about it when the source shows it, and stays silent in doubt.
 - **The panel keeps only its closing button.** What else can be done belongs to
@@ -227,16 +237,15 @@ flipping a switch is not an authority event.
 
 ```python
 from ux_compose import (
-    Component, MorphState, action, notify, update_with,
+    Component, MorphState, action, notify,
     div, h2, p, button, bind,
 )
 
 class Toggle(Component):
-    id = "toggle"
     on = MorphState(False)
 
     def render(self):
-        on = bool(self.on)
+        on = self.on
         label = "Turn off" if on else "Turn on"
         return div(
             h2("Quiet hours"),
@@ -244,19 +253,18 @@ class Toggle(Component):
             button(
                 label,
                 type="button",
-                className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+                className="rounded-full bg-accent px-4 py-2 text-sm text-on-accent",
                 **bind(self.flip),
             ),
-            id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6",
+            className="rounded-2xl border border-line bg-surface p-6",
             data_on="1" if on else "0",
             aria_pressed="true" if on else "false",
         )
 
-    @action(caps=())
+    @action
     def flip(self):
-        self.on = not bool(self.on)
-        return update_with(self, extra_ops=[notify("on" if self.on else "off")])
+        self.on = not self.on
+        return notify("on" if self.on else "off")
 ```
 
 ---
@@ -268,7 +276,7 @@ later without rewrite. Opening a tab is public.
 
 ```python
 from ux_compose import (
-    Component, MorphState, action, notify, update_with,
+    Component, MorphState, action, notify,
     div, h2, p, section, button, bind,
 )
 
@@ -280,11 +288,10 @@ TABS = (
 
 
 class Tabs(Component):
-    id = "tabs"
     tab = MorphState("cut")
 
     def render(self):
-        current = str(self.tab or "cut")
+        current = self.tab
         panels = {k: (title, body) for k, title, body in TABS}
         title, body = panels.get(current, panels["cut"])
         segs = [
@@ -293,7 +300,7 @@ class Tabs(Component):
                 type="button",
                 className=(
                     "rounded-full px-3 py-2 text-sm "
-                    + ("bg-stone-900 text-stone-50" if key == current else "bg-stone-100")
+                    + ("bg-accent text-on-accent" if key == current else "bg-page")
                 ),
                 **bind(self.select, tab=key),
             )
@@ -309,16 +316,15 @@ class Tabs(Component):
                 className="mt-4",
                 role="tabpanel",
             ),
-            id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6",
+            className="rounded-2xl border border-line bg-surface p-6",
         )
 
-    @action(caps=())
+    @action
     def select(self, tab: str = "cut"):
         if tab not in {k for k, _, _ in TABS}:
             tab = "cut"
         self.tab = tab
-        return update_with(self, extra_ops=[notify(tab)])
+        return notify(tab)
 ```
 
 ---
@@ -330,7 +336,7 @@ The destructive confirm is Cap-protected.
 
 ```python
 from ux_compose import (
-    Component, MorphState, RefState, action, notify, update_with,
+    Component, MorphState, RefState, action, notify,
     div, h2, p, button, bind,
 )
 
@@ -349,47 +355,44 @@ class ConfirmModal(Component):
                 button(
                     "Open dialog",
                     type="button",
-                    className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+                    className="rounded-full bg-accent px-4 py-2 text-sm text-on-accent",
                     **bind(
                         self.open_modal,
                         title="Delete this piece?",
                         body="This cannot be undone.",
                     ),
                 ),
-                id=self.id,
-                className="rounded-2xl border border-stone-200 bg-white p-6",
+                className="rounded-2xl border border-line bg-surface p-6",
                 data_open="0",
             )
         return div(
-            h2(str(self.title)),
-            p(str(self.body)),
+            h2(self.title),
+            p(self.body),
             div(
                 button("Cancel", type="button", **bind(self.close)),
                 button("Confirm", type="button", **bind(self.confirm)),
                 className="mt-4 flex gap-2",
             ),
-            id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-md",
+            className="rounded-2xl border border-line bg-surface p-6 shadow-md",
             role="dialog",
             data_open="1",
         )
 
-    @action(caps=())
+    @action
     def open_modal(self, title: str = "Confirm", body: str = ""):
         self.open = True
         self.title = title or "Delete this piece?"
         self.body = body or "This cannot be undone."
-        return update_with(self, extra_ops=[notify(f"Opened: {self.title}")])
+        return notify(f"Opened: {self.title}")
 
-    @action(caps=())
+    @action
     def close(self):
         self.open = False
-        return update_with(self)
 
     @action(caps=("orders.confirm",))
     def confirm(self):
         self.open = False
-        return update_with(self, extra_ops=[notify("Confirmed")])
+        return notify("Confirmed")
 ```
 
 ---
@@ -402,13 +405,12 @@ permission of its own.
 
 ```python
 from ux_compose import (
-    Component, MorphState, action, notify, update_with,
+    Component, MorphState, action, notify,
     div, h2, p, span, button, bind,
 )
 
 
 class Counter(Component):
-    id = "counter"
     n = MorphState(0)
 
     def render(self):
@@ -421,24 +423,23 @@ class Counter(Component):
                 button("Reset", type="button", **bind(self.reset)),
                 className="flex gap-2",
             ),
-            id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6",
+            className="rounded-2xl border border-line bg-surface p-6",
         )
 
-    @action(caps=())
+    @action
     def inc(self):
         self.n += 1
-        return update_with(self, extra_ops=[notify(f"n={self.n}")])
+        return notify(f"n={self.n}")
 
-    @action(caps=())
+    @action
     def dec(self):
         self.n = max(0, self.n - 1)
-        return update_with(self, extra_ops=[notify(f"n={self.n}")])
+        return notify(f"n={self.n}")
 
     @action(caps=("admin.reset",))
     def reset(self):
         self.n = 0
-        return update_with(self, extra_ops=[notify("reset")])
+        return notify("reset")
 ```
 
 ---
@@ -457,7 +458,6 @@ from ux_compose import (
 
 
 class Cart(Component):
-    id = "cart"
     # One sku per piece, per visitor. Session holds references, never a
     # quantity: the count is derived from them.
     lines = MorphState(())
@@ -468,18 +468,17 @@ class Cart(Component):
         last = self.last_sku or ""
         return div(
             h1(f"Items: {len(self.lines)}"),
-            span(last, className="text-sm text-stone-500"),
+            span(last, className="text-sm"),
             button(
                 "+ tee",
                 type="button",
-                className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+                className="rounded-full bg-accent px-4 py-2 text-sm text-on-accent",
                 **bind(self.add, sku="tee"),
             ),
-            id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6",
+            className="rounded-2xl border border-line bg-surface p-6",
         )
 
-    @action(caps=())
+    @action
     def add(self, sku: str = ""):
         if len(self.lines) < self.MAX_ITEMS:
             self.lines = (*self.lines, sku)
@@ -489,7 +488,7 @@ class Cart(Component):
 
     @action(caps=("orders.place",))
     def checkout(self):
-        return [notify("Checkout started")]
+        return notify("Checkout started")
 ```
 
 ---
@@ -497,20 +496,18 @@ class Cart(Component):
 ## Form
 
 ```python
-form(
-    label("Title", html_for="todo-title"),
-    input_(id="todo-title", name="title", type="text"),
+post_form(
+    label("Title", input_(name="title")),
     button("Add", type="submit", **bind(self.add)),
-    method="post",
 )
 ```
 
 `add(self, title: str = "")` gets the field under its `name`.
 
 - `type="submit"` on the main button: Enter runs the action.
-- `method="post"` on the form: without it, a browser that sends the form itself
-  puts every field into the page address, for example while the script is still
-  loading.
+- `post_form` also works without `ux-channel.js`, for example while the script is still loading. Not `form`: there
+  the browser would put every field into the page address.
+- Rules for the fields, and a sentence at each field that is wrong: [FORMS.md](FORMS.md).
 
 ---
 

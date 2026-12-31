@@ -61,15 +61,15 @@ def _rebind_detached_pages(app: Any, registry: dict, bundle: Any, records: list)
         page_cls = getattr(rec, "page_cls", None)
         if not isinstance(page_cls, type):
             continue
-        sid = str(getattr(page_cls, "id", None) or page_cls.__name__.lower())
+        sid = str(getattr(rec.unit, "id", None) or page_cls.__name__.lower())
         inst = registry.get(sid)
-        if inst is None:
+        if inst is None or inst is rec.page:
             continue
         inst_mod = str(getattr(type(inst), "__module__", ""))
         page_mod = str(getattr(page_cls, "__module__", ""))
-        if inst_mod == page_mod or not inst_mod.startswith("ux_surface_"):
+        if rec.page is None and (inst_mod == page_mod or not inst_mod.startswith("ux_surface_")):
             continue
-        replacement = page_cls()
+        replacement = page_cls() if rec.page is None else rec.page
         bind = getattr(replacement, "bind_behavior", None)
         if callable(bind):
             bind(behavior)

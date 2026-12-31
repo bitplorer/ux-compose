@@ -7,7 +7,7 @@ Composition root. Imports specialists. Sole product CLI: uxcompose.
 
 Every block is meant to run (or to be the exact fragment you drop into a running app). Names are public exports. If code and this page disagree, **code wins**.
 
-**14 snippets** covering install, core usage, fail-closed errors, live/async, CLI, host payload, GET brand bar, and the usage patterns that keep layers from leaking.
+**12 snippets**: install, a component, the CLI, motion, `build()`, the brand bar and what a page can return.
 
 ### Public names in this cookbook
 
@@ -16,19 +16,17 @@ Every block is meant to run (or to be the exact fragment you drop into a running
 ## Contents
 
 - [Product path](#co-install)
-- [Level 1 Cart (MorphState + ux-dom tree)](#co-core)
+- [A component with a state](#co-core)
 - [bind(): a button and its action](#co-bind)
 - [doctor() laws](#co-doctor)
 - [uxcompose CLI surface](#co-cli-full)
-- [Progressive levels 0–3](#co-levels)
-- [Morph-then-Play (XOR)](#co-xor)
+- [Paint, then play a motion](#co-motion)
 - [morph_play helper](#co-morph-play)
 - [scan / validate / mount surfaces](#co-surfaces)
 - [build() composition root](#co-build)
 - [GET brand bar (Document path)](#co-brand)
 - [use_host / use_channel / use_motion](#co-host)
 - [HTML / JSON / stream from render()](#co-payload)
-- [Pattern: progressive levels 0–3](#co-pattern-levels)
 
 
 ## Install
@@ -50,33 +48,31 @@ uxcompose doctor .
 
 ## Core usage
 
-### Level 1 Cart (MorphState + ux-dom tree)
+### A component with a state
 
 <a id="co-core"></a>
 
-render() returns a ux-dom tag tree, not an HTML string. Level 1 code remains correct at L2/L3 — zero rewrite.
+render() returns a ux-dom tag tree, not an HTML string. A change of a `MorphState` paints it again.
 
 ```python
 from ux_compose import (
-    App, Component, MorphState, action, bind, notify, update_with,
+    App, Component, MorphState, action, bind, notify,
     div, h1, button,
 )
 
 class Cart(Component):
-    id = "cart"
     count = MorphState(0)
 
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
             button("+ tee", **bind(self.add, sku="tee")),
-            id=self.id,
         )
 
-    @action(caps=())
+    @action
     def add(self, sku: str = ""):
-        self.count = int(self.count) + 1
-        return update_with(self, extra_ops=[notify(f"Added {sku}")])
+        self.count += 1
+        return notify(f"Added {sku}")
 
 app = App.boot("Shop", level=1)
 app.add(Cart)
@@ -96,20 +92,18 @@ For an action of another component write `**bind(cart.add, sku="tee")`.
 from ux_compose import Component, MorphState, action, bind, notify, div, button
 
 class Cart(Component):
-    id = "cart"
     count = MorphState(0)
 
     def render(self):
         return div(
             button("+ tee", **bind(self.add, sku="tee")),
             button("+ hat", **bind(self.add, sku="hat")),
-            id=self.id,
         )
 
-    @action(caps=())
+    @action
     def add(self, sku: str = ""):
-        self.count = int(self.count) + 1
-        return [notify(f"Added {sku}")]
+        self.count += 1
+        return notify(f"Added {sku}")
 ```
 
 
@@ -119,7 +113,7 @@ class Cart(Component):
 
 <a id="co-doctor"></a>
 
-doctor checks Isolation Law, CLI ownership, and specialist presence. Also: uxcompose doctor .
+doctor checks what your files import, the CLI and the installed libraries. Also: uxcompose doctor .
 
 ```python
 from ux_compose import doctor
@@ -132,7 +126,7 @@ print(result.ok, result.diagnostics)
 
 <a id="co-cli-full"></a>
 
-Sole product CLI is uxcompose. Isolation Law: product modules never import Channel at cold import.
+The one CLI of an app is uxcompose.
 
 ```bash
 uxcompose create-app myapp
@@ -146,31 +140,18 @@ uxcompose deploy --provider docker
 
 ## Composition
 
-### Progressive levels 0–3
+### Paint, then play a motion
 
-<a id="co-levels"></a>
+<a id="co-motion"></a>
 
-Authors do not import ux_channel outside compose wire/. Channel attach is App.use_channel(...).
-
-```python
-app = App.boot("Shop", level=1)          # offline MorphState + @action
-# app.use_channel(asgi_app=api)          # Level 2 — live Caps, Isolation-safe
-# app.use_motion()                       # Level 3 — Morph-then-Play
-# app.use_cek()                          # product Cap (cek-runtime Host via Channel)
-```
-
-### Morph-then-Play (XOR)
-
-<a id="co-xor"></a>
-
-update_with combines state morph with an optional plan. Do not also pass html= on the same target.
+`update_with(self, plan)` paints the component, then plays the plan. So do not give the plan `html=` for the same target.
 
 ```python
 from ux_compose import update_with, scene, rise, notify
 
-@action(caps=())
+@action
 def add(self, sku: str = ""):
-    self.count = int(self.count) + 1
+    self.count += 1
     plan = scene("cart-pop").enter(f"#{self.id}", rise.enter(ms=160))
     return update_with(self, plan, extra_ops=[notify(f"Added {sku}")])
 ```
@@ -179,14 +160,14 @@ def add(self, sku: str = ""):
 
 <a id="co-morph-play"></a>
 
-morph_play emits a morph of `component` into the target, then the plan ops. `component` is required. Still obey XOR: do not also pass html= on the same target.
+morph_play emits a morph of `component` into the target, then the plan ops. `component` is required. Here too: no `html=` for the same target.
 
 ```python
 from ux_compose import morph_play, scene, rise
 
-@action(caps=())
+@action
 def add(self, sku: str = ""):
-    self.count = int(self.count) + 1
+    self.count += 1
     plan = scene("cart-pop").enter(f"#{self.id}", rise.enter(ms=160))
     return morph_play(self.id, plan, component=self)
 ```
@@ -246,7 +227,7 @@ GET brand bar: `wrap=brand_wrap(document, brand="Acme")` from
 
 <a id="co-brand"></a>
 
-Nav brand belongs on Clock A wrap, never inside `Component.render()`.
+The brand belongs in `wrap=`, never inside `Component.render()`.
 
 ```python
 from pathlib import Path
@@ -268,7 +249,7 @@ app, asgi, bundle = build(
 
 <a id="co-host"></a>
 
-L1 code remains correct at L2/L3 — zero rewrite. Authors do not import ux_channel outside compose wire/.
+Pages and components stay as they are when the app gets a Channel or motion. `build()` does these calls for you.
 
 ```python
 from ux_compose import App, Level
@@ -320,20 +301,3 @@ def health():
 ```
 
 
-## Usage patterns
-
-### Pattern: progressive levels 0–3
-
-<a id="co-pattern-levels"></a>
-
-If you are rewriting the Cart to 'go live', you have violated the contract. Attach Channel; do not fork the component.
-
-```python
-# L0  Document + static Components  (page units: DirectoryRoutes on compose)
-# L1  + Behavior + MorphState + @action     ← write here first
-# L2  + Channel + Caps                      ← App.use_channel
-# L3  + Motion / Scenes                     ← App.use_motion + update_with
-#
-# Progressive Superpower Contract: L1 code stays correct at higher levels (attach Channel/Motion).
-# HTMX is never auto-attached; Document.use(Htmx()) is explicit.
-```

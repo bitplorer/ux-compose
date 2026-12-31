@@ -174,6 +174,32 @@ def _page_unit_source(stem: str, cls: str) -> str:
     )
 
 
+def _without_comments(css: str) -> str:
+    """Each comment as spaces, so the places stay the same."""
+    return re.sub(r"/\*.*?\*/", lambda comment: re.sub(r"[^\n]", " ", comment[0]), css, flags=re.S)
+
+
+def _read_css(file: Path) -> str:
+    try:
+        return file.read_text(encoding="utf-8-sig", newline="")
+    except UnicodeDecodeError as exc:
+        raise KitCopyError(f"{file} is not UTF-8. Save it as UTF-8 in your editor, then run this again") from exc
+
+
+def unset_names(app_root: Path) -> list[str]:
+    """What the installed ``theme.css`` sets and the app's ``theme.css`` and ``input.css`` do not."""
+    src = Path(kit_catalog().__file__).with_name("theme.css")
+    io = discover_css_io(app_root)
+    if io is None or not src.is_file():
+        return []
+
+    def names(*files: Path) -> set[str]:
+        css = "".join(_without_comments(_read_css(file)) for file in files if file.is_file())
+        return set(re.findall(r"(--[\w-]+)\s*:", css))
+
+    return sorted(names(src) - names(io[0], io[0].with_name("theme.css")))
+
+
 def _copy_theme(kit_dir: Path, app_root: Path) -> Path | None:
     """The colors that the classes name: a file beside ``input.css``, which imports it. An existing one is the app's."""
     src = kit_dir / "theme.css"
@@ -184,14 +210,17 @@ def _copy_theme(kit_dir: Path, app_root: Path) -> Path | None:
         raise KitCopyError(f"no assets/css/input.css in {app_root}, so the component would have no colors")
     input_css = io[0]
     dest = input_css.with_name("theme.css")
-    text = input_css.read_text(encoding="utf-8-sig", newline="")  # an @import before a byte order mark is invalid
-    code = re.sub(r"/\*.*?\*/", lambda comment: re.sub(r"[^\n]", " ", comment[0]), text, flags=re.S)
+    if dest.is_file():
+        _read_css(dest)  # raises before anything is written
+    text = _read_css(input_css)  # without its byte order mark: an @import before one is invalid
+    code = _without_comments(text)
     if not re.search(r"@import\s+[\"'](\./)?theme\.css", code):
         # Right below Tailwind, so whatever the app imports or sets after it wins.
-        lines = re.finditer(r"^@import\s+[\"']tailwindcss[^;]*;.*\n?", code, re.M)
+        lines = re.finditer(r"^@import\s+[\"']tailwindcss[^;]*;", code, re.M)
         at = max((line.end() for line in lines), default=0)
         end = "\r\n" if "\r\n" in text else "\n"
-        input_css.write_text(f'{text[:at]}@import "./theme.css";{end}{text[at:]}', encoding="utf-8", newline="")
+        line = f'{end}@import "./theme.css";' if at else f'@import "./theme.css";{end}'
+        input_css.write_text(text[:at] + line + text[at:], encoding="utf-8", newline="")
     try:
         with dest.open("x", encoding="utf-8") as out:  # "x" also refuses a link that points nowhere
             # No "default" any more: here the app decides, also over the package's.
@@ -273,4 +302,5 @@ __all__ = [
     "copy_component",
     "find_app_root",
     "kit_catalog",
+    "unset_names",
 ]

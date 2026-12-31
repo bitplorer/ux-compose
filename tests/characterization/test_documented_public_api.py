@@ -307,7 +307,7 @@ def test_directory_routes_path_law(tmp_path):
         page.format(cls="Index", id="shop"), encoding="utf-8"
     )
     (routes / "item" / "[sku].py").write_text(
-        page.format(cls="Sku", id="sku"), encoding="utf-8"
+        page.format(cls="Sku", id="sku").replace("(self)", "(self, sku)"), encoding="utf-8"
     )
     core = DirectoryRoutes(tmp_path, base_directory="routes")
     core.discover()

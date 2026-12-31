@@ -10,8 +10,8 @@ permissions:
 
 env:
   # The commits of ux-components and ux-bridges that this workflow tests with.
-  UX_COMPONENTS_REF: 1e2ebc19f6d510483298d9b1c4b6d5d1c2e614b8
-  UX_BRIDGES_REF: aa6e6579a330c3a92e313ee9c37edb54391e5a83
+  UX_COMPONENTS_REF: 63b6863c6a4e529b01024dfee6e78e38e400a24e
+  UX_BRIDGES_REF: 99d6b3438f710b6402f272c9e236b3749f97e4ec
 
 # A new push to a PR stops the run of the old commit. On main a run ends; of those that wait, the newest stays.
 concurrency:
@@ -85,7 +85,7 @@ jobs:
             uxcompose build --skip-import 2>&1 | tee "$RUNNER_TEMP/build.txt" ||
               fail "uxcompose build failed, or Tailwind could not be downloaded: see the lines above"
           }
-          has_badge() { grep -qF 'aria-pressed\:bg-stone-900' "$css"; } # a class of Badge, not of the app
+          has_badge() { grep -qF 'aria-pressed\:bg-' "$css"; } # a class of Badge, not of the app
           build
           grep -qF 'download exit 0' "$RUNNER_TEMP/build.txt" || fail "not the CLI that uxcompose downloads"
           uv pip install --python "$RUNNER_TEMP/cooldown-venv" --exclude-newer "$UV_EXCLUDE_NEWER" --no-deps "$kit"

@@ -91,7 +91,7 @@ class Component(_BehaviorComponent):
     - __async_render__ yields that HTML for StreamingResponse / page-route plane
 
     Return semantics (hard contract from the mental model):
-    1. return None → auto-morph dirty MorphStates
+    1. return None or notify(...) → the component is painted; not if the action changed only RefStates
     2. return list[Op] → exact Ops (auto suppressed)
     3. transition.play / scene targeting a dirty id suppresses that auto-morph
     4. enter(..., html=...) suppresses morph for that target (XOR)
@@ -102,6 +102,7 @@ class Component(_BehaviorComponent):
         super().__init_subclass__(**kwargs)
         if "render" in cls.__dict__ and not hasattr(cls.__dict__["render"], "__ux_render__"):
             cls.render = _bind_render(cls.__dict__["render"])
+        cls._ux_never_awaits = _never_awaits(cls)
         _set_inputs(cls)
         # Classes whose render takes params get the binding __init__ (spec §2);
         # zero-param classes keep the behavior base __init__ (no extra frame).
@@ -146,6 +147,10 @@ class Component(_BehaviorComponent):
     def bind_behavior(self, behavior: Any) -> None:
         super().bind_behavior(behavior)
         type(self)._ux_app = weakref.ref(behavior)
+
+    def paints_after_action(self) -> bool:
+        """Asked by ux-behavior after an action that returned nothing and changed no state."""
+        return super().paints_after_action() and not from_address(self)
 
     __iter__ = _AsChild()
 
@@ -219,6 +224,26 @@ def _to_kwargs(cls: type, meta: _RenderMeta, args: tuple, kwargs: dict) -> tuple
     return (), out
 
 
+def _never_awaits(cls: type) -> bool:
+    """It has actions, and they and ``render`` are all plain ``def``."""
+    found = [inspect.getattr_static(cls, name, None) for name in dir(cls)]
+    kinds = [one._ux_behavior_async for one in found if isinstance(one, ActionMethod)]
+    render = getattr(cls.render, "__ux_render__", cls.render)
+    return bool(kinds) and not any(kinds) and not inspect.iscoroutinefunction(render)
+
+
+def _refuse_async(cls: Any, name: str, value: Any) -> None:
+    """It would never run: the page would say "Saved", and a check such as ``available`` would always say yes."""
+    # shortcut: a plain function that returns a coroutine (``lambda x: send(x)``) is not seen, only its answer shows it.
+    # When apps trip over it, let the caller look at the answer.
+    call = getattr(value, "__call__", None)
+    if cls._ux_never_awaits and (inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(call)):
+        raise TypeError(
+            f"{cls.__name__}({name}=...) is async, and nothing in {cls.__name__} awaits it, so it would never run. "
+            "Give a plain function. It may wait: such an action runs in a thread of its own"
+        )
+
+
 class _Input:
     """``self.items`` in an action or a method: what the app gave to the constructor, or the default in ``render``."""
 
@@ -237,6 +262,7 @@ class _Input:
         if value is _P.empty:
             raise AttributeError(f"{self.name} is not given: write {type(inst).__name__}({self.name}=...)")
         if is_guarded(inst):  # in an action: every visitor has this same list
+            _refuse_async(type(inst), self.name, value)  # the default of a parent that had no action
             value = read_only(value, inst, self.name)
             if hasattr(value, "instead"):
                 value.instead = "An input stays as the app gave it. What a visitor changes is a MorphState"
@@ -267,6 +293,7 @@ def _set_inputs(cls: type) -> None:
                 f"state is no parameter of render: {cls.__name__}({name}=...) takes it. Else give one another name"
             )
     for name, default in own.items():
+        _refuse_async(cls, name, default)
         setattr(cls, name, _Input(name, default))
 
 
@@ -306,6 +333,8 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
             setattr(self, state, kwargs.pop(state))
         if meta.simple:
             _, self._ux_kwargs = _to_kwargs(type(self), meta, args, kwargs)
+            for given, value in self._ux_kwargs.items():
+                _refuse_async(type(self), given, value)
         else:
             try:
                 bound = meta.sig.bind_partial(self, *args, **kwargs)

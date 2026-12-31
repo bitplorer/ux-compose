@@ -5,8 +5,7 @@
 > Ready-made ones: [ux-components](https://github.com/bitplorer/ux-components).
 
 Each widget is **one `Component`**. Copy the class into `routes/{stem}.py`
-(stem == class name) or `app.add(TheClass)`. The same class is valid at L1
-(offline `dispatch`) and L3 (`use_channel` + `use_motion`). Zero rewrite.
+(stem == class name) or `app.add(TheClass)`.
 
 Public names only: `Component`, `MorphState`, `RefState`, `action`, `bind`,
 `notify`, `update_with`, `div`, `button`, `span`, … from `ux_compose`.
@@ -67,10 +66,8 @@ also after a reload (its `MorphState`; a `RefState` starts anew on a page load):
 from components.tasks import Tasks
 
 class Desk(Component):
-    id = "desk"
-
     def render(self):
-        return div(h1("My desk"), Tasks(), id=self.id)
+        return div(h1("My desk"), Tasks())
 ```
 
 A class in a file under `routes/` belongs to the app by itself. One from
@@ -228,16 +225,15 @@ flipping a switch is not an authority event.
 
 ```python
 from ux_compose import (
-    Component, MorphState, action, notify, update_with,
+    Component, MorphState, action, notify,
     div, h2, p, button, bind,
 )
 
 class Toggle(Component):
-    id = "toggle"
     on = MorphState(False)
 
     def render(self):
-        on = bool(self.on)
+        on = self.on
         label = "Turn off" if on else "Turn on"
         return div(
             h2("Quiet hours"),
@@ -248,16 +244,15 @@ class Toggle(Component):
                 className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
                 **bind(self.flip),
             ),
-            id=self.id,
             className="rounded-2xl border border-stone-200 bg-white p-6",
             data_on="1" if on else "0",
             aria_pressed="true" if on else "false",
         )
 
-    @action(caps=())
+    @action
     def flip(self):
-        self.on = not bool(self.on)
-        return update_with(self, extra_ops=[notify("on" if self.on else "off")])
+        self.on = not self.on
+        return notify("on" if self.on else "off")
 ```
 
 ---
@@ -269,7 +264,7 @@ later without rewrite. Opening a tab is public.
 
 ```python
 from ux_compose import (
-    Component, MorphState, action, notify, update_with,
+    Component, MorphState, action, notify,
     div, h2, p, section, button, bind,
 )
 
@@ -281,11 +276,10 @@ TABS = (
 
 
 class Tabs(Component):
-    id = "tabs"
     tab = MorphState("cut")
 
     def render(self):
-        current = str(self.tab or "cut")
+        current = self.tab
         panels = {k: (title, body) for k, title, body in TABS}
         title, body = panels.get(current, panels["cut"])
         segs = [
@@ -310,16 +304,15 @@ class Tabs(Component):
                 className="mt-4",
                 role="tabpanel",
             ),
-            id=self.id,
             className="rounded-2xl border border-stone-200 bg-white p-6",
         )
 
-    @action(caps=())
+    @action
     def select(self, tab: str = "cut"):
         if tab not in {k for k, _, _ in TABS}:
             tab = "cut"
         self.tab = tab
-        return update_with(self, extra_ops=[notify(tab)])
+        return notify(tab)
 ```
 
 ---
@@ -331,7 +324,7 @@ The destructive confirm is Cap-protected.
 
 ```python
 from ux_compose import (
-    Component, MorphState, RefState, action, notify, update_with,
+    Component, MorphState, RefState, action, notify,
     div, h2, p, button, bind,
 )
 
@@ -357,40 +350,37 @@ class ConfirmModal(Component):
                         body="This cannot be undone.",
                     ),
                 ),
-                id=self.id,
                 className="rounded-2xl border border-stone-200 bg-white p-6",
                 data_open="0",
             )
         return div(
-            h2(str(self.title)),
-            p(str(self.body)),
+            h2(self.title),
+            p(self.body),
             div(
                 button("Cancel", type="button", **bind(self.close)),
                 button("Confirm", type="button", **bind(self.confirm)),
                 className="mt-4 flex gap-2",
             ),
-            id=self.id,
             className="rounded-2xl border border-stone-200 bg-white p-6 shadow-md",
             role="dialog",
             data_open="1",
         )
 
-    @action(caps=())
+    @action
     def open_modal(self, title: str = "Confirm", body: str = ""):
         self.open = True
         self.title = title or "Delete this piece?"
         self.body = body or "This cannot be undone."
-        return update_with(self, extra_ops=[notify(f"Opened: {self.title}")])
+        return notify(f"Opened: {self.title}")
 
-    @action(caps=())
+    @action
     def close(self):
         self.open = False
-        return update_with(self)
 
     @action(caps=("orders.confirm",))
     def confirm(self):
         self.open = False
-        return update_with(self, extra_ops=[notify("Confirmed")])
+        return notify("Confirmed")
 ```
 
 ---
@@ -403,13 +393,12 @@ permission of its own.
 
 ```python
 from ux_compose import (
-    Component, MorphState, action, notify, update_with,
+    Component, MorphState, action, notify,
     div, h2, p, span, button, bind,
 )
 
 
 class Counter(Component):
-    id = "counter"
     n = MorphState(0)
 
     def render(self):
@@ -422,24 +411,23 @@ class Counter(Component):
                 button("Reset", type="button", **bind(self.reset)),
                 className="flex gap-2",
             ),
-            id=self.id,
             className="rounded-2xl border border-stone-200 bg-white p-6",
         )
 
-    @action(caps=())
+    @action
     def inc(self):
         self.n += 1
-        return update_with(self, extra_ops=[notify(f"n={self.n}")])
+        return notify(f"n={self.n}")
 
-    @action(caps=())
+    @action
     def dec(self):
         self.n = max(0, self.n - 1)
-        return update_with(self, extra_ops=[notify(f"n={self.n}")])
+        return notify(f"n={self.n}")
 
     @action(caps=("admin.reset",))
     def reset(self):
         self.n = 0
-        return update_with(self, extra_ops=[notify("reset")])
+        return notify("reset")
 ```
 
 ---
@@ -458,7 +446,6 @@ from ux_compose import (
 
 
 class Cart(Component):
-    id = "cart"
     # One sku per piece, per visitor. Session holds references, never a
     # quantity: the count is derived from them.
     lines = MorphState(())
@@ -476,11 +463,10 @@ class Cart(Component):
                 className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
                 **bind(self.add, sku="tee"),
             ),
-            id=self.id,
             className="rounded-2xl border border-stone-200 bg-white p-6",
         )
 
-    @action(caps=())
+    @action
     def add(self, sku: str = ""):
         if len(self.lines) < self.MAX_ITEMS:
             self.lines = (*self.lines, sku)
@@ -490,7 +476,7 @@ class Cart(Component):
 
     @action(caps=("orders.place",))
     def checkout(self):
-        return [notify("Checkout started")]
+        return notify("Checkout started")
 ```
 
 ---
@@ -498,20 +484,18 @@ class Cart(Component):
 ## Form
 
 ```python
-form(
-    label("Title", html_for="todo-title"),
-    input_(id="todo-title", name="title", type="text"),
+post_form(
+    label("Title", input_(name="title")),
     button("Add", type="submit", **bind(self.add)),
-    method="post",
 )
 ```
 
 `add(self, title: str = "")` gets the field under its `name`.
 
 - `type="submit"` on the main button: Enter runs the action.
-- `method="post"` on the form: without it, a browser that sends the form itself
-  puts every field into the page address, for example while the script is still
-  loading.
+- `post_form` also works without `ux-channel.js`, for example while the script is still loading. Not `form`: there
+  the browser would put every field into the page address.
+- Rules for the fields, and a sentence at each field that is wrong: [FORMS.md](FORMS.md).
 
 ---
 

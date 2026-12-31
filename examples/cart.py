@@ -51,7 +51,7 @@ class Cart(Component):
             className="cart",
         )
 
-    @action(caps=())  # open mint / no Cap predicate
+    @action
     def add(self, sku: str = ""):
         if len(self.lines) < self.MAX_ITEMS:
             self.lines = (*self.lines, sku)

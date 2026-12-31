@@ -47,26 +47,24 @@ app, asgi, bundle = build(
 )
 ```
 
-`Component.render()` stays the `#hello` fragment. Clock A GET includes the
-brand once; Clock B morph HTML has brand=0.
+`Component.render()` stays the `#hello` fragment. The page has the brand once,
+an update after an action has none.
 
 ```python
-from ux_compose import Component, MorphState, action, div, span, update_with
+from ux_compose import Component, MorphState, action, div, span
 
 class Hello(Component):
-    id = "hello"
     n = MorphState(0)
 
     def render(self):
-        return div(span(str(int(self.n or 0))), id=self.id)
+        return div(span(self.n))
 
-    @action(caps=())
+    @action
     def inc(self):
-        self.n = int(self.n or 0) + 1
-        return update_with(self)
+        self.n += 1
 ```
 
-`@action(caps=())` asks for no permission. The button gets the action with
+`@action` asks for no permission of its own. The button gets the action with
 `**bind(self.inc)`, and with it the signed Cap (`data-channel-cap`) without which
 the action does not run.
 

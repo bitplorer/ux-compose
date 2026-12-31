@@ -39,7 +39,7 @@ from ux_behavior import (  # type: ignore
 )
 from ux_behavior.action import ActionMethod
 from ux_behavior.fields import Field
-from ux_behavior.guard import acting, is_guarded, may_write, read_only
+from ux_behavior.guard import acting, is_guarded, may_write, read_only, to_store
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
 
@@ -220,12 +220,16 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
 
     def bind_behavior(self, behavior: Any) -> None:
         for name, value in vars(self).items():
-            if not name.startswith("_"):
+            # A start value of a state is free: ux-behavior copies it for each visitor.
+            if not (name.startswith("_") or may_write(self, name)):
                 _refuse_changeable(self, name, value)
         for name in dir(type(self)):
             if isinstance(known := inspect.getattr_static(type(self), name), _Input):
                 given = vars(self).get("_ux_kwargs", {}).get(name, known.default)
                 _refuse_changeable(self, name, given, is_input=True)
+                with acting():
+                    if (ours := _read_only_in_named(given, self, name)) is not given:
+                        self._ux_named = {**vars(self).get("_ux_named", {}), name: ours}
         super().bind_behavior(behavior)
         type(self)._ux_app = weakref.ref(behavior)
 
@@ -292,7 +296,7 @@ _REQUIRED_KINDS = (_P.POSITIONAL_OR_KEYWORD, _P.KEYWORD_ONLY)
 class _RenderMeta:
     """Signature facts for one ``render``, computed once per class."""
 
-    __slots__ = ("names", "positional", "required", "var_kw", "simple", "sig", "defaults")
+    __slots__ = ("names", "positional", "required", "var_kw", "simple", "sig", "defaults", "copied")
 
     def __init__(self, fn) -> None:
         self.sig = inspect.signature(fn)
@@ -303,6 +307,8 @@ class _RenderMeta:
             p.name for p in params if p.kind in _REQUIRED_KINDS and p.default is p.empty
         )
         self.defaults = {p.name: p.default for p in params if p.name in self.names and p.name != "id"}
+        # Python has one list for ``items=["a"]`` in all calls: each paint gets its own.
+        self.copied = [name for name, value in self.defaults.items() if _own_tags(value, lists=True) is not value]
         self.var_kw = any(p.kind is _P.VAR_KEYWORD for p in params)
         self.simple = not any(p.kind in (_P.POSITIONAL_ONLY, _P.VAR_POSITIONAL) for p in params)
 
@@ -376,7 +382,7 @@ class _Input:
         if is_guarded(inst) or _shared_in_page(inst):  # every visitor has this same list
             _refuse_async(type(inst), self.name, value)  # the default of a parent that had no action
             with acting():
-                value = read_only(value, inst, self.name)
+                value = read_only(vars(inst).get("_ux_named", {}).get(self.name, value), inst, self.name)
             if hasattr(value, "instead"):
                 value.instead = "An input stays as the app gave it. What a visitor changes is a MorphState"
         return value
@@ -522,6 +528,31 @@ def _shared_in_page(inst: Any) -> bool:
     return behavior is not None and not is_guarded(inst) and behavior.components().get(inst.id) is inst
 
 
+def _is_named(value: Any) -> bool:
+    return isinstance(value, tuple) and hasattr(type(value), "_make")
+
+
+def _read_only_in_named(value: Any, inst: Any, name: str, seen: dict[int, Any] | None = None) -> Any:
+    """``read_only`` of ux-behavior leaves a named tuple as it is, so the lists in one are done here."""
+    kind = type(value)
+    if kind not in (list, tuple, dict) and not _is_named(value):
+        return value
+    seen = {} if seen is None else seen
+    if id(value) not in seen:  # data can link to itself
+        seen[id(value)] = value
+        if kind is dict:
+            new: Any = {key: _read_only_in_named(part, inst, name, seen) for key, part in value.items()}
+            same = all(new[key] is value[key] for key in value)
+        else:
+            new = tuple(_read_only_in_named(part, inst, name, seen) for part in value)
+            if kind not in (list, tuple):
+                to_store(None, inst, name)  # forget the one before: an equal one can be of another class
+                new = read_only(new, inst, name)
+            same = all(map(operator.is_, new, value))
+            new = new if kind is tuple else list(new) if kind is list else kind._make(new)
+        seen[id(value)] = value if same else new
+    return seen[id(value)]
+
 def _changeable(value: Any, is_input: bool) -> Any:
     """The first list, dict or set of any class in it, also in a frozen value. A handle or a function is none."""
     seen, todo = set(), [(value, is_input)]
@@ -530,7 +561,7 @@ def _changeable(value: Any, is_input: bool) -> Any:
         if (id(item), read_only_later) in seen:  # data can link to itself
             continue
         seen.add((id(item), read_only_later))
-        if read_only_later and type(item) in (list, dict, tuple):  # of an input: ``read_only`` converts these
+        if read_only_later and (type(item) in (list, dict, tuple) or _is_named(item)):  # of an input: read-only later
             todo += [(part, True) for part in (item.values() if type(item) is dict else item)]
         elif isinstance(item, (MutableSequence, MutableMapping, MutableSet)):
             return item
@@ -615,22 +646,26 @@ def _paint(inst: Any) -> Iterator[Any]:
         _painted.reset(painted)
 
 
-def _own_tags(value: Any, seen: dict[int, Any] | None = None) -> Any:
-    """A tag is in one tree only: without a copy, an input that is a tag would leave the page painted before."""
+def _own_tags(value: Any, seen: dict[int, Any] | None = None, *, lists: bool = False) -> Any:
+    """A tag is in one tree only: without a copy, an input that is a tag would leave the page painted before.
+
+    ``lists``: each list and dict too, so what ``render`` puts in it is not in the next paint.
+    """
     if isinstance(value, _dom_tag):
         return copy.deepcopy(value)
-    if type(value) not in (list, tuple, dict):
+    kind = type(value)
+    if kind not in (list, tuple, dict) and not _is_named(value):
         return value
     seen = {} if seen is None else seen
     if id(value) not in seen:  # each list once, also in data that links to itself
         seen[id(value)] = value
-        if type(value) is dict:
-            new = {key: _own_tags(item, seen) for key, item in value.items()}
+        if kind is dict:
+            new = {key: _own_tags(item, seen, lists=lists) for key, item in value.items()}
             same = all(new[key] is value[key] for key in value)
         else:
-            new = type(value)([_own_tags(item, seen) for item in value])
+            new = (kind if kind in (list, tuple) else kind._make)([_own_tags(item, seen, lists=lists) for item in value])
             same = all(map(operator.is_, new, value))
-        seen[id(value)] = value if same else new
+        seen[id(value)] = value if same and not (lists and kind in (list, dict)) else new
     return seen[id(value)]
 
 
@@ -695,6 +730,8 @@ def _run(fn: Any, meta: _RenderMeta, inst: Any, args: tuple, kwargs: dict) -> An
     given = {**dict(zip(meta.positional, args)), **kwargs}
     if type(inst)._ux_live:
         _refuse_unseen_function(inst, given)
+    own = {name: _own_tags(meta.defaults[name], lists=True) for name in meta.copied if name not in given}
+    given, kwargs = {**given, **own}, {**kwargs, **own}
     before = d.get("_ux_kwargs", {})
     d["_ux_kwargs"] = {**before, **meta.defaults, **given}
     try:
@@ -754,7 +791,7 @@ def _bind_render(fn):
         if d.get("_ux_in_render"):
             # super().render(...) inside an outer render: pass through untouched.
             return _run(fn, meta, self, args, kwargs)
-        stored = _own_tags(stored)
+        stored = _own_tags(stored, lists=True)
         if meta.simple:
             if args:
                 args, kwargs = _to_kwargs(type(self), meta, args, kwargs)
@@ -768,7 +805,7 @@ def _bind_render(fn):
                     return render_missing(self, missing)
         else:
             if not args:
-                args = _own_tags(d.get("_ux_args", ()))
+                args = _own_tags(d.get("_ux_args", ()), lists=True)
             if stored:
                 kwargs = {**stored, **kwargs}
             if required:

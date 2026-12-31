@@ -234,8 +234,13 @@ def _never_awaits(cls: type) -> bool:
     """It has actions, and they and ``render`` are all plain ``def``."""
     found = [inspect.getattr_static(cls, name, None) for name in dir(cls)]
     kinds = [one._ux_behavior_async for one in found if isinstance(one, ActionMethod)]
-    render = getattr(cls.render, "__ux_render__", cls.render)
-    return bool(kinds) and not any(kinds) and not inspect.iscoroutinefunction(render)
+    if kinds and inspect.iscoroutinefunction(getattr(cls.render, "__ux_render__", cls.render)):
+        name = next(name for name in dir(cls) if isinstance(inspect.getattr_static(cls, name, None), ActionMethod))
+        raise TypeError(
+            f"{cls.__name__}.{name} paints {cls.__name__} again when it has run, and that cannot wait for an async "
+            "render. Write def render. What needs await belongs in an async def action, which keeps it in a state"
+        )
+    return bool(kinds) and not any(kinds)
 
 
 def _refuse_async(cls: Any, name: str, value: Any) -> None:

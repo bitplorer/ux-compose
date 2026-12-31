@@ -140,8 +140,8 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
 - **A state is no parameter of `render`.** `Choice(value="oak")` gives the start value of each visitor. An input with the
   name of a state, an action or another attribute raises when the class is made. If `render` has no parameters, a start value
   stands in the class only.
-- **Lists are fine in both**, also in a named tuple: `Choice(items=[Option("size", ["s", "m"])], value=["s"])`. Each visitor starts from
-  a copy of a start value, and each paint gets a copy of an input.
+- **Lists are fine in both:** `Choice(items=[Option("size", ["s", "m"])], value=["s"])`. In an input they may also be inside a
+  named tuple. Each visitor starts from a copy of a start value, and each paint gets a copy of an input.
 - **`id=`** works for every component. A wrong name raises, and the error has the nearest right one.
 - **An input stays as it was given.** `wood.items = ...` raises, and so does `self.items.append(...)` in an action, as one
   object serves all visitors. What changes is a `MorphState`, or give a function as the input and call it in `render` and in

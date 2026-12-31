@@ -10,6 +10,7 @@ is Host-internal (specialist contract — do not change Behavior).
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import re
 from annotationlib import Format
@@ -20,12 +21,13 @@ from dataclasses import replace
 from inspect import Parameter, iscoroutinefunction, signature
 from types import MethodType
 from typing import Any, Mapping, Optional
+from weakref import WeakSet
 
 from ux_behavior import ValidationError
 from ux_behavior.fields import Field
 from ux_behavior.validate import action_signature, bind_action_args
 
-from ux_compose.component import SignInNeeded, closed_here, closed_tag, from_address, painting_for, sign_in_at
+from ux_compose.component import _app, SignInNeeded, closed_here, closed_tag, from_address, painting_for, sign_in_at
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
 from ux_compose.visitor import (
@@ -40,28 +42,35 @@ from ux_compose.visitor import (
     showing,
 )
 
-_PROCESS_CHANNEL: Any = None
-_LIVE: ContextVar[Any] = ContextVar("ux_compose_live_channel", default=None)
+_CHANNELS: WeakSet[Any] = WeakSet()  # of the apps in this process
 _INTENT: ContextVar[Any] = ContextVar("ux_compose_intent", default=None)  # the call that runs
 
 
 def register_live_channel(channel: Any) -> None:
-    """Process + ContextVar registry so helpers.control can mint without App in scope.
-
-    Set from ``App.use_channel``. ``channel=None`` clears the live door
-    (offline helpers keep dual action attrs, no Cap).
-    """
-    global _PROCESS_CHANNEL
-    _PROCESS_CHANNEL = channel
-    _LIVE.set(channel)
+    """Set from ``App.use_channel``. ``None`` forgets them all: then ``bind`` signs nothing."""
+    if channel is None:
+        _CHANNELS.clear()
+    else:
+        _CHANNELS.add(channel)
 
 
-def live_channel() -> Any:
-    """Return the Channel registered by ``App.use_channel``, or None."""
-    ctx = _LIVE.get()
-    if ctx is not None:
-        return ctx
-    return _PROCESS_CHANNEL
+def forget_channel(channel: Any) -> None:
+    """Its app takes another one."""
+    _CHANNELS.discard(channel)
+
+
+def live_channel(behavior: Any = None) -> Any:
+    """The Channel that signs a button: of the app of *behavior*, or of the page or action that runs here. Outside of
+    one it is that of the only app."""
+    behavior = _app.get() if behavior is None else behavior
+    if behavior is not None:
+        return behavior._wire
+    if len(_CHANNELS) > 1:
+        gc.collect()  # an app that is gone, as in a test before this one, does not count
+    channels = list(_CHANNELS)
+    if len(channels) > 1:
+        raise LookupError(f"outside of a page and an action, and {len(channels)} apps are in this process")
+    return channels[0] if channels else None
 
 
 def _hyphenate_keys(mapping: Mapping[str, Any]) -> dict[str, str]:
@@ -634,6 +643,7 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
 
 __all__ = [
     "register_live_channel",
+    "forget_channel",
     "live_channel",
     "control_attrs",
     "mint_cap",

@@ -97,9 +97,11 @@ def _live_channel(behavior: Any = None) -> Any:
 
 
 def _minted_attrs(verb: str, args: dict, owner: Any = None) -> dict | None:
-    behavior = getattr(owner, "_behavior", None)
+    from ux_compose.component import _app
+
+    behavior = getattr(owner, "_behavior", None) or _app.get()
     if behavior is None and (app := getattr(type(owner), "_ux_app", None)):
-        behavior = app()  # an object that was not added, of a class that an app has
+        behavior = app()  # outside of a page and an action: an object that was not added, of a class that an app has
     try:
         channel = _live_channel(behavior)
     except LookupError as exc:

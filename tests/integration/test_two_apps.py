@@ -95,6 +95,17 @@ def test_a_component_paints_without_a_request_whatever_apps_there_are(start):
     assert [app.submit_intent("cart.add", cap=cap).ok for app in apps] == [True, False]
 
 
+def test_a_page_signs_for_its_own_app_also_with_an_object_that_was_not_added(start):
+    both = [start(name) for name in ("first", "second")]
+    cart = Cart()  # as in a module
+    for app, asgi in both:
+        app.add(Cart)
+        asgi.router.routes.append(Route("/own", lambda request: HTMLResponse(str(button("x", **bind(cart.add))))))
+    for app, asgi in both:
+        cookie, page = visit(asgi, path="/own")
+        assert _click(asgi, cookie, page_controls(page)[0]).status_code == 200
+
+
 signed = []
 
 

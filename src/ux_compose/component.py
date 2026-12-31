@@ -92,7 +92,7 @@ class Component(_BehaviorComponent):
     - __async_render__ yields that HTML for StreamingResponse / page-route plane
 
     Return semantics (hard contract from the mental model):
-    1. return None → auto-morph dirty MorphStates
+    1. return None or notify(...) → the component is painted; not if the action changed only RefStates
     2. return list[Op] → exact Ops (auto suppressed)
     3. transition.play / scene targeting a dirty id suppresses that auto-morph
     4. enter(..., html=...) suppresses morph for that target (XOR)
@@ -148,6 +148,10 @@ class Component(_BehaviorComponent):
     def bind_behavior(self, behavior: Any) -> None:
         super().bind_behavior(behavior)
         type(self)._ux_app = weakref.ref(behavior)
+
+    def paints_after_action(self) -> bool:
+        """Asked by ux-behavior after an action that returned nothing and changed no state."""
+        return super().paints_after_action() and not from_address(self)
 
     __iter__ = _AsChild()
 

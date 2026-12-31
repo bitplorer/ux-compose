@@ -1,0 +1,3 @@
+- An action that only wrote to the app's own database paints its component too: `return update_with(self)` is no longer needed for it. `return []` still paints nothing, and so does an action that changed only a `RefState`.
+- What the visitor reads when values do not fit an action is a sentence; the text for the author is in the log.
+- `onclick=self.go` is an error that names `**bind(self.go)`.

@@ -92,7 +92,7 @@ def test_payload_action_binds_and_self_is_not_passed_on():
     assert got == {"id": "box", "action": "keep", "self": "absent"}, repr(accepted)
 
 
-def test_payload_self_on_a_normal_method_is_not_a_500():
+def test_payload_self_on_a_normal_method_is_not_a_500(caplog):
     """A normal method already binds self. A posted self is a validation error.
 
     The action does not run. The wire returns that the same way as any other
@@ -131,7 +131,9 @@ def test_payload_self_on_a_normal_method_is_not_a_500():
     error = body.get("error") or {}
     assert error.get("code") != "internal"
     # Morph html is sanitized HTML: the message text is entity-escaped.
-    assert "unexpected keyword argument 'self'" in unescape(response.text)
+    assert "This did not work." in response.text and "keyword" not in response.text
+    [said] = [r.getMessage() for r in caplog.records if "VALIDATION_FAILED" in r.getMessage()]  # the author reads why
+    assert "box.save: " in said and "'self'. It takes: action" in said
     assert "Traceback" not in response.text
     assert ran["n"] == 0
 
@@ -193,8 +195,7 @@ def test_payload_self_matches_any_other_validation_error():
     assert self_key.status_code == other.status_code
     assert self_key.status_code != 500, self_key.text
     assert _validation_shape(self_key, "self") == _validation_shape(other, "note")
-    assert "unexpected keyword argument 'self'" in unescape(self_key.text)
-    assert "unexpected keyword argument 'note'" in unescape(other.text)
+    assert "This did not work." in self_key.text and "This did not work." in other.text
     assert ran["n"] == 0
 
 

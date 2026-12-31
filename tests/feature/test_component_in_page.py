@@ -126,6 +126,34 @@ def test_many_visitors_at_once():
         assert re.findall(r"own-\d", html) == [f"own-{n % 8}"]
 
 
+def test_an_action_that_wrote_to_the_database_paints_the_list():
+    rows = []
+
+    class Notes(Component):
+        def render(self):
+            return div(f"notes: {len(rows)}.", button("Add", **bind(self.add)))
+
+        @action
+        def add(self):
+            rows.append("milk")
+
+    _app, asgi = _site(lambda: _html(div(Notes())), Notes)
+    [paint] = Visitor(asgi).click("notes.add")
+    assert paint["target"] == "#notes" and "notes: 1." in paint["html"]
+
+
+def test_an_action_as_a_plain_attribute_says_bind():
+    class Go(Component):
+        def render(self):
+            return div(button("Go", onclick=self.go))
+
+        @action
+        def go(self): ...
+
+    with pytest.raises(TypeError, match=r"\*\*bind\(self.go\)"):
+        str(Go().render())
+
+
 def test_the_page_paints_the_child_as_it_is_now_and_the_child_only_itself():
     _app, asgi = _site(_desk, Desk, Tasks)
     ann = Visitor(asgi)

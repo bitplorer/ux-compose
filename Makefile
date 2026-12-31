@@ -4,12 +4,6 @@
 PY314 ?= /tmp/ux314venv/bin/python
 VENV  ?= /tmp/ux314venv
 
-# SSOT pins (keep in lockstep with pyproject.toml / scaffold REQUIREMENTS).
-UX_BEHAVIOR_SHA = 39ae61ac326d6136d2b3d3c706ce2e79061d659d
-UX_MOTION_SHA = 97e6a7f3a29dfc2f19b3b1874507dcf314f5ef5d
-UX_CHANNEL_SHA = cea247a632f7e3545301b95696e8ff423de4f266
-UX_DOM_SHA = e934994bedbf58638940c00e58f4b9ef20963360
-
 .PHONY: test test-matrix coverage test314 venv314 specialists examples doctor shop pulse pulseboard nook test-cto test-cto-fragment-law cek-repro-morph-shell
 
 venv314:
@@ -18,13 +12,6 @@ venv314:
 	$(VENV)/bin/python -m pip install -U pip setuptools wheel
 
 specialists: venv314
-	$(PY314) -m pip install \
-	  "ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@$(UX_BEHAVIOR_SHA)" \
-	  "ux-motion @ git+https://github.com/bitplorer/ux-motion.git@$(UX_MOTION_SHA)" \
-	  "ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@$(UX_CHANNEL_SHA)#subdirectory=python" \
-	  "ux-dom @ git+https://github.com/bitplorer/ux-dom.git@$(UX_DOM_SHA)" \
-	  "cek-host>=0.2.0" "cek-surface>=0.2.0" \
-	  fastapi uvicorn pytest pytest-cov httpx
 	$(PY314) -m pip install -e ".[dev]"
 
 test:

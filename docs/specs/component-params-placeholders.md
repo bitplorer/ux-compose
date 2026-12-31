@@ -340,7 +340,9 @@ The render signature stays the one contract (Decision P1). New:
 - **Start values.** The constructor takes each state by name. States are not parameters of `render`.
 - **`super().render(name=...)`** with another value is for that paint only. An action reads what the constructor or the
   default gave: to know better, it would have to run the `render` of the subclass.
-- **No change in place.** In an action, a list or a dict of an input refuses it, as one of a state does.
+- **No change in place.** In an action, a list or a dict of an input refuses it, as one of a state does, also inside a
+  named tuple. A paint gets its own copy of each, so what `render` puts in it is not in the next paint. A set, or a list in
+  another object, is refused at the start of the app.
 - **Inputs from the address of a page** raise in an action, and when the page is painted without them. A refused action
   then sends its message without a paint. The routes tell the class their names at the start, so this is the same on a worker that never painted the page.
 - **Types.** No type can say "the parameters of `render`". A checker takes any argument to the constructor and

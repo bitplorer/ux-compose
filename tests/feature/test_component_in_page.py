@@ -7,6 +7,7 @@ import threading
 from collections import UserDict, UserList, defaultdict, deque
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import NamedTuple, Sequence
 
 import pytest
 from fastapi import FastAPI
@@ -14,6 +15,8 @@ from fastapi.responses import HTMLResponse
 
 from tests.asgi_http import asgi_get
 from tests.visitor_flow import browser_intent, post
+from ux_behavior.guard import acting
+from ux_behavior.planes import DictBackend
 from ux_compose import App, Component, MorphState, RefState, action, bind, button, div, form, input_, update_with
 from ux_compose.build import build
 from ux_compose.component import painting_for
@@ -420,6 +423,11 @@ class Choice:
     names: object
 
 
+class Option(NamedTuple):
+    name: str
+    choices: Sequence[str] = ()
+
+
 ONE = ["x"]
 
 
@@ -436,6 +444,8 @@ ONE = ["x"]
     (({"x"},), False, False),
     ([{"a": {"x"}}], False, False),
     (Choice([]), False, False),
+    ([Option("size", ["s"])], False, True),  # a named tuple is read-only in the same way
+    (Option("size", ({"s"},)), False, False),
     ([Choice(ONE), ONE], False, False),  # one list, read-only only in one of its places
     ((Choice(({"x"},)),), False, False),
     (MappingProxyType({"a": []}), False, False),
@@ -467,11 +477,33 @@ def test_what_every_visitor_shares_cannot_be_changed(value, kept, given):
                 start()
 
 
+def test_only_a_state_may_start_with_a_list():
+    class Kept:
+        def __get__(self, inst, owner=None):
+            return self if inst is None else vars(inst)["kept"]
+
+        def __set__(self, inst, value):
+            vars(inst)["kept"] = value
+
+    class Holder(Component):
+        kept = Kept()
+
+        def render(self):
+            return div()
+
+    holder = Holder()
+    holder.kept = []
+    with pytest.raises(TypeError, match="Holder.kept has a list"):
+        App.boot("Child").add(holder)
+
+
 def test_a_list_that_links_to_itself_does_not_hang_the_start():
     around = []
     around.append(around)
     with pytest.raises(TypeError, match="Shelf.on_pick has a set"):
         App.boot("Child").add(Shelf(on_pick=[around, set()]))
+    App.boot("Child").add(Shelf(on_pick=[around, Option("size")]))
+
 
 @pytest.mark.parametrize("change", [lambda got: got["a"].append("ann"), lambda got: got.update(b=1)])
 def test_a_page_cannot_change_the_list_in_an_input_for_the_next_visitor(change):
@@ -485,6 +517,112 @@ def test_a_page_cannot_change_the_list_in_an_input_for_the_next_visitor(change):
     with pytest.raises(RuntimeError, match="Tray.on_change is changed in place"):
         Visitor(asgi).page()
     assert app.behavior.get("tray").on_change == {"a": ["x"]}
+
+
+class Picks(Component):
+    """A state and an input that the app gives as lists, the input also in a named tuple."""
+
+    value = MorphState(())
+    seen = RefState(())
+
+    def render(self, options: Sequence[Option] = (Option("size", ["s"]),), more: Sequence[str] = ["m"]):
+        shown = f"value {'+'.join(map(str, self.value))}, choices {'+'.join(options[0].choices)}, more {'+'.join(more)}."
+        options[0].choices.append("painted")
+        more.append("painted")
+        return div(shown, button("add", **bind(self.add)), button("change", **bind(self.change)))
+
+    @action
+    def add(self):
+        self.seen.append("mine")
+        self.value = [*self.value, "mine", len(self.seen)]
+
+    @action
+    def change(self):
+        with pytest.raises(RuntimeError, match="Picks.options is changed in place"):
+            self.options[0].choices.append("mine")
+        self.value = ["refused"]
+
+
+@pytest.mark.parametrize("given", [
+    {},
+    {"options": [Option("size", ["s"])], "more": ["m"]},
+    {"options": (Option("size", ["s"]),)},
+], ids=["defaults", "lists", "tuple"])
+def test_lists_that_the_app_gives_are_not_shared_by_visitors(given):
+    """A start value: each visitor has a copy. An input: each paint has a copy, and in an action it is read-only."""
+    start = ["a"]
+    _app, asgi = _site(lambda: _html(div(Picks())), Picks(value=start, seen=["x"], **given))
+    fresh = "value a, choices s, more m."
+    ann, bob = Visitor(asgi), Visitor(asgi)
+    assert fresh in ann.page()
+    assert "value a+mine+2, choices s, more m." in str(ann.click("picks.add"))
+    assert "value a+mine+2+mine+3, choices s, more m." in str(ann.click("picks.add"))
+    assert fresh in bob.page()
+    assert "value refused, choices s, more m." in str(ann.click("picks.change"))
+    assert fresh in bob.page()
+    assert start == ["a"]
+
+
+class Fewer(Picks):
+    def render(self):  # leaves the inputs out and reads their defaults
+        shown = f"choices {'+'.join(self.options[0].choices)}, more {'+'.join(self.more)}."
+        self.options[0].choices.append("painted")
+        self.more.append("painted")
+        return div(shown, f"then {'+'.join(self.more)}.")
+
+
+def test_a_default_that_a_subclass_leaves_out_is_not_shared_by_visitors():
+    _app, asgi = _site(lambda: _html(div(Fewer())), Fewer)
+    for _ in range(2):
+        page = Visitor(asgi).page()
+        assert "choices s, more m." in page
+        assert "then m+painted." in page  # one paint sees what it changed
+
+
+@pytest.mark.parametrize("state", [
+    MorphState((), backend="client"), MorphState((), backend="store"), MorphState((), backend=DictBackend()),
+], ids=["client", "store", "own"])
+def test_a_state_that_gives_no_copy_does_not_start_with_a_list(state):
+    kind = type("Kept", (Component,), {"value": state, "render": lambda self, note="": div(note)})
+    App.boot("Child").add(kind(value=("a",)))
+    with pytest.raises(TypeError, match=r"Kept.value has a list.*backend=.* starts with a tuple"):
+        App.boot("Child").add(kind(value=["a"]))
+
+
+@pytest.mark.parametrize("state", [
+    MorphState(()), MorphState((), shared=True), RefState(()), RefState((), shared=True),
+], ids=["MorphState", "MorphState-shared", "RefState", "RefState-shared"])
+def test_a_list_that_a_state_starts_with_is_copied_for_each_visitor(state):
+    def render(self, note=""):
+        shown = f"value {'+'.join(self.value)}."
+        self.value.append("painted")
+        return div(shown, note)
+
+    kind = type("Kept", (Component,), {"value": state, "render": render})
+    _app, asgi = _site(lambda: _html(div(kind())), kind(value=["a"]))
+    for _ in range(2):
+        assert "value a." in Visitor(asgi).page()
+
+
+def test_an_equal_tuple_beside_a_named_one_stays_what_it_is():
+    class Row(NamedTuple):
+        size: Sequence[str]
+        option: object
+
+    picks = Picks(options=[Row([], Option("s", "m")), Row([], ("s", "m"))])
+    App.boot("Child").add(picks)
+    with acting():
+        assert [type(row.option) for row in picks.options] == [Option, tuple]
+
+
+def test_a_page_cannot_change_a_list_in_a_named_tuple_or_a_start_value():
+    _app, asgi = _site(lambda: _html(div(Picks().options[0].choices.append("x"))), Picks(value=["a"]))
+    with pytest.raises(RuntimeError, match="Picks.options is changed in place"):
+        Visitor(asgi).page()
+
+    _app, asgi = _site(lambda: _html(div(Picks().value.append("x") or Picks())), Picks(value=["a"]))
+    for _ in range(2):
+        assert "value a," in Visitor(asgi).page()
 
 
 def test_an_action_that_names_a_component_the_app_does_not_have():

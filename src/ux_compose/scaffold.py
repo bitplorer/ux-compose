@@ -687,7 +687,7 @@ def create_app(
     host: ``auto`` | ``fastapi`` | ``asgi`` — gateway at composition root only.
     level: ``auto``, or 1 (offline), 2 (Channel), 3 (Channel and Motion).
     brand: optional GET-only nav label via ``brand_wrap`` (Document path).
-      ``None`` keeps ``wrap=document``. Never embeds the brand bar in ``render()``.
+      ``None`` keeps the page of ``build()``. Never embeds the brand bar in ``render()``.
     """
     reason = reserved_dest_reason(_dest_basename(dest))
     if reason:

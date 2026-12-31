@@ -25,7 +25,7 @@ def test_app_ref_with_a_drive_letter_splits_on_the_last_colon():
 def test_import_step_reads_the_child_as_utf8(tmp_path, monkeypatch, capsys):
     """A Windows pipe makes the child write cp1252; PYTHONIOENCODING reproduces that on every OS."""
     monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
-    (tmp_path / "app.py").write_text("class Café:\n    pass\nasgi = Café()\n", encoding="utf-8")
+    (tmp_path / "app.py").write_text("class Café:\n    pass\napp = Café()\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     main(["build", "--skip-tailwind"])
     assert "import:app:app: Café\n" in capsys.readouterr().out

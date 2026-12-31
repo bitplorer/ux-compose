@@ -37,7 +37,7 @@ matching the Rust peer. Compose does not re-implement that body. Product
 ```text
 host.open(name, host)          # FastAPI() or DirectoryASGI
 App(name)                      # Behavior only (strict_caps=True by default)
-_attach_document(...)          # author's Document SSoT
+_attach_document(...)          # the Document of build(), or yours
 App.use_channel(asgi_app=)     # after the process exists
 DirectoryRoutes.discover()     # one path law
 host.bind(...)                 # document.mount then page routes
@@ -280,7 +280,7 @@ component in `routes/` with actions, and the page does not load `ux-channel.js`
 (a `wrap=` that returns a string is left as it is).
 
 FastAPI is **not** given `default_response_class=HTMLResponse`. Author
-`@asgi.get("/api/...")` returning a dict stays JSON.
+`@app.asgi.get("/api/...")` returning a dict stays JSON.
 
 OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
 `openapi_url=None`) so `routes/docs.py` → GET `/docs` is a Document page

@@ -364,7 +364,7 @@ class App:
     def csrf_guard(self):
         """Channel's cross-site check, for a POST route of your own.
 
-        ``@asgi.post("/save", dependencies=[Depends(app.csrf_guard)])`` answers
+        ``@app.asgi.post("/save", dependencies=[Depends(app.csrf_guard)])`` answers
         403 to a request that another site may have sent. It is no login.
         Raises without a Channel, and attaches none.
         """

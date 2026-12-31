@@ -175,8 +175,7 @@ def _attach_document(app: Any, document: Any, css: str, *, use_htmx: bool) -> An
     except ImportError as exc:
         raise ImportError(
             "ux-dom is required (Python ≥3.14). "
-            "ux-compose hard-depends on the pinned specialist stack. "
-            "Pass build(document=) with an author Document."
+            "ux-compose hard-depends on the pinned specialist stack."
         ) from exc
 
 

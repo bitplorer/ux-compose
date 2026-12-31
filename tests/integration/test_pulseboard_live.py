@@ -43,7 +43,6 @@ def test_pulseboard_build_health_and_home():
 
 
 def test_pulseboard_kpi_action_morphs():
-    from apps.pulseboard.app import app as ux
     from apps.pulseboard.server import app as asgi
     from tests import visitor_flow
 

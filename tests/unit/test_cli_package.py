@@ -911,6 +911,7 @@ def test_rebuilt_from_scratch(app):
 
 def test_an_edited_bundle_inside_the_app_is_source_again(app, capsys):
     """Not a pristine bundle: doctor scans it, and the dual Document fails the build."""
+    (app / "document.py").write_text("from ux_dom import Document\n\ndocument = Document(head=[], body=[])\n", encoding="utf-8")
     assert _package() == 0
     (app / "dist" / "demo" / "notes.txt").write_text("mine", encoding="utf-8")
     assert _package() == 1
@@ -1276,7 +1277,7 @@ def test_a_blocked_import_or_sync_startup_is_one_line(app, capsys, monkeypatch, 
     block = "import time\ntime.sleep(30)\n"
     if where == "sync startup":
         block = (
-            "_served = asgi\n\n\nasync def asgi(scope, receive, send):\n"
+            "_served = app\n\n\nasync def app(scope, receive, send):\n"
             "    if scope['type'] == 'lifespan':\n        await receive()\n"
             "        import time\n        time.sleep(30)\n"
             "    await _served(scope, receive, send)\n"

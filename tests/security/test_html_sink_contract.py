@@ -198,7 +198,7 @@ def routes(request, tmp_path_factory):
         dest = pkg / "routes" / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(_HEADER + "\n\n" + src, encoding="utf-8")
-    asgi = build(pkg, name="Contract", host=request.param, live="null", level=1).asgi
+    asgi = build(pkg, name="Contract", host=request.param, live="null", level=1, wrap=None).asgi
     return asgi
 
 

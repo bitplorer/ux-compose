@@ -64,7 +64,8 @@ def _write_app(root: Path, name: str, marker: str, *, calls_build: bool, gate: s
                         name='Nested',
                         host='asgi',
                         live='null',
-                        level=1, wrap=None,
+                        level=1,
+                        wrap=None,
                     )
                     {gate}.ERR = None
                 except BaseException as exc:
@@ -187,8 +188,8 @@ def test_mixed_folders_do_not_serve_the_other_components(
 
         assert gate.ERR is None, gate.ERR
         nested_built = gate.RESULT
-        nested_text = asgi_get(nested_built[1], "/home").text
-        nested_source = Path(_page_source(nested_built[2], name)).resolve()
+        nested_text = asgi_get(nested_built.asgi, "/home").text
+        nested_source = Path(_page_source(nested_built.bundle, name)).resolve()
         nested_marker = "MARK_B" if first == "a" else "MARK_A"
         foreign_marker = own
         assert nested_marker in nested_text and foreign_marker not in nested_text

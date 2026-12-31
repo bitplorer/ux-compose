@@ -301,7 +301,7 @@ def test_arguments_belong_to_app_add():
     home = app.behavior.get("home")
     assert "onetwo" in home.__render__()
     Home.given = True
-    with pytest.raises(TypeError, match=r"tabs = Tabs\(\.\.\.\), write app\.add\(tabs\)"):
+    with pytest.raises(TypeError, match=r"tabs = Tabs\(\.\.\.\), in a file of components/"):
         home.render()
 
 
@@ -491,5 +491,5 @@ def test_a_page_cannot_change_the_list_in_an_input_for_the_next_visitor(change):
 def test_an_action_that_names_a_component_the_app_does_not_have():
     app = App("Child", level=1)
     app.add(Shelf)
-    with pytest.raises(LookupError, match=r"Basket is not part of the app: write app.add\(Basket\) after build\(\)"):
+    with pytest.raises(LookupError, match=r"Basket is not part of the app: write it in a file of components/, or app.add\(Basket\) after build\(\)"):
         app.dispatch("shelf.write")

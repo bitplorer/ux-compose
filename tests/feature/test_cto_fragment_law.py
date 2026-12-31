@@ -118,7 +118,7 @@ def test_fragment_law_nested_shell_dispatch_morph_must_not_embed_outer_brand_chr
     """Same fragment law via App.dispatch against the full-shell fixture."""
     from ux_compose import App
 
-    app = App.boot("StunningPattern", strict_caps=False)
+    app = App("StunningPattern", strict_caps=False)
     app.add(FullShellHello)
     ops = app.dispatch("hello.inc")
     html, target = morph_html_and_target(ops)

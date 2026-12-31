@@ -145,7 +145,7 @@ def test_an_action_that_the_app_starts_itself_signs_for_this_app(start, name):
 
 def test_an_app_that_is_gone_does_not_count():
     def one():
-        app = App.boot("one")
+        app = App("one")
         app.add(Cart)
         return app.use_channel(secret=secrets.token_urlsafe(48))
 

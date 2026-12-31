@@ -180,7 +180,7 @@ def test_use_channel_registers_live_channel_for_helpers(_restore_live_channel):
     from ux_compose import App
     from ux_compose.wire.caps import live_channel
 
-    app = App.boot("Shop", strict_caps=False)
+    app = App("Shop", strict_caps=False)
     if not HAS_CHANNEL:
         ch = _FakeChannel(cap="tok.reg")
         app._channel = ch
@@ -232,7 +232,7 @@ def test_intent_without_cap_fails_minted_cap_from_bind_ok(_restore_live_channel)
             self.n = int(self.n or 0) + 1
             return update_with(self)
 
-    app = App.boot("Demo", strict_caps=False)
+    app = App("Demo", strict_caps=False)
     app.add(Hello)
     app.use_channel()
     if app._channel is None:
@@ -258,7 +258,7 @@ def test_hello_pulse_bind_emits_nonempty_cap_when_cap_host_live(_restore_live_ch
     from ux_compose.helpers import bind as live_bind
     from ux_compose.wire.caps import register_live_channel
 
-    app = App.boot("Demo", strict_caps=False)
+    app = App("Demo", strict_caps=False)
     app.use_channel()
     if app._channel is None:
         pytest.skip("Channel did not boot")

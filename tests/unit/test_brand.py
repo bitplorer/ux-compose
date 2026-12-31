@@ -125,7 +125,7 @@ def test_build_brand_wrap_get_html_has_brand_once_morph_has_zero(tmp_path: Path)
         },
     )
     document = Document(head=[], body=[], ensure_csrf_token=False)
-    app, asgi, _bundle = build(
+    app = build(
         pkg,
         name="Demo",
         host="fastapi",
@@ -135,6 +135,7 @@ def test_build_brand_wrap_get_html_has_brand_once_morph_has_zero(tmp_path: Path)
         wrap=brand_wrap(document, brand=BRAND),
         cek="off",
     )
+    asgi = app.asgi
     r = asgi_get(asgi, "/hello")
     assert r.status_code == 200
     assert "text/html" in r.headers.get("content-type", "")

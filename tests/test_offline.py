@@ -38,7 +38,7 @@ def test_cold_import():
 
 
 def test_level1_dispatch():
-    app = App.boot("Shop").use_behavior()
+    app = App("Shop").use_behavior()
     app.add(Cart)
     assert app.level >= Level.L1
     ops = app.dispatch("cart.add", sku="tee")

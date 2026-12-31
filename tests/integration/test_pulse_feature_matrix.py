@@ -76,7 +76,8 @@ def _morphed(response: httpx.Response) -> str:
 def pulse_app():
     from apps.pulse.server import build
 
-    ux, asgi, bundle = build()
+    ux = build()
+    asgi, bundle = ux.asgi, ux.bundle
     if asgi is None:
         pytest.skip("FastAPI ASGI not built")
     return ux, asgi, bundle

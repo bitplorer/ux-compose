@@ -18,7 +18,8 @@ def test_build_cek_default_is_require():
 
 def test_build_null_live(tmp_path):
     root = create_app(tmp_path / "app", name="t", level=1, host="asgi")
-    app, asgi, bundle = build(root, name="t", host="asgi", live="null", level=1)
+    app = build(root, name="t", host="asgi", live="null", level=1)
+    bundle = app.bundle
     assert app is not None
     assert bundle is not None
     assert getattr(app, "_channel", None) is None

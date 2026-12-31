@@ -79,7 +79,7 @@ DOCUMENT = _document()
 
 _STATIC = Path(__file__).resolve().parent / "static"
 _IDIOMORPH = _STATIC / "idiomorph.min.js"
-UX = App.boot("Atelier", strict_caps=True)
+UX = App("Atelier", strict_caps=True)
 UX.use_dom(DOCUMENT)
 UX.use_behavior()
 UX.add(Cart)

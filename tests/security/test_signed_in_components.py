@@ -121,7 +121,8 @@ def site(tmp_path, monkeypatch):
         file.parent.mkdir(exist_ok=True)
         file.write_text(textwrap.dedent(text), encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
-    app, asgi, _ = build(tmp_path)
+    app = build(tmp_path)
+    asgi = app.asgi
     app.add(sys.modules["guarded_parts"].Rows)
     ran = sys.modules["guarded_parts"].ran
     ran.clear()
@@ -234,7 +235,8 @@ def test_a_page_with_inputs_and_one_with_an_address_go_to_the_login_too(tmp_path
     monkeypatch.syspath_prepend(str(tmp_path))
     try:
         live = {"live": "null"} if host == "asgi" else {}
-        app, asgi, _ = build(tmp_path, host=host, **live)
+        app = build(tmp_path, host=host, **live)
+        asgi = app.asgi
         client = TestClient(asgi, follow_redirects=False)
         for path in ("/safe", "/shop/7"):
             answer = client.get(path)
@@ -311,7 +313,7 @@ def parts():
         def render(self):
             return div("open")
 
-    app = App.boot("Parts")
+    app = App("Parts")
     app.add(Safe, Other)
     return app
 

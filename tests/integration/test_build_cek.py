@@ -29,13 +29,14 @@ needs_cap = pytest.mark.skipif(
 def test_build_attaches_cek_host_without_hand_use_cek(tmp_path):
     """build() default cek=require → Cap identity is cek-runtime Host."""
     root = create_app(tmp_path / "capapp", name="capapp", level="auto", host="asgi")
-    app, _asgi, bundle = build(
+    app = build(
         root,
         name="capapp",
         host="asgi",
         live="auto",
         level="auto",
     )
+    bundle = app.bundle
     assert bundle is not None
     if app._channel is None:
         pytest.skip("Channel did not boot")

@@ -31,7 +31,7 @@ class Pick(Component):
 
 
 def _app(*components):
-    app = App.boot("inputs", strict_caps=False)
+    app = App("inputs", strict_caps=False)
     app.add(*components)
     return app
 
@@ -445,7 +445,7 @@ def test_an_async_default_of_a_parent_without_actions_is_refused_in_the_action()
         def send(self):
             self.on_send("x")
 
-    app = App.boot("async", strict_caps=False)
+    app = App("async", strict_caps=False)
     app.add(Sender)
     with pytest.raises(TypeError, match=r"Sender\(on_send=...\) is async"):
         app.dispatch("sender.send")
@@ -509,7 +509,7 @@ def test_an_async_action_awaits_its_async_input():
         async def send(self):
             await self.on_send("x")
 
-    app = App.boot("async", strict_caps=False)
+    app = App("async", strict_caps=False)
     app.add(Later(on_send=keep))
     asyncio.run(app._behavior.async_dispatch("later.send"))
     assert got == ["x"]

@@ -36,7 +36,7 @@ class _Controls(HTMLParser):
 
 
 def _boot():
-    app = App.boot("Visitors", strict_caps=True)
+    app = App("Visitors", strict_caps=True)
     app.add(Counter)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
@@ -283,7 +283,7 @@ def test_https_cookie_is_secure():
 
 
 def test_use_channel_after_the_app_started_raises():
-    app = App.boot("Late", strict_caps=True)
+    app = App("Late", strict_caps=True)
     app.add(Counter)
     asgi = FastAPI()
     asgi.middleware_stack = asgi.build_middleware_stack()  # what the first request does
@@ -347,7 +347,7 @@ def test_auth_middleware_added_before_use_channel_is_the_subject():
             name = conn.headers.get("x-user")
             return (AuthCredentials(["authenticated"]), SimpleUser(name)) if name else None
 
-    app = App.boot("Visitors", strict_caps=True)
+    app = App("Visitors", strict_caps=True)
     app.add(Counter)
     asgi = FastAPI()
     asgi.add_middleware(AuthenticationMiddleware, backend=HeaderAuth())

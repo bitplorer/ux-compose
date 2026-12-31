@@ -323,7 +323,7 @@ def test_an_action_counts_until_it_ends(own_limit):
     from ux_compose.wire import boot
 
     settings = {"max_in_flight": own_limit} if own_limit else {}
-    ch = boot.attach_channel(App.boot("count", level=1), channel_settings=settings)
+    ch = boot.attach_channel(App("count", level=1), channel_settings=settings)
     actions = boot.count_actions()
     inside, end = threading.Event(), threading.Event()
 

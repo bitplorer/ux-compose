@@ -41,10 +41,20 @@ def _differences(channel: Any, given: dict) -> list[str]:
 
 
 class App:
-    """Progressive composition root."""
+    """The app: what ``build()`` returns, and what a server runs (``uvicorn app:app``).
 
-    def __init__(self, name: str = "App", *, strict_caps: bool = True):
+    ``app.asgi`` is the FastAPI app, or the DirectoryASGI of ``host="asgi"``, for routes, middleware and mounts of
+    your own. ``app.bundle`` has what ``build()`` found: pages, components and actions.
+
+    ``App("Shop")`` alone has no pages and no server, as in a test. ``level=2`` attaches a Channel, ``3`` Motion too.
+    """
+
+    def __init__(self, name: str = "App", *, strict_caps: bool = True, level: int = 1):
+        if level not in (1, 2, 3):
+            raise ValueError(f"unknown level {level!r}: use 1|2|3")
         self.name = name
+        self.asgi: Any = None
+        self.bundle: Any = None
         self.strict_caps = strict_caps
         self._components: Dict[str, Type[Component]] = {}
         self._instances: Dict[str, Component] = {}
@@ -55,11 +65,20 @@ class App:
         self._channel_given: dict = {}
         self._channel_place = "an earlier call"
         self._document = None
-        self._author_document = None
         self._motion = False
         self._cek = None
         self._host = "auto"
         self._notes = AttachNotes()
+        self.use_behavior()
+        if level >= 2:
+            self.use_channel()
+        if level >= 3:
+            self.use_motion()
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if self.asgi is None:
+            raise RuntimeError(f"App({self.name!r}) has no pages to serve: build(__file__) makes one that has")
+        await self.asgi(scope, receive, send)
 
     def _note(self, door: str, wanted: str, reason: Any, *, level_kept: int | None = None):
         kept = int(self._level) if level_kept is None else level_kept
@@ -71,30 +90,13 @@ class App:
         """This App's attach step-downs. Process-wide list is attach_notes()."""
         return self._notes.snapshot()
 
-    @classmethod
-    def boot(cls, name: str = "App", *, strict_caps: bool = True, level: int | str = "auto") -> "App":
-        app = cls(name, strict_caps=strict_caps)
-        auto = isinstance(level, str) and str(level).lower() == "auto"
-        if auto:
-            app.use_behavior()
-            return app
-        lv = max(0, min(3, int(level)))
-        if lv >= 1:
-            app.use_behavior()
-        if lv >= 2:
-            app.use_channel()
-        if lv >= 3:
-            app.use_motion()
-        return app
 
     def use_host(self, host: str = "fastapi") -> "App":
         self._host = (host or "auto").lower().strip()
         return self
 
-    def use_dom(self, document: Any = None, *, author: bool = True) -> "App":
+    def use_dom(self, document: Any = None) -> "App":
         self._document = document
-        if author:
-            self._author_document = document
         return self
 
     def use_behavior(self) -> "App":

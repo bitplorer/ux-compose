@@ -283,9 +283,9 @@ def test_build_use_htmx_full_page_and_partial(tmp_path, host):
     root = create_app(tmp_path / f"hx_{host}", name="hx", level=1, host=host)
     doc = Document(head=[], body=[], ensure_csrf_token=False)
     doc.use(XElement(), Csp.auto())
-    _, asgi, _ = build(
+    asgi = build(
         root, name="hx", host=host, live="null", level=1, document=doc, use_htmx=True
-    )
+    ).asgi
 
     def get(headers=None) -> str:
         status, hdrs, body = asgi_http(asgi, "/hello", headers=headers)
@@ -311,7 +311,7 @@ def test_build_without_htmx_wraps_hx_request(tmp_path):
 
     root = create_app(tmp_path / "plain", name="plain", level=1, host="asgi")
     doc = Document(head=[], body=[], ensure_csrf_token=False)
-    _, asgi, _ = build(root, name="plain", host="asgi", live="null", level=1, document=doc)
+    asgi = build(root, name="plain", host="asgi", live="null", level=1, document=doc).asgi
     _, hdrs, body = asgi_http(asgi, "/hello", headers={"HX-Request": "true"})
     assert b"<html" in body and b"htmx.org" not in body
     assert "vary" not in hdrs

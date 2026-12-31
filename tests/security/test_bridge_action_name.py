@@ -28,7 +28,7 @@ def shop():
             ran.append("wipe")
             return []
 
-    app = App.boot("Shop", strict_caps=True)
+    app = App("Shop", strict_caps=True)
     app.add(Shop)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)

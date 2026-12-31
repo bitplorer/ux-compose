@@ -33,7 +33,7 @@ def test_app_use_dom_attaches_document():
     from ux_compose import App
 
     doc = Document(head=[], body=[], ensure_csrf_token=False)
-    app = App.boot("Shop", strict_caps=False).use_dom(doc)
+    app = App("Shop", strict_caps=False).use_dom(doc)
     assert app._document is doc
 
 
@@ -44,7 +44,7 @@ def test_app_use_dom_and_motion_attach_order():
 
     doc = Document(head=[], body=[], ensure_csrf_token=False)
     app = (
-        App.boot("Shop", strict_caps=False)
+        App("Shop", strict_caps=False)
         .use_dom(doc)
         .use_behavior()
         .use_channel()
@@ -71,7 +71,7 @@ def test_component_render_returns_dom_compatible():
             self.n = int(self.n) + 1
             return None
 
-    app = App.boot("T", strict_caps=False)
+    app = App("T", strict_caps=False)
     app.add(Hello)
     ops = app.dispatch("hello.inc")
     assert ops

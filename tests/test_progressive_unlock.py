@@ -27,13 +27,13 @@ class Counter(Component):
 
 
 def test_boot_default_is_l1():
-    app = App.boot("T")
+    app = App("T")
     assert int(app.level) >= 1
 
 
 def test_use_channel_elevates_l1():
     """use_channel elevates L1 dispatch; missing ux-channel fails loud."""
-    app = App.boot("T", strict_caps=False).use_behavior()
+    app = App("T", strict_caps=False).use_behavior()
     app.add(Counter)
     app.use_channel()
     ops = app.dispatch("c.inc")
@@ -43,7 +43,7 @@ def test_use_channel_elevates_l1():
 
 
 def test_use_motion_elevates_l1():
-    app = App.boot("T", strict_caps=False).use_behavior()
+    app = App("T", strict_caps=False).use_behavior()
     app.add(Counter)
     app.use_motion()
     ops = app.dispatch("c.inc")
@@ -60,7 +60,7 @@ def test_level_enum_labels():
 
 def test_zero_rewrite_same_component_across_unlocks():
     """Same Counter class works before and after unlock attempts."""
-    app = App.boot("T", strict_caps=False)
+    app = App("T", strict_caps=False)
     app.add(Counter)
     ops1 = app.dispatch("c.inc")
     app.use_channel()

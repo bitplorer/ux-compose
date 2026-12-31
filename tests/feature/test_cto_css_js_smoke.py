@@ -39,9 +39,10 @@ def test_scaffold_get_slash_and_hello_css_js_presence(tmp_path):
     css.parent.mkdir(parents=True, exist_ok=True)
     css.write_text("/* cto-smoke */\nbody{color:#111}\n", encoding="utf-8")
 
-    _app, asgi, bundle = build(
+    app = build(
         root, name="smoke", host="fastapi", live="null", level=1, cek="off"
     )
+    asgi, bundle = app.asgi, app.bundle
     if asgi is None:
         pytest.skip("product host did not bind ASGI")
     assert bundle is not None

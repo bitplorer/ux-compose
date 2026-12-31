@@ -19,13 +19,13 @@ from apps.pulseboard.widgets import (
 
 
 def demo() -> None:
-    app = App.boot("PulseboardDemo")
+    app = App("PulseboardDemo")
     app.add(PulseKpis, PulseKanban, PulseTimeline, PulsePresence, PulseClose)
     print("kpi", app.dispatch("desk_kpis.tick_up"))
     print("move", app.dispatch("desk_kanban.move", sku="oslo", to="negotiate"))
     print("lane", app.dispatch("desk_timeline.choose", key="revenue"))
     print("here", app.dispatch("desk_presence.set", key="away"))
-    strict = App.boot("PulseboardCaps", strict_caps=True)
+    strict = App("PulseboardCaps", strict_caps=True)
     strict.add(PulseClose)
     try:
         strict.dispatch("desk_close.wipe")

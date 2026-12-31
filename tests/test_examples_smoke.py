@@ -100,7 +100,7 @@ def _press(package, path, action, buttons=1):
     from tests.intent_from_control import intent_from_control
 
     asgi = FastAPI()
-    app = App.boot("Ex", level=1)
+    app = App("Ex", level=1)
     app.use_channel(asgi_app=asgi)
     app.mount(
         package,

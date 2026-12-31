@@ -66,7 +66,7 @@ if __name__ == "__main__":
         Csp.auto(),
     )
 
-    app = App.boot("Shop")
+    app = App("Shop")
     app.use_dom(document)
     app.use_behavior().use_channel().use_motion()
     app.add(Cart)
@@ -80,7 +80,7 @@ if __name__ == "__main__":
         print(" ", op)
 
     # Cap Law offline under strict
-    strict = App.boot("Shop", strict_caps=True)
+    strict = App("Shop", strict_caps=True)
     strict.use_dom(document)
     strict.use_behavior()
     strict.add(Cart)

@@ -56,7 +56,7 @@ class Desk(Component):
 
 def _site(page, *components):
     """One page at ``/``, painted by the function *page*."""
-    app = App.boot("Child")
+    app = App("Child")
     app.add(*components)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
@@ -178,7 +178,8 @@ def test_a_child_has_no_page_of_its_own_and_its_action_needs_a_cap(tmp_path):
         "        return div(Tasks(), id=self.id)\n",
         encoding="utf-8",
     )
-    app, asgi, _bundle = build(tmp_path, name="child", host="fastapi", live="channel", level="auto")
+    app = build(tmp_path, name="child", host="fastapi", live="channel", level="auto")
+    asgi = app.asgi
     app.add(Tasks)
     ann = Visitor(asgi, "/desk")
     ann.click("tasks.add", text="milk")
@@ -193,7 +194,7 @@ def test_a_child_has_no_page_of_its_own_and_its_action_needs_a_cap(tmp_path):
 
 
 def test_what_the_page_would_get_wrong_raises_with_the_line_to_write():
-    app = App.boot("Raises")
+    app = App("Raises")
 
     class Page(Component):
         child = staticmethod(lambda: None)
@@ -248,7 +249,7 @@ def test_a_page_can_paint_a_component_again_after_an_error():
             except OSError:
                 return div(Flaky())
 
-    app = App.boot("Again")
+    app = App("Again")
     app.add(Flaky, Home)
     assert "fine" in app.behavior.get("home").__render__()
 
@@ -261,7 +262,7 @@ def test_two_classes_of_one_name_from_two_files_are_two():
         return scope["Same"]
 
     one, again, other = written_in("a.py"), written_in("a.py"), written_in("b.py")
-    app = App.boot("Same")
+    app = App("Same")
     app.add(one)
     with painting_for(app.behavior):
         assert again().render() is not None
@@ -276,7 +277,7 @@ def test_a_component_inside_itself_raises():
         def render(self):
             return div(Loop(), id=self.id)
 
-    app = App.boot("Loop")
+    app = App("Loop")
     app.add(Loop)
     with pytest.raises(ValueError, match="twice"):
         app.behavior.get("loop").render()
@@ -295,7 +296,7 @@ def test_arguments_belong_to_app_add():
         def render(self):
             return div(Tabs(items=["now"]) if self.given else Tabs(), id=self.id)
 
-    app = App.boot("Args")
+    app = App("Args")
     app.add(Tabs(items=["one", "two"]), Home)
     home = app.behavior.get("home")
     assert "onetwo" in home.__render__()
@@ -319,7 +320,7 @@ def test_outside_a_page_it_shows_the_start_values_and_the_log_says_so(caplog):
 
 
 def test_without_a_channel_a_page_paints_the_state_of_the_app():
-    app = App.boot("Level 1", level=1)
+    app = App("Level 1", level=1)
     app.add(Desk, Tasks)
     with app.trust():
         app.dispatch("tasks.add", text="milk")
@@ -383,7 +384,7 @@ def test_a_component_named_in_an_action_is_the_one_of_the_app(name):
 
 
 def test_the_same_without_a_server():
-    app = App.boot("Child", level=1)
+    app = App("Child", level=1)
     app.add(Basket, Shelf)
     assert "basket: tea." in str(app.dispatch("shelf.write"))
     assert "basket: tea, tea." in str(app.dispatch("shelf.call"))
@@ -449,7 +450,7 @@ def test_what_every_visitor_shares_cannot_be_changed(value, kept, given):
     """``Basket().tags.append(...)`` in a page or an action would be on the page of the next visitor."""
     basket, running = Basket(), Basket(id="running")
     basket.tags = value
-    app = App.boot("Child")
+    app = App("Child")
     app.add(running)
 
     def later():
@@ -471,7 +472,7 @@ def test_a_list_that_links_to_itself_does_not_hang_the_start():
     around = []
     around.append(around)
     with pytest.raises(TypeError, match="Shelf.on_pick has a set"):
-        App.boot("Child").add(Shelf(on_pick=[around, set()]))
+        App("Child").add(Shelf(on_pick=[around, set()]))
 
 @pytest.mark.parametrize("change", [lambda got: got["a"].append("ann"), lambda got: got.update(b=1)])
 def test_a_page_cannot_change_the_list_in_an_input_for_the_next_visitor(change):
@@ -488,7 +489,7 @@ def test_a_page_cannot_change_the_list_in_an_input_for_the_next_visitor(change):
 
 
 def test_an_action_that_names_a_component_the_app_does_not_have():
-    app = App.boot("Child", level=1)
+    app = App("Child", level=1)
     app.add(Shelf)
     with pytest.raises(LookupError, match=r"Basket is not part of the app: write app.add\(Basket\) after build\(\)"):
         app.dispatch("shelf.write")

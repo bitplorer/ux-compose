@@ -30,7 +30,7 @@ def _quiet_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_missing_secret_is_runtimeerror(monkeypatch):
     _quiet_env(monkeypatch)
-    app = App.boot("AttachMissing")
+    app = App("AttachMissing")
     with pytest.raises(RuntimeError, match=re.escape(_MISSING)):
         app.use_channel(asgi_app=FastAPI())
     assert app._channel is None
@@ -39,7 +39,7 @@ def test_missing_secret_is_runtimeerror(monkeypatch):
 def test_short_secret_is_runtimeerror(monkeypatch):
     assert len(_SHORT_SECRET) == 13
     _quiet_env(monkeypatch)
-    app = App.boot("AttachShort")
+    app = App("AttachShort")
     with pytest.raises(RuntimeError, match=re.escape(_SHORT)):
         app.use_channel(asgi_app=FastAPI(), secret=_SHORT_SECRET)
     assert app._channel is None

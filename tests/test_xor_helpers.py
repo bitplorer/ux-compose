@@ -89,7 +89,7 @@ def test_return_none_vs_update_with_in_action():
             self.n = int(self.n) + 1
             return update_with(self, extra_ops=[notify("via_helper")])
 
-    app = App.boot("T", strict_caps=False)
+    app = App("T", strict_caps=False)
     app.add(A)
     ops_none = app.dispatch("a.via_none")
     ops_help = app.dispatch("a.via_helper")

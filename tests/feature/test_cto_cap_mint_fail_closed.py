@@ -116,7 +116,7 @@ def test_dispatch_fail_closed_without_cap_for_caps_required_action():
         def add(self):
             return [notify("added")]
 
-    app = App.boot("Shop", strict_caps=True).use_behavior()
+    app = App("Shop", strict_caps=True).use_behavior()
     app.add(Cart)
     ops = app.dispatch("cart.add")
     assert ops, "public action must still dispatch"
@@ -148,7 +148,7 @@ def test_intent_without_cap_fails_closed_for_caps_required_action():
         def checkout(self):
             return [notify("Order placed")]
 
-    app = App.boot("Shop", strict_caps=True)
+    app = App("Shop", strict_caps=True)
     app.add(Cart)
     app.use_channel()
     if app._channel is None:
@@ -241,7 +241,7 @@ def test_scaffold_hello_pulse_dispatch_fail_closed_without_cap(tmp_path):
 
     root = create_app(tmp_path / "strict", name="strict", level=1, host="asgi")
     mod = _load_scaffold_hello(root)
-    app = App.boot("HelloPulse", strict_caps=True).use_behavior()
+    app = App("HelloPulse", strict_caps=True).use_behavior()
     app.add(mod.Hello)
     ops = app.dispatch("hello.inc")
     assert ops, "open-mint hello.inc still dispatches offline"
@@ -268,7 +268,7 @@ def test_scaffold_hello_pulse_intent_without_cap_unauthorized_mint_ok(tmp_path):
 
     root = create_app(tmp_path / "live", name="live", level=1, host="asgi")
     mod = _load_scaffold_hello(root)
-    app = App.boot("HelloPulse", strict_caps=True)
+    app = App("HelloPulse", strict_caps=True)
     app.add(mod.Hello)
     app.use_channel()
     if app._channel is None:
@@ -326,7 +326,7 @@ def test_scaffold_hello_inc_intent_http_401_without_cap_200_with_minted(tmp_path
 
     root = create_app(tmp_path / "inc401", name="inc401", level=1, host="fastapi")
     document = _load_scaffold_document(root)
-    app, asgi, bundle = build(
+    app = build(
         root,
         name="inc401",
         host="fastapi",
@@ -336,6 +336,7 @@ def test_scaffold_hello_inc_intent_http_401_without_cap_200_with_minted(tmp_path
         wrap=document,
         cek="require",
     )
+    asgi, bundle = app.asgi, app.bundle
     if asgi is None or app._channel is None:
         pytest.skip("Channel did not bind ASGI")
     assert bundle is not None

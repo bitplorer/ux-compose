@@ -62,7 +62,7 @@ def _drop_tree(root: Path) -> None:
 def _serve(pkg: Path) -> str:
     from ux_compose.build import build
 
-    _app, asgi, _bundle = build(pkg, name="Demo", host="asgi", live="null", level=1)
+    asgi = build(pkg, name="Demo", host="asgi", live="null", level=1).asgi
     response = asgi_get(asgi, "/hello")
     assert response.status_code == 200, response.text
     return response.text
@@ -360,7 +360,7 @@ def test_import_lock_and_package_lock_do_not_deadlock(tmp_path, monkeypatch):
         return pkg
 
     def get(pkg: Path, path: str) -> str:
-        _app, asgi, _bundle = build(pkg, name="X", host="asgi", live="null", level=1)
+        asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
         response = TestClient(asgi, raise_server_exceptions=False).get(path)
         return f"{response.status_code}:{response.text.strip()[:60]!r}"
 
@@ -912,7 +912,7 @@ def test_type_hints_survive_build_on_path(tmp_path, monkeypatch):
     pkg = _hints_package(tmp_path / "on", name, counter)
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        _app, asgi, _bundle = build(pkg, name="X", host="asgi", live="null", level=1)
+        asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
         response = TestClient(asgi).get("/h")
         assert response.status_code == 200, response.text
         assert "M" in response.text
@@ -957,7 +957,7 @@ def test_import_after_build_is_the_served_module(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        _app, asgi, _bundle = build(pkg, name="X", host="asgi", live="null", level=1)
+        asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
         mod = importlib.import_module(f"{name}.routes.a")
         assert asgi_get(asgi, "/a").text == str(id(mod))
         assert sys.modules[f"{name}.routes.a"] is mod
@@ -1945,7 +1945,7 @@ def test_package_init_helper_survives_three_builds(tmp_path, monkeypatch):
     try:
         statuses: list[int] = []
         for _ in range(3):
-            _app, asgi, _bundle = build(pkg, name="X", host="asgi", live="null", level=1)
+            asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
             response = TestClient(asgi).get("/h")
             statuses.append(response.status_code)
             assert response.status_code == 200, response.text
@@ -1984,7 +1984,7 @@ def test_package_init_helper_keeps_state_across_import(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        _app, asgi, _bundle = build(pkg, name="X", host="asgi", live="null", level=1)
+        asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
         models = importlib.import_module(f"{name}.models")
         models.STATE["n"] = 7
         assert asgi_get(asgi, "/c").text == "7"
@@ -3076,7 +3076,8 @@ def test_behavior_and_registry_are_one_dotted_instance(tmp_path):
     name = "sameobj"
     pkg = _plain_off_path(tmp_path, name)
     try:
-        app, _asgi, bundle = build(pkg, name="X", host="asgi", live="null", level=1)
+        app = build(pkg, name="X", host="asgi", live="null", level=1)
+        bundle = app.bundle
         behavior = app._behavior.get("hello")
         registered = bundle.unit_registry["hello"]
         assert behavior is registered
@@ -3096,7 +3097,7 @@ def test_plain_page_keeps_the_app_behavior(tmp_path):
     name = "plainbeh"
     pkg = _plain_off_path(tmp_path, name)
     try:
-        app, _asgi, _bundle = build(pkg, name="X", host="asgi", live="null", level=1)
+        app = build(pkg, name="X", host="asgi", live="null", level=1)
         page = app._behavior._components["hello"]
         assert page._behavior is app._behavior
     finally:

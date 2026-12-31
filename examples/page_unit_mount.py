@@ -40,7 +40,7 @@ def build(*, level: int = 1, with_asgi: bool = False):
 
         asgi = FastAPI(title="page-unit-demo")
 
-    app = App.boot("PageUnitDemo", level=level)
+    app = App("PageUnitDemo", level=level)
 
     # Progressive levels are additive attach APIs — same page unit, zero rewrite
     if level >= 2:
@@ -74,7 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  level:   {args.level}")
     print(f"  asgi:    {args.asgi}")
 
-    app, asgi, bundle = build(level=args.level, with_asgi=args.asgi)
+    app = build(level=args.level, with_asgi=args.asgi)
+    asgi, bundle = app.asgi, app.bundle
 
     print(f"\nApp.level: {int(app.level)} ({getattr(app.level, 'label', '')})")
     print(f"Surfaces:  {list(bundle.surfaces.keys())}")

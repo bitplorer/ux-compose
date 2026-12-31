@@ -154,7 +154,7 @@ def b_lock_timeout(shop, host):
 
 
 def new():
-    return App.boot("args", strict_caps=False)
+    return App("args", strict_caps=False)
 
 
 def c_asgi_app(shop, host):
@@ -213,7 +213,7 @@ def c_channel_settings(shop, host):
 
 
 def mount(shop, **arguments):
-    return App.boot("args").mount(shop, **arguments)
+    return App("args").mount(shop, **arguments)
 
 
 def m_package_dir(shop, host):
@@ -229,7 +229,7 @@ def m_asgi_app(shop, host):
     api = FastAPI()
     if host == "asgi":
         refused("with host='auto' or 'fastapi'", lambda: mount(shop, asgi_app=api, host=host))
-        refused("with host='auto' or 'fastapi'", lambda: App.boot("args").use_host(host).mount(shop, asgi_app=api))
+        refused("with host='auto' or 'fastapi'", lambda: App("args").use_host(host).mount(shop, asgi_app=api))
     else:
         mount(shop, asgi_app=api, host=host)
         assert "<p>shop</p>" in TestClient(api).get("/").text

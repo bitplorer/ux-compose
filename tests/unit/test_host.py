@@ -104,7 +104,8 @@ def test_build_fastapi_page_is_html(tmp_path: Path):
     )
     from ux_compose.build import build
 
-    _app, asgi, bundle = build(pkg, name="Demo", host="fastapi", live="null", level=1)
+    app = build(pkg, name="Demo", host="fastapi", live="null", level=1)
+    asgi, bundle = app.asgi, app.bundle
     assert bundle is not None
     paths = [r.get("path") for r in (bundle.route_table or [])]
     assert "/hello" in paths
@@ -130,7 +131,7 @@ def test_build_param_route(tmp_path: Path):
     )
     from ux_compose.build import build
 
-    _app, asgi, _bundle = build(pkg, name="Shop", host="fastapi", live="null", level=1)
+    asgi = build(pkg, name="Shop", host="fastapi", live="null", level=1).asgi
     r = asgi_get(asgi, "/oak")
     assert r.status_code == 200
     assert "oak" in r.text
@@ -145,7 +146,7 @@ def test_build_json_route_untouched(tmp_path: Path):
     )
     from ux_compose.build import build
 
-    _app, asgi, _bundle = build(pkg, name="Demo", host="fastapi", live="null", level=1)
+    asgi = build(pkg, name="Demo", host="fastapi", live="null", level=1).asgi
 
     @asgi.get("/api/health")
     def health():
@@ -170,7 +171,7 @@ def test_page_render_dict_is_json(tmp_path: Path):
     )
     from ux_compose.build import build
 
-    _app, asgi, _bundle = build(pkg, name="Demo", host="fastapi", live="null", level=1)
+    asgi = build(pkg, name="Demo", host="fastapi", live="null", level=1).asgi
     r = asgi_get(asgi, "/health")
     assert r.status_code == 200
     assert "json" in r.headers.get("content-type", "")
@@ -202,7 +203,7 @@ def test_page_render_generator_streams(tmp_path: Path):
     wrapped = _as_http_response(gen())
     assert "Streaming" in type(wrapped).__name__
 
-    _app, asgi, _bundle = build(pkg, name="Demo", host="fastapi", live="null", level=1)
+    asgi = build(pkg, name="Demo", host="fastapi", live="null", level=1).asgi
     r = asgi_get(asgi, "/ticks")
     assert r.status_code == 200
     assert "a" in r.text and "b" in r.text
@@ -226,9 +227,9 @@ def test_author_document_wrap_keeps_fragment(tmp_path: Path):
     def document(child=None):
         return f"<html><body>{child}</body></html>"
 
-    _app, asgi, _bundle = build(
+    asgi = build(
         pkg, name="Demo", host="fastapi", live="null", level=1, document=document
-    )
+    ).asgi
     r = asgi_get(asgi, "/hello")
     assert r.status_code == 200
     assert "hello" in r.text
@@ -254,9 +255,9 @@ def test_csp_header_on_html_get(tmp_path: Path):
         },
     )
     document = Document(head=[], body=[], ensure_csrf_token=False).use(Csp.auto())
-    _app, asgi, _bundle = build(
+    asgi = build(
         pkg, name="Demo", host="fastapi", live="null", level=1, document=document
-    )
+    ).asgi
     r = asgi_get(asgi, "/hello")
     assert r.status_code == 200
     headers = {k.lower(): v for k, v in r.headers.items()}
@@ -279,7 +280,8 @@ def test_build_asgi_degrade(tmp_path: Path):
     from ux_compose.build import build
     from ux_compose.routing.asgi import DirectoryASGI
 
-    _app, asgi, bundle = build(pkg, name="Demo", host="asgi", live="null", level=1)
+    app = build(pkg, name="Demo", host="asgi", live="null", level=1)
+    asgi, bundle = app.asgi, app.bundle
     assert isinstance(asgi, DirectoryASGI)
     paths = [r.get("path") for r in (bundle.route_table or [])]
     assert "/hello" in paths
@@ -313,7 +315,7 @@ def test_unknown_host_fails_closed():
 def test_boot_auto_is_l1():
     from ux_compose import App
 
-    app = App.boot("T")
+    app = App("T")
     assert int(app.level) == 1
 
 
@@ -332,7 +334,7 @@ def test_dispatch_args_dict_unpacks():
             self.n = int(self.n or 0) + 1
             return None
 
-    app = App.boot("T", level=1, strict_caps=False)
+    app = App("T", level=1, strict_caps=False)
     app.add(Cart)
     ops = app.dispatch("cart.add", args={"sku": "tee"})
     assert isinstance(ops, list)
@@ -361,7 +363,7 @@ def test_dispatch_payload_key_named_action_is_a_normal_kwarg():
             got["action"] = action
             return []
 
-    app = App.boot("Box", level=1, strict_caps=False)
+    app = App("Box", level=1, strict_caps=False)
     app.add(Box)
     app.dispatch("box.save", action="keep")
     assert got == {"action": "keep"}
@@ -426,7 +428,7 @@ def test_app_mount_wraps_author_not_synth(tmp_path: Path):
         },
     )
     api = FastAPI()
-    app = App.boot("T", level=1)
+    app = App("T", level=1)
 
     def document(child=None):
         return f"<html>AUTHOR{child}</html>"
@@ -471,9 +473,10 @@ def test_build_docs_page_is_html_not_swagger(tmp_path: Path):
     def document(child=None):
         return f"<html><body>WRAPPED{child}</body></html>"
 
-    _app, asgi, bundle = build(
+    app = build(
         pkg, name="Demo", host="fastapi", live="null", level=1, document=document
     )
+    asgi, bundle = app.asgi, app.bundle
     paths = [r.get("path") for r in (bundle.route_table or [])]
     assert "/docs" in paths
     r = asgi_get(asgi, "/docs")
@@ -496,7 +499,7 @@ def test_build_default_docs_url_is_not_swagger(tmp_path: Path):
     )
     from ux_compose.build import build
 
-    _app, asgi, _bundle = build(pkg, name="Demo", host="fastapi", live="null", level=1)
+    asgi = build(pkg, name="Demo", host="fastapi", live="null", level=1).asgi
     r = asgi_get(asgi, "/docs")
     blob = r.text.lower()
     assert "swagger" not in blob
@@ -508,9 +511,9 @@ def test_build_openapi_true_opts_in_swagger(tmp_path: Path):
     pkg = _pkg(tmp_path, {"routes/hello.py": "class Hello:\n    def render(self):\n        return 'x'\n"})
     from ux_compose.build import build
 
-    _app, asgi, _bundle = build(
+    asgi = build(
         pkg, name="Demo", host="fastapi", live="null", level=1, openapi=True
-    )
+    ).asgi
     r = asgi_get(asgi, "/docs")
     assert r.status_code == 200
     blob = r.text.lower()
@@ -523,7 +526,7 @@ def test_build_reads_openapi_from_settings(tmp_path: Path):
     (pkg / "settings.py").write_text("OPENAPI = True\n", encoding="utf-8")
     from ux_compose.build import build
 
-    _app, asgi, _bundle = build(pkg, name="Demo", host="fastapi", live="null", level=1)
+    asgi = build(pkg, name="Demo", host="fastapi", live="null", level=1).asgi
     r = asgi_get(asgi, "/docs")
     assert r.status_code == 200
     blob = r.text.lower()
@@ -536,7 +539,7 @@ def test_build_reads_annotated_openapi_from_settings(tmp_path: Path):
     (pkg / "settings.py").write_text("OPENAPI: bool = True\n", encoding="utf-8")
     from ux_compose.build import build
 
-    _app, asgi, _bundle = build(pkg, name="Demo", host="fastapi", live="null", level=1)
+    asgi = build(pkg, name="Demo", host="fastapi", live="null", level=1).asgi
     r = asgi_get(asgi, "/docs")
     assert r.status_code == 200
     blob = r.text.lower()

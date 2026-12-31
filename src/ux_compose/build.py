@@ -1,25 +1,10 @@
-"""Composition root — one place to set host + live plane.
+"""``app = build(__file__, name="Shop")``: the app of a folder.
 
-::
+It gets the pages of ``routes/``, the components of ``components/``, ``/css`` from ``assets/``, a Channel for the
+actions, and an HTML page around each fragment. ``uvicorn app:app`` serves it.
 
-    from ux_compose.build import build
-    from document import document
-
-    app, asgi, bundle = build(
-        Path(__file__).parent,
-        name="Shop",
-        host="auto",   # auto|fastapi|asgi
-        live="auto",   # auto|channel|null
-        level="auto",
-        document=document,
-        wrap=document,
-        cek="require",  # product Cap Host after use_channel
-    )
-
-Orchestra only: host.open → L1 boot → document → channel on asgi →
-App.mount (catalog scan, bind_pages=False) → DirectoryRoutes.discover
-(HTTP path law) → host.bind. Two walkers, one product door. Path law
-and HTML wrap live elsewhere.
+Order: host.open, App, document, Channel, App.mount (scan, bind_pages=False), DirectoryRoutes.discover (the paths),
+components, host.bind, css. The path law and the HTML wrap live elsewhere.
 """
 from __future__ import annotations
 
@@ -28,6 +13,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from ux_compose.app import App
+from ux_compose.assets import WebAssets
 from ux_compose.routing.core import (
     BuildLockTimeout,
     begin_build_import_wait,
@@ -35,8 +22,9 @@ from ux_compose.routing.core import (
     lock_timeout_from_env,
     parse_lock_timeout,
 )
+from ux_compose.surfaces import mount_components
 
-__all__ = ["BuildLockTimeout", "build", "BuildResult"]
+__all__ = ["BuildLockTimeout", "build"]
 
 _UNSET = object()
 logger = logging.getLogger(__name__)
@@ -156,45 +144,33 @@ def _warn_actions_without_channel(bundle: Any) -> None:
             )
 
 
-class BuildResult(tuple):
-    """(compose_app, asgi_app, bundle) with named attributes."""
+def _shell(name: str, css: str) -> Any:
+    """The Document of an app that writes none."""
+    from ux_dom import Channel, Csp, Document, XElement
+    from ux_dom.dom import link, meta, title
 
-    @property
-    def app(self):
-        return self[0]
+    return Document(
+        head=[
+            meta(charset="utf-8"),
+            meta(name="viewport", content="width=device-width, initial-scale=1"),
+            title(name),
+            link(href=css, rel="stylesheet"),
+        ],
+        body=[],
+        ensure_csrf_token=False,
+    ).use(XElement(), Csp.auto(), Channel.optional())
 
-    @property
-    def asgi(self):
-        return self[1]
 
-    @property
-    def bundle(self):
-        return self[2]
-
-
-def _attach_document(app: Any, document: Any, *, use_htmx: bool) -> Any:
-    """Attach the author's Document, or synthesize one if none given.
-
-    Author-provided Document is the SSoT. HTMX stays opt-in.
-    Missing ux-dom fails loud (hard dependency, Python ≥3.14).
-    """
+def _attach_document(app: Any, document: Any, css: str, *, use_htmx: bool) -> Any:
+    """Attach the author's Document, or the one of ``_shell``. HTMX stays opt-in."""
     try:
-        if document is not None:
-            if use_htmx:
-                from ux_compose.htmx import Htmx
-
-                document.use(Htmx())
-            app.use_dom(document)
-            return document
-        from ux_dom import Csp, Document, XElement
-
-        runtimes: list[Any] = [XElement(), Csp.auto()]
+        if document is None:
+            document = _shell(app.name, css)
         if use_htmx:
             from ux_compose.htmx import Htmx
 
-            runtimes.insert(1, Htmx())
-        document = Document(head=[], body=[], ensure_csrf_token=False).use(*runtimes)
-        app.use_dom(document, author=False)
+            document.use(Htmx())
+        app.use_dom(document)
         return document
     except ImportError as exc:
         raise ImportError(
@@ -222,13 +198,18 @@ def build(
     openapi: Any = _UNSET,
     strict_caps: bool = True,
     lock_timeout: Any = _UNSET,
-) -> BuildResult:
-    """Boot specialists + mount page units. Host and live set only here.
+) -> App:
+    """The app in the folder of ``package_dir``: that folder, or a file in it (``__file__``).
+
+    name:
+      The name of the app, and the title of its pages.
+
+    document:
+      Your own ux-dom ``Document``. Without one a page has this title, a viewport, ``/css/output.css`` and the
+      scripts, with ``Csp.auto()``.
 
     wrap:
-      Author GET shell. Defaults to ``document`` (Document SSoT).
-      ``wrap=None`` is a bare fragment. Never a synthesized Document
-      (string fragment → script src).
+      What puts the HTML page around a fragment. Defaults to the document. ``wrap=None``: the bare fragment.
 
     use_htmx:
       Attach :class:`ux_compose.htmx.Htmx` (pinned htmx scripts with SRI).
@@ -283,7 +264,6 @@ def build(
       not wait forever. ``App.mount`` and ``DirectoryRoutes.discover``
       use this same parser.
     """
-    from ux_compose import App
     from ux_compose.routing.core import DirectoryRoutes, RouterHooks
     from ux_compose.routing.core import begin_build_module_notes, end_build_module_notes
     from ux_compose.routing.core import isolate_package_imports, package_build_lock
@@ -297,6 +277,9 @@ def build(
     from ux_compose.wire.cek import resolve_cek_mode
 
     package_dir = Path(package_dir).resolve()
+    if package_dir.is_file():
+        package_dir = package_dir.parent
+    assets = WebAssets.from_app_root(package_dir)
     host_l = (host or "auto").lower()
     live_l = (live or "auto").lower()
 
@@ -333,10 +316,9 @@ def build(
         )
 
     # Boot is L1. Channel/Motion attach below, after the process exists.
-    app = App.boot(name, strict_caps=strict_caps, level=1)
-    author_document = document
-    author_wrap = author_document if wrap is _UNSET else wrap
-    document = _attach_document(app, author_document, use_htmx=use_htmx)
+    app = App(name, strict_caps=strict_caps)
+    document = _attach_document(app, document, assets.css_href, use_htmx=use_htmx)
+    author_wrap = document if wrap is _UNSET else wrap
     partial = None
     if use_htmx:
         from ux_compose.htmx import is_partial
@@ -391,8 +373,6 @@ def build(
                     bind_pages=False,
                 )
 
-                if not want_channel:
-                    _warn_actions_without_channel(bundle)
 
                 registry = dict(getattr(bundle, "unit_registry", {}) or {})
 
@@ -408,6 +388,9 @@ def build(
                 )
                 core.discover()
                 _rebind_detached_pages(app, registry, bundle, core.records)
+                mount_components(package_dir, app, bundle, fail_closed=fail_closed)
+                if not want_channel:
+                    _warn_actions_without_channel(bundle)
                 asgi = host_bind(
                     asgi=asgi,
                     kind=kind,
@@ -429,4 +412,5 @@ def build(
             name_lock.release()
         end_build_import_wait(wait_token)
 
-    return BuildResult((app, asgi, bundle))
+    app.asgi, app.bundle = assets.mount_css(asgi), bundle
+    return app

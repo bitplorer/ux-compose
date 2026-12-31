@@ -86,7 +86,7 @@ def _register_board(app, bundle):
 
 
 def main(*, use_htmx: bool = True):
-    app, asgi, bundle = build(
+    app = build(
         PACKAGE,
         name="Pulseboard",
         host="auto",
@@ -99,6 +99,7 @@ def main(*, use_htmx: bool = True):
         wrap=document_wrap(document),
         cek="require",
     )
+    asgi, bundle = app.asgi, app.bundle
     _register_board(app, bundle)
     asgi = _mount_static(asgi)
     return app, asgi, bundle

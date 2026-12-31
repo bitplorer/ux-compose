@@ -26,7 +26,7 @@ class Counter(Component):
 
 
 def test_return_none_auto_morph():
-    app = App.boot("T").use_behavior()
+    app = App("T").use_behavior()
     app.add(Counter)
     ops = app.dispatch("counter.inc")
     assert isinstance(ops, list)
@@ -38,7 +38,7 @@ def test_return_none_auto_morph():
 
 
 def test_public_vs_protected():
-    app = App.boot("T", strict_caps=True).use_behavior()
+    app = App("T", strict_caps=True).use_behavior()
     app.add(Counter)
     # Public should work
     ops = app.dispatch("counter.inc")

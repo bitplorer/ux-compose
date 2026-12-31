@@ -157,7 +157,7 @@ def _render_surface(app: App, surface_id: str):
 def build():
     document = _document()
     wrap = _pulse_wrap(document)
-    app, asgi, bundle = compose_build(
+    app = compose_build(
         PACKAGE,
         name="Pulse",
         host="auto",
@@ -169,6 +169,7 @@ def build():
         wrap=wrap,
         cek="require",
     )
+    asgi, bundle = app.asgi, app.bundle
     app._pulse_registry = dict(bundle.unit_registry or {})
     app._pulse_bundle = bundle
     app._pulse_wrap = wrap
@@ -214,7 +215,8 @@ def build():
     return app, asgi, bundle
 
 
-UX, asgi, BUNDLE = build()
+UX = build()
+asgi, BUNDLE = UX.asgi, UX.bundle
 app = asgi  # uvicorn apps.pulse.server:app
 
 

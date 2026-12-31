@@ -42,7 +42,8 @@ def test_level_and_live_agree_or_raise(shop, host, level, live, wanted):
         with pytest.raises(ValueError, match="level"):
             build(shop, host=host, level=level, live=live)
         return
-    app, asgi, _bundle = build(shop, host=host, level=level, live=live)
+    app = build(shop, host=host, level=level, live=live)
+    asgi = app.asgi
     assert int(app.level) == wanted
     assert (app._channel is not None) is (wanted >= CHANNEL)
     assert app._motion is (wanted == MOTION)

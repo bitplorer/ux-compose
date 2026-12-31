@@ -51,7 +51,7 @@ class Shop(Component):
 def live(monkeypatch):
     monkeypatch.delenv("REDIS_URL", raising=False)
     got.clear()
-    app = App.boot("shop", strict_caps=False)
+    app = App("shop", strict_caps=False)
     app.add(Shop())
     app.use_channel()
 

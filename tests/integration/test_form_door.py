@@ -69,7 +69,7 @@ class Secret(Component):
 @pytest.fixture
 def site(monkeypatch):
     monkeypatch.setattr(Bag, "placed", 0)
-    app = App.boot("Doors", strict_caps=True)
+    app = App("Doors", strict_caps=True)
     app.add(Bag, Secret)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
@@ -287,7 +287,7 @@ def test_production_without_redis_warns_about_used_once_caps(monkeypatch, caplog
     monkeypatch.delenv("REDIS_URL", raising=False)
     monkeypatch.delenv("DEBUG", raising=False)
     with pytest.warns(UserWarning, match="allow_memory_stores"):
-        App.boot("Prod").use_channel(asgi_app=FastAPI(), secret="only-for-tests-0123456789-abcdefghijklmnop")
+        App("Prod").use_channel(asgi_app=FastAPI(), secret="only-for-tests-0123456789-abcdefghijklmnop")
     assert "accepts a used once-Cap" in caplog.text
 
 

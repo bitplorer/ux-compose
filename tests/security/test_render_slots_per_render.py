@@ -18,7 +18,7 @@ class Titled(Component):
 
 
 def _app(*components):
-    app = App.boot("slots", strict_caps=False)
+    app = App("slots", strict_caps=False)
     app.add(*components)
     return app.behavior
 

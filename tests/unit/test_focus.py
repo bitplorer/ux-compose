@@ -20,7 +20,7 @@ class Question(Component):
 
 
 def test_the_update_comes_before_the_focus():
-    app = App.boot("focus", strict_caps=False)
+    app = App("focus", strict_caps=False)
     app.add(Question)
     paint, moved = ops_to_wire(app.dispatch("question.answer"))
     assert paint["op"] == "morph" and 'id="question-again"' in paint["html"]

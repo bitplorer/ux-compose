@@ -69,7 +69,7 @@ def start(tmp_path, monkeypatch):
     (routes / "index.py").write_text(UNIT, encoding="utf-8")
 
     def start(**wrap):
-        _app, asgi, _ = build(routes.parent, name="shop", document=Document(head=[], body=[]), **wrap)
+        asgi = build(routes.parent, name="shop", document=Document(head=[], body=[]), **wrap).asgi
         return asgi
 
     return start

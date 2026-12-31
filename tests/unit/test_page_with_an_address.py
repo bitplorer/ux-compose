@@ -124,7 +124,8 @@ def test_a_file_can_hold_a_component_with_its_inputs(tmp_path):
 
     sys.path.insert(0, str(root))
     try:
-        app, asgi, _ = build(root)
+        app = build(root)
+        asgi = app.asgi
     finally:
         sys.path.remove(str(root))
     cookie, first = visit(asgi, path="/card")

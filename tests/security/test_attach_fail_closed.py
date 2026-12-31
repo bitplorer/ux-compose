@@ -18,7 +18,7 @@ def test_use_channel_raises_when_attach_returns_no_channel(monkeypatch):
         return None
 
     monkeypatch.setattr(Behavior, "attach", fake_attach)
-    app = App.boot("Demo")
+    app = App("Demo")
     with pytest.raises(RuntimeError, match="no channel"):
         app.use_channel(asgi_app=FastAPI(), secret=_SECRET)
     assert app._channel is None
@@ -34,7 +34,7 @@ def test_typeerror_from_attach_stops_the_boot(monkeypatch):
         return self._wire
 
     monkeypatch.setattr(Behavior, "attach", fake_attach)
-    app = App.boot("Demo")
+    app = App("Demo")
     with pytest.raises(TypeError, match="secret="):
         app.use_channel(asgi_app=FastAPI(), secret=_SECRET)
     assert app._channel is None

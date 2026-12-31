@@ -53,7 +53,7 @@ def test_dispatch_morph_carries_html():
             self.count = int(self.count) + 1
             return update_with(self, extra_ops=[notify("ok")])
 
-    app = App.boot("S", strict_caps=False)
+    app = App("S", strict_caps=False)
     app.add(Cart)
     ops = app.dispatch("cart.add")
     assert ops
@@ -149,7 +149,7 @@ def test_dispatch_morph_from_tag_tree():
             self.count = int(self.count) + 1
             return update_with(self, extra_ops=[notify("ok")])
 
-    app = App.boot("S", strict_caps=False)
+    app = App("S", strict_caps=False)
     app.add(Cart)
     ops = app.dispatch("cart.add")
     morph = ops[0]
@@ -175,7 +175,7 @@ def test_behavior_actions_lists_add():
         def add(self):
             self.count = int(self.count) + 1
 
-    app = App.boot("S", strict_caps=False)
+    app = App("S", strict_caps=False)
     app.add(Cart)
     names = app.behavior.actions("cart")
     assert "cart.add" in names

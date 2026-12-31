@@ -25,7 +25,7 @@ class LoadComp(Component):
 
 
 def test_stress_1000_dispatches():
-    app = App.boot("Load", level=1)
+    app = App("Load", level=1)
     app.add(LoadComp)
     t0 = time.perf_counter()
     for _ in range(1000):

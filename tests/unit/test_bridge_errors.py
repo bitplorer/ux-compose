@@ -19,14 +19,14 @@ class Box(Component):
 
 
 def test_add_before_use_channel():
-    app = App.boot("Shop", strict_caps=True)
+    app = App("Shop", strict_caps=True)
     app.add(Box)
     with pytest.raises(ValueError, match="'my-box.save' cannot be served.*my_box"):
         app.use_channel(asgi_app=FastAPI())
 
 
 def test_add_after_use_channel():
-    app = App.boot("Shop", strict_caps=True)
+    app = App("Shop", strict_caps=True)
     app.use_channel()
     with pytest.raises(ValueError, match="'my-box.save' cannot be served.*my_box"):
         app.add(Box)
@@ -41,7 +41,7 @@ def test_add_after_use_channel():
     ],
 )
 def test_the_error_says_what_is_wrong_with_the_name(bad_id, why):
-    app = App.boot("Shop", strict_caps=True)
+    app = App("Shop", strict_caps=True)
     app.add(type("Other", (Box,), {"id": bad_id}))
     with pytest.raises(ValueError) as caught:
         app.use_channel(asgi_app=FastAPI())
@@ -55,4 +55,4 @@ def test_boot_raises_an_attach_error(monkeypatch, level, door):
 
     monkeypatch.setattr(App, door, refuse)
     with pytest.raises(RuntimeError, match="attach refused"):
-        App.boot("Shop", level=level)
+        App("Shop", level=level)

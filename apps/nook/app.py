@@ -29,7 +29,7 @@ def _mount_css(asgi):
 
 
 def main(*, use_htmx: bool = False):
-    app, asgi, bundle = build(
+    app = build(
         PACKAGE,
         name="Nook",
         host="auto",
@@ -41,6 +41,7 @@ def main(*, use_htmx: bool = False):
         wrap=document_wrap(document),
         cek="require",
     )
+    asgi, bundle = app.asgi, app.bundle
     asgi = _mount_css(asgi)
     return app, asgi, bundle
 

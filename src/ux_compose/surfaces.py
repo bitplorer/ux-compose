@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
+from ux_compose.component import Component, written_as
 from ux_compose.routing.core import (
     import_route_module,
     isolate_package_imports,
@@ -45,6 +46,7 @@ __all__ = [
     "scan_surfaces",
     "validate_surfaces",
     "mount_surfaces",
+    "mount_components",
 ]
 
 
@@ -299,6 +301,73 @@ def scan_surfaces(
     return found
 
 
+def _component_module(root: Path, file: Path) -> Any:
+    """The module of a file in ``components/``, under the name that a page has for it, or can have later."""
+    short = ".".join(file.relative_to(root).with_suffix("").parts)
+    names = (short, f"{root.name}.{short}")
+    loaded = [n for n in names if n in sys.modules and _same_resolved_file(sys.modules[n], file)]
+    if len(loaded) == 2 and any(isinstance(obj, Component) for obj in vars(sys.modules[short]).values()):
+        raise SurfaceError(f"{file} is imported as {loaded[0]} and as {loaded[1]}, so its objects exist twice: use one name")
+    if loaded:
+        return sys.modules[loaded[0]]
+    package = sys.modules.get("components")
+    ours = package is None or str(root / "components") in map(str, getattr(package, "__path__", ()))
+    on_path = any(Path(entry or ".").resolve() == root for entry in sys.path)
+    return importlib.import_module(short) if ours and on_path else _import_module(names[1], file)
+
+
+def mount_components(package_dir: str | Path, app: Any, bundle: SurfaceBundle, *, fail_closed: bool = True) -> None:
+    """Add what the files of ``components/`` make: each object, and each class that has no object of its id.
+
+    Only with state or actions; the others need no app. A name or file that starts with ``_`` is private.
+    """
+    root = Path(package_dir).resolve()
+    folder = root / "components"
+    objects: dict[int, Surface] = {}
+    classes: list[Surface] = []
+    for file in sorted(folder.rglob("*.py")):
+        if any(part.startswith("_") for part in file.relative_to(folder).parts):
+            continue
+        try:
+            module = _component_module(root, file)
+        except SurfaceError:
+            raise
+        except Exception as exc:
+            logger.exception("component import failed %s: %s", file, exc)
+            if fail_closed:
+                raise SurfaceError(f"component import failed {file}: {exc}") from exc
+            continue
+        for name, obj in vars(module).items():
+            cls = obj if isinstance(obj, type) else type(obj)
+            if name.startswith("_") or not issubclass(cls, Component) or not cls._ux_live:
+                continue
+            made = Surface(id=obj.id, cls=cls, module=module.__name__, symbol=name, source_file=str(file),
+                           actions=_action_infos(cls))
+            if obj is not cls:
+                made.instance = obj
+                objects.setdefault(id(obj), made)  # one that another file imports is the same one
+            elif cls.__module__ == module.__name__:
+                classes.append(made)
+    known = app.behavior.components()
+    for made in [*objects.values(), *classes]:
+        there = known.get(made.id)
+        if there is not None and (there is made.instance or made.instance is None and written_as(type(there)) == written_as(made.cls)):
+            continue
+        app.add(made.instance or made.cls)
+        known = app.behavior.components()
+        made.instance = known[made.id]
+        bundle.surfaces[made.id] = made
+        bundle.unit_registry[made.id] = made.instance
+        bundle.action_table += _action_rows(made)
+
+
+def _action_rows(surface: Surface) -> list[dict[str, Any]]:
+    return [
+        {"name": f"{surface.id}.{a.name}", "surface": surface.id, "publish": a.publish, "caps": list(a.caps)}
+        for a in surface.actions
+    ]
+
+
 def validate_surfaces(surfaces: Sequence[Surface], *, fail: bool = True) -> list[str]:
     errors: list[str] = []
     ids: set[str] = set()
@@ -389,15 +458,8 @@ def mount_surfaces(
             bundle.surfaces[s.id] = s
             if inst is not None:
                 bundle.unit_registry[s.id] = inst
-            for a in s.actions:
-                bundle.action_table.append(
-                    {
-                        "name": f"{s.id}.{a.name}",
-                        "surface": s.id,
-                        "publish": a.publish,
-                        "caps": list(a.caps),
-                    }
-                )
+            bundle.action_table += _action_rows(s)
+
             if s.is_page and s.url_path:
                 bundle.route_table.append(
                     {
@@ -412,15 +474,8 @@ def mount_surfaces(
     else:
         for s in surfaces:
             bundle.surfaces[s.id] = s
-            for a in s.actions:
-                bundle.action_table.append(
-                    {
-                        "name": f"{s.id}.{a.name}",
-                        "surface": s.id,
-                        "publish": a.publish,
-                        "caps": list(a.caps),
-                    }
-                )
+            bundle.action_table += _action_rows(s)
+
             if s.is_page and s.url_path:
                 bundle.route_table.append(
                     {
@@ -435,7 +490,7 @@ def mount_surfaces(
         try:
             from ux_compose.surfaces_host import attach_page_router
 
-            wrap = getattr(compose_app, "_author_document", None) if compose_app is not None else None
+            document = getattr(compose_app, "_document", None) if compose_app is not None else None
             table = attach_page_router(
                 asgi_app=asgi_app,
                 package_dir=package_dir,
@@ -443,8 +498,8 @@ def mount_surfaces(
                 unit_registry=bundle.unit_registry,
                 fail_closed=fail_closed,
                 host=host,
-                document=getattr(compose_app, "_document", None) if compose_app is not None else None,
-                wrap=wrap,
+                document=document,
+                wrap=document,
             )
             if table:
                 bundle.route_table = table

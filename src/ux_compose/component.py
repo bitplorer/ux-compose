@@ -74,16 +74,15 @@ class SignInNeeded(AuthorityError):
 
 def sign_in_at(inst: Any) -> str | None:
     """Where this visitor has to sign in before they get anything of the component. None: they may have it."""
-    to = getattr(inst if isinstance(inst, type) else type(inst), "_ux_signed_in", None)
+    to = getattr(type(inst), "_ux_signed_in", None)
     return to if to is not None and current_user() is None else None
 
 
-def in_this_app(component: Any) -> Any:
-    """The component that has this id, if there is one. What is no text stays."""
+def closed_here() -> dict[str, Any]:
+    """The components of this app that this visitor has to sign in for, by id."""
     behavior = _app.get()
-    if not isinstance(component, str) or behavior is None:
-        return component
-    return behavior.components().get(component.removeprefix("#"), component)
+    parts = {} if behavior is None else behavior.components()
+    return {id: part for id, part in parts.items() if sign_in_at(part) is not None}
 
 
 def closed_tag(inst: Any) -> Any:
@@ -92,7 +91,7 @@ def closed_tag(inst: Any) -> Any:
         return None
     from ux_compose.dom import div
 
-    cls = inst if isinstance(inst, type) else type(inst)
+    cls = type(inst)
     if "_ux_said_closed" not in cls.__dict__:  # once: guests on a page with it are normal
         cls._ux_said_closed = True
         logging.getLogger("ux_compose").warning(

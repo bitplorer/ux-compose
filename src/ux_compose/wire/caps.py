@@ -22,7 +22,7 @@ from ux_behavior import ValidationError
 from ux_behavior.fields import Field
 from ux_behavior.validate import action_signature, bind_action_args
 
-from ux_compose.component import SignInNeeded, from_address, painting_for, sign_in_at
+from ux_compose.component import SignInNeeded, closed_here, closed_tag, from_address, painting_for, sign_in_at
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
 from ux_compose.visitor import (
@@ -267,6 +267,37 @@ def _wire_dict(op: Mapping) -> dict:
     return out
 
 
+def _targets(node: Any) -> Iterator[str]:
+    """Each selector in an op, also in a motion plan."""
+    if isinstance(node, Mapping):
+        if isinstance(node.get("target"), str):
+            yield node["target"]
+        node = list(node.values())
+    if isinstance(node, (list, tuple)):
+        for item in node:
+            yield from _targets(item)
+
+
+def _without_closed(ops: list[dict]) -> list[dict]:
+    """Every op of an action goes through here. One for a component that this visitor has to sign in for becomes
+    the empty tag, whatever it carries: HTML, a text, the props of a chart."""
+    closed = closed_here()
+    if not closed:
+        return ops
+    out: list[dict] = []
+    for op in ops:
+        names = [*_targets(op), str(op.get("id", ""))]  # a bridge op has the id alone
+        for id, part in closed.items():
+            # "#desk .rows" too, but not "#desk-2"
+            at = re.compile(rf"#{re.escape(id)}(?![\w-])|\[id[~|^$*]?=[\"']?{re.escape(id)}[\"']?\]")
+            if any(name == id or at.search(name) for name in names):
+                op = {"op": "morph", "target": id_target(id), "html": str(closed_tag(part))}
+                break
+        if op not in out[-1:]:
+            out.append(op)
+    return out
+
+
 def ops_to_wire(ops: Any) -> list[dict]:
     """Project Behavior Op objects to Channel wire-shape dicts.
 
@@ -319,7 +350,7 @@ def ops_to_wire(ops: Any) -> list[dict]:
             d = {"op": fq or "custom"}
             d.update(payload)
             out.append(_wire_dict(d))
-    return out
+    return _without_closed(out)
 
 
 def submit_intent(

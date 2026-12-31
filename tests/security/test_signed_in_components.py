@@ -1,6 +1,7 @@
 """``class Desk(Component, signed_in="/login")``: nothing of it reaches a visitor who is not signed in."""
 from __future__ import annotations
 
+import inspect
 import logging
 import sys
 import textwrap
@@ -10,12 +11,18 @@ from starlette.testclient import TestClient
 
 from tests.visitor_flow import browser_intent, next_cookie, post, visit
 from ux_behavior import AuthorityError
-from ux_compose import Component, MorphState, action, div, update_with
+from ux_behavior.ops import Op
+from ux_channel.protocol import ops as channel_ops
+from ux_compose import App, Component, MorphState, action, div, update_with
 from ux_compose.build import build
+from ux_compose.component import painting_for
+from ux_compose.helpers import _normalize_plan_ops
+from ux_compose.wire.caps import ops_to_wire
+from ux_motion import rise, scene
 
 FILES = {
     "guarded_parts.py": """
-        from ux_compose import Component, MorphState, action, bind, button, div, input_, post_form
+        from ux_compose import App, Component, MorphState, action, bind, button, div, input_, post_form
 
         ran = []
 
@@ -41,7 +48,7 @@ FILES = {
     """,
     "routes/desk.py": "from guarded_parts import Desk as Base\nclass Desk(Base):\n    pass\n",
     "routes/login.py": """
-        from ux_compose import Component, action, bind, button, div, sign_in
+        from ux_compose import App, Component, action, bind, button, div, sign_in
 
         class Login(Component):
             def render(self):
@@ -54,14 +61,14 @@ FILES = {
     "routes/home.py": """
         from guarded_parts import Rows
         from routes.desk import Desk
-        from ux_compose import Component, action, bind, button, div, input_, morph_play, post_form, update_with
+        from ux_compose import App, Component, action, bind, button, div, input_, morph_play, post_form, update_with
 
         class Home(Component):
             def render(self):
                 desk = Desk()
                 return div(
                     "welcome", desk, Rows(),
-                    *(button(name, **bind(getattr(self, name))) for name in ("paint", "html", "html_class", "html_id", "html_selector", "play", "call", "none")),
+                    *(button(name, **bind(getattr(self, name))) for name in ("paint", "html", "html_class", "html_id", "html_selector", "play", "play_text", "call", "none")),
                     button("Direct", **bind(desk.write, count=2)),
                     button("Later", **bind(desk.later)),
                     post_form(input_(name="count"), button("Typed", **bind(desk.write))),
@@ -90,6 +97,10 @@ FILES = {
             @action
             def play(self):
                 return morph_play("desk", None, component=Desk())
+
+            @action
+            def play_text(self):
+                return morph_play("desk", None, component="<div id='desk'>secret</div>")
 
             @action
             def call(self):
@@ -150,7 +161,7 @@ def test_in_another_page_a_guest_gets_an_empty_tag_and_the_author_a_line_in_the_
     assert "secret 0" in page and "secret Rows" in page and 'hidden="hidden"' not in page
 
 
-@pytest.mark.parametrize("name", ["paint", "html", "html_class", "html_id", "html_selector", "play", "none"])
+@pytest.mark.parametrize("name", ["paint", "html", "html_class", "html_id", "html_selector", "play", "play_text", "none"])
 def test_an_update_from_another_component_holds_nothing_of_it(site, name):
     asgi, ran = site
     cookie, page = visit(asgi, path="/home")
@@ -199,7 +210,7 @@ def test_after_the_sign_out_an_open_page_gets_nothing_more(site):
 def test_the_pure_asgi_host_sends_to_the_login_too(tmp_path):
     (tmp_path / "routes").mkdir()
     (tmp_path / "routes" / "vault.py").write_text(
-        "from ux_compose import Component, div\n"
+        "from ux_compose import App, Component, div\n"
         "class Vault(Component, signed_in='/login'):\n    def render(self):\n        return div('secret')\n",
         encoding="utf-8",
     )
@@ -233,3 +244,63 @@ def test_a_class_whose_paint_or_action_would_go_past_it_is_refused(name):
     base = type("Plain", (), {name: lambda self, **kw: "secret"})
     with pytest.raises(TypeError, match=f"signed_in=, which {name} would go past"):
         type("Bad", (base, Component), {}, signed_in="/login")
+
+
+def _every_op_with_a_place(at):
+    """Each op that ux-channel has, now or later, with something secret in all it takes."""
+    for name, make in inspect.getmembers(channel_ops, inspect.isfunction):
+        params = inspect.signature(make).parameters
+        if name.startswith("_") or make.__module__ != channel_ops.__name__ or not {"id", "target"} & params.keys():
+            continue
+        given = {p: {"title": "secret"} if p in ("props", "attrs", "detail") else "secret"
+                 for p, param in params.items() if param.default is param.empty or p in ("detail", "props")}
+        place = "target" if "target" in params else "id"
+        yield name, dict(make(**{**given, place: at if place == "target" else at.removeprefix("#")}))
+    yield "behavior", Op("ui", "morph", {"target": "safe" if at == "#safe" else at, "html": "secret"})
+    yield "custom", {"op": "mine.fill", "target": at, "rows": ["secret"]}
+    [play] = _normalize_plan_ops(scene("in").enter(at, rise.enter(ms=10), html="<b>secret</b>"))
+    yield "plan", play
+    yield "nested plan", {"op": "transition.play", "plan": {"steps": [{"target": at, "html": "secret"}]}}
+
+
+@pytest.fixture
+def parts():
+    class Safe(Component, signed_in="/login"):
+        n = MorphState(0)
+
+        def render(self):
+            return div("secret")
+
+    class Other(Component):
+        id = "safe-2"
+        n = MorphState(0)
+
+        def render(self):
+            return div("open")
+
+    app = App.boot("Parts")
+    app.add(Safe, Other)
+    return app
+
+
+@pytest.mark.parametrize("at", ["#safe", "#safe .rows", '[id="safe"] li'])
+def test_no_op_for_it_reaches_a_guest_whatever_it_carries(parts, at, monkeypatch):
+    seen = []
+    for name, op in _every_op_with_a_place(at):
+        if name.startswith("bridge") and at != "#safe":
+            continue  # they have an id, not a selector
+        with painting_for(parts.behavior):
+            [sent] = ops_to_wire([op])
+            assert sent["op"] == "morph" and sent["target"] == "#safe" and "secret" not in str(sent), name
+            with monkeypatch.context() as patch:
+                patch.setattr("ux_compose.component.current_user", lambda: 7)
+                assert "hidden" not in str(ops_to_wire([op])), name
+        seen.append(name)
+    assert {"morph", "swap", "set_text", "set_attr", "behavior", "plan"} <= set(seen)
+
+
+def test_the_op_of_another_component_stays(parts):
+    for op in ({"op": "morph", "target": "#safe-2", "html": "open"}, {"op": "toast", "message": "#safe"},
+               {"op": "bridge.update", "id": "list", "props": {"items": [{"id": "safe"}]}}):
+        with painting_for(parts.behavior):
+            assert ops_to_wire([op]) == [op]

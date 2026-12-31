@@ -103,6 +103,7 @@ class Component(_BehaviorComponent):
         super().__init_subclass__(**kwargs)
         if "render" in cls.__dict__ and not hasattr(cls.__dict__["render"], "__ux_render__"):
             cls.render = _bind_render(cls.__dict__["render"])
+        cls._ux_never_awaits = _never_awaits(cls)
         _set_inputs(cls)
         # Classes whose render takes params get the binding __init__ (spec §2);
         # zero-param classes keep the behavior base __init__ (no extra frame).
@@ -225,25 +226,24 @@ def _to_kwargs(cls: type, meta: _RenderMeta, args: tuple, kwargs: dict) -> tuple
     return (), out
 
 
-def _never_awaited(cls: type) -> bool:
-    """All its actions are plain ``def``."""
+def _never_awaits(cls: type) -> bool:
+    """It has actions, and they and ``render`` are all plain ``def``."""
     found = [inspect.getattr_static(cls, name, None) for name in dir(cls)]
     kinds = [one._ux_behavior_async for one in found if isinstance(one, ActionMethod)]
-    return bool(kinds) and not any(kinds)
+    render = getattr(cls.render, "__ux_render__", cls.render)
+    return bool(kinds) and not any(kinds) and not inspect.iscoroutinefunction(render)
 
 
-def _async_error(cls: type, name: str) -> TypeError:
-    return TypeError(
-        f"{cls.__name__}({name}=...) is async, and no action of {cls.__name__} awaits it, so it would never run. "
-        "Give a plain function. It may wait: such an action runs in a thread of its own"
-    )
-
-
-def _refuse_async(cls: type, name: str, value: Any) -> None:
-    """The page would say "Saved", and nothing was."""
+def _refuse_async(cls: Any, name: str, value: Any) -> None:
+    """It would never run: the page would say "Saved", and a check such as ``available`` would always say yes."""
+    # shortcut: a plain function that returns a coroutine (``lambda x: send(x)``) is not seen, only its answer shows it.
+    # When apps trip over it, let the caller look at the answer.
     call = getattr(value, "__call__", None)
-    if (inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(call)) and _never_awaited(cls):
-        raise _async_error(cls, name)
+    if cls._ux_never_awaits and (inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(call)):
+        raise TypeError(
+            f"{cls.__name__}({name}=...) is async, and nothing in {cls.__name__} awaits it, so it would never run. "
+            "Give a plain function. It may wait: such an action runs in a thread of its own"
+        )
 
 
 class _Input:
@@ -264,25 +264,11 @@ class _Input:
         if value is _P.empty:
             raise AttributeError(f"{self.name} is not given: write {type(inst).__name__}({self.name}=...)")
         if is_guarded(inst):  # in an action: every visitor has this same list
-            if inspect.isfunction(value) and _never_awaited(type(inst)):
-                return self._checked(type(inst), value)
+            _refuse_async(type(inst), self.name, value)  # the default of a parent that had no action
             value = read_only(value, inst, self.name)
             if hasattr(value, "instead"):
                 value.instead = "An input stays as the app gave it. What a visitor changes is a MorphState"
         return value
-
-    def _checked(self, cls: type, given: Any) -> Any:
-        """``lambda text: send(text)`` with an ``async`` ``send``: only its answer shows that."""
-
-        @functools.wraps(given)
-        def call(*args: Any, **kwargs: Any) -> Any:
-            answer = given(*args, **kwargs)
-            if inspect.iscoroutine(answer):
-                answer.close()
-                raise _async_error(cls, self.name)
-            return answer
-
-        return call
 
     def __set__(self, inst: Any, value: Any) -> None:
         if "_ux_in_render" in vars(inst):  # the copy of one paint

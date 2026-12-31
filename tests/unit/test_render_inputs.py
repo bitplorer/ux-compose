@@ -392,6 +392,11 @@ async def _send(text):
     raise AssertionError("nothing awaits this")
 
 
+class _Mailer:
+    async def send(self, text):
+        raise AssertionError("nothing awaits this")
+
+
 class _AsyncCall:
     async def __call__(self, text):
         raise AssertionError("nothing awaits this")
@@ -409,7 +414,7 @@ class Send(Component):
         self.done = "sent"
 
 
-@pytest.mark.parametrize("given", [_send, functools.partial(_send), _AsyncCall()], ids=["def", "partial", "object"])
+@pytest.mark.parametrize("given", [_send, functools.partial(_send), _Mailer().send, _AsyncCall()], ids=["def", "partial", "method", "object"])
 def test_an_async_input_is_refused_where_no_action_can_await_it(given):
     with pytest.raises(TypeError, match=r"Send\(on_send=...\) is async"):
         Send(on_send=given)
@@ -425,13 +430,36 @@ def test_an_async_input_of_one_paint_is_refused_as_well():
         Send().render(on_send=_send)
 
 
-def test_a_function_that_only_returns_a_coroutine_is_refused_in_the_action():
+def test_an_async_default_of_a_parent_without_actions_is_refused_in_the_action():
+    class Shown(Component):
+        def render(self, on_send=_send):
+            return div()
+
+    class Sender(Shown):
+        @action
+        def send(self):
+            self.on_send("x")
+
     app = App.boot("async", strict_caps=False)
-    sender = Send(on_send=lambda text: _send(text))
-    app.add(sender)
-    with pytest.raises(TypeError, match=r"Send\(on_send=...\) is async"):
-        app.dispatch("send.send")
-    assert sender.done == ""
+    app.add(Sender)
+    with pytest.raises(TypeError, match=r"Sender\(on_send=...\) is async"):
+        app.dispatch("sender.send")
+
+
+def test_an_async_input_is_fine_where_render_awaits_or_only_passes_it_on():
+    class Rows(Component):
+        async def render(self, items=None):
+            return div(*await items())
+
+        @action
+        def again(self):
+            pass
+
+    class Page(Component):
+        def render(self, on_send=None):
+            return div()
+
+    assert Rows(items=_send) and Page(on_send=_send)
 
 
 def test_an_async_action_awaits_its_async_input():

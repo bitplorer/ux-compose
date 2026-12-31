@@ -147,7 +147,7 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
 - **An input stays as it was given.** `wood.items = ...` raises, and so does `self.items.append(...)` in an action, as one
   object serves all visitors. What changes is a `MorphState`, or give a function as the input and call it in `render` and in
   the action.
-- **An `async` function as an input** needs an `async def` action that awaits it. Where all actions are plain `def`, as in
+- **An `async` function as an input** needs an `async def` action or `render` that awaits it. Where all of them are plain `def`, as in
   ux-components, it raises. Give a plain function there: such an action runs in a thread of its own, so it may wait.
 - **A subclass** takes further inputs, or changes a default, and passes the others on:
 

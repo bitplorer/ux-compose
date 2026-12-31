@@ -24,6 +24,7 @@ import operator
 import weakref
 from contextlib import contextmanager
 from contextvars import ContextVar
+from types import MethodType
 from typing import TYPE_CHECKING, Any, AsyncIterator, Iterator
 
 from ux_behavior import (  # type: ignore
@@ -76,6 +77,10 @@ class _ComponentMeta(type(_BehaviorComponent)):  # type: ignore[misc]
             """`Cart()` in a page or an action is the app's cart. What an action writes on another one would be gone."""
             inst = super().__call__(*args, **kwargs)
             return inst if _app.get() is None else _registered(inst)
+
+        @property
+        def __signature__(cls) -> inspect.Signature:  # help() and editors would show the one of __call__
+            return inspect.signature(MethodType(cls.__init__, cls))
 
 
 class Component(_BehaviorComponent, metaclass=_ComponentMeta):

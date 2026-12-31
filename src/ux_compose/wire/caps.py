@@ -10,12 +10,12 @@ is Host-internal (specialist contract — do not change Behavior).
 from __future__ import annotations
 
 import asyncio
-import copy
 import json
 import re
 from annotationlib import Format
 from collections.abc import Iterator
 from contextvars import ContextVar
+from copy import copy
 from dataclasses import replace
 from inspect import Parameter, iscoroutinefunction, signature
 from types import MethodType
@@ -564,7 +564,7 @@ def _uploads_of(component: Any, action: Any, name: str) -> Any:
         return None
     try:
         if callable(rule):
-            stateless = copy.copy(component)
+            stateless = copy(component)
             stateless._behavior = _NoState()
             rule = rule(stateless)
         if not isinstance(rule, Uploads):

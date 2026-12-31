@@ -77,7 +77,7 @@ class Cart(Component):
 
 
 def test_level1_cart_dispatch_matches_start_here():
-    app = App.boot("Shop", strict_caps=False, level=1)
+    app = App("Shop", strict_caps=False, level=1)
     app.add(Cart)
     assert int(app.level) == 1
     assert app.level.label == "offline interactive"
@@ -95,7 +95,7 @@ def test_level1_cart_dispatch_matches_start_here():
 
 
 def test_bind_takes_a_method_or_the_name_of_an_action():
-    app = App.boot("Shop", strict_caps=False, level=1)
+    app = App("Shop", strict_caps=False, level=1)
     app.add(Cart)
     inst = app.behavior.get("cart")
 
@@ -113,7 +113,7 @@ def test_bind_takes_a_method_or_the_name_of_an_action():
 
 
 def test_strict_caps_refuses_protected_action_and_allows_open_mint():
-    app = App.boot("Shop", strict_caps=True)
+    app = App("Shop", strict_caps=True)
     app.add(Cart)
     with pytest.raises(AuthorityError):
         app.dispatch("cart.checkout")
@@ -143,18 +143,18 @@ def test_level_labels_match_the_progressive_contract():
 
 
 def test_use_cek_rejects_unknown_mode_and_off_stays_offline():
-    app = App.boot("Shop", level=1)
+    app = App("Shop", level=1)
     with pytest.raises(ValueError, match="off or require"):
         app.use_cek(mode="banana")
 
-    off = App.boot("Shop", level=1)
+    off = App("Shop", level=1)
     off.use_cek(mode="off")
     assert int(off.level) == 1
     assert off.level.label == "offline interactive"
 
 
 def test_update_with_morphs_live_render_and_keeps_html_off_the_plan():
-    app = App.boot("Shop", strict_caps=False, level=1)
+    app = App("Shop", strict_caps=False, level=1)
 
     class Box(Component):
         id = "box"
@@ -183,7 +183,7 @@ def test_update_with_morphs_live_render_and_keeps_html_off_the_plan():
 
 
 def test_same_cart_still_dispatches_after_motion_attach():
-    app = App.boot("Shop", strict_caps=False, level=1)
+    app = App("Shop", strict_caps=False, level=1)
     app.add(Cart)
     app.use_motion()
     assert int(app.level) == 3
@@ -205,7 +205,7 @@ def test_create_app_build_serves_hello_fragment(tmp_path):
 
     root = create_app(tmp_path / "myapp", name="Shop", level=1, host="asgi")
     document = Document(head=[], body=[], ensure_csrf_token=False)
-    app, asgi, bundle = build(
+    app = build(
         root,
         name="Shop",
         host="asgi",
@@ -215,6 +215,7 @@ def test_create_app_build_serves_hello_fragment(tmp_path):
         wrap=document,
         cek="off",
     )
+    asgi, bundle = app.asgi, app.bundle
     assert app.name == "Shop"
     assert int(app.level) == 1
     assert app.level.label == "offline interactive"
@@ -253,7 +254,7 @@ def test_scan_validate_mount_one_page_per_file(tmp_path):
     assert found[0].is_page is True
     assert found[0].url_path == "/hello"
 
-    app = App.boot("Shop", level=1)
+    app = App("Shop", level=1)
     bundle = mount_surfaces(
         package_dir=tmp_path,
         base_directory="routes",

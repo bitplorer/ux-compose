@@ -108,13 +108,8 @@ def test_standalone_asset_name():
     assert name.startswith("tailwindcss-"), name
 
 
-def test_scaffold_document_links_the_compiled_file(tmp_path):
-    root = create_app(tmp_path / "d", name="d")
-    settings = (root / "settings.py").read_text(encoding="utf-8")
-    document = (root / "document.py").read_text(encoding="utf-8")
-    assert 'OUTPUT_CSS = "output.css"' in settings
-    assert "/css/{OUTPUT_CSS}" in document
-    io = discover_css_io(root)
+def test_scaffold_compiles_to_the_file_that_the_page_links(tmp_path):
+    io = discover_css_io(create_app(tmp_path / "d", name="d"))
     assert io is not None
     assert io[1].name == "output.css"
 

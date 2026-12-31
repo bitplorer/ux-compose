@@ -196,7 +196,7 @@ def _build(root: Path, host: str, **kw):
     from ux_compose.build import build
 
     pkg = _pkg(root, f"sanitize_{host}_{len(kw)}")
-    _app, asgi, _bundle = build(pkg, name="Sanitize", host=host, live="null", level=1, **kw)
+    asgi = build(pkg, name="Sanitize", host=host, live="null", level=1, **(kw or {"wrap": None})).asgi
     return asgi
 
 

@@ -38,7 +38,7 @@ class Cart(Component):
         self.count += 1
         return notify("Added")
 
-app = App.boot("Shop", level=1)
+app = App("Shop")
 app.add(Cart)
 print(app.dispatch("cart.add"))
 ```
@@ -153,7 +153,7 @@ Maintainer:   OWNERSHIP · ARCHITECTURE · internals/hmr · adr/0004 · adr/0005
 | Level | Attach |
 |-------|--------|
 | **0** | Static Document — complete install (ux-dom hard dep) |
-| **1** | Offline MorphState + `@action` — `App.boot` |
+| **1** | Offline MorphState + `@action` — `App(name)` |
 | **2** | Live Caps + Intent — `App.use_channel(asgi_app=…)` |
 | **3** | Motion — `App.use_motion()` |
 

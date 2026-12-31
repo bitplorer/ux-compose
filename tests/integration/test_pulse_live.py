@@ -22,7 +22,8 @@ def test_pulse_build_health():
     from apps.pulse.server import build
     from tests.asgi_http import asgi_get
 
-    ux, asgi, bundle = build()
+    ux = build()
+    asgi, bundle = ux.asgi, ux.bundle
     assert ux is not None
     assert bundle is not None
     if asgi is None:
@@ -44,7 +45,7 @@ def test_pulse_doctor_api(monkeypatch):
     from apps.pulse.server import build
     from tests.asgi_http import asgi_get
 
-    _, asgi, _ = build()
+    asgi = build().asgi
     if asgi is None:
         pytest.skip("no asgi")
     r = asgi_get(asgi, "/api/doctor")

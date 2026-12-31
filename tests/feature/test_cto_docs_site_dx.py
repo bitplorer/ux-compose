@@ -87,7 +87,7 @@ def test_create_app_docs_page_get_is_document_not_swagger(tmp_path):
         head=[title("DocsShell")], body=[], ensure_csrf_token=False
     ).use(Csp.auto())
     wrap = brand_wrap(document, brand="AcmeDocs")
-    _app, asgi, bundle = build(
+    app = build(
         root,
         name="fullsite",
         host="fastapi",
@@ -97,6 +97,7 @@ def test_create_app_docs_page_get_is_document_not_swagger(tmp_path):
         wrap=wrap,
         cek="off",
     )
+    asgi, bundle = app.asgi, app.bundle
     assert asgi is not None
     assert bundle is not None
     paths = [r.get("path") for r in (bundle.route_table or [])]

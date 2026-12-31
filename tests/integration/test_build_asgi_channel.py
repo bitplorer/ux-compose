@@ -42,7 +42,8 @@ def shop(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("host", ["asgi", "fastapi"])
 def test_a_button_on_the_page_works(shop, host):
-    app, asgi, _ = build(shop, name="shop", host=host)
+    app = build(shop, name="shop", host=host)
+    asgi = app.asgi
     assert app._channel.config.secret == SECRET
     assert app._channel.config.path == "/ux-channel"
     with TestClient(asgi) as http:
@@ -59,7 +60,7 @@ def test_a_button_on_the_page_works(shop, host):
 
 
 def test_routes_added_after_the_build_answer_before_the_pages(shop):
-    _app, asgi, _ = build(shop, name="shop", host="asgi")
+    asgi = build(shop, name="shop", host="asgi").asgi
     asgi.add_route("/late", lambda request: PlainTextResponse("late"))
     with TestClient(asgi) as http:
         assert http.get("/late").text == "late"
@@ -80,7 +81,7 @@ def test_a_headless_channel_takes_the_secret_from_the_environment(monkeypatch, n
     monkeypatch.delenv("UX_CHANNEL_SECRET", raising=False)
     monkeypatch.setenv(name, SECRET)
     monkeypatch.setenv("DEBUG", debug)
-    config = App.boot("shop", level=2)._channel.config
+    config = App("shop", level=2)._channel.config
     assert (config.secret, config.environment) == (SECRET, environment)
 
 @pytest.mark.parametrize("debug", ["", "1"])
@@ -89,12 +90,12 @@ def test_a_headless_channel_refuses_the_public_dev_secret(monkeypatch, debug):
     monkeypatch.setenv("UX_CHANNEL_SECRET", "dev-secret-key-32chars-minimum!!!!")
     monkeypatch.setenv("DEBUG", debug)
     with pytest.raises(RuntimeError, match="public dev secret"):
-        App.boot("shop", level=2)
+        App("shop", level=2)
 
 
 @pytest.mark.parametrize("live", ["auto", "null"])
 def test_a_websocket_without_a_route_is_closed(shop, live):
-    _app, asgi, _ = build(shop, name="shop", host="asgi", live=live)
+    asgi = build(shop, name="shop", host="asgi", live=live).asgi
     sent = []
 
     async def receive():

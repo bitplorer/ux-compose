@@ -28,6 +28,8 @@ import importlib
 import os
 from typing import Any, Callable
 
+from ux_compose.app import App
+
 HMR_PATH = "/__uxcompose/hmr"
 HMR_ATTR = b"data-uxcompose-hmr"
 BODY_CLOSE = b"</body>"
@@ -347,12 +349,12 @@ def load_asgi(app_ref: str) -> Any:
     obj: Any = importlib.import_module(mod_name)
     for part in attr.split("."):
         obj = getattr(obj, part)
-    return obj
+    return obj.asgi or obj if isinstance(obj, App) else obj
 
 
 def asgi_factory() -> Any:
     """uvicorn factory: attach on every worker so --reload remounts the WS."""
-    spec = os.environ.get(APP_ENV, "app:asgi")
+    spec = os.environ.get(APP_ENV, "app:app")
     return attach_hmr(load_asgi(spec))
 
 

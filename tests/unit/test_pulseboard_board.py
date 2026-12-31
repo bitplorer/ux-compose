@@ -34,7 +34,7 @@ def test_board_classes_have_unique_ids():
 
 
 def test_kpis_tick_up_rewrites_refstate():
-    app = App.boot("PulseboardKpi", strict_caps=False)
+    app = App("PulseboardKpi", strict_caps=False)
     app.add(PulseKpis)
     app.dispatch("desk_kpis.tick_up")
     inst = dict(app.behavior.components())["desk_kpis"]
@@ -45,7 +45,7 @@ def test_kpis_tick_up_rewrites_refstate():
 
 
 def test_kanban_move_is_presence_safe():
-    app = App.boot("PulseboardKanban", strict_caps=False)
+    app = App("PulseboardKanban", strict_caps=False)
     app.add(PulseKanban)
     app.dispatch("desk_kanban.move", sku="oslo", to="negotiate")
     inst = dict(app.behavior.components())["desk_kanban"]
@@ -56,7 +56,7 @@ def test_kanban_move_is_presence_safe():
 
 
 def test_timeline_lane_is_a_name():
-    app = App.boot("PulseboardTl", strict_caps=False)
+    app = App("PulseboardTl", strict_caps=False)
     app.add(PulseTimeline)
     app.dispatch("desk_timeline.choose", key="revenue")
     inst = dict(app.behavior.components())["desk_timeline"]
@@ -64,7 +64,7 @@ def test_timeline_lane_is_a_name():
 
 
 def test_presence_self_is_named():
-    app = App.boot("PulseboardPre", strict_caps=False)
+    app = App("PulseboardPre", strict_caps=False)
     app.add(PulsePresence)
     app.dispatch("desk_presence.set", key="away")
     inst = dict(app.behavior.components())["desk_presence"]
@@ -72,7 +72,7 @@ def test_presence_self_is_named():
 
 
 def test_wipe_is_cap_gated():
-    app = App.boot("PulseboardCap", strict_caps=True)
+    app = App("PulseboardCap", strict_caps=True)
     app.add(PulseClose)
     with pytest.raises(Exception):
         app.dispatch("desk_close.wipe")

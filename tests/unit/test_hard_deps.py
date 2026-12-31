@@ -129,7 +129,7 @@ def test_use_channel_fail_loud(monkeypatch):
 
     monkeypatch.setattr(boot, "attach_channel", boom)
     with pytest.raises(ImportError, match="ux-channel is required"):
-        App.boot("T").use_channel()
+        App("T").use_channel()
 
 
 def test_use_motion_fail_loud(monkeypatch):
@@ -141,7 +141,7 @@ def test_use_motion_fail_loud(monkeypatch):
 
     monkeypatch.setattr(boot, "attach_motion", boom)
     with pytest.raises(ImportError, match="ux-motion is required"):
-        App.boot("T").use_motion()
+        App("T").use_motion()
 
 
 def test_use_behavior_fail_loud(monkeypatch):
@@ -174,9 +174,11 @@ def test_attach_document_fail_loud(monkeypatch):
         return real_import(name, globals, locals, fromlist, level)
 
     class _App:
-        def use_dom(self, document, *, author=True):
+        name = "Shop"
+
+        def use_dom(self, document):
             self.document = document
 
     monkeypatch.setattr(builtins, "__import__", fake)
     with pytest.raises(ImportError, match="ux-dom is required"):
-        _attach_document(_App(), None, use_htmx=False)
+        _attach_document(_App(), None, "", use_htmx=False)

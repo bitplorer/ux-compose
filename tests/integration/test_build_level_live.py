@@ -42,7 +42,8 @@ def test_level_and_live_agree_or_raise(shop, host, level, live, wanted):
         with pytest.raises(ValueError, match="level"):
             build(shop, host=host, level=level, live=live)
         return
-    app, asgi, _bundle = build(shop, host=host, level=level, live=live)
+    app = build(shop, host=host, level=level, live=live)
+    asgi = app.asgi
     assert int(app.level) == wanted
     assert (app._channel is not None) is (wanted >= CHANNEL)
     assert app._motion is (wanted == MOTION)
@@ -62,11 +63,11 @@ def test_a_level_1_scaffold_runs_without_a_channel_or_a_secret(tmp_path, host):
     """The files that ``create-app --level 1`` writes, untouched, in their own process."""
     root = create_app(tmp_path / "offline", name="offline", level=1, host=host)
     probe = (
-        "import app\n"
+        "from app import app\n"
         "from starlette.testclient import TestClient\n"
-        "assert app._app._channel is None and int(app._app.level) == 1\n"
-        "assert app._app.dispatch('hello.inc')\n"
-        "http = TestClient(app.asgi)\n"
+        "assert app._channel is None and int(app.level) == 1\n"
+        "assert app.dispatch('hello.inc')\n"
+        "http = TestClient(app)\n"
         "page = http.get('/hello').text\n"
         "assert 'hello.inc' in page and '/css/' in page and '/ux-channel/static/' not in page\n"
         "assert http.post('/ux-channel/action', json={}).status_code == 404\n"

@@ -170,7 +170,7 @@ def _run_serve_dev(tmp_path, monkeypatch, fake_origin, state="ours", css_watch=F
     monkeypatch.setattr(uvicorn, "run", origin)
     try:
         rc = serve_dev.run(
-            app_ref="app:asgi", host="127.0.0.1", port=_free_port(),
+            app_ref="app:app", host="127.0.0.1", port=_free_port(),
             reload_dirs=["."], cwd=str(tmp_path), css_watch=css_watch, **options,
         )
     finally:

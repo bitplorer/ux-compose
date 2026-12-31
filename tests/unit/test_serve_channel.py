@@ -323,7 +323,7 @@ def test_an_action_counts_until_it_ends(own_limit):
     from ux_compose.wire import boot
 
     settings = {"max_in_flight": own_limit} if own_limit else {}
-    ch = boot.attach_channel(App.boot("count", level=1), channel_settings=settings)
+    ch = boot.attach_channel(App("count", level=1), channel_settings=settings)
     actions = boot.count_actions()
     inside, end = threading.Event(), threading.Event()
 
@@ -601,5 +601,5 @@ def test_serve_prod_never_replaces_anything(tmp_path, monkeypatch):
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: ran.append((app, kw.get("reload"))))
     monkeypatch.setattr(ChannelKeeper, "run", lambda self: pytest.fail("a keeper in serve prod"))
     assert main(["serve", "prod", "--port", port]) == 0
-    assert ran == [("app:asgi", None)]
+    assert ran == [("app:app", None)]
     assert not [t for t in threading.enumerate() if t.name == "serve-dev-channel"]

@@ -133,7 +133,8 @@ def test_requests_without_a_cookie_or_a_sign_in_share_no_state(tmp_path, monkeyp
     routes.mkdir(parents=True)
     unit = inspect.getsource(counter).replace("class Counter", "class Index")
     (routes / "index.py").write_text(unit, encoding="utf-8")
-    app, asgi, _ = build(routes.parent, name="shop", host=host)
+    app = build(routes.parent, name="shop", host=host)
+    asgi = app.asgi
     inst = app.behavior.get(Counter.id)
     asgi.add_route("/paint", lambda request: HTMLResponse(str(inst.render())), methods=["POST"])
 

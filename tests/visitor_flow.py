@@ -63,7 +63,7 @@ def sightings(html: str, marker: str) -> list[str]:
 
 def boot(component: Any, name: str = "Visitor") -> tuple[Any, Any, Any]:
     """``(app, asgi, inst)`` with ``GET /`` painting *component* for the visitor."""
-    app = App.boot(name, strict_caps=True)
+    app = App(name, strict_caps=True)
     app.add(component)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
@@ -270,7 +270,9 @@ def as_visitor(app: Any, cookie: str, look: Callable[[], Any]) -> Any:
 
 def forget_modules_of(folder) -> None:
     """The app in *folder* is gone. Only its modules: a library that is loaded twice does not know its own classes."""
-    for name, module in list(sys.modules.items()):
-        places = [getattr(module, "__file__", None), *getattr(module, "__path__", ())]
-        if any(str(place).startswith(str(folder)) for place in places):
-            del sys.modules[name]
+    def places(module):
+        return [getattr(module, "__file__", None), *getattr(module, "__path__", ())]
+
+    # First all, then away with them: a folder without __init__.py asks its parent for its place.
+    for name in [n for n, m in list(sys.modules.items()) if any(str(p).startswith(str(folder)) for p in places(m))]:
+        del sys.modules[name]

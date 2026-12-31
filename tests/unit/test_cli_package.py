@@ -22,7 +22,6 @@ from ux_compose.scaffold import create_app
 SECRET = "explicit-secret-0123456789abcdef"
 SOURCE = {
     "app.py",
-    "document.py",
     "settings.py",
     "requirements.txt",
     "README.md",
@@ -80,6 +79,8 @@ def _stub_smoke_import(request, monkeypatch):
 def app(tmp_path, monkeypatch):
     root = create_app(tmp_path / "demo", name="demo")
     monkeypatch.chdir(root)
+    (root / "settings.py").write_text("from pathlib import Path\n", encoding="utf-8")
+    (root / "app.py").write_text((root / "app.py").read_text(encoding="utf-8") + "\nimport settings\n", encoding="utf-8")
     (root / "components").mkdir()
     for name in ("__init__.py", "login.py"):
         (root / "components" / name).write_text("# the app's own\n", encoding="utf-8")
@@ -641,7 +642,7 @@ def test_a_work_folder_name_under_routes_is_still_checked(app, capsys):
 
 def test_a_leftover_work_folder_is_not_app_source(app, capsys):
     """Neither for doctor nor for a bundle written to another --out."""
-    _write(app, {"dist/.uxcompose-dead/new/demo/document.py": (app / "document.py").read_text(encoding="utf-8")})
+    _write(app, {"dist/.uxcompose-dead/new/demo/document.py": "from ux_dom import Document\n\ndocument = Document(head=[], body=[])\n"})
     assert _package("--out", "dist2") == 0
     assert "dist/.uxcompose-dead/" in _excluded(capsys.readouterr().out)
     assert _tree(app / "dist2" / "demo") == SOURCE | GENERATED
@@ -782,7 +783,7 @@ def test_package_hint_is_one_command_per_line(app, capsys):
     hint = out[out.index("Run:\n") + 5 :]
     assert subprocess.run(["sh", "-n"], input=hint.encode(), check=False).returncode == 0
     readme = (app / "dist" / "demo" / "README.RUN.txt").read_text(encoding="utf-8")
-    assert "\n  uvicorn app:asgi --app-dir . --reset-contextvars --port 8080\n" in readme
+    assert "\n  uvicorn app:app --app-dir . --reset-contextvars --port 8080\n" in readme
 
 
 @pytest.mark.parametrize("folder", ["my app", "it's", "$(exit 3) `x`", "a 'b' $HOME", "“q” $x ‘y’", "a[1]", "$x [1]"])
@@ -845,7 +846,7 @@ def test_refuses_a_bundle_that_cannot_import_alone(app, capsys):
     )
     assert _package() == 1
     out = capsys.readouterr().out
-    assert "[FAIL] package: import app:asgi from the bundle alone failed: FileNotFoundError: " in out
+    assert "[FAIL] package: import app:app from the bundle alone failed: FileNotFoundError: " in out
     assert f"No such file or directory: {str(Path('lib/data.yaml'))!r}" in out  # the bundle copy's path is cut
     assert not (app / "dist").exists()
 
@@ -910,6 +911,7 @@ def test_rebuilt_from_scratch(app):
 
 def test_an_edited_bundle_inside_the_app_is_source_again(app, capsys):
     """Not a pristine bundle: doctor scans it, and the dual Document fails the build."""
+    (app / "document.py").write_text("from ux_dom import Document\n\ndocument = Document(head=[], body=[])\n", encoding="utf-8")
     assert _package() == 0
     (app / "dist" / "demo" / "notes.txt").write_text("mine", encoding="utf-8")
     assert _package() == 1
@@ -938,7 +940,7 @@ def test_run_sh(app):
     for rel in GENERATED:  # LF on every OS: sh rejects "\r", and the archive is the same bytes everywhere
         assert b"\r" not in (run_sh.parent / rel).read_bytes(), rel
     text = run_sh.read_text(encoding="utf-8")
-    assert 'exec uvicorn app:asgi --app-dir . --reset-contextvars --host "$HOST" --port "$PORT"' in text
+    assert 'exec uvicorn app:app --app-dir . --reset-contextvars --host "$HOST" --port "$PORT"' in text
     assert "secret_readiness" in text
     assert "PYTHONPATH" not in text
     assert subprocess.run(["sh", "-n", str(run_sh)], check=False).returncode == 0
@@ -982,7 +984,7 @@ def test_manifest(app):
         assert str(app) not in (bundle / rel).read_text(encoding="utf-8")
 
     assert manifest["generator"] == "uxcompose build --package"
-    assert manifest["entrypoint"] == "app:asgi"
+    assert manifest["entrypoint"] == "app:app"
     assert manifest["static_model"] == "single_copy_from_site_packages"
     assert {f["path"] for f in manifest["files"]} == SOURCE
     for f in manifest["files"]:
@@ -1052,9 +1054,9 @@ def test_deploy_files_copied_only_if_present(app):
 
 @pytest.mark.real_smoke_import
 def test_refuses_a_failing_build(app, capsys):
-    assert main(["build", "--skip-tailwind", "--package", "--app", "nope:asgi"]) == 1
+    assert main(["build", "--skip-tailwind", "--package", "--app", "nope:app"]) == 1
     out = capsys.readouterr().out
-    assert "[FAIL] package: import nope:asgi from the bundle alone failed: ModuleNotFoundError" in out
+    assert "[FAIL] package: import nope:app from the bundle alone failed: ModuleNotFoundError" in out
     assert "import:" not in out  # --package imports the bundle copy only, not the source too
     assert not (app / "dist").exists()
 
@@ -1275,14 +1277,14 @@ def test_a_blocked_import_or_sync_startup_is_one_line(app, capsys, monkeypatch, 
     block = "import time\ntime.sleep(30)\n"
     if where == "sync startup":
         block = (
-            "_served = asgi\n\n\nasync def asgi(scope, receive, send):\n"
+            "_served = app\n\n\nasync def app(scope, receive, send):\n"
             "    if scope['type'] == 'lifespan':\n        await receive()\n"
             "        import time\n        time.sleep(30)\n"
             "    await _served(scope, receive, send)\n"
         )
     (app / "app.py").write_text((app / "app.py").read_text(encoding="utf-8") + "\n" + block, encoding="utf-8")
     want = (
-        "[FAIL] package: import app:asgi and its ASGI startup from the bundle alone did not finish "
+        "[FAIL] package: import app:app and its ASGI startup from the bundle alone did not finish "
         "within 2s; a blocking call at import time or in a sync startup handler?"
     )
     for argv in (["build", "--check"], ["build", "--skip-tailwind", "--skip-import", "--package"]):
@@ -1300,7 +1302,7 @@ def test_a_blocked_import_in_a_plain_build_is_one_line(app, capsys, monkeypatch)
         src.write("\nimport threading\nthreading.Event().wait()\n")
     assert main(["build", "--skip-tailwind"]) == 1
     out = capsys.readouterr().out
-    assert "[FAIL] import:app:asgi: did not finish within 2s; a blocking call at import time?" in out
+    assert "[FAIL] import:app:app: did not finish within 2s; a blocking call at import time?" in out
 
 
 def test_a_planted_venv_does_not_hide_a_source_dir(app, capsys):

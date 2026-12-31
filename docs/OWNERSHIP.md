@@ -57,12 +57,9 @@ Product path::
 
 Allowed: control, runtime, CSP, style. **Not:** HMR process, product App, host strategy.
 
-create-app emits `document.py` (one Document; `.use(XElement(), Csp.auto(),
-Channel.optional())` via the `ux_dom.Channel` Document-plugin alias — not
-`ux_channel.Channel`; host wraps GET) and `settings.py` (`ux_compose.WebAssets`).
-`build(document=)` attaches that Document. Dual-Document in product files is a
-doctor fail. `Document.use(+Channel.optional)` is the full shell. There is no
-Document-absent product path.
+`build()` makes one Document: `.use(XElement(), Csp.auto(), Channel.optional())`, with the `ux_dom.Channel`
+Document-plugin alias, not `ux_channel.Channel`. `document=` replaces it. Dual-Document in product files is a
+doctor fail.
 
 ---
 
@@ -119,8 +116,7 @@ host.open  →  App L1  →  Document  →  App.use_channel(asgi)  →  host.bin
       tree / str      → apply_html_document(wrap) → HTMLResponse
       Response        → as-is
 
-Author `document=` is the wrap. A synthesized Document is mount-only
-(CSP and package static, on both hosts). Payload type picks media type, not Accept.
+The Document of `build()`, or yours in `document=`, is the wrap. Payload type picks media type, not Accept.
 Trees stay buffered (CSP + `Content-Length`). `str` is HTML, never JSON,
 never a stream.
 
@@ -128,6 +124,6 @@ Locked (full table in the spec):
 
 - FastAPI is the product process. DirectoryASGI is the no-FastAPI degrade.
 - Page units have no HTTP verbs. One path law (`http_path`).
-- `App.boot("auto")` is Level 1. Channel binds after the process exists.
+- `App(name)` is Level 1. Channel binds after the process exists.
 - `host=` is `auto` | `fastapi` | `asgi`. No `StreamingRoute`. No HTML
   `default_response_class`.

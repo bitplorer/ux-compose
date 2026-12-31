@@ -91,7 +91,7 @@ def find_product_root(
     The root is the directory holding ``app.py`` (uxcompose create-app).
 
     When cwd is not the app root, ``app_ref`` may be a path prefix
-    (``myapp/app:asgi`` / ``myapp/app.py:asgi``) so the CLI can walk from
+    (``myapp/app:app`` / ``myapp/app.py:app``) so the CLI can walk from
     that directory.
     """
     origins: list[Path] = []
@@ -119,7 +119,7 @@ def find_product_root(
         "no product app found (expected app.py from uxcompose create-app).\n"
         f"Looked from: {looked}{extra}.\n"
         "cd into the app directory (the folder that contains app.py), "
-        "or pass --app path/to/app:asgi so the CLI can find the root.\n"
+        "or pass --app path/to/app:app so the CLI can find the root.\n"
         "An app/main.py tree is not a product app: start one with uxcompose create-app."
     )
 
@@ -131,7 +131,7 @@ def run_product_build(
     skip_import: bool = False,
     minify: bool = True,
     watch: bool = False,
-    app_ref: str = "app:asgi",
+    app_ref: str = "app:app",
     package: bool = False,
     archive: bool = False,
     out_dir: Optional[Path] = None,
@@ -143,7 +143,7 @@ def run_product_build(
     Steps:
       1. Structure (app.py from uxcompose create-app)
       2. Tailwind minify/watch via ux_compose.tailwind
-      3. Soft import of the ASGI entry (default app:asgi)
+      3. Soft import of the ASGI entry (default app:app)
       4. Soft product doctor
       5. ``package``: the runnable bundle (``cli/package.py``), only when
          every step above passed
@@ -395,7 +395,7 @@ def _css_check(root: Path, input_css: Path, output_css: Path, *, minify: bool) -
 
 
 def _entry(app_ref: str) -> str:
-    """``module:attr`` for ``--app``: a file path (``C:\\apps\\shop\\app.py:asgi``) names its module; ``pkg.mod`` stays."""
+    """``module:attr`` for ``--app``: a file path (``C:\\apps\\shop\\app.py:app``) names its module; ``pkg.mod`` stays."""
     loc, _, attr = app_ref.rpartition(":")
     mod = Path(loc).stem if loc.endswith(".py") or "/" in loc or "\\" in loc else loc
     return f"{mod}:{attr}"

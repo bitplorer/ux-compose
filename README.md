@@ -92,7 +92,7 @@ class Cart(Component):
         self.count += 1
         return notify(f"Added {sku}")
 
-app = App.boot("Shop")
+app = App("Shop")
 app.add(Cart)
 print(app.dispatch("cart.add", sku="tee"))
 ```
@@ -103,10 +103,12 @@ Public names are `ux_compose` (`App`, `div`, `button`, …) — not a second `ux
 Default product layout: `uxcompose create-app` + `build()` (`routes/` page units).
 
 ```python
-from ux_compose.build import build
-from document import document
-app, asgi, bundle = build(PACKAGE, host="auto", live="auto", document=document)
+from ux_compose import build
+
+app = build(__file__, name="Shop")
 ```
+
+The page around each `render()`, the stylesheet, the pages in `routes/` and the components in `components/` come with it.
 
 `App.mount` remains a page-unit scan step (tests, surfaces). Product path is `build()`.
 
@@ -138,7 +140,7 @@ Five-minute path: [START_HERE.md](START_HERE.md). Product path: [docs/guides/PAT
 | Level | What you get | Attach |
 |-------|----------------|--------|
 | **0** | Static Document | complete install |
-| **1** | Offline MorphState + `@action` | `App.boot` |
+| **1** | Offline MorphState + `@action` | `App(name)` |
 | **2** | Live Caps + Intent | `App.use_channel(asgi_app=…)` |
 | **3** | Choreographed motion | `App.use_motion()` |
 

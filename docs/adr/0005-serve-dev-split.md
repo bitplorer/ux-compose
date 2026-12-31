@@ -12,7 +12,7 @@ choose a second architecture.
 | Command | Process shape | Clocks |
 |---------|---------------|--------|
 | `serve dev` | origin + ui + channel | all on |
-| `serve prod` | one uvicorn (`app:asgi`) | all off |
+| `serve prod` | one uvicorn (`app:app`) | all off |
 | `deploy` | raw uvicorn | all off. does not call `serve` |
 
 There is no `--one-process`, `--no-hmr`, `--no-reload`, or

@@ -159,6 +159,7 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
     """
 
     _ux_signed_in: str | bool | None = None
+    _ux_live = False
 
     def __init_subclass__(cls, *, signed_in: str | bool | None = None, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -478,7 +479,7 @@ def _refuse_shadowed_input(cls: type) -> None:
             )
 
 
-def _written_as(cls: type) -> tuple[str, str]:
+def written_as(cls: type) -> tuple[str, str]:
     """Name and file: one file can be imported under two module names, as two classes."""
     codes = (getattr(getattr(v, "__ux_render__", v), "__code__", None) for v in vars(cls).values())
     return cls.__qualname__, next((code.co_filename for code in codes if code), "")
@@ -499,13 +500,13 @@ def _registered(inst: Any) -> Any:
         return inst
     found = behavior.components().get(inst.id)
     if found is None:
-        raise LookupError(f"{name} is not part of the app: write app.add({name}) after build()")
-    if _written_as(type(found)) != _written_as(cls):
+        raise LookupError(f"{name} is not part of the app: write it in a file of components/, or app.add({name}) after build()")
+    if written_as(type(found)) != written_as(cls):
         raise LookupError(f"id {inst.id!r} of {name} belongs to another component, {type(found).__name__}: give {name} another id")
     if "_ux_given" in vars(inst):
         raise TypeError(
             f"{name}(...) with arguments in a page or an action: its next update would paint without them. Make it once, "
-            f"{found.id} = {name}(...), write app.add({found.id}) after build(), and use {found.id} in the page"
+            f"{found.id} = {name}(...), in a file of components/, and use {found.id} in the page"
         )
     return found
 

@@ -15,8 +15,8 @@ primary: ``build()`` does not auto-attach it when ``document=None``.
 ``ux-bridge.js`` runs any method a ``bridge.call`` op names on a bridged
 widget, so it ships only when the author passes ``bridge=True``.
 
-Never wrap HTML-string fragments with a synthesized Document — not a
-ux-dom ``Document`` and not a string ``<!DOCTYPE html>`` shell (a
+Never wrap HTML-string fragments here, neither with a ux-dom ``Document``
+nor with a string ``<!DOCTYPE html>`` shell (a
 positional ``str`` becomes script ``src``).
 """
 from __future__ import annotations

@@ -99,7 +99,6 @@ class WebAssets:
                 "WebAssets.mount_css requires an ASGI app. "
                 "host=asgi builds DirectoryASGI; host=fastapi builds FastAPI."
             )
-        self.ensure()
         if not callable(asgi):
             raise TypeError(
                 f"WebAssets.mount_css: {type(asgi).__name__} is not a "
@@ -109,6 +108,8 @@ class WebAssets:
         from starlette.staticfiles import StaticFiles
 
         class CssFiles(StaticFiles):
+            async def check_config(self) -> None:
+                """No CSS is built yet: a 404, not Starlette's error for a folder that is not there."""
             def lookup_path(self, path: str) -> Any:
                 if os.name == "nt" and ":" in path:  # a drive; Starlette before 1.11 asks it
                     return "", None

@@ -35,7 +35,7 @@ def _component(tree, name="box"):
 
 
 def _html(tree):
-    app = App.boot("root-id")
+    app = App("root-id")
     app.add(_component(tree))
     return str(app.behavior.get("box").render())
 

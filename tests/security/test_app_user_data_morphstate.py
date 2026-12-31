@@ -60,7 +60,7 @@ def test_alice_sees_her_value_on_page_load_and_bob_does_not(component, clicks, s
 @pytest.mark.parametrize("component,add", [(ShopCart, "cart.add"), (Shop, "shop.add")], ids=["atelier", "pulse"])
 def test_a_cart_holds_skus_only_and_is_bounded(component, add):
     """One sku per piece (a count is derived, never stored), capped at ``MAX_ITEMS``."""
-    app = App.boot("CartBound")
+    app = App("CartBound")
     app.add(component)
     inst = app.behavior.get(component.id)
     app.dispatch(add, sku="oak-tray")

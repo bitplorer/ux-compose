@@ -107,11 +107,11 @@ def _call(entry: str, folder: Path, argument: object):
     if entry == "build":
         from ux_compose.build import build
 
-        kwargs: dict[str, object] = dict(name="X", host="asgi", live="null", level=1)
+        kwargs: dict[str, object] = dict(name="X", host="asgi", live="null", level=1, wrap=None)
         if argument is not _OMIT:
             kwargs["lock_timeout"] = argument
         built = build(folder, **kwargs)
-        return asgi_get(built[1], "/home").text
+        return asgi_get(built.asgi, "/home").text
     if entry == "mount":
         from ux_compose.app import App
 

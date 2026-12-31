@@ -89,7 +89,7 @@ def test_check_writes_nothing_and_passes(built, capsys):
     assert _snapshot(built) == before
     assert list(_rows(out)) == ["app.py", "tailwind", "doctor", "package"]
     assert f"[OK  ] tailwind: {CSS} matches a fresh env compile" in out
-    assert "[OK  ] package: would pass: doctor --prod, import app:asgi, ASGI startup, GET /ux-dom/static/x_element.js, /css/output.css from the bundle alone" in out
+    assert "[OK  ] package: would pass: doctor --prod, import app:app, ASGI startup, GET /ux-dom/static/x_element.js, /css/output.css from the bundle alone" in out
     assert out.rstrip().endswith("BUILD OK (--check: nothing written)")
 
 
@@ -201,7 +201,7 @@ def test_import_failure_is_the_package_message(built, capsys):
     assert main(["build", "--check"]) == 1
     check = _rows(capsys.readouterr().out)["package"]
     assert _snapshot(built) == before
-    assert check.startswith("[FAIL] package: import app:asgi from the bundle alone failed: ")
+    assert check.startswith("[FAIL] package: import app:app from the bundle alone failed: ")
     assert "lib.json" in check
     assert main(["build", "--skip-tailwind", "--package"]) == 1
     assert _rows(capsys.readouterr().out)["package"] == check
@@ -219,7 +219,7 @@ def test_check_fails_when_the_app_does_not_serve_the_library_js(built, capsys):
     app_py = built / "app.py"
     app_py.write_text(
         app_py.read_text(encoding="utf-8")
-        + "\n_served = asgi\n\n\nasync def asgi(scope, receive, send):\n"
+        + "\n_served = app\n\n\nasync def app(scope, receive, send):\n"
         + "    if scope.get('path', '').startswith('/ux-dom/static/'):\n"
         + "        scope = {**scope, 'path': '/missing'}\n"
         + "    await _served(scope, receive, send)\n",
@@ -246,7 +246,7 @@ LIFESPAN = {
 def _wrap_lifespan(root: Path, body: str) -> None:
     (root / "app.py").write_text(
         (root / "app.py").read_text(encoding="utf-8")
-        + "\nimport asyncio\n_served = asgi\n\n\nasync def asgi(scope, receive, send):\n"
+        + "\nimport asyncio\n_served = app\n\n\nasync def app(scope, receive, send):\n"
         + "    if scope['type'] == 'lifespan':\n" + body
         + "    else:\n        await _served(scope, receive, send)\n",
         encoding="utf-8",
@@ -284,7 +284,7 @@ def test_an_app_without_lifespan_passes(built, capsys):
 def test_a_request_error_is_not_an_import_error(built, capsys):
     (built / "app.py").write_text(
         (built / "app.py").read_text(encoding="utf-8")
-        + "\n_served = asgi\n\n\nasync def asgi(scope, receive, send):\n"
+        + "\n_served = app\n\n\nasync def app(scope, receive, send):\n"
         + "    if scope['type'] == 'http':\n        raise RuntimeError('state.db not initialised')\n"
         + "    await _served(scope, receive, send)\n",
         encoding="utf-8",
@@ -302,4 +302,4 @@ def test_the_scaffold_boots_and_packages(built, capsys):
 
 def test_default_build_steps_unchanged(app, capsys):
     assert main(["build"]) == 0
-    assert list(_rows(capsys.readouterr().out)) == ["app.py", "tailwind", "import:app:asgi", "doctor"]
+    assert list(_rows(capsys.readouterr().out)) == ["app.py", "tailwind", "import:app:app", "doctor"]

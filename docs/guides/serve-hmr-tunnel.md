@@ -47,7 +47,7 @@ serve dev
   error at the first start → the reason in the terminal; a save that repairs it starts the app
 
 serve prod
-  browser → one uvicorn (app:asgi)
+  browser → one uvicorn (app:app)
   no reload, no HMR, no CSS watch
   serves output.css already on disk
 

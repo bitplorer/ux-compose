@@ -19,7 +19,7 @@ uxcompose create-app / build / serve / deploy / doctor
 | Level | Attach | API |
 |-------|--------|-----|
 | L0 | Static Document / tags + page-unit routing | ux-dom (hard dep, Py≥3.14) |
-| L1 | Offline Components + MorphState + `@action` | complete install + `App.boot` |
+| L1 | Offline Components + MorphState + `@action` | complete install + `App(name)` |
 | L2 | Live Caps + Intent | `App.use_channel(asgi_app=…)` |
 | L3 | Scene Plans + Morph-then-Play | `App.use_motion()` |
 
@@ -39,8 +39,8 @@ App folders are `ux_compose.WebAssets`. Product CSS compile is `uxcompose build`
 ```bash
 uxcompose doctor [path ...] [--no-fail]
 uxcompose create-app <dir> [--name NAME] [--level auto|1|2|3] [--host auto|fastapi|asgi]
-uxcompose serve dev  [app:asgi] [--host 127.0.0.1] [--port 8080] [--reload-dir PATH ...] [--tunnel ngrok|cloudflare] [--allow-host NAME ...]
-uxcompose serve prod [app:asgi] [--host 0.0.0.0] [--port 8080]
+uxcompose serve dev  [app:app] [--host 127.0.0.1] [--port 8080] [--reload-dir PATH ...] [--tunnel ngrok|cloudflare] [--allow-host NAME ...]
+uxcompose serve prod [app:app] [--host 0.0.0.0] [--port 8080]
 uxcompose serve restart-channel
 uxcompose build [--no-minify]
 uxcompose deploy [--provider docker|fly|render|railway|vps|checklist]
@@ -62,9 +62,7 @@ Emits the locked product path:
 
 ```text
 myapp/
-├── settings.py               # BASE_DIR, DEBUG, WebAssets
-├── document.py               # Document SSoT + .use(XElement, Csp); host wraps GET
-├── app.py                    # build(host=, live=, level=, document=)
+├── app.py                    # app = build(__file__, name=)
 ├── routes/index.py           # GET / (index.py path law); keep /hello
 ├── routes/hello.py           # page unit (stem == class name); render() is a fragment
 ├── assets/css/input.css      # Tailwind tokens + @source
@@ -72,7 +70,7 @@ myapp/
 └── README.md
 ```
 
-Host is set **only** at the composition root. Page units never change.
+`--brand` adds `document.py`. Host is set **only** at the composition root. Page units never change.
 
 Dest basename must not be a stdlib module (`site`, `test`, `email`, …) —
 `import site.routes` would hit the standard library. Use `fullsite`, `app`,

@@ -20,7 +20,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--no-minify", action="store_true", help="Skip --minify")
     p.add_argument("--skip-tailwind", action="store_true")
     p.add_argument("--skip-import", action="store_true")
-    p.add_argument("--app", default="app:asgi", help="ASGI entry for the import check")
+    p.add_argument("--app", default="app:app", help="ASGI entry for the import check")
     p.add_argument(
         "--package", action="store_true", help="after a passing build, write the runnable bundle OUT/NAME/"
     )

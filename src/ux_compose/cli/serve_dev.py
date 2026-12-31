@@ -15,7 +15,7 @@ tunnel. ``cli/__init__.py`` is argv only.
 ``pages`` is not a word in this tree (the folder is ``routes/``).
 ``host`` is already ``--host`` / ``host=fastapi``. Do not reuse it.
 
-Both workers import ``app:asgi``. origin only forwards. Session /
+Both workers import ``app:app``. origin only forwards. Session /
 MorphState live on Channel (``ch.shared`` → ``ch.state``). Origin still
 sends Document GET to ui. When ``REDIS_URL`` is unset, compose prepares
 one sqlite file (``UX_CHANNEL_STATE_FILE`` / ``.uxcompose-serve-dev.state``)
@@ -831,7 +831,7 @@ def channel_worker():
     """uvicorn factory for the channel: the app, able to prove it is ours and to say what it runs."""
     from ux_compose.hmr import APP_ENV, load_asgi
 
-    return _with_identity(load_worker(lambda: load_asgi(os.environ.get(APP_ENV, "app:asgi"))))
+    return _with_identity(load_worker(lambda: load_asgi(os.environ.get(APP_ENV, "app:app"))))
 
 
 _PORT_TAKEN = "serve-dev: another process took the {} worker port {} before it bound; not routing to it"

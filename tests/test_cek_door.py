@@ -40,7 +40,7 @@ def test_use_cek_off_refuses_after_live_cap_host():
     """Post-boot off must refuse (or not lie): never _cek=='off' with a live Cap Host."""
     from ux_compose import App
 
-    app = App.boot("T", strict_caps=False).use_channel()
+    app = App("T", strict_caps=False).use_channel()
     if app._channel is None:
         pytest.skip("Channel did not boot")
     live = _cap_host(app)
@@ -64,7 +64,7 @@ def test_use_cek_off_does_not_autoboot_then_label_off():
     """off must not auto use_channel() into default require then label off."""
     from ux_compose import App
 
-    app = App.boot("T", strict_caps=False)
+    app = App("T", strict_caps=False)
     assert app._channel is None
     app.use_cek(mode="off")
     assert app._channel is None
@@ -78,7 +78,7 @@ def test_use_cek_off_ok_when_channel_booted_off():
     from ux_compose import App
     from ux_channel import ChannelConfig
 
-    app = App.boot("T", strict_caps=False)
+    app = App("T", strict_caps=False)
     app.use_channel(config=ChannelConfig.development(cek="off"))
     if app._channel is None:
         pytest.skip("Channel did not boot")
@@ -94,7 +94,7 @@ def _channel(host, booted):
     from ux_channel import Channel, ChannelConfig
     from ux_compose import App
 
-    app = App.boot("T", strict_caps=False)
+    app = App("T", strict_caps=False)
     config = ChannelConfig.development(cek=booted)
     if host == "headless":
         return app.use_channel(config=config)
@@ -128,7 +128,7 @@ def test_a_channel_attached_after_off_is_checked(monkeypatch, asgi):
     from ux_compose import App
 
     monkeypatch.setenv("DEBUG", "1")
-    app = App.boot("T", strict_caps=False).use_cek(mode="off")
+    app = App("T", strict_caps=False).use_cek(mode="off")
     with pytest.raises(RuntimeError, match="cannot leave Cap Host live"):
         app.use_channel(**({"asgi_app": FastAPI()} if asgi else {}))
     assert app._channel is None
@@ -138,7 +138,7 @@ def test_a_channel_attached_after_off_is_checked(monkeypatch, asgi):
 def test_the_last_mode_named_before_the_channel_counts():
     from ux_compose import App
 
-    app = App.boot("T", strict_caps=False).use_cek(mode="off").use_cek(mode="require")
+    app = App("T", strict_caps=False).use_cek(mode="off").use_cek(mode="require")
     assert app._cek == "require"
     assert _cap_host(app)
 
@@ -152,7 +152,7 @@ def test_use_channel_boot_is_cek_runtime_not_classic_capservice():
     """
     from ux_compose import App
 
-    app = App.boot("T", strict_caps=False).use_channel()
+    app = App("T", strict_caps=False).use_channel()
     if app._channel is None:
         pytest.skip("Channel did not boot")
     if not HAS_CEK:
@@ -168,7 +168,7 @@ def test_use_channel_boot_is_cek_runtime_not_classic_capservice():
 def test_use_cek_default_is_require_product_cap():
     from ux_compose import App
 
-    app = App.boot("T", strict_caps=False).use_channel()
+    app = App("T", strict_caps=False).use_channel()
     if HAS_CEK:
         app.use_cek()
         assert app._cek == "require"
@@ -182,7 +182,7 @@ def test_use_cek_default_is_require_product_cap():
 def test_cek_require_raises_or_attaches():
     from ux_compose import App
 
-    app = App.boot("T", strict_caps=False).use_channel()
+    app = App("T", strict_caps=False).use_channel()
     if HAS_CEK:
         app.use_cek(mode="require")
         assert app._cek == "require"
@@ -196,7 +196,7 @@ def test_cek_require_raises_or_attaches():
 def test_unknown_cek_mode_is_refused():
     from ux_compose import App
 
-    app = App.boot("T", strict_caps=False).use_channel()
+    app = App("T", strict_caps=False).use_channel()
     for mode in ("wat", "", "adapt"):
         with pytest.raises(ValueError, match="off or require"):
             app.use_cek(mode=mode)

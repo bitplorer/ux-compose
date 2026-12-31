@@ -179,7 +179,7 @@ def live():
     from fastapi import FastAPI
     from fastapi.responses import HTMLResponse, Response
 
-    app = App.boot("MorphSanitize")
+    app = App("MorphSanitize")
     app.add(Xss)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)

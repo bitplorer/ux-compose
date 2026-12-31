@@ -130,20 +130,18 @@ PAGE = dedent('''\
 
 def _write_page(root):
     (root / "routes" / "desk.py").write_text(PAGE, encoding="utf-8")
-    document = root / "document.py"
-    text = document.read_text(encoding="utf-8")
-    plugins = "Channel.optional())"
-    assert text.count(plugins) == 2, text  # the docstring and the line
-    head, tail = text.rsplit(plugins, 1)
-    document.write_text(
-        head.replace(
-            "from ux_dom import Channel",
-            "from ux_bridges import adapters\nfrom ux_motion import Motion, MotionChannel\nfrom ux_dom import Channel",
-        )
-        + 'Channel.optional(bridge=True), adapters("chart", "sortable"), Motion(), MotionChannel())'
-        + tail,
-        encoding="utf-8",
-    )
+    (root / "app.py").write_text(dedent('''\
+        from ux_bridges import adapters
+        from ux_compose import build
+        from ux_dom import Channel, Csp, Document, XElement
+        from ux_dom.dom import link, title
+        from ux_motion import Motion, MotionChannel
+
+        document = Document(
+            head=[title("Desk"), link(rel="stylesheet", href="/css/output.css")], body=[], ensure_csrf_token=False
+        ).use(XElement(), Csp.auto(), Channel.optional(bridge=True), adapters("chart", "sortable"), Motion(), MotionChannel())
+        app = build(__file__, document=document)
+    '''), encoding="utf-8")
 
 
 @pytest.fixture

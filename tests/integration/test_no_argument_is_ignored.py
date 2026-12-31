@@ -61,7 +61,7 @@ def b_package_dir(shop, host):
 
 
 def b_name(shop, host):
-    assert offline(shop, host, name="Corner").app.name == "Corner"
+    assert offline(shop, host, name="Corner").name == "Corner"
 
 
 def b_host(shop, host):
@@ -70,14 +70,14 @@ def b_host(shop, host):
 
 
 def b_live(shop, host):
-    assert offline(shop, host).app._channel is None
+    assert offline(shop, host)._channel is None
     for live in ("auto", "channel"):
-        assert build(shop, host=host, live=live).app._channel is not None
+        assert build(shop, host=host, live=live)._channel is not None
 
 
 def b_level(shop, host):
     for level in (1, 2, 3):  # with every live= value: test_build_level_live.py
-        assert int(build(shop, host=host, level=level).app.level) == level
+        assert int(build(shop, host=host, level=level).level) == level
 
 
 def b_base(shop, host):
@@ -116,13 +116,13 @@ def b_wrap(shop, host):
 
 
 def b_cek(shop, host):
-    assert build(shop, host=host, cek="require").app._cek == "require"
+    assert build(shop, host=host, cek="require")._cek == "require"
     refused("cannot leave Cap Host live", lambda: build(shop, host=host, cek="off"), RuntimeError)
     refused("off or require", lambda: offline(shop, host, cek="other"))
 
 
 def b_channel_settings(shop, host):
-    app = build(shop, host=host, channel_settings={"max_cap_age": 1800}).app
+    app = build(shop, host=host, channel_settings={"max_cap_age": 1800})
     assert app._channel.config.max_cap_age == 1800
     for offline_by in ({"live": "null"}, {"level": 1}):
         refused("channel_settings= needs a Channel", lambda: build(shop, host=host, channel_settings={}, **offline_by))
@@ -143,7 +143,7 @@ def b_openapi(shop, host):
 
 def b_strict_caps(shop, host):
     for strict in (True, False):
-        assert offline(shop, host, strict_caps=strict).app._behavior.strict_caps is strict
+        assert offline(shop, host, strict_caps=strict)._behavior.strict_caps is strict
 
 
 def b_lock_timeout(shop, host):
@@ -154,7 +154,7 @@ def b_lock_timeout(shop, host):
 
 
 def new():
-    return App.boot("args", strict_caps=False)
+    return App("args", strict_caps=False)
 
 
 def c_asgi_app(shop, host):
@@ -213,7 +213,7 @@ def c_channel_settings(shop, host):
 
 
 def mount(shop, **arguments):
-    return App.boot("args").mount(shop, **arguments)
+    return App("args").mount(shop, **arguments)
 
 
 def m_package_dir(shop, host):
@@ -229,7 +229,7 @@ def m_asgi_app(shop, host):
     api = FastAPI()
     if host == "asgi":
         refused("with host='auto' or 'fastapi'", lambda: mount(shop, asgi_app=api, host=host))
-        refused("with host='auto' or 'fastapi'", lambda: App.boot("args").use_host(host).mount(shop, asgi_app=api))
+        refused("with host='auto' or 'fastapi'", lambda: App("args").use_host(host).mount(shop, asgi_app=api))
     else:
         mount(shop, asgi_app=api, host=host)
         assert "<p>shop</p>" in TestClient(api).get("/").text

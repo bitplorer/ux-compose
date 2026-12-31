@@ -22,7 +22,7 @@ HAS_FASTAPI = importlib.util.find_spec("fastapi") is not None
 
 def test_scaffold_document_declares_css_href_hello_does_not():
     """Brand bar: Document links /css/output.css; hello fragment does not."""
-    assert "OUTPUT_CSS" in DOCUMENT_PY or "/css/" in DOCUMENT_PY
+    assert "/css/output.css" in DOCUMENT_PY
     assert "stylesheet" in DOCUMENT_PY.lower() or 'rel="stylesheet"' in DOCUMENT_PY
     assert "stylesheet" not in ROUTES_HELLO_PY.lower()
     assert "stylesheet" not in ROUTES_INDEX_PY.lower()
@@ -39,9 +39,10 @@ def test_scaffold_get_slash_and_hello_css_js_presence(tmp_path):
     css.parent.mkdir(parents=True, exist_ok=True)
     css.write_text("/* cto-smoke */\nbody{color:#111}\n", encoding="utf-8")
 
-    _app, asgi, bundle = build(
+    app = build(
         root, name="smoke", host="fastapi", live="null", level=1, cek="off"
     )
+    asgi, bundle = app.asgi, app.bundle
     if asgi is None:
         pytest.skip("product host did not bind ASGI")
     assert bundle is not None
@@ -54,16 +55,5 @@ def test_scaffold_get_slash_and_hello_css_js_presence(tmp_path):
     assert "text/html" in hello.headers.get("content-type", "")
 
     sheet = asgi_get(asgi, "/css/output.css")
-    # CSS mount is app.py/WebAssets on the served product; Clock A GET may
-    # still mention /css/ when Document wrap is live (Py3.14). Fragment GET
-    # (document=None) is allowed to omit the <link>; the file should still 200
-    # when mounted.
-    if sheet.status_code == 200:
-        assert "css" in sheet.headers.get("content-type", "") or sheet.text.strip()
-    joined = home.text + hello.text
-    if "/css/" in joined or "stylesheet" in joined.lower():
-        assert "/css/" in joined
-    # JS: Channel live-client is live=null-off; Document Channel.optional is
-    # ux-dom. Do not require ux_channel. Presence is optional here.
-    if "<script" in joined.lower():
-        assert "ux_channel" not in joined
+    assert sheet.status_code == 200 and "cto-smoke" in sheet.text
+    assert 'href="/css/output.css"' in home.text and 'href="/css/output.css"' in hello.text

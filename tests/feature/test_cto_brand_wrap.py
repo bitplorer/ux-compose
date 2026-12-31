@@ -102,7 +102,7 @@ def test_brand_wrap_get_brand_once_morph_brand_zero(tmp_path):
     assert BRAND not in hello_src
 
     document = Document(head=[], body=[], ensure_csrf_token=False)
-    app, asgi, _bundle = build(
+    app = build(
         root,
         name="livebrand",
         host="fastapi",
@@ -112,6 +112,7 @@ def test_brand_wrap_get_brand_once_morph_brand_zero(tmp_path):
         wrap=brand_wrap(document, brand=BRAND),
         cek="off",
     )
+    asgi = app.asgi
     assert asgi is not None
     page = asgi_get(asgi, "/hello")
     assert page.status_code == 200, page.text[:400]

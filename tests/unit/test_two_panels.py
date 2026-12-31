@@ -322,7 +322,7 @@ def test_the_page_error_names_both_panels():
         def render(self):
             return div(SignIn(), Vote(), id=self.id)
 
-    app = App.boot("Shop", strict_caps=False)
+    app = App("Shop", strict_caps=False)
     app.add(Login, SignIn, Vote, Home)
     app.dispatch("sign_in.ask")
     app.behavior.get("home").render()

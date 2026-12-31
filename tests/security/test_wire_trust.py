@@ -41,7 +41,7 @@ def test_cap_verified_wire_call_runs_and_unverified_does_not():
             ran["n"] += 1
             return []
 
-    app = App.boot("Vault", strict_caps=True)
+    app = App("Vault", strict_caps=True)
     app.add(Vault)
     app.use_channel()
     assert app._channel is not None
@@ -82,7 +82,7 @@ def test_payload_action_binds_and_self_is_not_passed_on():
             got["self"] = extra.get("self", "absent")
             return []
 
-    app = App.boot("Box", strict_caps=True)
+    app = App("Box", strict_caps=True)
     app.add(Box)
     app.use_channel()
     payload = {"action": "keep", "self": "me"}
@@ -115,7 +115,7 @@ def test_payload_self_on_a_normal_method_is_not_a_500(caplog):
             ran["n"] += 1
             return []
 
-    app = App.boot("Box", strict_caps=True)
+    app = App("Box", strict_caps=True)
     app.add(Box)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
@@ -177,7 +177,7 @@ def test_payload_self_matches_any_other_validation_error():
             ran["n"] += 1
             return []
 
-    app = App.boot("Box", strict_caps=True)
+    app = App("Box", strict_caps=True)
     app.add(Box)
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
@@ -225,7 +225,7 @@ def test_uncapped_wire_context_does_not_trust_a_later_cap():
             ran["n"] += 1
             return []
 
-    app = App.boot("Box", strict_caps=True)
+    app = App("Box", strict_caps=True)
     app.add(Box)
     app.use_channel()
     handler = app._channel.registry.get("box.remember")
@@ -243,7 +243,7 @@ def test_bind_and_mint_cap_take_the_action_name_positionally():
     ``bind('box.open', action='x')`` and ``mint_cap('box.save', action='x')``
     pass the key through. The action name itself stays the positional argument.
     """
-    app = App.boot("Box", level=1, strict_caps=False)
+    app = App("Box", level=1, strict_caps=False)
     app.use_channel()
     attrs = bind("box.open", action="x")
     assert json.loads(attrs["data-channel-args"])["action"] == "x"
@@ -262,7 +262,7 @@ def test_mint_cap_rejects_a_conflicting_payload_action():
     The same value in both places still mints. The positional name stays
     the cap action.
     """
-    app = App.boot("Box", level=1, strict_caps=False)
+    app = App("Box", level=1, strict_caps=False)
     app.use_channel()
     with pytest.raises(ValueError, match="action"):
         app.mint_cap("box.save", {"action": "keep"}, action="other")
@@ -276,7 +276,7 @@ def test_mint_cap_rejects_a_conflicting_payload_action():
 
 def test_bind_without_a_channel_keeps_the_payload_action():
     """Offline too, a payload key named action is painted."""
-    app = App.boot("Box", level=1, strict_caps=False)
+    app = App("Box", level=1, strict_caps=False)
     assert app._channel is None
     attrs = bind("box.open", action="x")
     assert json.loads(attrs["data-channel-args"])["action"] == "x"

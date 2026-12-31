@@ -36,7 +36,7 @@ def test_cek_off_is_refused_with_a_channel(shop, host):
 @pytest.mark.parametrize("cek", ["require", None])
 def test_cek_names_the_service_that_runs(shop, host, cek, monkeypatch):
     monkeypatch.setenv("DEBUG", "1")
-    app, _asgi, _bundle = build(shop, name="shop", host=host, live="auto", cek=cek)
+    app = build(shop, name="shop", host=host, live="auto", cek=cek)
     assert (app._cek, app._channel.config.cek) == ("require", "require")
     assert app._channel.registry.uses_cap_host()
 
@@ -49,7 +49,7 @@ def test_an_unknown_cek_value_is_refused(shop, live, cek):
 
 
 def test_live_null_starts_without_channel(shop):
-    app, _asgi, _bundle = build(shop, name="shop", host="fastapi", live="null")
+    app = build(shop, name="shop", host="fastapi", live="null")
     assert app._channel is None
 
 

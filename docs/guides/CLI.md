@@ -74,7 +74,7 @@ live in `cli/serve_dev.py` (sibling Tailwind `--watch` + tunnel). No `serve/` /
 ### Channel secret and `DEBUG`
 
 Dev is ux-behavior's `debug_requests_dev()`: `DEBUG` in `1` / `true` /
-`yes` / `on`. Unset `DEBUG` is prod, in the scaffold's `settings.py` too.
+`yes` / `on`. Unset `DEBUG` is prod.
 `UX_CHANNEL_ENV=production` or `development` decides instead when it is set.
 Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
 `UX_BEHAVIOR_SECRET`): 32 or more random characters.
@@ -260,7 +260,7 @@ dist/<name>/run.sh
     Secrets belong in the environment, not in the app tree; the `package`
     row says so.
 - Import check: after doctor, `python -I -B` imports the entry
-  (`app:asgi`) from a copy of the assembled bundle, with only the bundle
+  (`app:app`) from a copy of the assembled bundle, with only the bundle
   dir on `sys.path` (no source root, no `PYTHONPATH`, no user site). A
   failure FAILs the build with the last error line, so a module or data
   file the allowlist missed cannot give BUILD OK. In the same process it
@@ -281,7 +281,7 @@ dist/<name>/run.sh
   0.0.0.0 defaults, activates `.venv` if present (in a copy or an unpacked
   archive: the next build refuses to replace a bundle holding one), runs `python3` to print
   the one-line `Channel secret refused: …` and exit 1 when the secret is
-  not usable, then `exec uvicorn app:asgi --app-dir . --reset-contextvars`; `--app` sets the
+  not usable, then `exec uvicorn app:app --app-dir . --reset-contextvars`; `--app` sets the
   entry, no `PYTHONPATH`), `README.RUN.txt`, and `MANIFEST.json`
   (`generator`, `name`, `entrypoint`, `static_model:
   single_copy_from_site_packages`, each file's `path` / `sha256` / `bytes`,

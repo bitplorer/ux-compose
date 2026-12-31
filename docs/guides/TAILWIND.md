@@ -270,39 +270,9 @@ compiler.
 
 The generated file is served as **`/css/output.css`**.
 
-Product apps mount `WebAssets.static.css` (`assets/static/file/css`) at `/css`
-and link it from the Document. `href` is a string — Document does not take a
-`webassets=` field.
-
-```python
-from pathlib import Path
-from ux_compose import WebAssets
-from ux_dom import Document
-from ux_dom.dom import link, meta, title
-
-ROOT = Path(__file__).resolve().parent
-webassets = WebAssets(base_dir=ROOT / "assets", dry_run=False)
-
-document = Document(
-    head=[
-        meta(charset="utf-8"),
-        meta(name="viewport", content="width=device-width, initial-scale=1"),
-        title("Shop"),
-        link(href="/css/output.css", rel="stylesheet"),
-    ],
-    body=[],
-    ensure_csrf_token=False,
-)
-
-# after build() / FastAPI()
-webassets.mount_css(asgi)  # /css → assets/static/file/css
-# document.mount(asgi) is host.bind — do not call it from app.py
-```
-
-`create-app`'s `build(document=)` attaches the Document from `document.py`
-(head already has the `/css/output.css` link). `host.bind` calls
-`document.mount(asgi)` (CSP + package static). `app.py` only needs
-`webassets.mount_css(asgi)` for `/css`.
+`build(__file__)` serves `assets/static/file/css` at `/css`, and its page links the file. A `Document` of your own needs
+the line `link(href="/css/output.css", rel="stylesheet")` in its `head`. Without `build()`:
+`WebAssets(base_dir=ROOT / "assets", dry_run=False).mount_css(asgi)`.
 
 Atelier demos link a **static snapshot** (`/static/css/atelier.css`) until
 those hosts are full product apps. Prefer `input.css` → `output.css`.
@@ -325,7 +295,7 @@ Proven hosts:
 Do **not** add `link(...)` inside `render()`. `update_with` republishes
 `render()` HTML; the morph target is `#hello`, not the shell.
 
-`uxcompose create-app` GET wraps `render()` with the author Document (host.bind `wrap=`).
+`uxcompose create-app` GET wraps `render()` with the page of `build()`.
 The morph payload remains `render()` — never put `link(...)` inside it.
 
 ---
@@ -346,7 +316,7 @@ WORKDIR /app
 ENV PATH=/opt/venv/bin:$PATH
 COPY --from=build /opt/venv /opt/venv
 COPY . .
-CMD ["sh", "-c", "uvicorn app:asgi --reset-contextvars --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "uvicorn app:app --reset-contextvars --host 0.0.0.0 --port ${PORT:-8080}"]
 ```
 
 No Tailwind in that image. Pick one:
@@ -402,9 +372,7 @@ so workers do not race the compiler. `TailwindStyle` on ux-dom fails closed.
 
 ```text
 myapp/
-  settings.py                    # WebAssets
-  document.py                    # Document SSoT; host wraps GET + /css/output.css link
-  app.py                         # build(document=) + /css mount
+  app.py                         # app = build(__file__, name=): page, /css mount
   routes/hello.py                # className on the fragment; host wraps Document
   assets/css/input.css           # tokens + @source
   assets/static/file/css/

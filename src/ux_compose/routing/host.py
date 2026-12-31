@@ -6,8 +6,7 @@ Authors never import this. Maintainers always do.
     asgi = bind(asgi=asgi, kind=kind, core=..., document=..., wrap=..., resolve_unit=...)
 
 open() creates the process. bind() mounts Document (CSP/static) then pages.
-``wrap=`` is the author HTML shell (None = fragment, no synthesized wrap).
-Product path is ``build(document=, wrap=document)``. Channel is attached by
+``wrap=`` is the HTML page around a fragment (None = the fragment alone). Channel is attached by
 build() *before* bind(), once the ASGI object exists. Do not invent a
 Document-absent live-client or string primary.
 """
@@ -92,11 +91,6 @@ def bind(
 
     ``document`` is mounted on both hosts: CSP middleware and SafeStatic.
     ``wrap`` is the HTML shell for page GET.
-
-    ``build()`` passes the author Document as ``wrap`` and the (possibly
-    synthesized) Document as ``document``. A synthesized Document is
-    mount-only — wrapping GET with a shell the author did not write drops
-    HTML-string fragments (ux-dom treats a positional str as script src).
 
     Omit ``wrap`` to wrap with ``document`` (other callers). Pass
     ``wrap=None`` to mount without wrapping.

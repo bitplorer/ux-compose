@@ -68,7 +68,7 @@ class Cart(Component):
 
 if __name__ == "__main__":
     # Level 1 — offline interactive (Channel is an additive attach)
-    app = App.boot("Shop")
+    app = App("Shop")
     app.add(Cart)
 
     ops = app.dispatch("cart.add", sku="tee")
@@ -78,7 +78,7 @@ if __name__ == "__main__":
         print(" ", op)
 
     # Cap Law: protected action under strict_caps fails closed offline
-    app_strict = App.boot("Shop", strict_caps=True)
+    app_strict = App("Shop", strict_caps=True)
     app_strict.add(Cart)
     try:
         app_strict.dispatch("cart.checkout")

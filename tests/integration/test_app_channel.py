@@ -26,7 +26,8 @@ def shop(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("host", ["fastapi", "asgi"])
 def test_the_routes_of_an_add_on_work_after_build(shop, host):
-    app, asgi, _ = build(shop, name="shop", host=host)
+    app = build(shop, name="shop", host=host)
+    asgi = app.asgi
     assert asgi.state.ux_channel_registry is app.channel.registry
 
     async def call(socket):
@@ -49,7 +50,7 @@ def test_the_routes_of_an_add_on_work_after_build(shop, host):
 
 
 def test_without_a_channel_it_raises_and_attaches_none(shop):
-    app = build(shop, name="shop", live="null").app
+    app = build(shop, name="shop", live="null")
     with pytest.raises(RuntimeError, match="has no Channel"):
         app.channel
     assert int(app.level) == 1

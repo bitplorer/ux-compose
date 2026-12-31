@@ -29,7 +29,7 @@ tour, open [UI.md](UI.md).
 
 | # | Job | You leave with |
 |---|-----|----------------|
-| 1 | [Scaffold](#1-scaffold) | `settings.py` + `document.py` + `app.py` + `routes/index.py` + `routes/hello.py` |
+| 1 | [Scaffold](#1-scaffold) | `app.py` + `routes/index.py` + `routes/hello.py` |
 | 2 | [Hello page unit](#2-hello-page-unit) | A Component that morphs |
 | 3 | [Serve](#3-serve) | HTTP on the product CLI |
 | 4 | [HMR + tunnel](#4-hmr-and-tunnel) | Browser morph + optional public URL |
@@ -75,9 +75,7 @@ What landed:
 
 ```text
 myapp/
-  settings.py         # BASE_DIR, DEBUG, WebAssets
-  document.py         # the HTML around every page
-  app.py              # composition root: build(host=, live=, level=, document=)
+  app.py              # app = build(__file__, name="Shop")
   README.md
   requirements.txt
   .gitignore          # secrets, databases, dev files, .venv
@@ -163,32 +161,15 @@ stream from `render()`: [HOST.md](HOST.md).
 
 ## 3. Serve
 
-`app.py` is the composition root. `asgi` is the attribute uvicorn loads.
+`app.py` is the composition root. `app` is the attribute that uvicorn loads.
 
 ```python
-from pathlib import Path
-from ux_compose.build import build
-from document import document
+from ux_compose import build
 
-PACKAGE = Path(__file__).resolve().parent
-
-def main(*, use_htmx: bool = False):
-    app, asgi, bundle = build(
-        PACKAGE,
-        name="Shop",
-        host="auto",      # auto | fastapi | asgi
-        live="auto",      # auto | channel | null
-        level="auto",     # 1 has no Channel: clicks do nothing
-        base="routes",
-        use_htmx=use_htmx,
-        document=document,
-    )
-    return app, asgi, bundle
-
-_app, asgi, _bundle = main()
+app = build(__file__, name="Shop")
 ```
 
-HTMX is **never** auto-attached. Pass `use_htmx=True` (or `Document.use(Htmx())`)
+HTMX is **never** auto-attached. Pass `build(__file__, use_htmx=True)` (or `Document.use(Htmx())`)
 to opt in.
 
 ```bash
@@ -208,7 +189,7 @@ Prove the unit without HTTP:
 from ux_compose import App
 from routes.hello import Hello
 
-app = App.boot("Shop", level=1)
+app = App("Shop")
 app.add(Hello)
 print(app.dispatch("hello.inc"))
 print(int(app.level), app.level.label)   # 1 offline interactive
@@ -272,23 +253,30 @@ uxcompose build
 
 ## 6. Composition root
 
-`build()` is one place to set **host** and **live**. Authors never implement
-adapters.
+`build(__file__)` makes the app of the folder that the file is in:
+
+- each file in `routes/` is a page, and each component in `components/` belongs to the app;
+- `render()` gets an HTML page around it, with the title, the stylesheet and a Content Security Policy;
+- `/css/output.css` is served from `assets/`.
 
 ```python
-from pathlib import Path
 from ux_compose import build
 
-app, asgi, bundle = build(
-    Path(__file__).parent,
-    name="Shop",
-    host="auto",
-    live="auto",
-    level="auto",
-    base="routes",
-    cek="require",
-)
+app = build(__file__, name="Shop")
 ```
+
+`app` is what uvicorn and `uxcompose serve` load. The rest is on it: `app.asgi`, the FastAPI app, for routes and
+middleware of your own; `app.channel`; `app.add(...)`; `app.dispatch(...)`; `app.bundle`, what the start found.
+
+Everything else has a default. The ones that apps change most:
+
+| Argument | Default | Other values |
+|----------|---------|--------------|
+| `host` | `"auto"`: FastAPI if installed | `"fastapi"`, `"asgi"` |
+| `live` | `"auto"`: with a Channel | `"channel"`, `"null"`: clicks do nothing |
+| `level` | `"auto"`: all | `1`, `2`, `3` |
+| `document`, `wrap` | the page described above | [HOST.md](HOST.md#html-page-default) |
+| `cek` | `"require"` | [reference/host.md](../reference/host.md) |
 
 | Level | You get |
 |-------|---------|

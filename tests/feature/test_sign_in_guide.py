@@ -68,7 +68,7 @@ def site(tmp_path, monkeypatch):
         (tmp_path / name).write_text(text, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.syspath_prepend(str(tmp_path))
-    _app, asgi, _bundle = build(tmp_path, name="guide", host="fastapi", live="channel", level="auto", base="routes")
+    asgi = build(tmp_path, name="guide", host="fastapi", live="channel", level="auto", base="routes").asgi
     yield Browser(asgi)
     forget_modules_of(tmp_path)
 

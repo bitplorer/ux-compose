@@ -41,12 +41,10 @@ Product CLI recipe lives on the root 5-minute path: [../START_HERE.md](../START_
 
 ## 3. First product shape
 
-Filesystem page units under `routes/` + `build(document=)`:
+Filesystem page units under `routes/`, components under `components/`, and `build(__file__)`:
 
 ```text
 myapp/
-  settings.py
-  document.py
   app.py
   assets/css/input.css
   requirements.txt
@@ -56,17 +54,9 @@ myapp/
 ```
 
 ```python
-from pathlib import Path
-from ux_compose.build import build
-from document import document
+from ux_compose import build
 
-app, asgi, bundle = build(
-    Path(__file__).parent,
-    host="auto",
-    live="auto",
-    level="auto",   # 1 has no Channel: clicks would do nothing
-    document=document,
-)
+app = build(__file__, name="Shop")
 ```
 
 Product path is the root START_HERE CLI then `build()` — not `App.mount`.

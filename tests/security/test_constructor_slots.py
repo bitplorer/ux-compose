@@ -75,7 +75,7 @@ def test_a_restart_keeps_what_an_action_stored():
     stored = DictBackend()
 
     def start():
-        app = App.boot("restart", strict_caps=False)
+        app = App("restart", strict_caps=False)
         app.behavior.state.use("session", stored)
         app.add(Walk(steps=SIX, at=2))
         return app.behavior.get("walk")

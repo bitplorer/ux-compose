@@ -25,7 +25,7 @@ class Counter(Component):
 
 
 def test_parallel_dispatch_does_not_crash():
-    app = App.boot("Conc", level=1)
+    app = App("Conc", level=1)
     app.add(Counter)
 
     def once(_):

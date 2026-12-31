@@ -3,9 +3,8 @@ E2E demo — App.mount as a page-unit scan step (page unit + doctor evidence).
 
 The product front door is uxcompose create-app + build():
 
-    from ux_compose.build import build
-    from document import document
-    app, asgi, bundle = build(PACKAGE, host="auto", live="auto", document=document)
+    from ux_compose import build
+    app = build(__file__, name="Shop")
 
 This file keeps demonstrating App.mount (tests, surfaces). It is not the
 locked product path.
@@ -40,7 +39,7 @@ def build(*, level: int = 1, with_asgi: bool = False):
 
         asgi = FastAPI(title="page-unit-demo")
 
-    app = App.boot("PageUnitDemo", level=level)
+    app = App("PageUnitDemo", level=level)
 
     # Progressive levels are additive attach APIs — same page unit, zero rewrite
     if level >= 2:

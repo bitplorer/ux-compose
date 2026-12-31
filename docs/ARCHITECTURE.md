@@ -177,8 +177,8 @@ import `overlay.py`. Anchored popovers are a different family.
 
 `use_channel` / `use_motion` fail loud when the hard-dep is missing
 (`ImportError`). Any other attach error is raised too, also from
-`App.boot(level=2)`. Isolation: product never imports `ux_channel`.
-`App.boot("auto")` stays L1 (does not boot Channel).
+`App(name, level=2)`. Isolation: product never imports `ux_channel`.
+`App(name)` is L1 (does not boot Channel).
 
 Attach notes still record non-import step-downs. Two Apps in one process
 do not leak. This is not a message bus and not part of HMR.
@@ -191,7 +191,7 @@ do not leak. This is not a message bus and not part of HMR.
 
 | Found | Prefer |
 |-------|--------|
-| `stunning-root` / nav brand in `render()` | `brand_wrap(document, brand=…)` / `build(wrap=document)` |
+| `stunning-root` / nav brand in `render()` | `brand_wrap(document, brand=…)` / the page of `build()` |
 | one component in two panels (from `render()`, `content()` or an input) | one panel, or a second class with its own id |
 
 ## Design rules (do not recreate)

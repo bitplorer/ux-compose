@@ -29,15 +29,15 @@ One browser URL. Names match what each process owns.
 
 ```text
 browser → origin :8080            serve_dev.make_origin_asgi  (no reload)
-            /ux-channel*       → channel worker app:asgi (new code when nothing is open)
+            /ux-channel*       → channel worker app:app (new code when nothing is open)
             everything else    → ui worker hmr:asgi_factory (reload *.py)
 ```
 
 | Process | Code | Owns | Reloads? |
 |---------|------|------|----------|
 | **origin** | `serve_dev.make_origin_asgi` | the URL the browser hits; forwards HTTP + WebSocket | no |
-| **ui** | `hmr:asgi_factory` wrapping `app:asgi` | routes, Document HTML, `/css`, HMR WS `/__uxcompose/hmr` | yes, `*.py` only |
-| **channel** | `app:asgi` | `/ux-channel*` (Intent, morph, session) | when its code changed and nothing is open |
+| **ui** | `hmr:asgi_factory` wrapping `app:app` | routes, Document HTML, `/css`, HMR WS `/__uxcompose/hmr` | yes, `*.py` only |
+| **channel** | `app:app` | `/ux-channel*` (Intent, morph, session) | when its code changed and nothing is open |
 
 `worker_for(path)` is the only router. Env origin reads:
 `UXCOMPOSE_UI_URL`, `UXCOMPOSE_CHANNEL_URL`. Do not set them by hand.
@@ -108,7 +108,7 @@ next to the three servers, not a fourth server.
 
 ## `serve prod` — clocks off
 
-One uvicorn. The browser talks to `app:asgi` directly.
+One uvicorn. The browser talks to `app:app` directly.
 No process reload. No HMR WebSocket. No Tailwind `--watch`.
 Whatever `output.css` is on disk is what the page gets.
 

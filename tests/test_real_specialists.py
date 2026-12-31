@@ -31,7 +31,7 @@ def test_real_behavior_dispatch_and_ops():
             self.count = int(self.count) + 1
             return update_with(self, extra_ops=[notify(f"Added {sku}")])
 
-    app = App.boot("Shop", strict_caps=False)
+    app = App("Shop", strict_caps=False)
     app.add(Cart)
     ops = app.dispatch("cart.add", sku="tee")
     assert ops
@@ -58,7 +58,7 @@ def test_real_behavior_cap_law():
         def do(self):
             return [notify("done")]
 
-    app = App.boot("S", strict_caps=True)
+    app = App("S", strict_caps=True)
     app.add(Locked)
     with pytest.raises(Exception) as ei:
         app.dispatch("locked.do")
@@ -92,7 +92,7 @@ def test_motion_reexport_from_compose():
 @pytest.mark.skipif(not HAS_CHANNEL, reason="ux-channel not installed")
 def test_use_channel_elevates_level():
     from ux_compose import App
-    app = App.boot("S", strict_caps=False).use_behavior().use_channel()
+    app = App("S", strict_caps=False).use_behavior().use_channel()
     assert int(app.level) >= 2
 
 
@@ -110,7 +110,7 @@ def test_full_progressive_unlock_to_l3():
             self.n = int(self.n) + 1
             return update_with(self, extra_ops=[notify("n")])
 
-    app = App.boot("S", strict_caps=False)
+    app = App("S", strict_caps=False)
     app.add(C)
     app.use_channel()
     app.use_motion()

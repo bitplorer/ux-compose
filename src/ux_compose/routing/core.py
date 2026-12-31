@@ -209,8 +209,7 @@ def apply_html_document(document: Any, payload: Any) -> Any:
     """Put an HTML fragment into the Document shell. Never drop the payload.
 
     Both hosts call this on the HTML branch only (JSON / stream / Response
-    skip it). Author-provided ``document=`` is the SSoT. A synthesized
-    Document is for ``document.mount`` (CSP / static), not for wrapping.
+    skip it).
 
     The payload follows the HTML sink contract (``ux_compose.dom.html_value``):
     ``str`` / ``bytes`` are sanitized with ux-dom ``sanitize_html`` whether or

@@ -15,24 +15,24 @@ from ux_compose.scaffold import create_app
 
 
 def test_app_ref_with_a_drive_letter_splits_on_the_last_colon():
-    """--app C:/apps/shop/app.py:asgi: the drive colon is not the module:attr colon."""
-    assert _entry("C:/apps/shop/app.py:asgi") == "app:asgi"
-    assert _product_root_hint("C:/apps/shop/app.py:asgi") == Path("C:/apps/shop")
+    """--app C:/apps/shop/app.py:app: the drive colon is not the module:attr colon."""
+    assert _entry("C:/apps/shop/app.py:app") == "app:app"
+    assert _product_root_hint("C:/apps/shop/app.py:app") == Path("C:/apps/shop")
     assert _entry("apps.shop.server:app") == "apps.shop.server:app"  # a dotted module is not a path
-    assert _entry("myapp/app:asgi") == "app:asgi"
+    assert _entry("myapp/app:app") == "app:app"
 
 
 def test_import_step_reads_the_child_as_utf8(tmp_path, monkeypatch, capsys):
     """A Windows pipe makes the child write cp1252; PYTHONIOENCODING reproduces that on every OS."""
     monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
-    (tmp_path / "app.py").write_text("class Café:\n    pass\nasgi = Café()\n", encoding="utf-8")
+    (tmp_path / "app.py").write_text("class Café:\n    pass\napp = Café()\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     main(["build", "--skip-tailwind"])
-    assert "import:app:asgi: Café\n" in capsys.readouterr().out
+    assert "import:app:app: Café\n" in capsys.readouterr().out
 
 
 def test_build_imports_an_app_given_by_file_path(tmp_path, monkeypatch):
-    """build --app <path>/app.py:asgi imported the path as a module name and failed."""
+    """build --app <path>/app.py:app imported the path as a module name and failed."""
     from ux_compose.cli.product_build import run_product_build
 
     monkeypatch.setenv("UX_CHANNEL_SECRET", "explicit-secret-0123456789abcdef")
@@ -41,7 +41,7 @@ def test_build_imports_an_app_given_by_file_path(tmp_path, monkeypatch):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    ref = f"{root / 'app.py'}:asgi"
+    ref = f"{root / 'app.py'}:app"
     report = run_product_build(cwd=elsewhere, app_ref=ref, skip_tailwind=True)
     step = next(s for s in report.steps if s.name == f"import:{ref}")
     assert step.ok, step.detail
@@ -70,15 +70,15 @@ def test_find_product_root_names_cwd_when_missing(tmp_path, monkeypatch):
 
 
 def test_find_product_root_from_app_ref_dirname(tmp_path, monkeypatch):
-    """uxcompose build --app path/to/app:asgi finds the create-app root."""
+    """uxcompose build --app path/to/app:app finds the create-app root."""
     dest = tmp_path / "shop"
     root = create_app(dest, name="shop")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    found = find_product_root(elsewhere, app_ref=f"{root / 'app'}:asgi")
+    found = find_product_root(elsewhere, app_ref=f"{root / 'app'}:app")
     assert found == root.resolve()
-    found_py = find_product_root(elsewhere, app_ref=f"{root / 'app.py'}:asgi")
+    found_py = find_product_root(elsewhere, app_ref=f"{root / 'app.py'}:app")
     assert found_py == root.resolve()
 
 
@@ -101,7 +101,7 @@ def test_build_without_secret_is_one_clear_line(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert rc == 1
     assert (
-        "[FAIL] import:app:asgi: Channel secret refused: attach() requires "
+        "[FAIL] import:app:app: Channel secret refused: attach() requires "
         "UX_CHANNEL_SECRET or UX_BEHAVIOR_SECRET outside dev; the public dev "
         "secret is not accepted — for a local build, set DEBUG=1 or set UX_CHANNEL_SECRET\n"
     ) in out
@@ -135,5 +135,5 @@ def test_build_keeps_ux_behaviors_own_refusal(tmp_path, monkeypatch, capsys, env
     rc = main(["build", "--skip-tailwind"])
     out = capsys.readouterr().out
     assert rc == 1
-    assert f"[FAIL] import:app:asgi: Channel secret refused: {reason}" in out  # no DEBUG=1 advice
+    assert f"[FAIL] import:app:app: Channel secret refused: {reason}" in out  # no DEBUG=1 advice
     assert "Traceback" not in out

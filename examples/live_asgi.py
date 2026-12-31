@@ -33,13 +33,14 @@ def build_app():
         Csp.auto(),
     )
 
-    app, asgi, bundle = build(
+    app = build(
         PACKAGE,
         name="LiveDemo",
         host="auto",
         live="auto",
         document=document,
     )
+    asgi, bundle = app.asgi, app.bundle
 
     # Extra APIs live on the FastAPI process, not on the page class.
     if asgi is not None and callable(getattr(asgi, "get", None)):

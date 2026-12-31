@@ -196,9 +196,10 @@ def test_build_document_none_does_not_attach_live_client(tmp_path: Path):
         },
         name="frag_inject",
     )
-    app, asgi, _bundle = build(
+    app = build(
         pkg, name="Demo", host="fastapi", live="auto", level=2, document=None
     )
+    asgi = app.asgi
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
     r = asgi_get(asgi, "/hello")
@@ -224,9 +225,10 @@ def test_build_live_null_fragment_has_no_channel_client(tmp_path: Path):
         },
         name="frag_null",
     )
-    app, asgi, _bundle = build(
+    app = build(
         pkg, name="Demo", host="fastapi", live="null", level=1, document=None
     )
+    asgi = app.asgi
     assert getattr(app, "_channel", None) is None
     r = asgi_get(asgi, "/hello")
     assert r.status_code == 200
@@ -260,9 +262,10 @@ def test_build_author_document_is_not_double_wrapped(tmp_path: Path):
             f'<script src="{CHANNEL_JS_URL}"></script></body></html>'
         )
 
-    app, asgi, _bundle = build(
+    app = build(
         pkg, name="Demo", host="fastapi", live="auto", level=2, document=document
     )
+    asgi = app.asgi
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
     r = asgi_get(asgi, "/hello")
@@ -293,9 +296,10 @@ def test_complete_document_fragment_path_is_not_double_wrapped(tmp_path: Path):
         },
         name="frag_complete",
     )
-    app, asgi, _bundle = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=2, document=None
+    app = build(
+        pkg, name="Demo", host="fastapi", live="auto", level=2, wrap=None
     )
+    asgi = app.asgi
     if getattr(app, "_channel", None) is None:
         pytest.skip("Channel did not attach")
     r = asgi_get(asgi, "/hello")
@@ -370,9 +374,9 @@ def test_document_page_ships_bridge_only_when_opted_in(tmp_path: Path, bridge: b
     document = Document(head=[], body=[], ensure_csrf_token=False).use(
         XElement(), Csp.auto(), channel
     )
-    _app, asgi, _bundle = build(
+    asgi = build(
         pkg, name="Demo", host="fastapi", live="auto", level=2, document=document
-    )
+    ).asgi
     r = asgi_get(asgi, "/hello")
     assert r.status_code == 200
     assert CHANNEL_JS_URL in r.text

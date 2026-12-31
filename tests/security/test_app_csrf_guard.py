@@ -9,14 +9,14 @@ from ux_compose import App
 
 
 def test_it_raises_without_a_channel_and_attaches_none():
-    app = App.boot("Guard")
+    app = App("Guard")
     with pytest.raises(RuntimeError, match="needs a Channel"):
         app.csrf_guard
     assert app._channel is None
 
 
 def test_a_route_of_the_app_refuses_another_site():
-    app = App.boot("Guard")
+    app = App("Guard")
     asgi = FastAPI()
     app.use_channel(asgi_app=asgi)
 

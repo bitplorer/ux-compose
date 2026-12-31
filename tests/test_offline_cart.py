@@ -56,13 +56,13 @@ def _is_morph(op) -> bool:
 
 
 def test_boot_level1():
-    app = App.boot("Shop").use_behavior()
+    app = App("Shop").use_behavior()
     app.add(Cart)
     assert int(app.level) == 1
 
 
 def test_offline_dispatch_add():
-    app = App.boot("Shop", strict_caps=False).use_behavior()
+    app = App("Shop", strict_caps=False).use_behavior()
     app.add(Cart)
     ops = app.dispatch("cart.add", sku="tee")
     assert isinstance(ops, list)
@@ -70,14 +70,14 @@ def test_offline_dispatch_add():
 
 
 def test_public_action_no_cap():
-    app = App.boot("Shop", strict_caps=True).use_behavior()
+    app = App("Shop", strict_caps=True).use_behavior()
     app.add(Cart)
     ops = app.dispatch("cart.add", sku="tee")
     assert ops  # public succeeds even under strict_caps
 
 
 def test_protected_action_strict_offline():
-    app = App.boot("Shop", strict_caps=True).use_behavior()
+    app = App("Shop", strict_caps=True).use_behavior()
     app.add(Cart)
     raised = False
     try:
@@ -105,7 +105,7 @@ def test_update_with_produces_morph():
         def inc(self):
             self.n = int(self.n) + 1
             return update_with(self)
-    app = App.boot("T", strict_caps=False).use_behavior()
+    app = App("T", strict_caps=False).use_behavior()
     app.add(C)
     ops = app.dispatch("c.inc")
     assert any(_is_morph(o) for o in ops), f"expected morph in {ops}"

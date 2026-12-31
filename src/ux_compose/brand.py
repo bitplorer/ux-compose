@@ -12,11 +12,7 @@ Usage::
     from ux_compose.brand import brand_wrap
     from document import document
 
-    app, asgi, bundle = build(
-        PACKAGE,
-        document=document,
-        wrap=brand_wrap(document, brand="Acme"),
-    )
+    app = build(__file__, document=document, wrap=brand_wrap(document, brand="Acme"))
 """
 from __future__ import annotations
 
@@ -51,7 +47,7 @@ def brand_wrap(document: Any, *, brand: str = DEFAULT_BRAND):
     if document is None or not callable(document):
         raise TypeError(
             "brand_wrap requires a callable Document. "
-            "Product path is build(document=, wrap=brand_wrap(document, brand=...)). "
+            "Write build(__file__, document=document, wrap=brand_wrap(document, brand=...)). "
             "There is no Document-absent string shell."
         )
     label = str(brand)

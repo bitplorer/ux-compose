@@ -19,36 +19,30 @@ class _Vault(Component):
 
 def test_app_default_is_strict():
     assert App().strict_caps is True
-    assert App.boot("X").strict_caps is True
+    assert App("X").strict_caps is True
 
 
 def test_default_app_refuses_capped_action_without_authority():
-    app = App.boot("Strict")
+    app = App("Strict")
     app.add(_Vault)
     with pytest.raises(AuthorityError):
         app.dispatch("vault.wipe")
 
 
 def test_unchecked_mode_is_explicit_opt_out():
-    app = App.boot("Open", strict_caps=False)
+    app = App("Open", strict_caps=False)
     app.add(_Vault)
     app.dispatch("vault.wipe")
 
 
-def test_build_product_app_is_strict(tmp_path, monkeypatch):
-    import sys
-
+def test_build_product_app_is_strict(tmp_path):
     from ux_compose.scaffold import create_app
 
     dest = tmp_path / "web"
     create_app(dest)
-    monkeypatch.syspath_prepend(str(dest))
-    for mod in ("document", "settings"):
-        sys.modules.pop(mod, None)
-    from document import document
     from ux_compose.build import build
 
-    app, _asgi, _bundle = build(dest, host="auto", live="null", document=document)
+    app = build(dest, host="auto", live="null")
     assert app.strict_caps is True
     app.add(_Vault)
     with pytest.raises(AuthorityError):
@@ -72,18 +66,12 @@ def test_scaffold_caps_are_namespace_verb(tmp_path):
     assert all(shape.match(c) for c in caps)
 
 
-def test_build_accepts_strict_caps_opt_out(tmp_path, monkeypatch):
-    import sys
-
+def test_build_accepts_strict_caps_opt_out(tmp_path):
     from ux_compose.scaffold import create_app
 
     dest = tmp_path / "web"
     create_app(dest)
-    monkeypatch.syspath_prepend(str(dest))
-    for mod in ("document", "settings"):
-        sys.modules.pop(mod, None)
-    from document import document
     from ux_compose.build import build
 
-    app, _a, _b = build(dest, host="auto", live="null", document=document, strict_caps=False)
+    app = build(dest, host="auto", live="null", strict_caps=False)
     assert app.strict_caps is False

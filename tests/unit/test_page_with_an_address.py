@@ -35,7 +35,7 @@ def _app(tmp_path, name, params, line="pass", shown="", **settings):
     (tmp_path / name / "__init__.py").write_text("", encoding="utf-8")
     source = textwrap.dedent(PAGE).format(params=params, line=line, shown=shown or "''")
     (pages / "[sku].py").write_text(source, encoding="utf-8")
-    return build(tmp_path / name, **settings)[1]
+    return build(tmp_path / name, **settings).asgi
 
 
 @pytest.mark.parametrize("host", ["fastapi", "asgi"])
@@ -124,7 +124,8 @@ def test_a_file_can_hold_a_component_with_its_inputs(tmp_path):
 
     sys.path.insert(0, str(root))
     try:
-        app, asgi, _ = build(root)
+        app = build(root)
+        asgi = app.asgi
     finally:
         sys.path.remove(str(root))
     cookie, first = visit(asgi, path="/card")

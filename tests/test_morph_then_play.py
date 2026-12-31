@@ -74,7 +74,7 @@ def _flip():
             plan = scene("flip").enter("#region", rise.enter(ms=90))
             return update_with(self, plan, extra_ops=[notify("flipped")])
 
-    app = App.boot("T", strict_caps=False).use_behavior().use_motion()
+    app = App("T", strict_caps=False).use_behavior().use_motion()
     app.add(Region)
     return app.dispatch("region.flip")
 

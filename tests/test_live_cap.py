@@ -42,7 +42,7 @@ def _cart_app(*, asgi=None, strict=True):
         def checkout(self):
             return [notify("Order placed")]
 
-    app = App.boot("Shop", strict_caps=strict)
+    app = App("Shop", strict_caps=strict)
     app.add(Cart)
     if asgi is not None:
         app.use_channel(asgi_app=asgi)

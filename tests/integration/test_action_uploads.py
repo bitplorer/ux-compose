@@ -323,7 +323,7 @@ def test_a_file_field_that_the_action_does_not_take_is_an_error(name, act, why):
 
 
 def test_the_page_works_without_a_channel():
-    app = App.boot("Offline")
+    app = App("Offline")
     app.add(Album)
     assert 'enctype="multipart/form-data"' in str(app.behavior.get("album").render())
 

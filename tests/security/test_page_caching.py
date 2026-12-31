@@ -42,7 +42,8 @@ def browser(request, tmp_path, monkeypatch):
     routes = tmp_path / "caching_shop" / "routes"
     routes.mkdir(parents=True)
     (routes / "index.py").write_text(UNIT, encoding="utf-8")
-    app, asgi, _ = build(routes.parent, name="shop", host=request.param)
+    app = build(routes.parent, name="shop", host=request.param)
+    asgi = app.asgi
     note = app.behavior.get("note")
 
     def html(**headers):

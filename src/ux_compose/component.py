@@ -220,8 +220,7 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
 
     def bind_behavior(self, behavior: Any) -> None:
         for name, value in vars(self).items():
-            # A start value of a state is free: ux-behavior copies it for each visitor.
-            if not (name.startswith("_") or isinstance(inspect.getattr_static(type(self), name, None), Field)):
+            if not (name.startswith("_") or _copied_for_each(inspect.getattr_static(type(self), name, None))):
                 _refuse_changeable(self, name, value)
         for name in dir(type(self)):
             if isinstance(known := inspect.getattr_static(type(self), name), _Input):
@@ -380,6 +379,10 @@ class _Input:
                 value = read_only(vars(inst).get("_ux_named", {}).get(self.name, value), inst, self.name)
             if hasattr(value, "instead"):
                 value.instead = "An input stays as the app gave it. What a visitor changes is a MorphState"
+        elif "_ux_in_render" in vars(inst) and self.name not in vars(inst).get("_ux_kwargs", {}):
+            # A default that the render of a subclass leaves out: this paint gets its own copy, and keeps it.
+            value = _own_tags(value, lists=True)
+            self.__set__(inst, value)
         return value
 
     def __set__(self, inst: Any, value: Any) -> None:
@@ -517,6 +520,11 @@ def _shared_in_page(inst: Any) -> bool:
     return behavior is not None and not is_guarded(inst) and behavior.components().get(inst.id) is inst
 
 
+def _copied_for_each(state: Any) -> bool:
+    """ux-behavior gives each visitor a copy of the start value of these. Of ``client`` and ``store`` it does not."""
+    return isinstance(state, Field) and (state.shared or state.plane in ("session", "ref") and state.custom_backend is None)
+
+
 def _is_named(value: Any) -> bool:
     return isinstance(value, tuple) and hasattr(type(value), "_make")
 
@@ -571,6 +579,8 @@ def _refuse_changeable(inst: Any, name: str, value: Any, is_input: bool = False)
         f"{cls}.{name} has a {kind}, and every visitor has this one {cls}: what a page or an action puts in it, "
         "everybody sees. " + (
             "Give the input a tuple, a frozenset or a plain list" if is_input else
+            "A state with backend= starts with a tuple. One without it, or with shared=True, may start with a list"
+            if isinstance(inspect.getattr_static(type(inst), name, None), Field) else
             f"Write {name} = MorphState(...) in the class, make it an input of render, or give it a tuple if it never changes"
         )
     )
@@ -665,7 +675,7 @@ def _render_copy(inst):
     next visitor's page. A ``render`` called inside it shares its copy.
     """
     shared, inst = inst, copy.copy(inst)
-    vars(inst).update({name: _own_tags(value) for name, value in vars(inst).items()})
+    vars(inst).update({name: _own_tags(value, lists=name == "_ux_kwargs") for name, value in vars(inst).items()})
     inst._ux_in_render = True
     inst._ux_shared = shared  # an action runs on that one
     inst._ux_reads = {}  # ux-behavior: one read of the store per paint, for all shared fields

@@ -476,6 +476,26 @@ def test_what_every_visitor_shares_cannot_be_changed(value, kept, given):
                 start()
 
 
+def test_only_a_state_may_start_with_a_list():
+    class Kept:
+        def __get__(self, inst, owner=None):
+            return self if inst is None else vars(inst)["kept"]
+
+        def __set__(self, inst, value):
+            vars(inst)["kept"] = value
+
+    class Holder(Component):
+        kept = Kept()
+
+        def render(self):
+            return div()
+
+    holder = Holder()
+    holder.kept = []
+    with pytest.raises(TypeError, match="Holder.kept has a list"):
+        App.boot("Child").add(holder)
+
+
 def test_a_list_that_links_to_itself_does_not_hang_the_start():
     around = []
     around.append(around)

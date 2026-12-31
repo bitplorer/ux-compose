@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def main(argv: list[str]) -> int:
-    from ux_compose.cli.copy_component import KitCopyError, copy_component, kit_catalog
+    from ux_compose.cli.copy_component import KitCopyError, copy_component, find_app_root, kit_catalog, unset_names
 
     p = argparse.ArgumentParser(prog="uxcompose add")
     p.add_argument(
@@ -60,6 +60,7 @@ def main(argv: list[str]) -> int:
         written = copy_component(
             args.name, root=root, force=args.force, as_page=args.page
         )
+        unset = unset_names(find_app_root(root))
     except KitCopyError as e:
         print(str(e), file=sys.stderr)
         return 1
@@ -67,6 +68,11 @@ def main(argv: list[str]) -> int:
         if path is None:
             continue
         print(f"wrote {label}: {path}")
+    if unset:
+        print(
+            "your theme.css stays as it is. Neither it nor input.css sets these names, so classes with them "
+            f"may have no effect: {', '.join(unset)}"
+        )
     print(
         "edit freely — this copy is yours. regenerate: uxcompose add "
         f"{args.name} --force"

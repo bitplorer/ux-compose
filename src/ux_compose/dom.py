@@ -25,6 +25,8 @@ Why not inherit ux-dom Component (or Tags)?
 
 from __future__ import annotations
 
+from inspect import iscoroutine
+
 from ux_dom.dom import (  # type: ignore
     a,
     article,
@@ -152,6 +154,9 @@ def html_value(value, *, sink: str):
         return TrustedHtml(sanitize_html(value))
     if _is_tree(value):
         return value
+    if iscoroutine(value):
+        value.close()
+        raise TypeError(f"{value.__qualname__} is async, and only the page itself can wait for it. Write def render")
     raise TypeError(
         f"{sink}: HTML must be str, bytes, Markup (__html__) or a ux-dom tree, "
         f"not {type(value).__name__}"

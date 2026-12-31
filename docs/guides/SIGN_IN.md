@@ -105,18 +105,17 @@ Install [ux-components](https://github.com/bitplorer/ux-components) and copy the
 
 ```python
 import users
-from components.login import Login as LoginCard
+from components.login import Login
 
 
-class Login(LoginCard):
-    id = "login"
+def join(name, email, password):
+    return users.add(email, password)
 
-    def __init__(self):
-        super().__init__(after="/desk", on_login=users.check, on_signup=self.join)
 
-    def join(self, name, email, password):
-        return users.add(email, password)
+login = Login(after="/desk", on_login=users.check, on_signup=join)
 ```
+
+A page file holds a class or, as here, a component with its inputs. Its name is that of the file.
 
 `on_login` and `on_signup` return the user's id, or `None` to refuse. To say why, raise a
 `ValidationError`. The card has checked the fields before that, with a [form](FORMS.md). Without
@@ -134,11 +133,10 @@ it before you create the account.
 ```python
 from starlette.responses import RedirectResponse
 
-from ux_compose import Component, MorphState, action, bind, button, current_user, div, notify, p, sign_out, update_with
+from ux_compose import Component, MorphState, action, bind, button, current_user, div, notify, p, sign_out
 
 
 class Desk(Component):
-    id = "desk"
     notes = MorphState(0)
 
     def render(self):
@@ -149,17 +147,15 @@ class Desk(Component):
             p(f"User {user} wrote {self.notes} notes"),
             button("Write one", type="button", **bind(self.write)),
             button("Sign out", type="button", **bind(self.leave)),
-            id=self.id,
         )
 
-    @action(caps=())
+    @action
     def write(self):
         if current_user() is None:
             return notify("Please sign in")
         self.notes += 1
-        return update_with(self)
 
-    @action(caps=())
+    @action
     def leave(self):
         return sign_out(to="/login")
 ```

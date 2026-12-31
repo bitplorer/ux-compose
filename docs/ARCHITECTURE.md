@@ -52,6 +52,7 @@ This table is the module map. Do **not** add `docs/MODULE_MAP.md`.
 |---------|---------------|----------|
 | Isolation door | `wire/boot.py`, `wire/caps.py`, `wire/cek.py` | `ux_channel` import outside `wire/` |
 | Cap mint | `wire/caps.py` | empty-token dual attrs |
+| Files of an action | `wire/uploads.py` (the rule), `uploads.py` (its two public names) | a second limit beside Channel's |
 | Visitor identity | `visitor.py` (cookie, middleware), `wire/boot.py` (key, Channel principal) | a client-chosen subject; a second session cookie |
 | Theme | `theme.py` (`data-theme` on `<html>`), `visitor.py` (its cookie) | a general setter for attributes of the page |
 | Product CLI | `cli/__init__.py` | second verb, clock flags, library import of `ux_compose.cli` |
@@ -148,7 +149,7 @@ Do not put `serve_dev.py` or `cli_build.py` back at the package root.
 | `arrange.py` | `arrange_slots` / `wrap_in_card` / `build_heading` | catalog stems |
 
 `_fragment_for_target` prefers `ux_dom.response.serialize.extract_by_id`
-when importable (ux-dom#20, current pin `7af1a3a`; compose#80 C2). The homemade
+when importable (ux-dom#20; compose#80 C2). The homemade
 walker in `helpers.py` is escape if the owner symbol is absent. Serialize
 is already library-owned (`to_html_bytes`). `Fragment` is an invisible
 tree shell; `parse_html` / `defHTML` are ingest, not extract. String

@@ -33,7 +33,7 @@ class Index(Component):
             className="counter",
         )
 
-    @action(caps=())
+    @action
     def inc(self):
         self.n += 1
         plan = scene("inc").enter(f"#{self.id}", rise.enter(ms=100))

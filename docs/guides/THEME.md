@@ -20,8 +20,6 @@ from ux_compose import Component, action, bind, button, current_theme, div, set_
 
 
 class Theme(Component):
-    id = "theme"
-
     def render(self):
         now = current_theme()
         return div(
@@ -29,7 +27,6 @@ class Theme(Component):
                 button(label, aria_pressed=str(now == theme).lower(), **bind(self.choose, theme=theme))
                 for theme, label in (("light", "Light"), ("dark", "Dark"), ("", "Like my device"))
             ),
-            id=self.id,
         )
 
     @action
@@ -61,6 +58,9 @@ In `assets/css/input.css`, below `@import "tailwindcss"`:
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 ```
+
+An app from `create-app` has the last three lines already; there the first one says `light`
+alone, so change it to `light dark`.
 
 Now `dark:bg-black` counts for a visitor who chose dark, and for one who chose nothing on a
 dark device. The last three lines do the same for scrollbars and form fields.

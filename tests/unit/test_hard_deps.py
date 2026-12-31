@@ -11,80 +11,56 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-UX_DOM_SHA = "7af1a3a5076cd4c41c4026b25bfdd7cb588526fc"
-UX_CHANNEL_SHA = "eedc456c2d8029d92e2f36f6cf7bfd6b9ade39ff"
-UX_BEHAVIOR_SHA = "39ae61ac326d6136d2b3d3c706ce2e79061d659d"
-UX_MOTION_SHA = "9f53f34ea133c5deb3c2ce80027ee1ffeb81498f"
+SPECIALISTS = {
+    "ux-dom": '"ux-dom @ git+https://github.com/bitplorer/ux-dom.git@{}"',
+    "ux-channel": '"ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@{}#subdirectory=python"',
+    "ux-behavior": '"ux-behavior @ git+https://github.com/bitplorer/ux-behavior.git@{}"',
+    "ux-motion": '"ux-motion @ git+https://github.com/bitplorer/ux-motion.git@{}"',
+}
+
+
+def _pins(pyproject: str) -> dict[str, str]:
+    """name -> commit. Each specialist has one line, from its own repository, with a full commit."""
+    pins = {}
+    for name, line in SPECIALISTS.items():
+        found = re.findall(re.escape(line).replace(r"\{\}", "([0-9a-f]{40})"), pyproject)
+        assert len(found) == 1 == pyproject.count(f"/{name}.git"), name
+        pins[name] = found[0]
+    return pins
 
 
 def test_pyproject_requires_314_and_pins_specialists():
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'requires-python = ">=3.14"' in text
-    assert UX_DOM_SHA in text
-    assert f"ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@{UX_CHANNEL_SHA}#" in text
-    assert UX_BEHAVIOR_SHA in text
-    assert UX_MOTION_SHA in text
+    assert _pins(text)
     assert "cek-host>=0.2.0" in text
     assert "cek-surface>=0.2.0" in text
-    assert "0626a10" not in text
-    assert "subdirectory=cek-host" not in text
-    assert "cek-host>=0.1.3" not in text
-    assert "cek-surface>=0.1.3" not in text
-    assert 'subdirectory=python' in text
-    assert "25338a6" not in text
-    assert "76adc72" not in text
-    assert "e8be99a" not in text
-    assert "d0412c6" not in text
-    assert "793f120" not in text
-    assert "67ff3f0" not in text
-    assert "ad86d4c" not in text
 
 
-def test_pin_ssot_lockstep_makefile_scaffold_ci():
-    """pyproject / Makefile / scaffold / CI tell one pin story."""
+def test_the_pins_stand_in_pyproject_only():
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     scaffold = (ROOT / "src" / "ux_compose" / "scaffold.py").read_text(encoding="utf-8")
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    for sha in (UX_DOM_SHA, UX_CHANNEL_SHA, UX_BEHAVIOR_SHA, UX_MOTION_SHA):
-        assert sha in makefile
-    for leaf in (makefile, scaffold):
-        assert "cek-host>=0.2.0" in leaf
-        assert "cek-surface>=0.2.0" in leaf
-        assert "0626a10" not in leaf
+    docs = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "CONTRIBUTING.md", *(ROOT / "docs").rglob("*.md")]
+    texts = [makefile, scaffold, ci, *(doc.read_text(encoding="utf-8") for doc in docs if doc.parent.name != "plans")]
+    for commit in _pins((ROOT / "pyproject.toml").read_text(encoding="utf-8")).values():
+        assert not [text for text in texts if commit[:7] in text], commit
+    assert "cek-host>=0.2.0" in scaffold
+    assert "cek-surface>=0.2.0" in scaffold
     assert 'COMPOSE_GIT = "https://github.com/bitplorer/ux-compose.git"' in scaffold
-    assert "_VCS_PIN" not in scaffold
     assert not list((ROOT / "apps").glob("*/requirements.txt"))
-    assert "25338a6" not in makefile
-    assert "76adc72" not in makefile
-    assert "e8be99a" not in makefile
-    assert "d0412c6" not in makefile
-    assert "793f120" not in makefile
-    assert "67ff3f0" not in makefile
-    assert "ad86d4c" not in makefile
+    assert '-e ".[dev]"' in makefile
     assert 'python-version: "3.14"' in ci
     assert "3.12" not in ci
-    assert "offline-shim" not in ci
     assert 'uv pip install --python "$venv" --exclude-newer "$UV_EXCLUDE_NEWER"' in ci
     assert '-e ".[dev]"' in ci
-    assert "25338a6" not in ci
-    assert "76adc72" not in ci
     assert "$(PY314) -m uvicorn apps.pulse.server:app --reset-contextvars" in makefile
 
 
-def _specialist_pins(pyproject: str, dist: str) -> list[str]:
-    return re.findall(
-        rf'"{dist}(?:\[asgi\])? @ git\+https://github\.com/bitplorer/{dist}\.git@([0-9a-f]{{40}})', pyproject
-    )
-
-
-def test_pins_agree_in_all_four_places(tmp_path):
-    """Each specialist SHA is the same in pyproject, Makefile, this file, and
-    the pyproject of the ux-compose commit that create-app's requirements.txt
-    pins (the specialists a scaffolded app installs)."""
+def test_a_new_app_gets_the_pins_of_this_checkout(tmp_path):
+    """Its requirements.txt names a ux-compose commit, and that one has the same pins."""
     from ux_compose.scaffold import create_app
 
-    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     req = (create_app(tmp_path / "app") / "requirements.txt").read_text(encoding="utf-8")
     compose = [ln for ln in req.splitlines() if ln.startswith("ux-compose")]
     assert len(compose) == 1, req
@@ -93,30 +69,13 @@ def test_pins_agree_in_all_four_places(tmp_path):
         compose[0],
     )
     assert pinned, compose
-    scaffold_pyproject = subprocess.run(
+    theirs = subprocess.run(
         ["git", "-C", str(ROOT), "show", f"{pinned.group(1)}:pyproject.toml"],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
-    expected = {
-        "ux-dom": ("UX_DOM_SHA", UX_DOM_SHA),
-        "ux-channel": ("UX_CHANNEL_SHA", UX_CHANNEL_SHA),
-        "ux-behavior": ("UX_BEHAVIOR_SHA", UX_BEHAVIOR_SHA),
-        "ux-motion": ("UX_MOTION_SHA", UX_MOTION_SHA),
-    }
-    for dist, (make_var, test_sha) in expected.items():
-        from_pyproject = _specialist_pins(pyproject, dist)
-        from_makefile = re.findall(rf"^{make_var} = ([0-9a-f]{{40}})$", makefile, re.M)
-        from_scaffold = _specialist_pins(scaffold_pyproject, dist)
-        assert from_pyproject == from_makefile == from_scaffold == [test_sha], (
-            dist,
-            from_pyproject,
-            from_makefile,
-            from_scaffold,
-            test_sha,
-        )
-
+    assert _pins(theirs) == _pins((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 def test_probe_exposes_incomplete_stack_messages():
     from ux_compose.dx.probe import ProbeResult

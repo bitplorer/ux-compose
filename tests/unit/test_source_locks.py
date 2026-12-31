@@ -145,14 +145,14 @@ def test_architecture_concern_table_is_the_module_map():
     arch = (DOCS / "ARCHITECTURE.md").read_text(encoding="utf-8")
     assert "## Concern → file (lock)" in arch
     assert "Do **not** add `docs/MODULE_MAP.md`" in arch
-    # The second cell of each row: the owner of a concern, or the file of a command.
     tables = [arch.split(head, 1)[1].split("\n\n", 1)[0] for head in ("| Concern | Owner file(s) |", "| Verb | Command |")]
-    owners = " ".join(row.split("|")[2] for table in tables for row in table.splitlines()[1:])
-    named = set(re.findall(r"`([\w/]+\.py)`", owners))
+    rows = [row for table in tables for row in table.splitlines()[1:]]
+    # The second cell of each row: the owner of a concern, or the file of a command.
+    named = set(re.findall(r"`([\w/]+\.py)`", " ".join(row.split("|")[2] for row in rows)))
     files = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")}
-    gone = named - files
+    gone = set(re.findall(r"`([\w/]+\.py)`", " ".join(rows))) - files
     assert not gone, "docs/ARCHITECTURE.md names files that do not exist"
-    missing = {name for name in files - named if not name.endswith(("__init__.py", "__main__.py"))}
+    missing = {name for name in files - named if name == "cli/__init__.py" or not name.endswith(("__init__.py", "__main__.py"))}
     assert not missing, "give each new file a row in the concern table of docs/ARCHITECTURE.md"
     assert not (DOCS / "MODULE_MAP.md").exists()
     index = (DOCS / "INDEX.md").read_text(encoding="utf-8")
@@ -492,7 +492,7 @@ def test_wire_imports_only_frozen_channel_paths():
     (the visitor as Channel caller), reading_as / no_visitor (page reads as that visitor),
     client_ip_from_scope (whose rate limit a call counts for), having (the selector for an id),
     Intent, ActionPolicy (``@action(once=True)``),
-    ActionError (a ``ValidationError`` as a failed Result).
+    ActionError (a ``ValidationError`` as a failed Result), Uploads (``@action(uploads=...)``).
     ActionRegistry is not a compose door. All are promised in ux-channel's PUBLIC_API_FREEZE.md,
     and nothing in src/ reads a private attribute of its registry."""
     import ast
@@ -502,6 +502,7 @@ def test_wire_imports_only_frozen_channel_paths():
         ("ux_channel", ("ActionError",)),
         ("ux_channel", ("ActionPolicy",)),
         ("ux_channel", ("Principal",)),
+        ("ux_channel", ("Uploads",)),
         ("ux_channel.host", ("no_visitor", "reading_as")),
         ("ux_channel", ("Intent",)),
         ("ux_channel.security", ("client_ip_from_scope",)),

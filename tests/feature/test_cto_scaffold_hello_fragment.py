@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ux_compose.scaffold import ROUTES_HELLO_PY, DOCUMENT_PY, create_app
+from ux_compose.scaffold import ROUTES_HELLO_PY, ROUTES_INDEX_PY, DOCUMENT_PY, create_app
 
 from tests.feature.morph import (
     KERNEL_SSOT_ID,
@@ -35,9 +35,6 @@ def _load_hello(root: Path):
 
 def _assert_hello_source_is_fragment(src: str, *, label: str) -> None:
     lower = src.lower()
-    assert 'id="hello"' in src or "id='hello'" in src or "id=self.id" in src, (
-        f"{label}: missing id=hello"
-    )
     assert SHELL_ROOT_ID not in src, f"{label}: must not emit #{SHELL_ROOT_ID}"
     assert SHELL_BRAND not in src, f"{label}: must not emit brand {SHELL_BRAND!r}"
     assert KERNEL_SSOT_ID not in src, f"{label}: must not emit #{KERNEL_SSOT_ID}"
@@ -53,9 +50,12 @@ def _assert_hello_source_is_fragment(src: str, *, label: str) -> None:
 def test_scaffold_routes_hello_py_source_is_fragment():
     _assert_hello_source_is_fragment(ROUTES_HELLO_PY, label="ROUTES_HELLO_PY")
     assert "def render(" in ROUTES_HELLO_PY
-    assert "update_with(self" in ROUTES_HELLO_PY
-    assert "id=self.id" in ROUTES_HELLO_PY or 'id="hello"' in ROUTES_HELLO_PY
     assert "from ux_compose import div" in ROUTES_HELLO_PY or "div," in ROUTES_HELLO_PY
+
+
+def test_a_form_with_rules_can_be_written_into_a_page_of_create_app():
+    """ux-valio reads the types when the class is made, so this import would stop the start."""
+    assert "from __future__ import annotations" not in ROUTES_HELLO_PY + ROUTES_INDEX_PY
 
 
 def test_scaffold_hello_source_teaches_gated_pulse_without_shell_chrome():

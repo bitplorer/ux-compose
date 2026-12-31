@@ -182,17 +182,14 @@ ROUTES_HELLO_PY = dedent('''\
     of the page around them, and after an action only this component is sent again.
 
     **bind(self.inc) makes a button run the action inc. The action works only from
-    a button that this app painted. caps=() asks for no permission; pulse asks for
-    one of its own, "pulse.refresh".
+    a button that this app painted. pulse asks for a permission of its own,
+    "pulse.refresh".
     """
-    from __future__ import annotations
-
-    from ux_compose import Component, MorphState, action, bind, notify, update_with
+    from ux_compose import Component, MorphState, action, bind, notify
     from ux_compose import div, span, button
 
 
     class Hello(Component):
-        id = "hello"
         n = MorphState(0)
         pulses = MorphState(0)
 
@@ -202,53 +199,42 @@ ROUTES_HELLO_PY = dedent('''\
                 button(
                     "+1",
                     type="button",
-                    className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                    className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90",
                     **bind(self.inc),
                 ),
                 span(self.pulses, className="text-2xl font-semibold tabular-nums"),
                 button(
                     "pulse",
                     type="button",
-                    className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                    className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90",
                     **bind(self.pulse),
                 ),
-                id=self.id,
-                className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
+                className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm",
             )
 
-        @action(caps=())
+        @action
         def inc(self):
             self.n += 1
-            return update_with(self, extra_ops=[notify("incremented")])
+            return notify("incremented")
 
         @action(caps=("pulse.refresh",))
         def pulse(self):
             self.pulses += 1
-            return update_with(self, extra_ops=[notify("pulsed")])
+            return notify("pulsed")
 ''')
 
 
 ROUTES_INDEX_PY = dedent('''\
-    """Page unit — index.py → GET /. Keep /hello; the app root is not 404.
-
-    Path law: index.py / route.py map to the folder prefix (here ``/``).
-    Isolation: this module never imports ux_channel.
-    """
-    from __future__ import annotations
-
+    """The page /. An index.py is the page of its folder."""
     from ux_compose import Component, a, div, p
 
 
     class Index(Component):
-        id = "index"
-
         def render(self):
-            href = "/hello"
             return div(
                 p("Hello lives at /hello."),
-                a("Open hello", href=href),
-                id=self.id,
-                className="flex flex-col gap-2 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
+                a("Open hello", href="/hello"),
+                className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 shadow-sm",
             )
 ''')
 
@@ -257,16 +243,26 @@ INPUT_CSS = dedent('''\
     @import "tailwindcss";
     @source "../../**/*.{py,html,js}";
 
+    /* "light dark" here follows the device. set_theme("dark") in an action does it for one visitor. */
+    :root { color-scheme: light; }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+
+    /* light-dark(light, dark). Each name is a class: bg-surface, text-ink, border-line.
+       ux-components uses the same names, and what is set here wins over its colors. */
+    @theme {
+      --color-page: light-dark(#f3efe6, #0c0a09);
+      --color-surface: light-dark(#ffffff, #1c1917);
+      --color-ink: light-dark(#1c1917, #f5f5f4);
+      --color-line: light-dark(#e7e5e4, #3b3532);
+      --color-accent: light-dark(#292524, #e7e5e4);
+      --color-on-accent: light-dark(#fafaf9, #1c1917);
+      --font-display: "Fraunces", Georgia, serif;
+      --font-body: "Source Sans 3", system-ui, sans-serif;
+    }
+
     @layer base {
-      :root {
-        --bg: #f3efe6;
-        --surface: #fffdf8;
-        --fg: #161513;
-        --accent: #2f3b38;
-        --font-display: "Fraunces", Georgia, serif;
-        --font-body: "Source Sans 3", system-ui, sans-serif;
-      }
-      html { background: var(--bg); color: var(--fg); }
+      html { background: var(--color-page); color: var(--color-ink); }
       body { margin: 0; font-family: var(--font-body); }
     }
 
@@ -717,10 +713,10 @@ README = dedent('''\
 
     Progressive ux-compose app (level={level_repr}, host={host}).
 
-    ## Mental model
+    ## Files
 
     - `settings.py` — environment (BASE_DIR, DEBUG, WebAssets on ux-compose)
-    - `document.py` — Document SSoT + `.use(XElement, Csp, Channel.optional)`
+    - `document.py` — the HTML around every page
     - `app.py` — composition root: `build(host=, live=, level=, document=, wrap=, cek=)`
     - `routes/index.py` — GET `/` (index alias; keep `/hello`)
     - `routes/hello.py` — page unit (`render()` is a fragment; host wraps Document)
@@ -780,8 +776,6 @@ README = dedent('''\
     - Isolation: product modules never import `ux_channel` or CEK
     - Cap Law: protected actions fail closed (`strict_caps=True` is the default)
     - HTMX is opt-in (`use_htmx=True` in main)
-    - Progressive Superpower: complete install first; this Level 1 page unit
-      stays correct at L2/L3 (levels are additive)
 ''')
 
 

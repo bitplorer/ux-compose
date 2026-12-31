@@ -1,0 +1,3 @@
+- **Breaking:** `render` of a page takes every part of its address by name. A name that is missing or misspelled stops the start; until now the page was painted without it.
+- `def render(self, num: int)`: the page gets a number, and an address with anything else there is a 404.
+- A page file can hold a component with its inputs: `login = Login(after="/desk", on_login=users.check)` in `routes/login.py`. No class with an `__init__` is needed for it.

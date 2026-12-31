@@ -134,11 +134,10 @@ it before you create the account.
 ```python
 from starlette.responses import RedirectResponse
 
-from ux_compose import Component, MorphState, action, bind, button, current_user, div, notify, p, sign_out, update_with
+from ux_compose import Component, MorphState, action, bind, button, current_user, div, notify, p, sign_out
 
 
 class Desk(Component):
-    id = "desk"
     notes = MorphState(0)
 
     def render(self):
@@ -149,17 +148,15 @@ class Desk(Component):
             p(f"User {user} wrote {self.notes} notes"),
             button("Write one", type="button", **bind(self.write)),
             button("Sign out", type="button", **bind(self.leave)),
-            id=self.id,
         )
 
-    @action(caps=())
+    @action
     def write(self):
         if current_user() is None:
             return notify("Please sign in")
         self.notes += 1
-        return update_with(self)
 
-    @action(caps=())
+    @action
     def leave(self):
         return sign_out(to="/login")
 ```

@@ -182,17 +182,14 @@ ROUTES_HELLO_PY = dedent('''\
     of the page around them, and after an action only this component is sent again.
 
     **bind(self.inc) makes a button run the action inc. The action works only from
-    a button that this app painted. caps=() asks for no permission; pulse asks for
-    one of its own, "pulse.refresh".
+    a button that this app painted. pulse asks for a permission of its own,
+    "pulse.refresh".
     """
-    from __future__ import annotations
-
-    from ux_compose import Component, MorphState, action, bind, notify, update_with
+    from ux_compose import Component, MorphState, action, bind, notify
     from ux_compose import div, span, button
 
 
     class Hello(Component):
-        id = "hello"
         n = MorphState(0)
         pulses = MorphState(0)
 
@@ -212,42 +209,31 @@ ROUTES_HELLO_PY = dedent('''\
                     className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
                     **bind(self.pulse),
                 ),
-                id=self.id,
                 className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
             )
 
-        @action(caps=())
+        @action
         def inc(self):
             self.n += 1
-            return update_with(self, extra_ops=[notify("incremented")])
+            return notify("incremented")
 
         @action(caps=("pulse.refresh",))
         def pulse(self):
             self.pulses += 1
-            return update_with(self, extra_ops=[notify("pulsed")])
+            return notify("pulsed")
 ''')
 
 
 ROUTES_INDEX_PY = dedent('''\
-    """Page unit — index.py → GET /. Keep /hello; the app root is not 404.
-
-    Path law: index.py / route.py map to the folder prefix (here ``/``).
-    Isolation: this module never imports ux_channel.
-    """
-    from __future__ import annotations
-
+    """The page /. An index.py is the page of its folder."""
     from ux_compose import Component, a, div, p
 
 
     class Index(Component):
-        id = "index"
-
         def render(self):
-            href = "/hello"
             return div(
                 p("Hello lives at /hello."),
-                a("Open hello", href=href),
-                id=self.id,
+                a("Open hello", href="/hello"),
                 className="flex flex-col gap-2 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
             )
 ''')
@@ -717,10 +703,10 @@ README = dedent('''\
 
     Progressive ux-compose app (level={level_repr}, host={host}).
 
-    ## Mental model
+    ## Files
 
     - `settings.py` — environment (BASE_DIR, DEBUG, WebAssets on ux-compose)
-    - `document.py` — Document SSoT + `.use(XElement, Csp, Channel.optional)`
+    - `document.py` — the HTML around every page
     - `app.py` — composition root: `build(host=, live=, level=, document=, wrap=, cek=)`
     - `routes/index.py` — GET `/` (index alias; keep `/hello`)
     - `routes/hello.py` — page unit (`render()` is a fragment; host wraps Document)
@@ -780,8 +766,6 @@ README = dedent('''\
     - Isolation: product modules never import `ux_channel` or CEK
     - Cap Law: protected actions fail closed (`strict_caps=True` is the default)
     - HTMX is opt-in (`use_htmx=True` in main)
-    - Progressive Superpower: complete install first; this Level 1 page unit
-      stays correct at L2/L3 (levels are additive)
 ''')
 
 

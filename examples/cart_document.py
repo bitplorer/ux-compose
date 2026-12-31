@@ -46,7 +46,7 @@ class Cart(Component):
             className="cart",
         )
 
-    @action(caps=())
+    @action
     def add(self, sku: str = "item"):
         if len(self.lines) < self.MAX_ITEMS:
             self.lines = (*self.lines, sku)

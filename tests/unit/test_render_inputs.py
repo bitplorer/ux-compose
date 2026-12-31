@@ -9,7 +9,7 @@ import textwrap
 import pytest
 
 from tests.visitor_flow import boot, browser_post, visit
-from ux_compose import App, Component, MorphState, action, bind, button, div, p
+from ux_compose import App, Component, MorphState, action, bind, button, div, p, update_with
 from ux_compose.build import build
 
 
@@ -456,15 +456,41 @@ def test_an_async_input_is_fine_where_render_awaits_or_only_passes_it_on():
         async def render(self, items=None):
             return div(*await items())
 
-        @action
-        def again(self):
-            pass
-
     class Page(Component):
         def render(self, on_send=None):
             return div()
 
     assert Rows(items=_send) and Page(on_send=_send)
+
+
+async def _async_render(self):
+    return div()
+
+
+@pytest.mark.parametrize("kind", ["def", "async def", "of its parent", "of its child"])
+def test_a_component_with_actions_and_an_async_render_is_an_error_where_it_is_written(kind):
+    def sync(self): ...
+
+    async def wait(self): ...
+
+    go = {"go": action(wait if kind == "async def" else sync)}
+    bases, body = (Component,), {"render": _async_render, **go}
+    if kind == "of its parent":
+        bases, body = (type("Base", (Component,), {"render": lambda self: div(), **go}),), {"render": _async_render}
+    if kind == "of its child":
+        bases, body = (type("Base", (Component,), {"render": _async_render}),), go
+    with pytest.raises(TypeError, match=r"Rows.go paints Rows again.*Write def render"):
+        type("Rows", bases, body)
+
+
+def test_an_async_render_that_nothing_can_wait_for_says_so():
+    class Slow(Component):
+        async def render(self):
+            return div()
+
+    for paint in (lambda: update_with(Slow()), lambda: str(div(Slow()))):
+        with pytest.raises(TypeError, match="Slow.render is async, and only the page itself"):
+            paint()
 
 
 def test_an_async_action_awaits_its_async_input():

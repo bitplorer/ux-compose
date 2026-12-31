@@ -74,25 +74,23 @@ Product CSS is **`uxcompose build`** (`ux_compose.tailwind` finds / ensures the 
 
 ```python
 from ux_compose import (
-    App, Component, MorphState, action, bind, notify, update_with,
+    App, Component, MorphState, action, bind, notify,
     div, h1, button,
 )
 
 class Cart(Component):
-    id = "cart"
     count = MorphState(0)
 
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
             button("+ tee", **bind(self.add, sku="tee")),
-            id=self.id,
         )
 
-    @action(caps=())
+    @action
     def add(self, sku: str = ""):
-        self.count = int(self.count) + 1
-        return update_with(self, extra_ops=[notify(f"Added {sku}")])
+        self.count += 1
+        return notify(f"Added {sku}")
 
 app = App.boot("Shop")
 app.add(Cart)
@@ -144,8 +142,7 @@ Five-minute path: [START_HERE.md](START_HERE.md). Product path: [docs/guides/PAT
 | **2** | Live Caps + Intent | `App.use_channel(asgi_app=…)` |
 | **3** | Choreographed motion | `App.use_motion()` |
 
-**Progressive Superpower:** complete install first. Levels are additive —
-Level 1 page units stay correct at L2/L3. Zero rewrite. Not an optional-package unlock ladder.
+Pages and components stay as they are when the app gets a Channel or motion.
 
 ## Hard invariants
 

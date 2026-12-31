@@ -18,6 +18,6 @@ class Hello(Component):
             id=self.id,
         )
 
-    @action(caps=())
+    @action
     def inc(self):
         self.n = int(self.n) + 1

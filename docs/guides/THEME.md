@@ -20,8 +20,6 @@ from ux_compose import Component, action, bind, button, current_theme, div, set_
 
 
 class Theme(Component):
-    id = "theme"
-
     def render(self):
         now = current_theme()
         return div(
@@ -29,7 +27,6 @@ class Theme(Component):
                 button(label, aria_pressed=str(now == theme).lower(), **bind(self.choose, theme=theme))
                 for theme, label in (("light", "Light"), ("dark", "Dark"), ("", "Like my device"))
             ),
-            id=self.id,
         )
 
     @action

@@ -5,4 +5,8 @@
   - The browser sends the files of a form: it checks number, size and ending first, shows the progress, and asks before the visitor leaves the page.
   - A second post of a form with the same Cap and another file is refused with a message. The new file was dropped without a word.
   - A menu or dialog that is closed and opened again at once is open, and an arrow key right after Escape works.
+- ux-behavior @ `e322f5c`. **Breaking** where marked; more in its `CHANGELOG.md`.
+  - **Breaking:** an action that returns nothing or a notice paints its component, also if only the app's own database changed. `return update_with(self)` is no longer needed for that. `return []` still paints nothing, and so does an action that changed only a `RefState`.
+  - What the visitor reads when values do not fit an action is a sentence. The text for the author is in the log, also for a refused call.
+  - `onclick=self.go` is an error that names `**bind(self.go)`. It gave a button that did nothing.
 - The commits of the ux libraries stand in `pyproject.toml` only. `make specialists` installs from there.

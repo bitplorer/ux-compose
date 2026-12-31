@@ -84,9 +84,12 @@ Path params: `routes/shop/[sku].py` → `GET /shop/{sku}`.
 
 ```python
 class Sku:
-    def render(self, sku: str = ""):
+    def render(self, sku: str):
         return div(sku, id="sku")
 ```
+
+`render` takes every part of the address by its name; without one the app does not start. With `num: int` it gets a
+number, and `/shop/oak` is a 404.
 
 An action has no address. In one, `self.sku` raises, and an update of the page after an action raises too. So put what an
 action changes into a component of its own, and let the button send what it needs:
@@ -104,7 +107,7 @@ class Cart(Component):  # in components/cart.py, and app.add(Cart) after build()
 
 
 class Sku(Component):  # routes/shop/[sku].py
-    def render(self, sku: str = ""):
+    def render(self, sku: str):
         return div(sku, button("Buy", **bind(Cart().buy, sku=sku)), Cart())
 ```
 

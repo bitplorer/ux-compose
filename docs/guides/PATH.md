@@ -12,9 +12,9 @@ motion — without inventing APIs.
 
 1. Public names come from `ux_compose.__all__` and the `uxcompose` CLI in `pyproject.toml`.
 2. Scaffold text comes from `ux_compose.scaffold` (what `create-app` actually writes).
-3. Isolation Law: product modules never import `ux_channel`. Live Caps attach through `App.use_channel` / `wire/`.
+3. Your files never import `ux_channel`. `build()` attaches it.
 4. Ownership: compose owns create-app / build / serve / deploy / HMR / tunnel. ux-dom renders. ux-behavior owns `@action`.
-5. Progressive Superpower: complete install first. L1 code stays correct at L2/L3. Zero rewrite of the Component.
+5. Pages and components stay as they are when the app gets a Channel or motion.
 6. Tailwind is `className` on tag trees. CSS lives in `assets/css`, never inside Python strings.
 7. HMR is `uxcompose serve dev`, not `Document.use`.
 8. If code and this page disagree, **code wins**.
@@ -34,10 +34,10 @@ tour, open [UI.md](UI.md).
 | 3 | [Serve](#3-serve) | HTTP on the product CLI |
 | 4 | [HMR + tunnel](#4-hmr-and-tunnel) | Browser morph + optional public URL |
 | 5 | [Tailwind](#5-tailwind) | `className` + `assets/css/input.css` |
-| 6 | [Composition](#6-composition-root) | `build()` / levels 0–3 |
+| 6 | [Composition](#6-composition-root) | `build()` |
 | 7 | [Control flow](#7-control-flow) | `dispatch`, `bind`, Caps |
-| 8 | [Motion](#8-motion-xor) | Morph-then-Play, no `html=` on the plan |
-| 9 | [Live](#9-go-live) | Channel through `wire/`, Isolation held |
+| 8 | [Motion](#8-motion) | A component that is painted, then moves |
+| 9 | [Live](#9-go-live) | `serve dev` and `deploy` |
 
 CLI is the lifecycle. Page units never know which phase they are in.
 
@@ -49,7 +49,7 @@ create-app → author routes/ → serve dev → dispatch / doctor
 | Phase | Command | You do not |
 |-------|---------|------------|
 | Scaffold | `uxcompose create-app` | hand-write `get()` / `HTMLResponse` |
-| Prove | `app.dispatch` + `uxcompose doctor` | stand up HTTP to test Clock B |
+| Prove | `app.dispatch` + `uxcompose doctor` | start a server to test an action |
 | CSS | `uxcompose build` | compile in `serve` / `deploy` |
 | Dev | `uxcompose serve dev` | `Document.use` for HMR |
 | Ship | `uxcompose deploy --provider docker` | a second ASGI process |
@@ -76,7 +76,7 @@ What landed:
 ```text
 myapp/
   settings.py         # BASE_DIR, DEBUG, WebAssets
-  document.py         # Document SSoT + .use(XElement, Csp); host wraps GET
+  document.py         # the HTML around every page
   app.py              # composition root: build(host=, live=, level=, document=)
   README.md
   requirements.txt
@@ -104,21 +104,20 @@ uxcompose build
 
 `create-app` writes this class. It is the whole author contract in one file.
 
-- `id` is the morph target (`#hello`).
-- `MorphState` mutation means this unit must repaint.
+- A change of a `MorphState` in an action paints the component again. Nothing has to be returned for it.
+- The outer tag gets the id of the component by itself, `hello`: the name of the class in small letters.
 - `render()` returns a **ux-dom tag tree** with Tailwind `className`.
 - `**bind(self.inc)` makes the button run the action `inc`. Arguments go along: `**bind(self.add, sku="tee")`.
-- `@action(caps=())` asks for no permission. Still the action runs only from a button that this app painted: the button carries a signed Cap.
+- `@action` asks for no permission of its own. Still the action runs only from a button that this app painted: the button carries a signed Cap.
 - `@action(caps=("pulse.refresh",))` asks for a permission of its own, and is refused without a Cap for it.
-- `update_with(self, extra_ops=[notify(...)])` morphs live `render()` HTML (XOR-safe).
+- `return notify(...)` shows a notice. The component is painted all the same.
 
 ```python
-from ux_compose import Component, MorphState, action, bind, notify, update_with
+from ux_compose import Component, MorphState, action, bind, notify
 from ux_compose import div, span, button
 
 
 class Hello(Component):
-    id = "hello"
     n = MorphState(0)
     pulses = MorphState(0)
 
@@ -138,19 +137,18 @@ class Hello(Component):
                 className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90",
                 **bind(self.pulse),
             ),
-            id=self.id,
             className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm",
         )
 
-    @action(caps=())
+    @action
     def inc(self):
         self.n += 1
-        return update_with(self, extra_ops=[notify("incremented")])
+        return notify("incremented")
 
     @action(caps=("pulse.refresh",))
     def pulse(self):
         self.pulses += 1
-        return update_with(self, extra_ops=[notify("pulsed")])
+        return notify("pulsed")
 ```
 
 Page-unit law: `routes/hello.py` exports class `Hello`. The stem matches the
@@ -299,8 +297,6 @@ app, asgi, bundle = build(
 | 2 | + Channel + Caps |
 | 3 | + Motion / Scenes |
 
-Isolation Law: product modules never `import ux_channel`.
-
 ```bash
 uxcompose doctor . --no-fail
 ```
@@ -311,7 +307,8 @@ uxcompose doctor . --no-fail
 
 A click posts an action name + args. The server runs `@action` and returns Ops.
 
-Prefer `update_with(self, plan, extra_ops=[notify(...)])`.
+If the action changed a `MorphState`, the component is painted again.
+`return notify(...)` adds a notice, `return update_with(self, plan)` a motion.
 A button gets its action with `**bind(self.add, sku="tee")`.
 
 `App.submit_intent(action, cap=..., mint=False)` is the live door. Tests stay
@@ -319,17 +316,17 @@ on `dispatch`.
 
 ---
 
-## 8. Motion XOR
+## 8. Motion
 
-- **XOR** — `morph(target)` XOR `scene.enter(target, html=...)`. Never both.
-- **Morph-then-Play** — morph Op first; `transition.play` follows.
-- Plan comes from `ux_compose.scene`, never `ux_channel`.
+- `return update_with(self, plan)` paints the component first, then plays the motion.
+- So leave `html=` out of the plan: `scene(...).enter(target, html=...)` would paint the same tag a second time.
+- The plan comes from `ux_compose.scene`.
 
 ---
 
 ## 9. Go live
 
-Channel attaches only through compose `wire/`. Prefer `build(live="auto")`.
+`build()` attaches the Channel by itself.
 
 ```bash
 uxcompose serve dev

@@ -24,22 +24,19 @@ It does **not** reimplement ux-dom / ux-channel / ux-behavior / ux-motion.
 
 ## Smallest example
 
-Compose imports specialists. Pin `level=1` until you attach Channel.
-
 ```python
 from ux_compose import App, Component, MorphState, action, notify, div
 
 class Cart(Component):
-    id = "cart"
     count = MorphState(0)
 
     def render(self):
-        return div(str(self.count), id=self.id)
+        return div(self.count)
 
-    @action(caps=())
+    @action
     def add(self):
-        self.count = int(self.count) + 1
-        return [notify("Added")]
+        self.count += 1
+        return notify("Added")
 
 app = App.boot("Shop", level=1)
 app.add(Cart)
@@ -61,6 +58,7 @@ Full cookbook: [guides/SNIPPETS.md](guides/SNIPPETS.md) · product path: [guides
 | **Sign visitors in** | [guides/SIGN_IN.md](guides/SIGN_IN.md) |
 | **Offer light and dark** | [guides/THEME.md](guides/THEME.md) |
 | **Check a form** | [guides/FORMS.md](guides/FORMS.md) |
+| **Show a list from a database** | [guides/DATA.md](guides/DATA.md) |
 | **Pick-and-use UI** | [guides/UI.md](guides/UI.md) |
 | **DX / tests** | [guides/DX.md](guides/DX.md) · [guides/TESTING.md](guides/TESTING.md) |
 | **Maintainer / agent** | [../AGENTS.md](../AGENTS.md) · [reference/host.md](reference/host.md) · [../CONTRIBUTING.md](../CONTRIBUTING.md) |
@@ -94,6 +92,7 @@ Maintainer:   OWNERSHIP · ARCHITECTURE · internals/hmr · adr/0004 · adr/0005
 | [guides/HOST.md](guides/HOST.md) | HTML / JSON / stream recipes |
 | [guides/TAILWIND.md](guides/TAILWIND.md) | Production Tailwind |
 | [guides/FORMS.md](guides/FORMS.md) | Write the rules of a form as types |
+| [guides/DATA.md](guides/DATA.md) | Show and change the rows of a database |
 | [guides/SIGN_IN.md](guides/SIGN_IN.md) | Sign visitors in and out |
 | [guides/THEME.md](guides/THEME.md) | Light and dark: keep the visitor's theme |
 | [guides/UI.md](guides/UI.md) | Pick-and-use Components |

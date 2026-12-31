@@ -487,9 +487,9 @@ def _changeable(value: Any, is_input: bool) -> Any:
     seen, todo = set(), [(value, is_input)]
     while todo:
         item, read_only_later = todo.pop()
-        if id(item) in seen:  # data can link to itself
+        if (id(item), read_only_later) in seen:  # data can link to itself
             continue
-        seen.add(id(item))
+        seen.add((id(item), read_only_later))
         if read_only_later and type(item) in (list, dict, tuple):  # of an input: ``read_only`` converts these
             todo += [(part, True) for part in (item.values() if type(item) is dict else item)]
         elif isinstance(item, (MutableSequence, MutableMapping, MutableSet)):

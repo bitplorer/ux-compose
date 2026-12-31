@@ -392,6 +392,9 @@ class Choice:
     names: object
 
 
+ONE = ["x"]
+
+
 # what it is, whether a component may keep it on ``self``, whether the app may give it as an input
 @pytest.mark.parametrize(("value", "kept", "given"), [
     ([], False, True),  # an input that is a plain list or dict is read-only in a page and an action
@@ -405,6 +408,7 @@ class Choice:
     (({"x"},), False, False),
     ([{"a": {"x"}}], False, False),
     (Choice([]), False, False),
+    ([Choice(ONE), ONE], False, False),  # one list, read-only only in one of its places
     ((Choice(({"x"},)),), False, False),
     (MappingProxyType({"a": []}), False, False),
     (("a", frozenset("x")), True, True),

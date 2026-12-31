@@ -219,7 +219,7 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
 
     def bind_behavior(self, behavior: Any) -> None:
         for name, value in vars(self).items():
-            # A start value of a state is free: ux-behavior copies it for each visitor.
+            # A start value of a state is free: ux-behavior copies it for each visitor (a RefState without a Channel is the app's).
             if not (name.startswith("_") or isinstance(inspect.getattr_static(type(self), name, None), Field)):
                 _refuse_changeable(self, name, value)
         for name in dir(type(self)):

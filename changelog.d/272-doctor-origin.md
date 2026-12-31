@@ -1,0 +1,1 @@
+- `uxcompose doctor` fails if a ux library was installed from anywhere but its own repository on GitHub or a local folder or file.

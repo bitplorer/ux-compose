@@ -142,6 +142,12 @@ app module `secrets.py` shadows the Python standard library module `secrets`; re
 `ux_compose.doctor.stdlib_shadows(root)` is that check. The `--package`
 GET of `/ux-dom/static/x_element.js` stays as the backstop.
 
+### Where the ux libraries come from
+
+`uxcompose doctor` fails if ux-compose or a library of its family was installed from anywhere but
+`github.com/bitplorer/<name>`, such as a package index: they are not on PyPI yet. A local folder or
+file is fine, and nothing is said about a library that is not installed.
+
 ### `uxcompose doctor --prod`
 
 `uxcompose doctor [paths...]` checks the isolation laws. `--prod` adds

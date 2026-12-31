@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from html import escape
 from html.parser import HTMLParser
 from typing import Any, Callable
@@ -265,3 +266,11 @@ def as_visitor(app: Any, cookie: str, look: Callable[[], Any]) -> Any:
         registry.unregister("test.look")
     assert result.ok, result.error
     return seen[0]
+
+
+def forget_modules_of(folder) -> None:
+    """The app in *folder* is gone. Only its modules: a library that is loaded twice does not know its own classes."""
+    for name, module in list(sys.modules.items()):
+        places = [getattr(module, "__file__", None), *getattr(module, "__path__", ())]
+        if any(str(place).startswith(str(folder)) for place in places):
+            del sys.modules[name]

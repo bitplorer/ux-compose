@@ -9,7 +9,7 @@ import textwrap
 import pytest
 from starlette.testclient import TestClient
 
-from tests.visitor_flow import boot, browser_intent, next_cookie, post, visit
+from tests.visitor_flow import boot, browser_intent, forget_modules_of, next_cookie, post, visit
 from ux_behavior import AuthorityError
 from ux_behavior.ops import Op
 from ux_channel.protocol import ops as channel_ops
@@ -121,14 +121,12 @@ def site(tmp_path, monkeypatch):
         file.parent.mkdir(exist_ok=True)
         file.write_text(textwrap.dedent(text), encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
-    before = set(sys.modules)
     app, asgi, _ = build(tmp_path)
     app.add(sys.modules["guarded_parts"].Rows)
     ran = sys.modules["guarded_parts"].ran
     ran.clear()
     yield asgi, ran
-    for name in set(sys.modules) - before:
-        del sys.modules[name]
+    forget_modules_of(tmp_path)
 
 
 def _signed_in(asgi):
@@ -234,7 +232,6 @@ def test_a_page_with_inputs_and_one_with_an_address_go_to_the_login_too(tmp_path
         "class Sku(Component, signed_in='/login'):\n    def render(self, sku: int):\n        ran.append('item')\n        return div('secret')\n",
         encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
-    before = set(sys.modules)
     try:
         live = {"live": "null"} if host == "asgi" else {}
         app, asgi, _ = build(tmp_path, host=host, **live)
@@ -248,8 +245,7 @@ def test_a_page_with_inputs_and_one_with_an_address_go_to_the_login_too(tmp_path
             app.dispatch("vault.open")
         assert sys.modules["vault_card"].ran == []
     finally:
-        for name in set(sys.modules) - before:
-            del sys.modules[name]
+        forget_modules_of(tmp_path)
 
 
 def test_without_a_request_nobody_is_signed_in():

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,10 @@ from ux_compose.cli.serve_state import (
     drop_shared_state,
     prepare_shared_state,
 )
+from tests.counter import Counter
+from tests.visitor_flow import boot, browser_post, visit
+from ux_behavior import ValidationError
+from ux_compose.visitor import SignIns
 
 
 def test_frozen_names():
@@ -74,9 +79,6 @@ def test_restart_clear_keeps_once_cap_use_so_a_replay_is_refused(tmp_path, monke
 def test_restart_clear_keeps_every_use_record_and_no_visitor_value(tmp_path, monkeypatch):
     """Today's ux-channel records used nonces and revoked tickets here too. They expire,
     like a visitor's values, and the restarted channel must still refuse them."""
-    from tests.counter import Counter
-    from tests.visitor_flow import boot, browser_post, visit
-
     monkeypatch.delenv(REDIS_URL_ENV, raising=False)
     monkeypatch.setenv(STATE_STORE_ENV, str(tmp_path / STATE_STORE_NAME))
     app, asgi, _counter = boot(Counter)
@@ -85,15 +87,37 @@ def test_restart_clear_keeps_every_use_record_and_no_visitor_value(tmp_path, mon
         cookie, _html = visit(asgi)
         assert browser_post(asgi, cookie, "counter.inc").status_code == 200
         assert 'class="num">1<' in visit(asgi, cookie)[1]
-        records = ["nonce/n1", "ticket/revoked/t1", "a-later-kind/x1"]
+        records = ["sec/nonce/n1", "sec/revoked/t1", "a-later-kind/x1"]
         for key in records:
             assert store.set_if_absent(key, 1, ttl_s=600)
         store.set("draft", 1)
 
         assert clear_shared_state()
 
-        assert [k for k in store.keys() if not k.startswith("cek/once/")] == records
+        assert [k for k in store.keys() if not k.startswith("sec/once/")] == records
         assert 'class="num">0<' in visit(asgi, cookie)[1]
+    finally:
+        store.close()
+
+
+def test_a_restart_of_the_channel_signs_nobody_out_and_forgets_no_sign_out(tmp_path, monkeypatch):
+    monkeypatch.delenv(REDIS_URL_ENV, raising=False)
+    monkeypatch.setenv(STATE_STORE_ENV, str(tmp_path / STATE_STORE_NAME))
+    app, _asgi, _counter = boot(Counter)
+    store = app._channel.state
+    try:
+        sign_ins = SignIns(b"k" * 32, store, lambda subject: None, 0)
+        began = time.time()
+        time.sleep(0.05)  # the clock of Windows has steps
+        ann, _cookie = sign_ins.open("ann", 1000, time.time())
+        bob, _cookie = sign_ins.open("bob", 1000, time.time())
+        sign_ins.end_all("bob", time.time())
+
+        assert clear_shared_state()
+
+        assert (sign_ins.user(ann), sign_ins.user(bob)) == ("ann", None)
+        with pytest.raises(ValidationError):  # a login with the old password that is still on its way
+            sign_ins.open("bob", 1000, began)
     finally:
         store.close()
 

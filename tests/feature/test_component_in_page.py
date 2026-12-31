@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
+from collections import UserDict, UserList, defaultdict, deque
+from dataclasses import dataclass
+from types import MappingProxyType
 
 import pytest
 from fastapi import FastAPI
@@ -358,7 +362,6 @@ def test_the_same_without_a_server():
     assert Basket() is not app.behavior.get("basket")  # outside of a page and an action: a new one
 
 
-
 @pytest.mark.parametrize("write", [
     lambda basket: setattr(basket, "note", "of ann"),
     lambda basket: delattr(basket, "color"),
@@ -381,19 +384,62 @@ def test_a_page_cannot_write_on_the_component_that_every_visitor_shares(write):
         assert "note" not in vars(basket) and basket.color == "red"
 
 
+class Rows(UserList): ...
 
-@pytest.mark.parametrize("value", [[], {}, set()])
-def test_a_component_with_a_list_that_all_visitors_share_stops_the_start(value):
+
+@dataclass(frozen=True)
+class Choice:
+    names: object
+
+
+# what it is, whether a component may keep it on ``self``, whether the app may give it as an input
+@pytest.mark.parametrize(("value", "kept", "given"), [
+    ([], False, True),  # an input that is a plain list or dict is read-only in a page and an action
+    ({"a": [1]}, False, True),
+    (([],), False, True),
+    (set(), False, False),
+    (deque(), False, False),
+    (Rows(), False, False),
+    (UserDict(), False, False),
+    (defaultdict(list), False, False),
+    (({"x"},), False, False),
+    ([{"a": {"x"}}], False, False),
+    (Choice([]), False, False),
+    ((Choice(({"x"},)),), False, False),
+    (MappingProxyType({"a": []}), False, False),
+    (("a", frozenset("x")), True, True),
+    (Choice(("a",)), True, True),
+    (threading.Lock(), True, True),  # a handle, a function, a component: what they do is the app's affair
+    (print, True, True),
+    (Tasks(), True, True),
+], ids=lambda value: type(value).__name__)
+def test_what_every_visitor_shares_cannot_be_changed(value, kept, given):
     """``Basket().tags.append(...)`` in a page or an action would be on the page of the next visitor."""
-    app = App.boot("Child")
-    basket = Basket()
+    basket, running = Basket(), Basket(id="running")
     basket.tags = value
-    with pytest.raises(TypeError, match=rf"Basket.tags is one {type(value).__name__} that all visitors share"):
-        app.add(basket)
-    app.add(other := Basket(id="other"))
-    with pytest.raises(TypeError, match="Basket.tags is one"):  # also after the start
-        other.tags = value
+    app = App.boot("Child")
+    app.add(running)
 
+    def later():
+        running.tags = value
+
+    for start, allowed in (
+        (lambda: app.add(basket), kept),
+        (later, kept),
+        (lambda: app.add(Shelf(on_pick=value)), given),
+    ):
+        if allowed:
+            start()
+        else:
+            with pytest.raises(TypeError, match=r"\.(tags|on_pick) has a \w+, and every visitor has this one"):
+                start()
+
+
+def test_a_list_that_links_to_itself_does_not_hang_the_start():
+    around = []
+    around.append(around)
+    with pytest.raises(TypeError, match="Shelf.on_pick has a set"):
+        App.boot("Child").add(Shelf(on_pick=[around, set()]))
 
 @pytest.mark.parametrize("change", [lambda got: got["a"].append("ann"), lambda got: got.update(b=1)])
 def test_a_page_cannot_change_the_list_in_an_input_for_the_next_visitor(change):

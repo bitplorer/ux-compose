@@ -61,6 +61,7 @@ _MOST_SENT = 20  # cookies set or deleted by one answer: a proxy makes a 502 of 
 SCOPE_KEY = "ux_compose.visit"
 _ANON = "anon:"
 _IN = "in:"
+_SIGN_INS = "sec/sign-ins/"  # one record for each user; ux-channel's stores take most care of keys under sec/
 _DAY = 24 * 3600
 _MOST_OPEN = 50  # sign-ins of one user: each is a browser, and their one record must stay small
 _CLOCKS_S = 5  # how much the clocks of two servers may differ; ux-channel allows a ticket the same
@@ -331,7 +332,7 @@ class SignIns:
             record["ending"] = {one: until for one, until in record["ending"].items() if until > now}
             return record
 
-        record = self.store.change("sign-ins/" + who, change, ttl_s=self._ttl)
+        record = self.store.change(_SIGN_INS + who, change, ttl_s=self._ttl)
         if record["ending"]:
             self._finish(who, record["ending"])
         return record
@@ -366,7 +367,7 @@ class SignIns:
             return record
 
         try:
-            self.store.change("sign-ins/" + who, forget, ttl_s=self._ttl)
+            self.store.change(_SIGN_INS + who, forget, ttl_s=self._ttl)
         except Exception as e:
             error = e
         if error:
@@ -407,7 +408,7 @@ class SignIns:
     def user(self, subject: str) -> Optional[UserId]:
         """Who this sign-in is, or None when it has ended. Counts as a visit."""
         who, one = _parts(subject)
-        record = self.store.get("sign-ins/" + who)
+        record = self.store.get(_SIGN_INS + who)
         now = time.time()
         sign_in = record["in"].get(one) if record else None
         if not sign_in or not self._live(sign_in, now):

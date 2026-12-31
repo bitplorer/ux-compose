@@ -142,7 +142,7 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
   stands in the class only.
 - **Lists are fine in both:** `Choice(items=[Option("size", ["s", "m"])], value=["s"])`. In an input they may also be inside a
   named tuple. Each visitor starts from a copy of a start value, and each paint gets a copy of an input.
-  Only a `RefState` in an app without a Channel is one value for the whole app.
+  With `shared=True`, with `backend="store"`, and for a `RefState` in an app without a Channel, there is one value for the whole app.
 - **`id=`** works for every component. A wrong name raises, and the error has the nearest right one.
 - **An input stays as it was given.** `wood.items = ...` raises, and so does `self.items.append(...)` in an action, as one
   object serves all visitors. What changes is a `MorphState`, or give a function as the input and call it in `render` and in

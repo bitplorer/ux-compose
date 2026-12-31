@@ -10,8 +10,8 @@ permissions:
 
 env:
   # The commits of ux-components and ux-bridges that this workflow tests with.
-  UX_COMPONENTS_REF: 8b30a8e6faa12dcb9d3d67db467c3ddfd3409034
-  UX_BRIDGES_REF: 9df488e92f4761b950a3c93bbd6f3cc8f571df12
+  UX_COMPONENTS_REF: ef2e4af4164d4845660dbdddb3bbe13e577ce4d6
+  UX_BRIDGES_REF: 9c8db54605e136dfca279e3d7c0bf693f969f73e
 
 # A new push to a PR stops the run of the old commit. On main a run ends; of those that wait, the newest stays.
 concurrency:
@@ -206,23 +206,12 @@ jobs:
             "ux-bridges @ git+https://github.com/bitplorer/ux-bridges@$UX_BRIDGES_REF"
           python -m pytest tests/integration/test_one_page_with_every_library.py -q -p no:randomly
 
-  # The components are a repository of their own and pin one ux-compose commit. This runs
-  # their tests on this branch. It only reports: a PR may break them on purpose, and their
-  # own CI blocks when they raise the pin.
+  # The components are a repository of their own and pin one ux-compose commit. This runs their tests on this branch.
+  # A PR that breaks them on purpose sets UX_COMPONENTS_REF to a commit of ux-components that fits.
   kit:
-    name: ux-components on this branch (reports only)
-    if: github.event_name == 'pull_request'
-    # A new push stops the run of the old one, here and below: the comment is about the newest head.
-    concurrency:
-      group: kit-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+    name: ux-components on this branch
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-    outputs:
-      outcome: ${{ steps.tests.outcome }}
-      failed: ${{ steps.tests.outputs.failed }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -252,59 +241,5 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/venv" --exclude-newer "$cutoff" --no-deps -e ./ux-components
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - name: Tests of ux-components
-        id: tests
-        continue-on-error: true
-        shell: bash # with pipefail
         working-directory: ux-components
-        run: |
-          code=0
-          python -m pytest -q -rfE --tb=short -p no:randomly | tee "$RUNNER_TEMP/kit.txt" || code=$?
-          end="end-$(python -c 'import secrets; print(secrets.token_hex(16))')"
-          {
-            echo "failed<<$end"
-            grep -E '^(FAILED|ERROR) ' "$RUNNER_TEMP/kit.txt" | cut -c1-300 | head -n 40 || true
-            tail -n 1 "$RUNNER_TEMP/kit.txt" | cut -c1-300
-            echo "$end"
-          } >> "$GITHUB_OUTPUT"
-          exit "$code"
-
-  # Apart from the tests, because it may write: it runs no code of the branch.
-  kit-report:
-    name: comment on ux-components
-    needs: kit
-    # A PR from a fork gets no right to write; its log has the result.
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    concurrency:
-      group: kit-report-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      pull-requests: write
-    steps:
-      - name: One comment, written anew each time
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          OUTCOME: ${{ needs.kit.outputs.outcome }}
-          FAILED: ${{ needs.kit.outputs.failed }}
-        run: |
-          mark='<!-- ux-components -->'
-          old=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$mark\"))) | .id")
-          if [ "$OUTCOME" = success ]; then
-            [ -n "$old" ] || exit 0
-            printf '%s\nThe tests of ux-components pass on %s.\n' "$mark" "$HEAD" > body.md
-          else
-            printf '%s\nTests of ux-components fail on %s. This does not block. If the change is meant, ux-components needs a PR that raises its pin. [Log](%s)\n\n~~~~text\n%s\n~~~~\n' \
-              "$mark" "$HEAD" "$RUN" "$FAILED" > body.md
-          fi
-          if [ -n "$old" ]; then
-            gh api --silent -X PATCH "repos/$REPO/issues/comments/${old%%$'\n'*}" -F body=@body.md
-          else
-            gh api --silent "repos/$REPO/issues/$PR/comments" -F body=@body.md
-          fi
+        run: python -m pytest -q -rfE --tb=short -p no:randomly

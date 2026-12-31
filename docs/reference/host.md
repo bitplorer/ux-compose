@@ -167,10 +167,12 @@ which a generator body sanitizes like any other string.
 | `_private.py`, `(group)/…` | skipped |
 
 Page unit = renderable class whose name matches the file stem
-(`hello.py` → `Hello`). `[sku].py` stem-key is `sku` → class `Sku`.
+(`hello.py` → `Hello`). `[sku].py` stem-key is `sku` → class `Sku`. Or a component
+with its inputs under that name: `login = Login(after="/desk")` in `login.py`. It wins over a class.
 Extra renderables in the same file are fragments (no URL). HTTP verbs on
 the class are ignored. Path params come from the Request, passed into
-`render`: those that its signature takes, all with `**address`. An action does not have them: `self.<param>` raises there, and so
+`render`, by name. A name that `render` does not take stops the start (`**address` takes all). The type is `str`, or
+`int`: then an address without a plain number (`oak`, `007`, more than 64 bits) is a 404. An action does not have them: `self.<param>` raises there, and so
 does an update of the page.
 
 ---
@@ -312,8 +314,8 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.
 - Channel prefers Redis when `REDIS_URL` is set. serve-dev will not export
-  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `cea247a`
-  (Python ≥3.14 tip; Cut C floor `985e58a`).
+  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. The pin is in
+  `pyproject.toml` (Python ≥3.14 tip; Cut C floor `985e58a`).
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.
 - Cold import never pulls `wire/`.
@@ -521,9 +523,10 @@ pass that key through as caller data.
 The component instance is bound positionally. A posted key named `self` is
 not that instance and is not passed into the action, including through
 `**kwargs`. When the signature does not accept the key at all, it comes
-back the same way as every other action validation error: the message
-(`unexpected keyword argument 'self'`) on the result, the same HTTP status,
-the same result shape, never a 500. There is no separate status for this key.
+back the same way as every other action validation error: the same
+sentence for the visitor on the result (the log says which key it was), the same
+HTTP status, the same result shape, never a 500. There is no separate status for
+this key.
 
 ## Visitor identity
 

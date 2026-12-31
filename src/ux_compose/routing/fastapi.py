@@ -64,7 +64,7 @@ def create(name: str = "App", *, openapi: bool = False) -> Any:
 def _live_instance(rec, resolve_unit: Optional[Callable], path_params: dict) -> Any:
     inst = None
     if resolve_unit is not None and rec.page_cls is not None:
-        inst = resolve_unit(rec.page_cls, rec.path, rec.name)
+        inst = resolve_unit(rec.unit, rec.path, rec.name)
     if inst is None and rec.page_cls is not None:
         inst = rec.page_cls()
     return inst
@@ -137,7 +137,11 @@ def page_endpoint(
     async def endpoint(request: Any = None):
         path_params: dict[str, Any] = {}
         if request is not None:
-            path_params = dict(getattr(request, "path_params", {}) or {})
+            path_params = rec.inputs(getattr(request, "path_params", {}) or {})
+            if path_params is None:
+                from starlette.exceptions import HTTPException
+
+                raise HTTPException(404)
         if rec.kind == "explicit" and rec.handler is not None:
             tree = call_with_path(rec.handler, path_params)
         else:

@@ -218,6 +218,40 @@ def test_the_pure_asgi_host_sends_to_the_login_too(tmp_path):
     assert (answer.status_code, answer.headers["location"], answer.text) == (303, "/login", "")
 
 
+@pytest.mark.parametrize("host", ["fastapi", "asgi"])
+def test_a_page_with_inputs_and_one_with_an_address_go_to_the_login_too(tmp_path, monkeypatch, host):
+    (tmp_path / "routes" / "shop").mkdir(parents=True)
+    (tmp_path / "vault_card.py").write_text(
+        "from ux_compose import App, Component, MorphState, action, bind, button, div\n"
+        "ran = []\n"
+        "class Vault(Component, signed_in='/login'):\n    n = MorphState(0)\n"
+        "    def render(self, title='none', on_open=None):\n        ran.append('render')\n        return div(title, button('Open', **bind(self.open)))\n"
+        "    @action\n    def open(self):\n        ran.append('open')\n        self.on_open()\n", encoding="utf-8")
+    (tmp_path / "routes" / "safe.py").write_text(
+        "from vault_card import Vault, ran\nsafe = Vault(title='secret', on_open=lambda: ran.append('app'))\n", encoding="utf-8")
+    (tmp_path / "routes" / "shop" / "[sku].py").write_text(
+        "from ux_compose import App, Component, div\nfrom vault_card import ran\n"
+        "class Sku(Component, signed_in='/login'):\n    def render(self, sku: int):\n        ran.append('item')\n        return div('secret')\n",
+        encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    before = set(sys.modules)
+    try:
+        live = {"live": "null"} if host == "asgi" else {}
+        app, asgi, _ = build(tmp_path, host=host, **live)
+        client = TestClient(asgi, follow_redirects=False)
+        for path in ("/safe", "/shop/7"):
+            answer = client.get(path)
+            assert (answer.status_code, answer.headers["location"], answer.text) == (303, "/login", ""), path
+        missing = client.get("/shop/seven")
+        assert "secret" not in missing.text and missing.status_code in (303, 404)
+        with pytest.raises(AuthorityError, match="signed-in users only"):
+            app.dispatch("vault.open")
+        assert sys.modules["vault_card"].ran == []
+    finally:
+        for name in set(sys.modules) - before:
+            del sys.modules[name]
+
+
 def test_without_a_request_nobody_is_signed_in():
     class Safe(Component, signed_in="/login"):
         n = MorphState(0)

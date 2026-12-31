@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -84,6 +85,12 @@ def test_create_app_teaches_document_and_settings(tmp_path):
 
     assert '@import "tailwindcss"' in css
     assert "@source" in css
+    # Every color that the pages name is set, so none of them is fixed to light.
+    pages = hello + (root / "routes" / "index.py").read_text(encoding="utf-8")
+    used = set(re.findall(r"\b(?:bg|border|text)-(on-accent|accent|surface|line|ink|page)\b", pages))
+    assert used == {"accent", "on-accent", "surface", "line"}
+    assert all(f"--color-{name}: light-dark(" in css for name in used)
+    assert "stone-" not in pages and "bg-white" not in pages
 
     assert "fastapi" in req
     assert "uvicorn" in req

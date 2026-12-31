@@ -111,6 +111,10 @@ def answer_other_methods(router: Any, answer: Callable, also: Callable[[dict], b
 
 
 def _invoke(rec: RouteRecord, hooks: RouterHooks, path_params: dict) -> Any:
+    from starlette.responses import RedirectResponse
+
+    from ux_compose.component import sign_in_at
+
     resolve = hooks.resolve_unit if hooks else None
     if rec.kind == "explicit" and rec.handler is not None:
         return call_with_path(rec.handler, path_params)
@@ -122,6 +126,8 @@ def _invoke(rec: RouteRecord, hooks: RouterHooks, path_params: dict) -> Any:
         inst = resolve(rec.unit, rec.path, rec.name)
     if inst is None:
         inst = page_cls()
+    if (to := sign_in_at(inst)) is not None:
+        return RedirectResponse(to, 303)
     render = getattr(inst, "render", None) or getattr(inst, "__render__", None)
     if callable(render):
         return call_with_path(render, path_params)
@@ -303,6 +309,8 @@ class DirectoryASGI:
             )
             return
 
+        from starlette.responses import Response
+
         rec, params = hit
         stream = None
         vary = False
@@ -310,6 +318,9 @@ class DirectoryASGI:
             result = _invoke(rec, self.hooks, params)
             if inspect.isawaitable(result):
                 result = await result
+            if isinstance(result, Response):
+                await result(scope, receive, send)
+                return
             if is_stream_payload(result):
                 if str(method).upper() == "HEAD":
                     await send(

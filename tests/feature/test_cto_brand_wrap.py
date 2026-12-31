@@ -122,7 +122,7 @@ def test_brand_wrap_get_brand_once_morph_brand_zero(tmp_path):
 
     ops = app.dispatch("hello.inc")
     morph, target = morph_html_and_target(ops)
-    assert "#hello" in (target or "#hello")
+    assert target in ("hello", "#hello")
     assert morph.count(BRAND) == 0
     assert GET_BRAND_ATTR not in morph
     assert_html_is_fragment(morph, target_id="hello")

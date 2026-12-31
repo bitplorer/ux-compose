@@ -2,11 +2,11 @@
 
 **Audience:** first-time users of this package (or the UX stack).
 **Promise:** a running product path in minutes, then the ownership map.
-**Time:** ~5 minutes to scaffold + serve; ~15 minutes for levels 0–2.
+**Time:** ~5 minutes to scaffold + serve.
 
 Mental model + install (not a second 5-minute path): [docs/START_HERE.md](docs/START_HERE.md).
 Ownership law: [docs/OWNERSHIP.md](docs/OWNERSHIP.md). **Map:** [docs/INDEX.md](docs/INDEX.md).
-**Cookbook:** [docs/guides/SNIPPETS.md](docs/guides/SNIPPETS.md) — App, Cart, levels, bind, surfaces, build(), XOR.
+**Cookbook:** [docs/guides/SNIPPETS.md](docs/guides/SNIPPETS.md) — App, Cart, bind, surfaces, build(), motion.
 **Product path:** [docs/guides/PATH.md](docs/guides/PATH.md) — scaffold → serve dev → HMR → Tailwind → composition → control flow → motion → live.
 **Production CSS:** [docs/guides/TAILWIND.md](docs/guides/TAILWIND.md) — minify to `/css/output.css`, link, deploy.
 **UI kit:** [docs/guides/UI.md](docs/guides/UI.md) — pick-and-use Components.
@@ -85,31 +85,29 @@ app, asgi, bundle = build(
 ```
 
 Product path is `uxcompose create-app` then `build()` — not `App.mount`.
-Full-stack Clock A GET: `examples/live_asgi.py`.
+A whole app in one file: `examples/live_asgi.py`.
 
-Level-1 offline (no HTTP):
+A component without a server:
 
 ```python
 from ux_compose import (
-    App, Component, MorphState, action, bind, notify, update_with,
+    App, Component, MorphState, action, bind, notify,
     div, h1, button,
 )
 
 class Cart(Component):
-    id = "cart"
     count = MorphState(0)
 
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
             button("+ tee", **bind(self.add, sku="tee")),
-            id=self.id,
         )
 
-    @action(caps=())
+    @action
     def add(self, sku: str = ""):
-        self.count = int(self.count) + 1
-        return update_with(self, extra_ops=[notify(f"Added {sku}")])
+        self.count += 1
+        return notify(f"Added {sku}")
 
 app = App.boot("Shop")
 app.add(Cart)

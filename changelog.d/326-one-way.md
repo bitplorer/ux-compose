@@ -1,0 +1,2 @@
+- The guides and the pages of `create-app` show one way for each thing: `@action`, `return notify(...)`, no `id` that is the name of the class. A new page can hold a form with rules: it no longer starts with `from __future__ import annotations`.
+- New guide: `docs/guides/DATA.md`, a list from a database.

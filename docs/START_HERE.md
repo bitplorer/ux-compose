@@ -3,7 +3,7 @@
 **Canonical 5-minute path (CLI + Cart):** [../START_HERE.md](../START_HERE.md).
 This page is the ownership / install map, not a second golden path.
 **Map:** [INDEX.md](INDEX.md).
-**Cookbook:** [guides/SNIPPETS.md](guides/SNIPPETS.md) — App, Cart, levels, bind, surfaces, build(), XOR.
+**Cookbook:** [guides/SNIPPETS.md](guides/SNIPPETS.md) — App, Cart, bind, surfaces, build(), motion.
 **Product path:** [guides/PATH.md](guides/PATH.md). **UI kit:** [guides/UI.md](guides/UI.md).
 
 ---
@@ -70,7 +70,7 @@ app, asgi, bundle = build(
 ```
 
 Product path is the root START_HERE CLI then `build()` — not `App.mount`.
-Full-stack Clock A GET: `examples/live_asgi.py`.
+A whole app in one file: `examples/live_asgi.py`.
 
 ---
 
@@ -102,9 +102,7 @@ Frozen serve verbs: `dev` / `prod` / `restart-channel`. argv
 | **2** | Live Caps + Intent |
 | **3** | Choreographed motion |
 
-**Contract:** complete install first. Levels are additive attach APIs —
-Level 1 code stays valid at Level 2 and 3. No rewrite. Not an
-optional-package unlock ladder.
+`create-app` starts at 3. Pages and components stay as they are when the app gets a Channel or motion.
 
 ---
 

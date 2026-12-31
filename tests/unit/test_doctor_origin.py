@@ -10,9 +10,9 @@ module = import_module("ux_compose.doctor")  # the package has a function of tha
 
 
 class _Dist:
-    def __init__(self, url=None, installed=True):
+    def __init__(self, url=None, installed=True, record=None):
         self.files = {"METADATA": "Name: x" if installed else None}
-        self.files["direct_url.json"] = json.dumps({"url": url}) if url else None
+        self.files["direct_url.json"] = json.dumps({"url": url}) if url else record
 
     def read_text(self, name):
         return self.files.get(name)
@@ -48,15 +48,29 @@ def test_its_repository_and_this_machine_are_fine(monkeypatch, url):
         "https://github.com/bitplorer/ux-dom/../../someone/ux-dom.git",
         "https://github.com/bitplorer/ux-dom/archive/../../../someone/ux-dom/archive/main.zip",
         "https://github.com.example.org/bitplorer/ux-dom.git",
-        "https://github.com@example.org/bitplorer/ux-dom.git",
         "http://github.com/bitplorer/ux-dom.git",
         "https://example.org/ux_dom-1.0-py3-none-any.whl",
+        "file://another-computer/ux-dom",
     ],
 )
 def test_anything_else_fails(monkeypatch, url):
     (said,) = _found(monkeypatch, _Dist(url))
     assert said.startswith("ux-dom is not from its repository but from " + (url or "a package index"))
     assert module.is_hard(said)
+
+
+@pytest.mark.parametrize(
+    "url", ["https://github.com@example.org/ux-dom.git", "https://ann:t0ken@example.org/ux-dom.git"]
+)
+def test_what_stands_before_the_host_is_not_shown(monkeypatch, url):
+    (said,) = _found(monkeypatch, _Dist(url))
+    assert "from https://example.org/ux-dom.git." in said and "@" not in said
+
+
+@pytest.mark.parametrize("record", ["{", "[]", "{}", "null"])
+def test_a_broken_record_is_reported(monkeypatch, record):
+    (said,) = _found(monkeypatch, _Dist(record=record))
+    assert "from a place that its install record does not say." in said
 
 
 def test_a_library_that_is_not_installed_or_is_a_source_folder_is_no_problem(monkeypatch):

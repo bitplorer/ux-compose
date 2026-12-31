@@ -815,10 +815,15 @@ def _origin_diagnostics() -> list[str]:
             # A source folder on the path has PKG-INFO, not METADATA: it was not installed from anywhere.
             if dist.read_text("METADATA") is None:
                 continue
-            url = json.loads(dist.read_text("direct_url.json") or "{}").get("url", "")
-            if not url.startswith("file:") and not re.fullmatch(ours, url, re.ASCII | re.IGNORECASE):
+            record = dist.read_text("direct_url.json")
+            try:
+                url = str(json.loads(record)["url"]) if record else "a package index"
+            except (ValueError, KeyError, TypeError):
+                url = "a place that its install record does not say"
+            if not url.startswith("file:///") and not re.fullmatch(ours, url, re.ASCII | re.IGNORECASE):
+                shown = re.sub(r"//[^/]*@", "//", url)  # a user name or a token must not get into a build log
                 found.append(
-                    f"{name} is not from its repository but from {url or 'a package index'}. "
+                    f"{name} is not from its repository but from {shown}. "
                     f"Uninstall it, and install it from https://github.com/bitplorer/{name}."
                 )
     return found

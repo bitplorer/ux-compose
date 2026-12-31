@@ -10,9 +10,10 @@ from dataclasses import dataclass
 import pytest
 from starlette.testclient import TestClient
 
-from tests.visitor_flow import ORIGIN, Forms, boot, page_controls, visit, without_script
+from tests.visitor_flow import ORIGIN, Forms, boot, next_cookie, page_controls, visit, without_script
 from ux_compose import (
     App, Component, MorphState, RefState, UploadFile, Uploads, ValidationError, action, bind, button, div, input_, post_form,
+    sign_in,
 )
 from ux_valio import StringValidator
 
@@ -58,10 +59,14 @@ class Album(Component):
 class Browser:
     """One visitor with ux-channel.js on the page of a component."""
 
-    def __init__(self, component):
+    def __init__(self, component, *others):
         self.app, asgi, _ = boot(component)
-        self.cookie, self.page = visit(asgi)
+        self.app.add(*others)
         self.client = TestClient(asgi, raise_server_exceptions=False)
+        self.visit()
+
+    def visit(self, cookie=None):
+        self.cookie, self.page = visit(self.client.app, cookie)
         self.head = {**ORIGIN, "X-Channel": "1", "Cookie": self.cookie}
 
     def control(self, name):
@@ -184,6 +189,42 @@ def test_a_browser_without_the_script_sends_the_files_with_the_form():
     assert 'enctype="multipart/form-data"' in refused.text and "UploadFile" not in refused.text
 
 
+class Vault(Album, signed_in="/login"):
+    id = "vault"
+
+
+class Hall(Component):
+    """A page for everybody with the form of a guarded component, so a guest has a valid Cap for it."""
+
+    id = "hall"
+
+    def render(self):
+        return div(
+            post_form(input_(type="file", name="files"), button("Send", type="submit", **bind(Vault().send))),
+            button("In", type="button", **bind(self.enter)),
+        )
+
+    @action
+    def enter(self):
+        return sign_in(7, to="/")
+
+
+def test_a_guest_sends_no_file_to_a_component_for_signed_in_users():
+    browser = Browser(Hall, Vault)
+    # Not one byte of the file is there: the question who calls comes before they are read.
+    answer = browser.upload("vault.send", ("a.txt", b"A"), body=lambda start: iter([start]))
+    assert (answer.status_code, answer.json()["ops"]) == (200, [{"op": "navigate", "href": "/login"}])
+    form = Forms(browser.page).of("vault.send")
+    plain = browser.client.post(
+        form["to"], data={k: v for k, v in form["fields"].items() if k != "files"}, files={"files": ("a.txt", b"A")},
+        headers={**ORIGIN, "Accept": "text/html", "Cookie": browser.cookie}, follow_redirects=False,
+    )
+    assert (plain.status_code, plain.headers["location"]) == (303, "/login")
+    assert not got
+    browser.visit(next_cookie(browser.cookie, browser.click("hall.enter")))
+    assert browser.upload("vault.send", ("a.txt", b"A")).json()["ok"] and got[0][1] == [b"A"]
+
+
 def test_only_a_form_with_a_file_field_is_multipart():
     form = post_form(input_(name="note"), button("Send", type="submit", data_channel_action="x.y"))
     assert "enctype" not in str(form)
@@ -225,6 +266,20 @@ def test_a_rule_that_reads_a_state_is_an_error_at_the_start(state):
 def test_a_wrong_rule_is_an_error_at_the_start_that_names_the_action(rule, why):
     with pytest.raises(TypeError, match=f"'wrong.send': .*{why}"):
         _started(rule)
+
+
+@pytest.mark.parametrize("kind", [UploadFile, UploadFile | None, "UploadFile"])
+@pytest.mark.parametrize("rule", [Uploads(max_bytes=1), Uploads("photo", max_bytes=1)])
+def test_a_parameter_for_one_file_is_an_error_at_the_start(kind, rule):
+    class One(Component):
+        def render(self):
+            return div()
+
+        @action(uploads=rule)
+        def send(self, photo: kind): ...
+
+    with pytest.raises(TypeError, match=r"'one.send': write photo: list\[UploadFile\]"):
+        boot(One)
 
 
 def test_the_name_can_be_left_out_only_if_one_parameter_takes_files():

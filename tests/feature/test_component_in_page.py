@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
+from collections import UserDict, UserList, defaultdict, deque
+from dataclasses import dataclass
+from types import MappingProxyType
 
 import pytest
 from fastapi import FastAPI
@@ -320,3 +324,171 @@ def test_without_a_channel_a_page_paints_the_state_of_the_app():
     with app.trust():
         app.dispatch("tasks.add", text="milk")
     assert "tasks: milk." in app.behavior.get("desk").__render__()
+
+class Basket(Component):
+    skus = MorphState(())
+    seen = RefState(0)
+
+    def render(self, on_change=None):
+        return div(f"basket: {', '.join(self.skus) or 'empty'}.")
+
+    @action
+    def put(self, sku: str = ""):
+        self.skus = (*self.skus, sku)
+
+
+class Shelf(Component):
+    def render(self, on_pick=None):
+        return div(
+            Basket(),
+            button("Write", **bind(self.write)),
+            button("Call", **bind(self.call)),
+            button("Callback", **bind(self.pick)),
+            button("Later", **bind(self.later)),
+        )
+
+    @action
+    def write(self):
+        Basket().skus = (*Basket().skus, "tea")
+        Basket().seen += 1
+        return update_with(Basket())
+
+    @action
+    def call(self):
+        Basket().put("tea")
+        return update_with(Basket())
+
+    @action
+    def pick(self):
+        self.on_pick("tea")
+        return update_with(Basket())
+
+    @action
+    async def later(self):
+        await asyncio.to_thread(lambda: Basket().put("tea"))
+        return update_with(Basket())
+
+
+@pytest.mark.parametrize("name", ["write", "call", "pick", "later"])
+def test_a_component_named_in_an_action_is_the_one_of_the_app(name):
+    """``Basket()`` there was a new object: what the action wrote on it was gone, without an error."""
+    shelf = Shelf(on_pick=lambda sku: Basket().put(sku))
+    app, asgi = _site(lambda: _html(div(shelf)), Basket, shelf)
+    ann, bob = Visitor(asgi), Visitor(asgi)
+    for skus in ("tea", "tea, tea"):
+        [paint] = ann.click(f"shelf.{name}")
+        assert paint["target"] == "#basket" and f"basket: {skus}." in paint["html"]
+    assert "basket: tea, tea." in ann.page() and "basket: empty." in bob.page()
+    assert app.behavior.get("basket").skus == ()  # nothing of a visitor stays on the object
+
+
+def test_the_same_without_a_server():
+    app = App.boot("Child", level=1)
+    app.add(Basket, Shelf)
+    assert "basket: tea." in str(app.dispatch("shelf.write"))
+    assert "basket: tea, tea." in str(app.dispatch("shelf.call"))
+    assert Basket() is not app.behavior.get("basket")  # outside of a page and an action: a new one
+
+
+@pytest.mark.parametrize("write", [
+    lambda basket: setattr(basket, "note", "of ann"),
+    lambda basket: delattr(basket, "color"),
+])
+def test_a_page_cannot_write_on_the_component_that_every_visitor_shares(write):
+    """``Basket().note = ...`` in a page would be on the page of the next visitor."""
+    basket = Basket()
+    basket.color = "red"  # at the start of the app: free
+
+    class Writer(Component):
+        def render(self):
+            self.mine = "x"  # on the copy of this paint: free
+            write(Basket())
+            return div(Basket())
+
+    for home in (lambda: _html(div(Writer())), lambda: write(Basket())):
+        app, asgi = _site(home, basket)
+        with pytest.raises(AttributeError, match=r"Basket\.(note|color) is no state, and every visitor has this one Basket"):
+            Visitor(asgi).page()
+        assert "note" not in vars(basket) and basket.color == "red"
+
+
+class Rows(UserList): ...
+
+
+@dataclass(frozen=True)
+class Choice:
+    names: object
+
+
+ONE = ["x"]
+
+
+# what it is, whether a component may keep it on ``self``, whether the app may give it as an input
+@pytest.mark.parametrize(("value", "kept", "given"), [
+    ([], False, True),  # an input that is a plain list or dict is read-only in a page and an action
+    ({"a": [1]}, False, True),
+    (([],), False, True),
+    (set(), False, False),
+    (deque(), False, False),
+    (Rows(), False, False),
+    (UserDict(), False, False),
+    (defaultdict(list), False, False),
+    (({"x"},), False, False),
+    ([{"a": {"x"}}], False, False),
+    (Choice([]), False, False),
+    ([Choice(ONE), ONE], False, False),  # one list, read-only only in one of its places
+    ((Choice(({"x"},)),), False, False),
+    (MappingProxyType({"a": []}), False, False),
+    (("a", frozenset("x")), True, True),
+    (Choice(("a",)), True, True),
+    (threading.Lock(), True, True),  # a handle, a function, a component: what they do is the app's affair
+    (print, True, True),
+    (Tasks(), True, True),
+], ids=lambda value: type(value).__name__)
+def test_what_every_visitor_shares_cannot_be_changed(value, kept, given):
+    """``Basket().tags.append(...)`` in a page or an action would be on the page of the next visitor."""
+    basket, running = Basket(), Basket(id="running")
+    basket.tags = value
+    app = App.boot("Child")
+    app.add(running)
+
+    def later():
+        running.tags = value
+
+    for start, allowed in (
+        (lambda: app.add(basket), kept),
+        (later, kept),
+        (lambda: app.add(Shelf(on_pick=value)), given),
+    ):
+        if allowed:
+            start()
+        else:
+            with pytest.raises(TypeError, match=r"\.(tags|on_pick) has a \w+, and every visitor has this one"):
+                start()
+
+
+def test_a_list_that_links_to_itself_does_not_hang_the_start():
+    around = []
+    around.append(around)
+    with pytest.raises(TypeError, match="Shelf.on_pick has a set"):
+        App.boot("Child").add(Shelf(on_pick=[around, set()]))
+
+@pytest.mark.parametrize("change", [lambda got: got["a"].append("ann"), lambda got: got.update(b=1)])
+def test_a_page_cannot_change_the_list_in_an_input_for_the_next_visitor(change):
+    class Tray(Basket):
+        id = "tray"
+
+        def render(self, on_change={"a": ["x"]}):
+            return div(str(on_change))
+
+    app, asgi = _site(lambda: _html(div(change(Tray().on_change))), Tray)
+    with pytest.raises(RuntimeError, match="Tray.on_change is changed in place"):
+        Visitor(asgi).page()
+    assert app.behavior.get("tray").on_change == {"a": ["x"]}
+
+
+def test_an_action_that_names_a_component_the_app_does_not_have():
+    app = App.boot("Child", level=1)
+    app.add(Shelf)
+    with pytest.raises(LookupError, match=r"Basket is not part of the app: write app.add\(Basket\) after build\(\)"):
+        app.dispatch("shelf.write")

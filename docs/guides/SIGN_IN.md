@@ -131,28 +131,21 @@ it before you create the account.
 `routes/desk.py`:
 
 ```python
-from starlette.responses import RedirectResponse
-
-from ux_compose import Component, MorphState, action, bind, button, current_user, div, notify, p, sign_out
+from ux_compose import Component, MorphState, action, bind, button, current_user, div, p, sign_out
 
 
-class Desk(Component):
+class Desk(Component, signed_in="/login"):
     notes = MorphState(0)
 
     def render(self):
-        user = current_user()
-        if user is None:
-            return RedirectResponse("/login", 303)
         return div(
-            p(f"User {user} wrote {self.notes} notes"),
+            p(f"User {current_user()} wrote {self.notes} notes"),
             button("Write one", type="button", **bind(self.write)),
             button("Sign out", type="button", **bind(self.leave)),
         )
 
     @action
     def write(self):
-        if current_user() is None:
-            return notify("Please sign in")
         self.notes += 1
 
     @action
@@ -160,9 +153,18 @@ class Desk(Component):
         return sign_out(to="/login")
 ```
 
-Check `current_user()` in the page and in every action that needs a user. What
-one user may see or change is your rule: look it up by that id, never by an id
-from the browser.
+`signed_in="/login"` holds for a visitor who is not signed in:
+
+- **The page** goes to `/login`.
+- **Every action** of the component goes there too and does not run, also one that another component calls.
+- **Inside another page or component**, and in an update from one, they get an empty tag in its place. The first time,
+  the log says so.
+
+A class made from `Desk` has it as well. It does not hold for a method that you call yourself: what
+`Desk().total()` returns, your page shows.
+
+What one user may see or change is your rule: look it up by `current_user()`, never by an id from the browser. For a
+component that only some of the users may have, check in `render()` and in each action.
 
 ## 4. A new password
 

@@ -25,11 +25,12 @@ from ux_behavior import ValidationError
 from ux_behavior.fields import Field
 from ux_behavior.validate import action_signature, bind_action_args
 
-from ux_compose.component import from_address
+from ux_compose.component import SignInNeeded, closed_here, closed_tag, from_address, painting_for, sign_in_at
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
 from ux_compose.visitor import (
     _ANON,
+    _load,
     Refused,
     UserId,
     current_page,
@@ -269,6 +270,40 @@ def _wire_dict(op: Mapping) -> dict:
     return out
 
 
+def _targets(node: Any) -> Iterator[str]:
+    """Each place that an op names, also in a motion plan and in the ops that ``seq`` or a timer holds."""
+    if isinstance(node, Mapping):
+        yield str(node.get("target", ""))
+        if "op" in node:  # a bridge op has the id alone; an id in its data is a row
+            yield str(node.get("id", ""))
+        node = list(node.values())
+    if isinstance(node, (list, tuple)):
+        for item in node:
+            yield from _targets(item)
+
+
+def _without_closed(ops: list[dict]) -> list[dict]:
+    """Every op of an action goes through here. One for a component that this visitor has to sign in for becomes
+    the empty tag, whatever it carries: HTML, a text, the props of a chart."""
+    closed = closed_here()
+    if not closed:
+        return ops
+    out: list[dict] = []
+    for op in ops:
+        names = [*_targets(op)]
+        for id, part in closed.items():
+            # "#desk .rows" too, but not "#desk-2"
+            at = re.compile(rf"#{re.escape(id)}(?![\w-])|\[id[~|^$*]?=[\"']?{re.escape(id)}[\"']?\]")
+            if any(name == id or at.search(name) for name in names):
+                op = {"op": "morph", "target": id_target(id), "html": str(closed_tag(part))}
+                if op not in out:
+                    out.append(op)
+                break
+        else:
+            out.append(op)
+    return out
+
+
 def ops_to_wire(ops: Any) -> list[dict]:
     """Project Behavior Op objects to Channel wire-shape dicts.
 
@@ -321,7 +356,7 @@ def ops_to_wire(ops: Any) -> list[dict]:
             d = {"op": fq or "custom"}
             d.update(payload)
             out.append(_wire_dict(d))
-    return out
+    return _without_closed(out)
 
 
 def submit_intent(
@@ -408,6 +443,14 @@ def _note_intent(intent: Any, _args: Any) -> None:
     _INTENT.set(intent)
 
 
+def _login_first(behavior: Any, intent: Any, _args: Any) -> Any:
+    """Who may call comes before what they sent: Channel asks this before it reads the values."""
+    from ux_channel import Result  # Isolation: only wire/
+
+    to = sign_in_at(behavior.components().get(intent.action.rpartition(".")[0]))
+    return None if to is None else Result.success(*ops_to_wire([_load(to)]))
+
+
 def _bridge_handler(behavior: Any, name: str) -> Any:
     """The Channel handler for one action. Channel reads the action's own signature, with the fields of
     a form in place of the form: it converts the arguments and fills ``principal`` and ``ctx`` when the
@@ -447,14 +490,20 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         async def _handler(**kw: Any) -> list[dict]:
             intent = _INTENT.get()  # now: the action may send another one
             try:
-                return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
+                with painting_for(behavior):
+                    return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
+            except SignInNeeded as exc:  # an action that this one called
+                return ops_to_wire([_load(exc.to)])
             except ValidationError as exc:
                 raise _refused(intent, exc) from exc
     else:
         def _handler(**kw: Any) -> list[dict]:
             intent = _INTENT.get()  # now: the action may send another one
             try:
-                return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
+                with painting_for(behavior):
+                    return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
+            except SignInNeeded as exc:  # an action that this one called
+                return ops_to_wire([_load(exc.to)])
             except ValidationError as exc:
                 raise _refused(intent, exc) from exc
 
@@ -554,6 +603,9 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
         return registered
     if _note_intent not in registry.hooks.before:
         registry.before(_note_intent)
+    login_first = MethodType(_login_first, behavior)
+    if login_first not in registry.hooks.before:
+        registry.before(login_first)
     for name in behavior.actions():
         get = getattr(registry, "get", None)
         if callable(get) and get(name) is not None:

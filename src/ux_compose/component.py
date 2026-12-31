@@ -75,7 +75,7 @@ class SignInNeeded(AuthorityError):
 def sign_in_at(inst: Any) -> str | None:
     """Where this visitor has to sign in before they get anything of the component. None: they may have it."""
     to = getattr(type(inst), "_ux_signed_in", None)
-    return to if to is not None and current_user() is None else None
+    return to if to and current_user() is None else None
 
 
 def closed_here() -> dict[str, Any]:
@@ -155,21 +155,27 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
     5. Prefer update_with(self, scene(...)) for morph + motion
 
     ``class Desk(Component, signed_in="/login")``: only for signed-in users, as a page, in another
-    component, in an update and in every action. A class made from it is too.
+    component, in an update and in every action. A class made from it is too. A component in it that is shown
+    elsewhere too needs its own. ``signed_in=False``: this one is for everybody, on purpose.
     """
 
-    _ux_signed_in: str | None = None
+    _ux_signed_in: str | bool | None = None
 
-    def __init_subclass__(cls, *, signed_in: str | None = None, **kwargs):
+    def __init_subclass__(cls, *, signed_in: str | bool | None = None, **kwargs):
         super().__init_subclass__(**kwargs)
         if "render" in cls.__dict__ and not hasattr(cls.__dict__["render"], "__ux_render__"):
             cls.render = _bind_render(cls.__dict__["render"])
         cls._ux_never_awaits = _never_awaits(cls)
+        guarded = next((base for base in cls.__mro__[1:] if vars(base).get("_ux_signed_in")), None)
+        if signed_in is None and guarded:
+            signed_in = guarded._ux_signed_in  # also if an earlier base has signed_in=False
+        if signed_in is False and guarded:
+            raise TypeError(f"{cls.__name__} has signed_in=False, but {guarded.__name__} is for signed-in users only")
         if signed_in is not None:
-            if not (isinstance(signed_in, str) and is_local(signed_in)):
+            if signed_in is not False and not (isinstance(signed_in, str) and is_local(signed_in)):
                 raise TypeError(f"{cls.__name__}: signed_in= is the address of your login page, such as \"/login\"")
             cls._ux_signed_in = signed_in
-        if cls._ux_signed_in is not None:
+        if cls._ux_signed_in:
             _refuse_unguarded(cls)
         _set_inputs(cls)
         # Classes whose render takes params get the binding __init__ (spec §2);
@@ -553,10 +559,28 @@ def _not_in_a_page(inst: Any, name: str) -> str:
     )
 
 
+def _note_who_sees(inst: Any, guard: str) -> None:
+    """``signed_in=`` of a component does not cover one in it that is shown elsewhere too. Said once, when a guest got it."""
+    seen = vars(inst)
+    if guard:
+        seen["_ux_guard"] = guard
+    elif "_ux_guest" not in seen and current_user() is None:
+        seen["_ux_guest"] = True
+    if "_ux_guest" in seen and "_ux_guard" in seen and "_ux_said_open" not in seen:
+        seen["_ux_said_open"] = True
+        name = type(inst).__name__
+        logging.getLogger("ux_compose").warning(
+            "%s (id %r) is shown in %s, which is for signed-in users, and elsewhere to a visitor who is not signed in. "
+            "If it is for signed-in users too, write class %s(..., signed_in=\"/login\"). If everybody may see it, "
+            "write signed_in=False there",
+            name, inst.id, seen["_ux_guard"], name,
+        )
+
+
 @contextmanager
 def _paint(inst: Any) -> Iterator[Any]:
     """What an outermost ``render`` runs on, and the marks for the components in its tree."""
-    outer, ids = _painted.get() or ("", {})
+    outer, ids, guard = _painted.get() or ("", {}, "")
     name = type(inst).__name__
     if type(inst)._ux_live:
         if inst.id in ids:
@@ -567,7 +591,9 @@ def _paint(inst: Any) -> Iterator[Any]:
                 f"For a second one write: {name}(id='second_{inst.id}')"
             )
         ids[inst.id] = outer
-    painted = _painted.set((name, ids))
+        if type(inst)._ux_signed_in is None:
+            _note_who_sees(inst, guard)
+    painted = _painted.set((name, ids, name if type(inst)._ux_signed_in else guard))
     try:
         with painting_for(getattr(inst, "_behavior", None) or _app.get()):
             yield _render_copy(inst)

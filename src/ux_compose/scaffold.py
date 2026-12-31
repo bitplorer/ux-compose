@@ -257,8 +257,8 @@ INPUT_CSS = dedent('''\
     @import "tailwindcss";
     @source "../../**/*.{py,html,js}";
 
-    /* "light dark" here follows the device. set_theme("dark") in an action does it for one visitor. */
-    :root { color-scheme: light; }
+    /* Follows the device; "light" alone keeps it light. set_theme("dark") in an action changes it for one visitor. */
+    :root { color-scheme: light dark; }
     :root[data-theme="light"] { color-scheme: light; }
     :root[data-theme="dark"] { color-scheme: dark; }
 

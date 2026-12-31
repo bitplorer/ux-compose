@@ -180,6 +180,13 @@ def _without_comments(css: str) -> str:
     return re.sub(r"/\*.*?\*/", lambda comment: re.sub(r"[^\n]", " ", comment[0]), css, flags=re.S)
 
 
+def _read_css(file: Path) -> str:
+    try:
+        return file.read_text(encoding="utf-8-sig", newline="")
+    except UnicodeDecodeError as exc:
+        raise KitCopyError(f"{file} is not UTF-8. Save it as UTF-8 in your editor, then run this again") from exc
+
+
 def unset_names(app_root: Path) -> list[str]:
     """What the installed ``theme.css`` sets and the app's ``theme.css`` and ``input.css`` do not."""
     src = Path(kit_catalog().__file__).with_name("theme.css")
@@ -188,7 +195,7 @@ def unset_names(app_root: Path) -> list[str]:
         return []
 
     def names(*files: Path) -> set[str]:
-        css = "".join(_without_comments(file.read_text(encoding="utf-8")) for file in files if file.is_file())
+        css = "".join(_without_comments(_read_css(file)) for file in files if file.is_file())
         return set(re.findall(r"(--[\w-]+)\s*:", css))
 
     return sorted(names(src) - names(io[0], io[0].with_name("theme.css")))
@@ -204,7 +211,9 @@ def _copy_theme(kit_dir: Path, app_root: Path) -> Path | None:
         raise KitCopyError(f"no assets/css/input.css in {app_root}, so the component would have no colors")
     input_css = io[0]
     dest = input_css.with_name("theme.css")
-    text = input_css.read_text(encoding="utf-8-sig", newline="")  # an @import before a byte order mark is invalid
+    if dest.is_file():
+        _read_css(dest)  # raises before anything is written
+    text = _read_css(input_css)  # without its byte order mark: an @import before one is invalid
     code = _without_comments(text)
     if not re.search(r"@import\s+[\"'](\./)?theme\.css", code):
         # Right below Tailwind, so whatever the app imports or sets after it wins.

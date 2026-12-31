@@ -62,7 +62,7 @@ In `assets/css/input.css`, below `@import "tailwindcss"`:
 :root[data-theme="dark"] { color-scheme: dark; }
 ```
 
-An app from `create-app` has the last three lines already; there the first one says `light`
+An app from `create-app` has the last three lines already. In an older one the first says `light`
 alone, so change it to `light dark`.
 
 Now `dark:bg-black` counts for a visitor who chose dark, and for one who chose nothing on a

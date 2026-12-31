@@ -166,6 +166,21 @@ wood = Choice(items=(("oak", "Oak"), ("ash", "Ash")), value="oak", id="wood")
 - **mypy and pyright** check the names and types inside `render`. They accept any argument in `Choice(...)`, and any name in
   `self.<name>`: a mistake there shows when the line runs.
 
+### Colors of a component
+
+Name the color by what it is for, as the examples here do: `bg-surface`, `border-line`, `bg-accent` with `text-on-accent`.
+`create-app` sets these names in `assets/css/input.css`, each with a light and a dark value. A page follows the device, so
+a fixed `bg-white` would stay white in the dark while the text on it turns light. A color of your own is one more line there:
+
+```css
+@theme {
+  --color-brand: light-dark(#1d4ed8, #93c5fd);
+}
+```
+
+Then `bg-brand`, `text-brand` and `border-brand` are classes. An app that uses ux-components has more names, such as
+`text-muted`, `bg-soft` and `text-danger`. How they come along: [TAILWIND.md](TAILWIND.md#2-tokens-and-scan-roots).
+
 ## A component inside a dialog
 
 Dialog of [ux-components](https://github.com/bitplorer/ux-components) shows its `body`:
@@ -243,11 +258,11 @@ class Toggle(Component):
             button(
                 label,
                 type="button",
-                className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+                className="rounded-full bg-accent px-4 py-2 text-sm text-on-accent",
                 **bind(self.flip),
             ),
             id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6",
+            className="rounded-2xl border border-line bg-surface p-6",
             data_on="1" if on else "0",
             aria_pressed="true" if on else "false",
         )
@@ -292,7 +307,7 @@ class Tabs(Component):
                 type="button",
                 className=(
                     "rounded-full px-3 py-2 text-sm "
-                    + ("bg-stone-900 text-stone-50" if key == current else "bg-stone-100")
+                    + ("bg-accent text-on-accent" if key == current else "bg-page")
                 ),
                 **bind(self.select, tab=key),
             )
@@ -309,7 +324,7 @@ class Tabs(Component):
                 role="tabpanel",
             ),
             id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6",
+            className="rounded-2xl border border-line bg-surface p-6",
         )
 
     @action(caps=())
@@ -348,7 +363,7 @@ class ConfirmModal(Component):
                 button(
                     "Open dialog",
                     type="button",
-                    className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+                    className="rounded-full bg-accent px-4 py-2 text-sm text-on-accent",
                     **bind(
                         self.open_modal,
                         title="Delete this piece?",
@@ -356,7 +371,7 @@ class ConfirmModal(Component):
                     ),
                 ),
                 id=self.id,
-                className="rounded-2xl border border-stone-200 bg-white p-6",
+                className="rounded-2xl border border-line bg-surface p-6",
                 data_open="0",
             )
         return div(
@@ -368,7 +383,7 @@ class ConfirmModal(Component):
                 className="mt-4 flex gap-2",
             ),
             id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6 shadow-md",
+            className="rounded-2xl border border-line bg-surface p-6 shadow-md",
             role="dialog",
             data_open="1",
         )
@@ -421,7 +436,7 @@ class Counter(Component):
                 className="flex gap-2",
             ),
             id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6",
+            className="rounded-2xl border border-line bg-surface p-6",
         )
 
     @action(caps=())
@@ -467,15 +482,15 @@ class Cart(Component):
         last = self.last_sku or ""
         return div(
             h1(f"Items: {len(self.lines)}"),
-            span(last, className="text-sm text-stone-500"),
+            span(last, className="text-sm"),
             button(
                 "+ tee",
                 type="button",
-                className="rounded-full bg-stone-900 px-4 py-2 text-sm text-stone-50",
+                className="rounded-full bg-accent px-4 py-2 text-sm text-on-accent",
                 **bind(self.add, sku="tee"),
             ),
             id=self.id,
-            className="rounded-2xl border border-stone-200 bg-white p-6",
+            className="rounded-2xl border border-line bg-surface p-6",
         )
 
     @action(caps=())

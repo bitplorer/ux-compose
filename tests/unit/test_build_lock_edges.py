@@ -103,8 +103,8 @@ def _expect_default_budget(tmp_path, monkeypatch, name: str, env: str | None) ->
 
     def caller() -> None:
         try:
-            built = build(folder, name="X", host="asgi", live="null", level=1)
-            out["text"] = asgi_get(built[1], "/home").text
+            built = build(folder, name="X", host="asgi", live="null", level=1, wrap=None)
+            out["text"] = asgi_get(built.asgi, "/home").text
         except BaseException as exc:
             out["err"] = exc
 
@@ -192,8 +192,8 @@ def test_env_none_waits_past_a_tiny_default(tmp_path, monkeypatch):
     def caller() -> None:
         started = time.perf_counter()
         try:
-            built = build(folder, name="X", host="asgi", live="null", level=1)
-            out["text"] = asgi_get(built[1], "/home").text
+            built = build(folder, name="X", host="asgi", live="null", level=1, wrap=None)
+            out["text"] = asgi_get(built.asgi, "/home").text
         except BaseException as exc:
             out["err"] = exc
         out["elapsed"] = time.perf_counter() - started
@@ -260,8 +260,8 @@ def test_none_acquire_waits_past_half_a_second(tmp_path, monkeypatch):
     def waiter() -> None:
         started = time.perf_counter()
         try:
-            built = build(folder, name="X", host="asgi", live="null", level=1, lock_timeout=None)
-            out["text"] = asgi_get(built[1], "/home").text
+            built = build(folder, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=None)
+            out["text"] = asgi_get(built.asgi, "/home").text
         except BaseException as exc:
             out["err"] = exc
         out["elapsed"] = time.perf_counter() - started
@@ -377,9 +377,9 @@ def test_failed_reacquire_raises_and_serves_nothing(tmp_path, monkeypatch):
         assert gate.IN.wait(HANG)
         try:
             built = build(
-                folder, name="X", host="asgi", live="null", level=1, lock_timeout=0.4
+                folder, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=0.4
             )
-            out["text"] = asgi_get(built[1], "/home").text
+            out["text"] = asgi_get(built.asgi, "/home").text
         except BaseException as exc:
             out["err"] = exc
 
@@ -477,9 +477,9 @@ def test_false_wait_raises_and_serves_nothing(tmp_path, monkeypatch):
         assert gate.IN.wait(HANG)
         try:
             built = build(
-                folder, name="X", host="asgi", live="null", level=1, lock_timeout=HANG
+                folder, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=HANG
             )
-            out["text"] = asgi_get(built[1], "/home").text
+            out["text"] = asgi_get(built.asgi, "/home").text
         except BaseException as exc:
             out["err"] = exc
 
@@ -544,7 +544,7 @@ def test_name_lock_waiter_conflicts_before_that_build_runs(tmp_path, monkeypatch
             from pathlib import Path
             from ux_compose.build import build
             {gate_name}.IN.set()
-            build(Path(__file__).resolve().parent, name='B', host='asgi', live='null', level=1, lock_timeout=None)
+            build(Path(__file__).resolve().parent, name='B', host='asgi', live='null', level=1, wrap=None, lock_timeout=None)
             {gate_name}.DONE.set()
             """
         ),
@@ -574,9 +574,9 @@ def test_name_lock_waiter_conflicts_before_that_build_runs(tmp_path, monkeypatch
         assert lock.waiters()
         try:
             built = build(
-                folder_a, name="A", host="asgi", live="null", level=1, lock_timeout=None
+                folder_a, name="A", host="asgi", live="null", level=1, wrap=None, lock_timeout=None
             )
-            out["text"] = asgi_get(built[1], "/home").text
+            out["text"] = asgi_get(built.asgi, "/home").text
         except BaseException as exc:
             out["err"] = exc
         assert isinstance(out.get("err"), PackageImportConflict), out.get("text")

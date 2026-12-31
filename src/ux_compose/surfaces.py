@@ -459,7 +459,6 @@ def mount_surfaces(
             if inst is not None:
                 bundle.unit_registry[s.id] = inst
             bundle.action_table += _action_rows(s)
-
             if s.is_page and s.url_path:
                 bundle.route_table.append(
                     {
@@ -475,7 +474,6 @@ def mount_surfaces(
         for s in surfaces:
             bundle.surfaces[s.id] = s
             bundle.action_table += _action_rows(s)
-
             if s.is_page and s.url_path:
                 bundle.route_table.append(
                     {

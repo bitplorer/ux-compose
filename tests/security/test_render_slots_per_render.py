@@ -81,7 +81,7 @@ def test_one_visitors_url_does_not_show_in_the_next_page(tmp_path):
         encoding="utf-8",
     )
     built = build(tmp_path / "slot_route_app", live="null")
-    asgi = built[1]
+    asgi = built.asgi
     assert "alice-secret" in TestClient(asgi).get("/visit/alice-secret").text
     assert "alice-secret" not in TestClient(asgi).get("/visit/bob").text
 

@@ -174,9 +174,11 @@ def test_attach_document_fail_loud(monkeypatch):
         return real_import(name, globals, locals, fromlist, level)
 
     class _App:
+        name = "Shop"
+
         def use_dom(self, document):
             self.document = document
 
     monkeypatch.setattr(builtins, "__import__", fake)
     with pytest.raises(ImportError, match="ux-dom is required"):
-        _attach_document(_App(), None, use_htmx=False)
+        _attach_document(_App(), None, "", use_htmx=False)

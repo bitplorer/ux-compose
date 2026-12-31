@@ -64,7 +64,7 @@ def _write_app(root: Path, name: str, marker: str, *, calls_build: bool, gate: s
                         name='Nested',
                         host='asgi',
                         live='null',
-                        level=1,
+                        level=1, wrap=None,
                     )
                     {gate}.ERR = None
                 except BaseException as exc:
@@ -154,9 +154,9 @@ def test_mixed_folders_do_not_serve_the_other_components(
     def builder() -> None:
         assert gate.IN.wait(HANG)
         try:
-            built = build(outer, name="Outer", host="asgi", live="null", level=1)
-            out["text"] = asgi_get(built[1], "/home").text
-            out["source"] = _page_source(built[2], name)
+            built = build(outer, name="Outer", host="asgi", live="null", level=1, wrap=None)
+            out["text"] = asgi_get(built.asgi, "/home").text
+            out["source"] = _page_source(built.bundle, name)
         except BaseException as exc:
             out["err"] = exc
 

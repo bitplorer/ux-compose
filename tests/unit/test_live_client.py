@@ -297,7 +297,7 @@ def test_complete_document_fragment_path_is_not_double_wrapped(tmp_path: Path):
         name="frag_complete",
     )
     app = build(
-        pkg, name="Demo", host="fastapi", live="auto", level=2, document=None
+        pkg, name="Demo", host="fastapi", live="auto", level=2, wrap=None
     )
     asgi = app.asgi
     if getattr(app, "_channel", None) is None:

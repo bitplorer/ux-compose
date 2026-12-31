@@ -4,7 +4,7 @@ It gets the pages of ``routes/``, the components of ``components/``, ``/css`` fr
 actions, and an HTML page around each fragment. ``uvicorn app:app`` serves it.
 
 Order: host.open, App, document, Channel, App.mount (scan, bind_pages=False), DirectoryRoutes.discover (the paths),
-components, host.bind, css. The path law and the HTML wrap live elsewhere.
+components, host.bind, css. Two walkers, one product door. The path law and the HTML wrap live elsewhere.
 """
 from __future__ import annotations
 

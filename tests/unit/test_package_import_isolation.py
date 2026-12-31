@@ -62,7 +62,7 @@ def _drop_tree(root: Path) -> None:
 def _serve(pkg: Path) -> str:
     from ux_compose.build import build
 
-    asgi = build(pkg, name="Demo", host="asgi", live="null", level=1).asgi
+    asgi = build(pkg, name="Demo", host="asgi", live="null", level=1, wrap=None).asgi
     response = asgi_get(asgi, "/hello")
     assert response.status_code == 200, response.text
     return response.text
@@ -172,7 +172,7 @@ def test_myapp_main_py_builds_at_import(tmp_path, monkeypatch):
         "    name='My',\n"
         "    host='asgi',\n"
         "    live='null',\n"
-        "    level=1,\n"
+        "    level=1, wrap=None,\n"
         ")\n",
         encoding="utf-8",
     )
@@ -359,7 +359,7 @@ def test_import_lock_and_package_lock_do_not_deadlock(tmp_path, monkeypatch):
         return pkg
 
     def get(pkg: Path, path: str) -> str:
-        asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
+        asgi = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None).asgi
         response = TestClient(asgi, raise_server_exceptions=False).get(path)
         return f"{response.status_code}:{response.text.strip()[:60]!r}"
 
@@ -383,7 +383,7 @@ def test_import_lock_and_package_lock_do_not_deadlock(tmp_path, monkeypatch):
         "    raise TimeoutError('shared_mod was not released')\n"
         "from pathlib import Path\n"
         "from ux_compose.build import build\n"
-        f"build(Path({str(inner)!r}), name='S', host='asgi', live='null', level=1)\n"
+        f"build(Path({str(inner)!r}), name='S', host='asgi', live='null', level=1, wrap=None)\n"
         "X = 1\n",
         encoding="utf-8",
     )
@@ -454,7 +454,7 @@ def test_reentrant_build_same_package_name_keeps_both_routes(tmp_path, monkeypat
             "routes/hello.py": (
                 "from pathlib import Path\n"
                 "from ux_compose.build import build\n"
-                f"BUILT = build(Path({str(inner)!r}), name='I', host='asgi', live='null', level=1)\n"
+                f"BUILT = build(Path({str(inner)!r}), name='I', host='asgi', live='null', level=1, wrap=None)\n"
                 "class Hello:\n"
                 "    routes = ('get',)\n"
                 "    def render(self):\n"
@@ -471,7 +471,7 @@ def test_reentrant_build_same_package_name_keeps_both_routes(tmp_path, monkeypat
     try:
         _run_daemon(load, 10)
         mod = holder["mod"]
-        inner_asgi = mod.BUILT[1]
+        inner_asgi = mod.BUILT.asgi
         assert asgi_get(inner_asgi, "/hello").text == "INNER"
         outer_body = _serve(outer)
         assert outer_body == "OUTER"
@@ -500,7 +500,7 @@ def test_reentrant_build_of_another_package_serves_both(tmp_path, monkeypatch):
             "routes/hello.py": (
                 "from pathlib import Path\n"
                 "from ux_compose.build import build\n"
-                f"BUILT = build(Path({str(inner)!r}), name='I', host='asgi', live='null', level=1)\n"
+                f"BUILT = build(Path({str(inner)!r}), name='I', host='asgi', live='null', level=1, wrap=None)\n"
                 "class Hello:\n"
                 "    routes = ('get',)\n"
                 "    def render(self):\n"
@@ -517,7 +517,7 @@ def test_reentrant_build_of_another_package_serves_both(tmp_path, monkeypatch):
     try:
         _run_daemon(load, 10)
         mod = holder["mod"]
-        assert asgi_get(mod.BUILT[1], "/hello").text == "INNER"
+        assert asgi_get(mod.BUILT.asgi, "/hello").text == "INNER"
         assert _serve(outer) == "OUTER"
     finally:
         _drop_tree(tmp_path)
@@ -615,11 +615,11 @@ def test_repeated_builds_do_not_grow_sys_modules(tmp_path, monkeypatch):
     names = ["warmpkg"]
     monkeypatch.syspath_prepend(str(warm.parent))
     try:
-        build(warm, name="W", host="asgi", live="null", level=1)
+        build(warm, name="W", host="asgi", live="null", level=1, wrap=None)
         base = len(sys.modules)
         for _ in range(30):
-            built = build(warm, name="W", host="asgi", live="null", level=1)
-            assert asgi_get(built[1], "/hello").text == "warm"
+            built = build(warm, name="W", host="asgi", live="null", level=1, wrap=None)
+            assert asgi_get(built.asgi, "/hello").text == "warm"
         assert len(sys.modules) == base
         for index in range(30):
             name = f"pkg{index}"
@@ -627,14 +627,14 @@ def test_repeated_builds_do_not_grow_sys_modules(tmp_path, monkeypatch):
             pkg = _write(tmp_path / f"d{index}" / name, hello(f"n{index}"))
             monkeypatch.syspath_prepend(str(pkg.parent))
             before = set(sys.modules)
-            built = build(pkg, name="N", host="asgi", live="null", level=1)
-            assert asgi_get(built[1], "/hello").text == f"n{index}"
+            built = build(pkg, name="N", host="asgi", live="null", level=1, wrap=None)
+            assert asgi_get(built.asgi, "/hello").text == f"n{index}"
             added = set(sys.modules) - before
             assert added == {name, f"{name}.routes", f"{name}.routes.hello"}
             again = set(sys.modules)
-            built = build(pkg, name="N", host="asgi", live="null", level=1)
+            built = build(pkg, name="N", host="asgi", live="null", level=1, wrap=None)
             assert set(sys.modules) == again
-            assert asgi_get(built[1], "/hello").text == f"n{index}"
+            assert asgi_get(built.asgi, "/hello").text == f"n{index}"
     finally:
         for name in names:
             _purge_package(name)
@@ -753,8 +753,8 @@ def test_concurrent_same_name_builds_keep_their_helpers(tmp_path, monkeypatch):
             try:
                 sys.path.insert(0, str(root.parent))
                 results[marker] = build(
-                    root, name=f"T{thread_index}", host="fastapi", live="null", level=1
-                )[1]
+                    root, name=f"T{thread_index}", host="fastapi", live="null", level=1, wrap=None
+                ).asgi
             except Exception as exc:
                 with guard:
                     errors.append((marker, f"{type(exc).__name__}: {exc}"[:160]))
@@ -808,7 +808,7 @@ def test_cross_thread_same_name_build_times_out_instead_of_hanging(tmp_path, mon
         "from ux_compose.build import build\n"
         "def _b():\n"
         "    try:\n"
-        f"        build(Path({str(inner)!r}), name='B2', host='fastapi', live='null', level=1, lock_timeout=1)\n"
+        f"        build(Path({str(inner)!r}), name='B2', host='fastapi', live='null', level=1, wrap=None, lock_timeout=1)\n"
         "        builtins._REENT2_EXC = 'ok'\n"
         "    except Exception as exc:\n"
         "        builtins._REENT2_EXC = f'{type(exc).__name__}: {exc}'\n"
@@ -826,7 +826,7 @@ def test_cross_thread_same_name_build_times_out_instead_of_hanging(tmp_path, mon
     monkeypatch.delattr(builtins, "_REENT2_JOINED", raising=False)
 
     def run() -> None:
-        build(outer, name="A2", host="fastapi", live="null", level=1)
+        build(outer, name="A2", host="fastapi", live="null", level=1, wrap=None)
 
     thread = threading.Thread(target=run, daemon=True)
     try:
@@ -911,7 +911,7 @@ def test_type_hints_survive_build_on_path(tmp_path, monkeypatch):
     pkg = _hints_package(tmp_path / "on", name, counter)
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
+        asgi = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None).asgi
         response = TestClient(asgi).get("/h")
         assert response.status_code == 200, response.text
         assert "M" in response.text
@@ -930,7 +930,7 @@ def test_route_file_runs_once_over_three_builds(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
         for _ in range(3):
-            build(pkg, name="X", host="asgi", live="null", level=1)
+            build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         assert counter.read_text(encoding="utf-8") == "x"
     finally:
         _purge_package(name)
@@ -956,7 +956,7 @@ def test_import_after_build_is_the_served_module(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
+        asgi = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None).asgi
         mod = importlib.import_module(f"{name}.routes.a")
         assert asgi_get(asgi, "/a").text == str(id(mod))
         assert sys.modules[f"{name}.routes.a"] is mod
@@ -981,11 +981,11 @@ def test_same_folder_thirty_builds_do_not_grow_sys_modules(tmp_path):
         },
     )
     try:
-        build(pkg, name="X", host="asgi", live="null", level=1)
+        build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         base = len(sys.modules)
         for _ in range(29):
-            built = build(pkg, name="X", host="asgi", live="null", level=1)
-            assert asgi_get(built[1], "/a").text == "flat"
+            built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+            assert asgi_get(built.asgi, "/a").text == "flat"
         assert len(sys.modules) == base
     finally:
         _purge_package(name)
@@ -1012,14 +1012,14 @@ def test_distinct_folders_grow_sys_modules_at_most_once(tmp_path):
                 },
             )
             before = len(sys.modules)
-            built = build(pkg, name="X", host="asgi", live="null", level=1)
-            assert asgi_get(built[1], "/a").text == name
+            built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+            assert asgi_get(built.asgi, "/a").text == name
             assert f"{name}.routes.a" in sys.modules
             after = len(sys.modules)
             assert after > before
-            built = build(pkg, name="X", host="asgi", live="null", level=1)
+            built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
             assert len(sys.modules) == after
-            assert asgi_get(built[1], "/a").text == name
+            assert asgi_get(built.asgi, "/a").text == name
     finally:
         for name in names:
             _purge_package(name)
@@ -1069,7 +1069,7 @@ def test_different_name_builds_while_same_name_is_held(tmp_path, monkeypatch):
 
     def run(pkg: Path) -> None:
         try:
-            build(pkg, name="X", host="asgi", live="null", level=1)
+            build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         except BaseException as exc:
             errors.append(exc)
 
@@ -1114,14 +1114,14 @@ def test_helper_imported_by_the_route_stays_after_build(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/a").text == "1"
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/a").text == "1"
         assert f"{name}.models" in sys.modules
         models = sys.modules[f"{name}.models"]
         models.MARKER["n"] = 9
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         assert sys.modules[f"{name}.models"] is models
-        assert asgi_get(built[1], "/a").text == "9"
+        assert asgi_get(built.asgi, "/a").text == "9"
     finally:
         _purge_package(name)
         _drop_tree(tmp_path)
@@ -1144,8 +1144,8 @@ def test_route_package_parents_stay_importable(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/a").text == "anchored"
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/a").text == "anchored"
         mod = importlib.import_module(f"{name}.routes.a")
         assert sys.modules[name] is not None
         assert sys.modules[f"{name}.routes"] is not None
@@ -1177,8 +1177,8 @@ def test_preimported_subpackage_survives_build(tmp_path, monkeypatch):
     try:
         _purge_package(name)
         imported = importlib.import_module(f"{name}.routes.legacy")
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/a").text == "snap"
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/a").text == "snap"
         assert sys.modules[f"{name}.routes.legacy"] is imported
         assert imported.TOKEN == "mine"
     finally:
@@ -1328,8 +1328,8 @@ def test_default_timeout_serves_a_nine_second_route(tmp_path, monkeypatch):
 
     def run() -> None:
         try:
-            built = build(pkg, name="X", host="asgi", live="null", level=1)
-            response = asgi_get(built[1], "/a")
+            built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+            response = asgi_get(built.asgi, "/a")
             if response.status_code != 200:
                 errors.append(f"{response.status_code}:{response.text[:80]}")
             else:
@@ -1369,13 +1369,13 @@ def test_tiny_lock_timeout_names_package_and_setting(tmp_path, monkeypatch):
 
     def hold() -> None:
         try:
-            build(pkg, name="H", host="asgi", live="null", level=1)
+            build(pkg, name="H", host="asgi", live="null", level=1, wrap=None)
         except BaseException as exc:
             errors.append(exc)
 
     def wait() -> None:
         try:
-            build(pkg, name="W", host="asgi", live="null", level=1, lock_timeout=0.2)
+            build(pkg, name="W", host="asgi", live="null", level=1, wrap=None, lock_timeout=0.2)
         except BaseException as exc:
             errors.append(exc)
 
@@ -1420,17 +1420,17 @@ def test_env_lock_timeout_and_none_override(tmp_path, monkeypatch):
     seen: list[BaseException] = []
 
     def hold() -> None:
-        build(pkg, name="H", host="asgi", live="null", level=1, lock_timeout=None)
+        build(pkg, name="H", host="asgi", live="null", level=1, wrap=None, lock_timeout=None)
 
     def timed() -> None:
         try:
-            build(pkg, name="W", host="asgi", live="null", level=1)
+            build(pkg, name="W", host="asgi", live="null", level=1, wrap=None)
         except BaseException as exc:
             seen.append(exc)
 
     def unlimited() -> None:
         try:
-            build(pkg, name="U", host="asgi", live="null", level=1, lock_timeout=None)
+            build(pkg, name="U", host="asgi", live="null", level=1, wrap=None, lock_timeout=None)
             seen.append(None)
         except BaseException as exc:
             seen.append(exc)
@@ -1517,7 +1517,7 @@ def test_route_import_does_not_keep_another_threads_helper(tmp_path, monkeypatch
         builder["thread"] = threading.current_thread()
         try:
             out["built"] = build(
-                tmp_path / "A" / "myapp", name="A", host="asgi", live="null", level=1
+                tmp_path / "A" / "myapp", name="A", host="asgi", live="null", level=1, wrap=None
             )
         except BaseException as exc:
             out["err"] = exc
@@ -1532,7 +1532,7 @@ def test_route_import_does_not_keep_another_threads_helper(tmp_path, monkeypatch
         assert not owner.is_alive() and not other.is_alive()
         assert "err" not in out, out.get("err")
         built = out["built"]
-        assert asgi_get(built[1], "/home").text == '<div id="m">A|HELPER_A</div>'
+        assert asgi_get(built.asgi, "/home").text == '<div id="m">A|HELPER_A</div>'
     finally:
         _purge_package("myapp")
         _drop_tree(tmp_path)
@@ -1564,7 +1564,7 @@ def test_off_path_package_import_raises_module_not_found(tmp_path):
     )
     try:
         with pytest.raises(SurfaceError) as caught:
-            build(pkg, name="X", host="asgi", live="null", level=1)
+            build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         cause = caught.value.__cause__
         assert isinstance(cause, ModuleNotFoundError)
         assert cause.name == "myapp"
@@ -1630,8 +1630,8 @@ def test_in_use_helper_from_another_folder_is_rejected(tmp_path, monkeypatch):
             def builder() -> None:
                 assert gate.IN.wait(HANG)
                 try:
-                    built = build(p2, name="X", host="asgi", live="null", level=1)
-                    out["served"] = asgi_get(built[1], "/home").text
+                    built = build(p2, name="X", host="asgi", live="null", level=1, wrap=None)
+                    out["served"] = asgi_get(built.asgi, "/home").text
                 except BaseException as exc:
                     out["err"] = exc
                 finally:
@@ -1729,11 +1729,11 @@ def test_importing_another_trees_main_serves_this_folder(tmp_path, monkeypatch):
                 assert gate.IN.wait(HANG)
                 out["started"] = time.monotonic()
                 try:
-                    built = build(x2, name="X", host="asgi", live="null", level=1)
+                    built = build(x2, name="X", host="asgi", live="null", level=1, wrap=None)
                     out["pages"] = [
-                        asgi_get(built[1], "/a").text,
-                        asgi_get(built[1], "/b").text,
-                        asgi_get(built[1], "/c").text,
+                        asgi_get(built.asgi, "/a").text,
+                        asgi_get(built.asgi, "/b").text,
+                        asgi_get(built.asgi, "/c").text,
                     ]
                 except BaseException as exc:
                     out["err"] = exc
@@ -1808,9 +1808,9 @@ def test_blocked_foreign_import_times_out_as_build_lock_timeout(tmp_path, monkey
         assert gate.IN.wait(HANG)
         try:
             built = build(
-                x2, name="X", host="asgi", live="null", level=1, lock_timeout=0.2
+                x2, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=0.2
             )
-            out["served"] = asgi_get(built[1], "/a").text
+            out["served"] = asgi_get(built.asgi, "/a").text
         except BaseException as exc:
             out["err"] = exc
         finally:
@@ -1864,8 +1864,8 @@ def test_off_path_route_runs_twice_across_three_builds(tmp_path):
     )
     try:
         for _ in range(3):
-            built = build(pkg, name="X", host="asgi", live="null", level=1)
-            assert asgi_get(built[1], "/a").text == "ran"
+            built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+            assert asgi_get(built.asgi, "/a").text == "ran"
         assert counter.read_text(encoding="utf-8") == "xx"
         assert f"{name}.routes.a" in sys.modules
     finally:
@@ -1896,8 +1896,8 @@ def test_off_path_type_hints_survive_build(tmp_path):
         },
     )
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        text = asgi_get(built[1], "/h").text
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        text = asgi_get(built.asgi, "/h").text
         assert "M" in text
         assert f"{name}.routes.h" in sys.modules
     finally:
@@ -1944,7 +1944,7 @@ def test_package_init_helper_survives_three_builds(tmp_path, monkeypatch):
     try:
         statuses: list[int] = []
         for _ in range(3):
-            asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
+            asgi = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None).asgi
             response = TestClient(asgi).get("/h")
             statuses.append(response.status_code)
             assert response.status_code == 200, response.text
@@ -1983,7 +1983,7 @@ def test_package_init_helper_keeps_state_across_import(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        asgi = build(pkg, name="X", host="asgi", live="null", level=1).asgi
+        asgi = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None).asgi
         models = importlib.import_module(f"{name}.models")
         models.STATE["n"] = 7
         assert asgi_get(asgi, "/c").text == "7"
@@ -2038,7 +2038,7 @@ def test_negative_lock_timeout_is_rejected(tmp_path):
     pkg = _lock_timeout_package(tmp_path, "negapp", "neg")
     try:
         with pytest.raises(ValueError, match="UX_COMPOSE_BUILD_LOCK_TIMEOUT"):
-            build(pkg, name="X", host="asgi", live="null", level=1, lock_timeout=-1)
+            build(pkg, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=-1)
     finally:
         _purge_package("negapp")
         _drop_tree(tmp_path)
@@ -2050,9 +2050,9 @@ def test_inf_lock_timeout_kwarg_waits_without_overflow(tmp_path):
     pkg = _lock_timeout_package(tmp_path, "infkw", "inf-kw")
     try:
         built = build(
-            pkg, name="X", host="asgi", live="null", level=1, lock_timeout=float("inf")
+            pkg, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=float("inf")
         )
-        assert asgi_get(built[1], "/a").text == "inf-kw"
+        assert asgi_get(built.asgi, "/a").text == "inf-kw"
         assert _resolve_lock_timeout(float("inf")) is None
     finally:
         _purge_package("infkw")
@@ -2065,12 +2065,12 @@ def test_inf_lock_timeout_env_waits_without_overflow(tmp_path, monkeypatch):
     monkeypatch.setenv("UX_COMPOSE_BUILD_LOCK_TIMEOUT", "inf")
     pkg = _lock_timeout_package(tmp_path, "infenv", "inf-env")
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/a").text == "inf-env"
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/a").text == "inf-env"
         assert _resolve_lock_timeout(_UNSET) is None
         monkeypatch.setenv("UX_COMPOSE_BUILD_LOCK_TIMEOUT", "infinite")
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/a").text == "inf-env"
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/a").text == "inf-env"
     finally:
         _purge_package("infenv")
         _drop_tree(tmp_path)
@@ -2166,8 +2166,8 @@ def test_release_drops_a_module_that_is_not_this_folder(tmp_path):
         },
     )
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/a").text == "dropped"
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/a").text == "dropped"
         assert f"{name}.ghost" not in sys.modules
     finally:
         _purge_package(name)
@@ -2197,8 +2197,8 @@ def test_routes_package_init_is_not_kept_as_a_route(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/home").text == "1"
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/home").text == "1"
         assert f"{name}.routes.nest" not in sys.modules
     finally:
         _purge_package(name)
@@ -2233,11 +2233,11 @@ def test_none_lock_timeout_ignores_a_short_default(tmp_path, monkeypatch):
     seen: list[object] = []
 
     def hold() -> None:
-        build(pkg, name="H", host="asgi", live="null", level=1, lock_timeout=None)
+        build(pkg, name="H", host="asgi", live="null", level=1, wrap=None, lock_timeout=None)
 
     def waiter() -> None:
         try:
-            build(pkg, name="W", host="asgi", live="null", level=1, lock_timeout=None)
+            build(pkg, name="W", host="asgi", live="null", level=1, wrap=None, lock_timeout=None)
             seen.append(None)
         except BaseException as exc:
             seen.append(exc)
@@ -2279,8 +2279,8 @@ def test_blank_lock_timeout_env_uses_the_default(tmp_path, monkeypatch):
         },
     )
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/a").text == "blank-ok"
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/a").text == "blank-ok"
     finally:
         _purge_package(name)
         _drop_tree(tmp_path)
@@ -2305,8 +2305,8 @@ def test_detached_module_is_not_left_in_sys_modules(tmp_path):
         sys.modules[part] = types.ModuleType(part)
     try:
         before = {key for key in sys.modules if key.startswith("ux_surface_")}
-        built = build(pkg, name="D", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/hello").text == "ALPHA"
+        built = build(pkg, name="D", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/hello").text == "ALPHA"
         leaked = [
             key for key in sys.modules if key.startswith("ux_surface_") and key not in before
         ]
@@ -2336,7 +2336,7 @@ def test_failed_build_does_not_leave_the_package(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(pkg.parent))
     try:
         with pytest.raises(SurfaceError):
-            build(pkg, name="X", host="asgi", live="null", level=1)
+            build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         left = [key for key in sys.modules if key == name or key.startswith(name + ".")]
         assert left == []
     finally:
@@ -2369,8 +2369,8 @@ def test_single_file_module_on_sys_path_pins_the_package(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(on_path))
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        value, origin = asgi_get(built[1], "/home").text.split("|", 1)
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        value, origin = asgi_get(built.asgi, "/home").text.split("|", 1)
         assert value == "pkg"
         assert Path(origin).resolve() == (pkg / "__init__.py").resolve()
     finally:
@@ -2407,14 +2407,14 @@ def test_idle_py_helper_from_another_folder_is_replaced(tmp_path, monkeypatch):
         importlib.invalidate_caches()
         preloaded = importlib.import_module("myapp.helpers")
         assert preloaded.MARK == "FROM_P1"
-        built = build(p2, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/home").text == "FROM_P2"
-        first = build(p1, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(first[1], "/home").text == "FROM_P1"
+        built = build(p2, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/home").text == "FROM_P2"
+        first = build(p1, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(first.asgi, "/home").text == "FROM_P1"
         helper = sys.modules["myapp.helpers"]
         assert helper.MARK == "FROM_P1"
-        second = build(p1, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(second[1], "/home").text == "FROM_P1"
+        second = build(p1, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(second.asgi, "/home").text == "FROM_P1"
         assert sys.modules["myapp.helpers"] is helper
     finally:
         _purge_package("myapp")
@@ -2501,8 +2501,8 @@ def test_off_path_first_build_adds_each_page_once(tmp_path, caplog):
     pkg = _plain_off_path(tmp_path, name)
     try:
         with caplog.at_level(logging.WARNING, logger="ux_behavior"):
-            built = build(pkg, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/hello").text == "hello"
+            built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/hello").text == "hello"
         assert not [r for r in caplog.records if r.name.startswith("ux_behavior")]
     finally:
         _purge_package(name)
@@ -2516,7 +2516,7 @@ def test_scaffold_build_adds_each_page_once(tmp_path, caplog):
     dest = create_app(tmp_path / "myapp", name="myapp", level=1)
     try:
         with caplog.at_level(logging.WARNING, logger="ux_behavior"):
-            build(dest, name="X", host="asgi", live="null", level=1)
+            build(dest, name="X", host="asgi", live="null", level=1, wrap=None)
         assert not [r for r in caplog.records if r.name.startswith("ux_behavior")]
     finally:
         _purge_package("myapp")
@@ -2530,8 +2530,8 @@ def test_unit_registry_holds_the_dotted_route_instance(tmp_path):
     name = "dotreg"
     pkg = _plain_off_path(tmp_path, name)
     try:
-        built = build(pkg, name="X", host="asgi", live="null", level=1)
-        inst = built[2].unit_registry["hello"]
+        built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
+        inst = built.bundle.unit_registry["hello"]
         assert type(inst).__module__ == f"{name}.routes.hello"
     finally:
         _purge_package(name)
@@ -2548,7 +2548,7 @@ def test_rebuild_does_not_rebind_an_unchanged_page(tmp_path):
     name = "samepage"
     pkg = _plain_off_path(tmp_path, name)
     try:
-        build(pkg, name="X", host="asgi", live="null", level=1)
+        build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         cls = sys.modules[f"{name}.routes.hello"].Hello
         calls = {"n": 0}
         original = cls.__init__
@@ -2559,9 +2559,9 @@ def test_rebuild_does_not_rebind_an_unchanged_page(tmp_path):
 
         cls.__init__ = wrapped
         try:
-            built = build(pkg, name="X", host="asgi", live="null", level=1)
+            built = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
             assert calls["n"] == 1
-            assert type(built[2].unit_registry["hello"]) is cls
+            assert type(built.bundle.unit_registry["hello"]) is cls
         finally:
             cls.__init__ = original
     finally:
@@ -2663,7 +2663,7 @@ def _lock_inversion_once(
         "    name='B',\n"
         "    host='asgi',\n"
         "    live='null',\n"
-        "    level=1,\n"
+        "    level=1, wrap=None,\n"
         ")\n",
         encoding="utf-8",
     )
@@ -2703,10 +2703,10 @@ def _lock_inversion_once(
                 name="A",
                 host="asgi",
                 live="null",
-                level=1,
+                level=1, wrap=None,
                 **build_kwargs,
             )
-            out["served"] = asgi_get(built[1], "/hello").text
+            out["served"] = asgi_get(built.asgi, "/hello").text
         except BaseException as exc:
             out["err"] = exc
 
@@ -2806,9 +2806,9 @@ def test_zero_lock_timeout_raises_before_the_import_wait(tmp_path, monkeypatch):
         assert gate.IN.wait(HANG)
         try:
             built = build(
-                other, name="X", host="asgi", live="null", level=1, lock_timeout=0
+                other, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=0
             )
-            out["served"] = asgi_get(built[1], "/a").text
+            out["served"] = asgi_get(built.asgi, "/a").text
         except BaseException as exc:
             out["err"] = exc
         finally:
@@ -2936,9 +2936,9 @@ def test_second_import_past_the_budget_raises_build_lock_timeout(
         assert gate.IN.wait(HANG)
         try:
             built = build(
-                other, name="X", host="asgi", live="null", level=1, lock_timeout=0.2
+                other, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=0.2
             )
-            out["served"] = asgi_get(built[1], "/a").text
+            out["served"] = asgi_get(built.asgi, "/a").text
         except BaseException as exc:
             out["err"] = exc
 
@@ -3014,9 +3014,9 @@ def test_build_does_not_wait_for_this_threads_import_lock(tmp_path, monkeypatch)
         lock = bootstrap._get_module_lock(f"{name}.helpers")
         lock.acquire()
         built = build(
-            folder_a, name="X", host="asgi", live="null", level=1, lock_timeout=0.4
+            folder_a, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=0.4
         )
-        assert asgi_get(built[1], "/home").text == "FROM_A"
+        assert asgi_get(built.asgi, "/home").text == "FROM_A"
     finally:
         if lock is not None and getattr(lock, "owner", None) is not None:
             lock.release()
@@ -3075,7 +3075,7 @@ def test_behavior_and_registry_are_one_dotted_instance(tmp_path):
     name = "sameobj"
     pkg = _plain_off_path(tmp_path, name)
     try:
-        app = build(pkg, name="X", host="asgi", live="null", level=1)
+        app = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         bundle = app.bundle
         behavior = app._behavior.get("hello")
         registered = bundle.unit_registry["hello"]
@@ -3096,7 +3096,7 @@ def test_plain_page_keeps_the_app_behavior(tmp_path):
     name = "plainbeh"
     pkg = _plain_off_path(tmp_path, name)
     try:
-        app = build(pkg, name="X", host="asgi", live="null", level=1)
+        app = build(pkg, name="X", host="asgi", live="null", level=1, wrap=None)
         page = app._behavior._components["hello"]
         assert page._behavior is app._behavior
     finally:
@@ -3350,7 +3350,7 @@ def test_build_timeout_does_not_stick_for_a_later_mount(tmp_path, monkeypatch):
     name = "stickapp"
     quiet = _plain_off_path(tmp_path / "quiet", name)
     try:
-        build(quiet, name="X", host="asgi", live="null", level=1, lock_timeout=0.05)
+        build(quiet, name="X", host="asgi", live="null", level=1, wrap=None, lock_timeout=0.05)
     finally:
         _purge_package(name)
     gate_name = "gate_stick"
@@ -3465,8 +3465,8 @@ def test_in_use_package_both_folders_ship_is_a_conflict(tmp_path, monkeypatch):
     def builder() -> None:
         assert gate.IN.wait(HANG)
         try:
-            built = build(p2, name="X", host="asgi", live="null", level=1)
-            out["served"] = asgi_get(built[1], "/home").text
+            built = build(p2, name="X", host="asgi", live="null", level=1, wrap=None)
+            out["served"] = asgi_get(built.asgi, "/home").text
         except BaseException as exc:
             out["err"] = exc
 
@@ -3547,8 +3547,8 @@ def test_deep_module_only_the_other_folder_ships_is_not_a_conflict(
     def builder() -> None:
         assert gate.IN.wait(HANG)
         try:
-            built = build(p2, name="X", host="asgi", live="null", level=1)
-            out["served"] = asgi_get(built[1], "/home").text
+            built = build(p2, name="X", host="asgi", live="null", level=1, wrap=None)
+            out["served"] = asgi_get(built.asgi, "/home").text
         except BaseException as exc:
             out["err"] = exc
 
@@ -3660,8 +3660,8 @@ def test_same_thread_package_lock_is_not_another_importer(tmp_path, monkeypatch)
         left = threading.Thread(target=loader, daemon=True)
         left.start()
         assert gate.IN.wait(HANG)
-        built = build(folder_a, name="X", host="asgi", live="null", level=1)
-        assert asgi_get(built[1], "/home").text == "OURS"
+        built = build(folder_a, name="X", host="asgi", live="null", level=1, wrap=None)
+        assert asgi_get(built.asgi, "/home").text == "OURS"
         left.join(HANG)
         assert not left.is_alive()
         assert out.get("loader") is None, out.get("loader")

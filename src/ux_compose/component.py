@@ -225,6 +225,27 @@ def _to_kwargs(cls: type, meta: _RenderMeta, args: tuple, kwargs: dict) -> tuple
     return (), out
 
 
+def _never_awaited(cls: type) -> bool:
+    """All its actions are plain ``def``."""
+    found = [inspect.getattr_static(cls, name, None) for name in dir(cls)]
+    kinds = [one._ux_behavior_async for one in found if isinstance(one, ActionMethod)]
+    return bool(kinds) and not any(kinds)
+
+
+def _async_error(cls: type, name: str) -> TypeError:
+    return TypeError(
+        f"{cls.__name__}({name}=...) is async, and no action of {cls.__name__} awaits it, so it would never run. "
+        "Give a plain function. It may wait: such an action runs in a thread of its own"
+    )
+
+
+def _refuse_async(cls: type, name: str, value: Any) -> None:
+    """The page would say "Saved", and nothing was."""
+    call = getattr(value, "__call__", None)
+    if (inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(call)) and _never_awaited(cls):
+        raise _async_error(cls, name)
+
+
 class _Input:
     """``self.items`` in an action or a method: what the app gave to the constructor, or the default in ``render``."""
 
@@ -243,10 +264,25 @@ class _Input:
         if value is _P.empty:
             raise AttributeError(f"{self.name} is not given: write {type(inst).__name__}({self.name}=...)")
         if is_guarded(inst):  # in an action: every visitor has this same list
+            if inspect.isfunction(value) and _never_awaited(type(inst)):
+                return self._checked(type(inst), value)
             value = read_only(value, inst, self.name)
             if hasattr(value, "instead"):
                 value.instead = "An input stays as the app gave it. What a visitor changes is a MorphState"
         return value
+
+    def _checked(self, cls: type, given: Any) -> Any:
+        """``lambda text: send(text)`` with an ``async`` ``send``: only its answer shows that."""
+
+        @functools.wraps(given)
+        def call(*args: Any, **kwargs: Any) -> Any:
+            answer = given(*args, **kwargs)
+            if inspect.iscoroutine(answer):
+                answer.close()
+                raise _async_error(cls, self.name)
+            return answer
+
+        return call
 
     def __set__(self, inst: Any, value: Any) -> None:
         if "_ux_in_render" in vars(inst):  # the copy of one paint
@@ -274,6 +310,7 @@ def _set_inputs(cls: type) -> None:
                 f"state is no parameter of render: {cls.__name__}({name}=...) takes it. Else give one another name"
             )
     for name, default in own.items():
+        _refuse_async(cls, name, default)
         setattr(cls, name, _Input(name, default))
 
 
@@ -313,6 +350,8 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
             setattr(self, state, kwargs.pop(state))
         if meta.simple:
             _, self._ux_kwargs = _to_kwargs(type(self), meta, args, kwargs)
+            for given, value in self._ux_kwargs.items():
+                _refuse_async(type(self), given, value)
         else:
             try:
                 bound = meta.sig.bind_partial(self, *args, **kwargs)

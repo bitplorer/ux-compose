@@ -577,6 +577,9 @@ def _uploads_of(component: Any, action: Any, name: str) -> Any:
             rule = replace(rule, field=files[0])
         if rule.field not in params:
             raise TypeError(f"the action has no parameter {rule.field!r}")
+        kind = str(params[rule.field].annotation)
+        if "UploadFile" in kind and "list" not in kind.lower():  # one file comes as a list too
+            raise TypeError(f"write {rule.field}: list[UploadFile], also for one file")
     except Exception as exc:
         raise TypeError(f"uploads= of @action {name!r}: {exc}") from exc
     return rule

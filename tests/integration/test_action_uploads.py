@@ -268,6 +268,20 @@ def test_a_wrong_rule_is_an_error_at_the_start_that_names_the_action(rule, why):
         _started(rule)
 
 
+@pytest.mark.parametrize("kind", [UploadFile, UploadFile | None, "UploadFile"])
+@pytest.mark.parametrize("rule", [Uploads(max_bytes=1), Uploads("photo", max_bytes=1)])
+def test_a_parameter_for_one_file_is_an_error_at_the_start(kind, rule):
+    class One(Component):
+        def render(self):
+            return div()
+
+        @action(uploads=rule)
+        def send(self, photo: kind): ...
+
+    with pytest.raises(TypeError, match=r"'one.send': write photo: list\[UploadFile\]"):
+        boot(One)
+
+
 def test_the_name_can_be_left_out_only_if_one_parameter_takes_files():
     class Two(Component):
         def render(self):

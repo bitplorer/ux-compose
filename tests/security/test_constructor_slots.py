@@ -1,6 +1,6 @@
-"""A slot given to the constructor is on the instance: actions see it, not only render (#176).
+"""What the constructor got is seen by actions, not only by render (#176).
 
-In a state field it is each visitor's start value: what an action has set wins.
+For a state it is each visitor's start value: what an action has set wins.
 """
 from __future__ import annotations
 
@@ -9,22 +9,18 @@ import re
 from tests.visitor_flow import as_visitor, boot, browser_post, visit
 from ux_behavior import DictBackend
 from ux_compose import App, Component, MorphState, RefState, action, bind, button, div, update_with
-from ux_compose.arrange import arrange_slots
 
 
 class Walk(Component):
-    """Each kind of slot: a constant, session state and Ref state."""
+    """An input, session state and Ref state."""
 
     id = "walk"
-    _SEAMS = {"steps": "STEPS", "at": "at", "notes": "notes"}
-    STEPS = ("start",)
     at = MorphState(0)
     notes = RefState(())
 
-    def render(self, **slots):
-        arrange_slots(self, **slots)
+    def render(self, steps=("start",)):
         return div(
-            self.STEPS[self.at],
+            steps[self.at],
             *self.notes,
             button("Next", **bind(self.next)),
             button("Dismiss", **bind(self.dismiss)),
@@ -34,7 +30,7 @@ class Walk(Component):
 
     @action(caps=())
     def next(self):
-        self.at = min(self.at + 1, len(self.STEPS) - 1)
+        self.at = min(self.at + 1, len(self.steps) - 1)
         return update_with(self)
 
     @action(caps=())
@@ -46,7 +42,7 @@ class Walk(Component):
 SIX = tuple(f"Label {n}" for n in range(6))
 
 
-def test_each_visitor_starts_from_the_constructor_slot_and_keeps_their_own():
+def test_each_visitor_starts_from_what_the_constructor_got_and_keeps_their_own():
     app, asgi, inst = boot(Walk(steps=SIX, at=2))
     alice, _html = visit(asgi)
     bob, _html = visit(asgi)
@@ -59,7 +55,7 @@ def test_each_visitor_starts_from_the_constructor_slot_and_keeps_their_own():
     assert as_visitor(app, alice, lambda: inst.at) == 4
 
 
-def test_a_slot_that_an_action_emptied_stays_empty():
+def test_a_state_that_an_action_emptied_stays_empty():
     _app, asgi, _inst = boot(Walk(notes=("Kiln ready",)))
     alice, html = visit(asgi)
     assert "Kiln ready" in html
@@ -73,14 +69,6 @@ def test_an_action_walks_the_steps_it_was_given():
     for _ in range(5):
         browser_post(asgi, alice, "walk.next")
     assert as_visitor(app, alice, lambda: inst.at) == 5
-
-
-def test_render_does_not_put_a_constructor_slot_back():
-    """The slot is on the instance only: what the app sets there later wins."""
-    inst = Walk(steps=("FIRST",))
-    inst.STEPS = ("SECOND",)
-    html = str(inst.render())
-    assert "SECOND" in html and "FIRST" not in html
 
 
 def test_a_restart_keeps_what_an_action_stored():

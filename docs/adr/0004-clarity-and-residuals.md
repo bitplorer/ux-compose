@@ -24,8 +24,9 @@ still lock them. Confusion must stop growing.
 
 ## Decision
 
-1. **One author door.** Public helpers live in `ux_compose.author` and are
-   re-exported from `ux_compose.__all__`.
+1. **One author door.** Public helpers are in `ux_compose.__all__`. A button gets its
+   action with `**bind(self.save)` and in no other way (amended 2026-12-31: `control`, `act`,
+   `field`, `status`, `mark_dirty`, `optional_*` and `arrange.py` are gone).
 2. **One product door.** `create-app` → `serve dev` → `build` → `serve prod`.
    `App.mount` is the catalog scan (`scan_surfaces` / Behavior registry)
    inside `build()`. HTTP path law is a second walk:
@@ -75,7 +76,7 @@ still lock them. Confusion must stop growing.
 
 ## Non-goals
 
-- Deleting `App.mount` or `control()`.
+- Deleting `App.mount`.
 - Rewriting Dialog / Sheet / ActionSheet Tailwind or tree structure.
 - Reopening Clock A, Isolation Law, or the `serve dev` split.
 - Mass-deleting remote `feat/*` / `kit/*` branches from a composition PR.

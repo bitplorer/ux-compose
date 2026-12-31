@@ -1,4 +1,4 @@
-"""Official author helpers — shared by components and apps.
+"""``post_form``: a form that works with ``ux-channel.js`` and without it.
 
 Isolation Law: this module never imports ux_channel or CEK.
 
@@ -10,36 +10,11 @@ from __future__ import annotations
 import copy
 import json
 from html import unescape
-from typing import Any, Iterator, Optional
+from typing import Any, Iterator
 
-from ux_compose.dom import button, form, input_, p, span
-from ux_compose.helpers import control
+from ux_compose.dom import form, input_, p
 from ux_compose.live_client import CHANNEL_ENDPOINT
 from ux_compose.visitor import Refused, current_page
-from ux_motion import scene, rise, fade, slide, tokens  # type: ignore
-
-
-def mark_dirty(comp: Any, *, on: str = "tick", off: str = "tock") -> None:
-    """Flip a qualitative MorphState dirty flag so RefState-only mutations morph."""
-    cur = str(getattr(comp, "dirty", "") or "")
-    setattr(comp, "dirty", off if cur == on else on)
-
-
-def optional_plan(name: str, target: str, *, ms: int = 140):
-    """Motion IR via ux-motion. Public name kept; not an optional fork."""
-    return scene(name).enter(target, rise.enter(ms=ms))
-
-
-def optional_fade(name: str, target: str, *, ms: int = 120):
-    """Motion IR via ux-motion. Public name kept; not an optional fork."""
-    return scene(name).enter(target, fade.enter(ms=ms))
-
-
-def optional_slide(name: str, target: str, *, direction: str = "next", ms: int = 180):
-    """Motion IR via ux-motion. Public name kept; not an optional fork."""
-    dist = float(tokens.dist("md"))
-    x = -dist if direction == "prev" else dist
-    return scene(name).enter(target, slide.enter(x=x, ms=ms))
 
 
 def _tag(node: Any) -> str:
@@ -119,7 +94,7 @@ def post_form(*children: Any, **attrs: Any):
         and tag.attributes.get("type", "submit" if _tag(tag) == "button" else "") == "submit"
     ]
     if len(submits) != 1:  # the hidden fields name one action, whichever button is clicked
-        raise ValueError(f"post_form() needs one submit button with bind(...) or control(...), not {len(submits)}")
+        raise ValueError(f"post_form() needs one submit button with bind(...), not {len(submits)}")
     (submit,) = submits
     if not submit.get("data-channel-cap"):
         return node  # no Channel, so nothing takes the post
@@ -153,51 +128,4 @@ def post_form(*children: Any, **attrs: Any):
     return node
 
 
-def act(
-    action: str,
-    label: str,
-    *,
-    kind: str = "secondary",
-    on: str | None = None,
-    **args: Any,
-):
-    """One button that runs *action* with signed *args*, in a form of its own."""
-    return post_form(
-        button(
-            label,
-            type="submit",
-            className=f"btn-{kind}",
-            **control(action, **{k: str(v) for k, v in args.items()}),
-        ),
-        className="inline",
-        **({"data_channel_on": on} if on else {}),
-    )
-
-
-def field(name: str, value: str = "", *, placeholder: str = "", kind: str = "text"):
-    return input_(
-        type=kind,
-        name=name,
-        value=value,
-        placeholder=placeholder,
-        className="field",
-        autocomplete="off",
-    )
-
-
-def status(text: Optional[str], *, kind: str = "note"):
-    if not text:
-        return span("", className="sr")
-    return span(str(text), className=f"status status-{kind}", role="status")
-
-
-__all__ = [
-    "mark_dirty",
-    "optional_plan",
-    "optional_fade",
-    "optional_slide",
-    "act",
-    "post_form",
-    "field",
-    "status",
-]
+__all__ = ["post_form"]

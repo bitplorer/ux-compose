@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from ux_compose import App, Component, MorphState, RefState, action, control, notify, update_with
+from ux_compose import App, Component, MorphState, RefState, action, bind, notify, update_with
 
 
 class Cart(Component):
@@ -89,7 +89,7 @@ def test_protected_action_strict_offline():
 
 
 def test_control_attrs_offline():
-    attrs = control("add", sku="tee")
+    attrs = bind("add", sku="tee")
     assert "data_action" in attrs or "data-ux-action" in attrs or "data-action" in attrs
     assert attrs.get("data-ux-action") == "add"
     assert attrs.get("data-channel-action") == "add"

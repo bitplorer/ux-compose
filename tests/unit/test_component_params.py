@@ -66,20 +66,3 @@ def test_zero_arg_component_still_constructs():  # GUARD
             return div("plain", id=self.id)
 
     assert "plain" in html(Plain())
-
-
-def test_ctor_kwargs_equal_render_slots():
-    from ux_compose.arrange import arrange_slots
-
-    class Board(Component):
-        id = "board"
-        _SEAMS = {"items": "ITEMS"}
-        ITEMS = ()
-
-        def render(self, *, shell=None, **slots):
-            arrange_slots(self, shell=shell, **slots)
-            return div(*map(p, self.ITEMS), id=self.id)
-
-    via_ctor = html(Board(items=("Alpha",), shell=False))
-    assert "Alpha" in via_ctor
-    assert via_ctor == _serialize_tree(Board().render(items=("Alpha",), shell=False))

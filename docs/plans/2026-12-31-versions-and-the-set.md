@@ -28,8 +28,12 @@ section with that number.
 | ux-bridges, ux-rtc | 0.1.0 | 0.2.0 | the first numbers with a changelog |
 | ux-space | 0.1.0a1 | 0.1.0a2 | still an alpha |
 
-ux-channel and ux-compose have one changelog file per PR in `changelog.d/`. Their bullets go
-under the new number as they are, and the files are deleted.
+The order: ux-valio, then ux-dom with the new ux-valio commit, then ux-channel, ux-behavior and
+ux-motion, then ux-compose, and last ux-components, ux-bridges, ux-rtc and ux-space.
+
+ux-dom, ux-channel and ux-compose have one changelog file per PR in `changelog.d/`. ux-dom has a
+script that puts them under the new number. In the other two the bullets are moved as they are,
+and the files are deleted. ux-components, ux-bridges and ux-rtc get their first `CHANGELOG.md`.
 
 Afterwards, a PR that breaks something raises the number (the middle one below 1.0, else the
 first one), unless it has already gone up since the commit in the set.
@@ -39,10 +43,13 @@ first one), unless it has already gone up since the commit in the set.
 - **The file:** `src/ux_compose/set.txt`, part of the package. One line for each of ux-valio,
   ux-dom, ux-channel, ux-behavior and ux-motion: `name @ git+https://github.com/bitplorer/…@commit`.
   The first set has the commits of step 1.
+- **ux-valio** has the commit that the ux-dom of the set names, or the set cannot be installed.
+  A test compares the two. So until step 3 a change in ux-valio still needs a PR in ux-dom first.
 - **`uxcompose create-app`** writes these lines and the one of ux-compose into
   `requirements.txt`. `uxcompose build` compares all of them with what is running.
 - **`uxcompose doctor`** reports a ux library that came neither from `github.com/bitplorer`
-  nor from a local checkout. It says nothing when Python has no record of the install.
+  nor from a local checkout, also when the install has no address at all. It says nothing about a
+  library that is not installed.
 - **CI** installs from the set, and fails if a ux library is resolved from an index.
 - **One place for the commits:** they leave the Makefile, the docs and `test_hard_deps.py`.
   `pyproject.toml` keeps its own until step 3, and a test compares the two.
@@ -65,8 +72,9 @@ Libraries keep the commits until the first release. Then they name only the lowe
 works, such as `ux-dom>=0.3.0`, and the lines of the set become versions. An upper limit is
 added only for a version that is known to break something.
 
-- **ux-dom** goes first, with ux-valio. Its own tests still take ux-valio from GitHub: Poetry
-  publishes the lower limit and locks the commit.
+- **ux-dom** goes first, with ux-valio. Its `pyproject.toml` gets a `[project]` table with
+  the lower limit, which is what Poetry publishes. The commit stays in `[tool.poetry]` for its
+  own tests.
 - **ux-compose** next: the lower limits, and the set with that ux-dom, in one PR.
 - **The others** in any order. Their CI installs the set of one ux-compose commit, which is only
   what they test with.

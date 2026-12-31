@@ -50,8 +50,8 @@ _DOM_TREE_NAMES = frozenset({"Component", "Tags", "dom_tag", "ReactiveComponent"
 
 # The Behavior whose page or action runs here.
 _app: ContextVar[Any] = ContextVar("ux_compose_app", default=None)
-# In a paint: the component that paints, and the id of each one in the tree with the one it is in.
-_painted: ContextVar[tuple[str, dict[str, str]] | None] = ContextVar("ux_compose_painted", default=None)
+# In a paint: the component that paints, the id of each one in the tree with the one it is in, and the guarded one around.
+_painted: ContextVar[tuple[str, dict[str, str], str] | None] = ContextVar("ux_compose_painted", default=None)
 
 
 @contextmanager
@@ -559,21 +559,25 @@ def _not_in_a_page(inst: Any, name: str) -> str:
     )
 
 
+# Beside the component: nothing of a visit is kept on the shared object.
+_seen_by: weakref.WeakKeyDictionary[Any, dict[str, Any]] = weakref.WeakKeyDictionary()
+
+
 def _note_who_sees(inst: Any, guard: str) -> None:
     """``signed_in=`` of a component does not cover one in it that is shown elsewhere too. Said once, when a guest got it."""
-    seen = vars(inst)
+    seen = _seen_by.setdefault(inst, {})
     if guard:
-        seen["_ux_guard"] = guard
-    elif "_ux_guest" not in seen and current_user() is None:
-        seen["_ux_guest"] = True
-    if "_ux_guest" in seen and "_ux_guard" in seen and "_ux_said_open" not in seen:
-        seen["_ux_said_open"] = True
+        seen["guard"] = guard
+    elif "guest" not in seen and current_user() is None:
+        seen["guest"] = True
+    if "guest" in seen and "guard" in seen and "said" not in seen:
+        seen["said"] = True
         name = type(inst).__name__
         logging.getLogger("ux_compose").warning(
             "%s (id %r) is shown in %s, which is for signed-in users, and elsewhere to a visitor who is not signed in. "
             "If it is for signed-in users too, write class %s(..., signed_in=\"/login\"). If everybody may see it, "
             "write signed_in=False there",
-            name, inst.id, seen["_ux_guard"], name,
+            name, inst.id, seen["guard"], name,
         )
 
 

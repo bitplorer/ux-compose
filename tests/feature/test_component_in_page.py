@@ -292,3 +292,74 @@ def test_without_a_channel_a_page_paints_the_state_of_the_app():
     with app.trust():
         app.dispatch("tasks.add", text="milk")
     assert "tasks: milk." in app.behavior.get("desk").__render__()
+
+class Basket(Component):
+    skus = MorphState(())
+    seen = RefState(0)
+
+    def render(self, on_change=None):
+        return div(f"basket: {', '.join(self.skus) or 'empty'}.")
+
+    @action
+    def put(self, sku: str = ""):
+        self.skus = (*self.skus, sku)
+
+
+class Shelf(Component):
+    def render(self, on_pick=None):
+        return div(
+            Basket(),
+            button("Write", **bind(self.write)),
+            button("Call", **bind(self.call)),
+            button("Callback", **bind(self.pick)),
+            button("Later", **bind(self.later)),
+        )
+
+    @action
+    def write(self):
+        Basket().skus = (*Basket().skus, "tea")
+        Basket().seen += 1
+        return update_with(Basket())
+
+    @action
+    def call(self):
+        Basket().put("tea")
+        return update_with(Basket())
+
+    @action
+    def pick(self):
+        self.on_pick("tea")
+        return update_with(Basket())
+
+    @action
+    async def later(self):
+        await asyncio.to_thread(lambda: Basket().put("tea"))
+        return update_with(Basket())
+
+
+@pytest.mark.parametrize("name", ["write", "call", "pick", "later"])
+def test_a_component_named_in_an_action_is_the_one_of_the_app(name):
+    """``Basket()`` there was a new object: what the action wrote on it was gone, without an error."""
+    shelf = Shelf(on_pick=lambda sku: Basket().put(sku))
+    app, asgi = _site(lambda: _html(div(shelf)), Basket, shelf)
+    ann, bob = Visitor(asgi), Visitor(asgi)
+    for skus in ("tea", "tea, tea"):
+        [paint] = ann.click(f"shelf.{name}")
+        assert paint["target"] == "#basket" and f"basket: {skus}." in paint["html"]
+    assert "basket: tea, tea." in ann.page() and "basket: empty." in bob.page()
+    assert app.behavior.get("basket").skus == ()  # nothing of a visitor stays on the object
+
+
+def test_the_same_without_a_server():
+    app = App.boot("Child", level=1)
+    app.add(Basket, Shelf)
+    assert "basket: tea." in str(app.dispatch("shelf.write"))
+    assert "basket: tea, tea." in str(app.dispatch("shelf.call"))
+    assert Basket() is not app.behavior.get("basket")  # outside of a page and an action: a new one
+
+
+def test_an_action_that_names_a_component_the_app_does_not_have():
+    app = App.boot("Child", level=1)
+    app.add(Shelf)
+    with pytest.raises(LookupError, match=r"Basket is not part of the app: write app.add\(Basket\) after build\(\)"):
+        app.dispatch("shelf.write")

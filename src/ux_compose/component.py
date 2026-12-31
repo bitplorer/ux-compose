@@ -69,7 +69,16 @@ class _AsChild:
         return lambda: iter((html_child(inst.render(), sink=f"{owner.__name__}.render()"),))
 
 
-class Component(_BehaviorComponent):
+class _ComponentMeta(type(_BehaviorComponent)):  # type: ignore[misc]
+    if not TYPE_CHECKING:
+
+        def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+            """`Cart()` in a page or an action is the app's cart. What an action writes on another one would be gone."""
+            inst = super().__call__(*args, **kwargs)
+            return inst if _app.get() is None else _registered(inst)
+
+
+class Component(_BehaviorComponent, metaclass=_ComponentMeta):
     """
     Unified Component.
 

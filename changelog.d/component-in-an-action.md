@@ -1,0 +1,1 @@
+- `Cart()` in an action, an `on_...` function or an async action is the cart of the app, as in a page. Until now it was a new object there, and what the action wrote on it was gone without an error. A component that the app does not have raises and names `app.add(Cart)`.

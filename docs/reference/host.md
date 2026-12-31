@@ -312,7 +312,7 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.
 - Channel prefers Redis when `REDIS_URL` is set. serve-dev will not export
-  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `eedc456`
+  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. Pin: ux-channel @ `cea247a`
   (Python ≥3.14 tip; Cut C floor `985e58a`).
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.
@@ -551,7 +551,7 @@ browser's first page brings its visitor cookie, so that one answer is still priv
   Its cookie `uxc_sign_in_<8 hex digits>` holds a random secret and the second is its hash, so a Cap, a
   ticket or a log line cannot open the sign-in. The first is of the user's id with a key from the app's
   secret: it is the same for each sign-in of a user and does not tell the id. The Channel's state store keeps
-  one record for each user, under `sign-ins/in:<user>`; only a request with a sign-in cookie asks the store. The
+  one record for each user, under `sec/sign-ins/in:<user>`; only a request with a sign-in cookie asks the store. The
   Channel principal carries the user as its `user_id` claim, which an audit
   record names. `sign_out()` takes the sign-in out of the record and calls
   `ch.revoke_subject(subject, for_good=True)`. `sign_out_everywhere(user_id)` takes out all of them in

@@ -145,14 +145,14 @@ def test_architecture_concern_table_is_the_module_map():
     arch = (DOCS / "ARCHITECTURE.md").read_text(encoding="utf-8")
     assert "## Concern → file (lock)" in arch
     assert "Do **not** add `docs/MODULE_MAP.md`" in arch
-    # The second cell of each row: the owner of a concern, or the file of a command.
     tables = [arch.split(head, 1)[1].split("\n\n", 1)[0] for head in ("| Concern | Owner file(s) |", "| Verb | Command |")]
-    owners = " ".join(row.split("|")[2] for table in tables for row in table.splitlines()[1:])
-    named = set(re.findall(r"`([\w/]+\.py)`", owners))
+    rows = [row for table in tables for row in table.splitlines()[1:]]
+    # The second cell of each row: the owner of a concern, or the file of a command.
+    named = set(re.findall(r"`([\w/]+\.py)`", " ".join(row.split("|")[2] for row in rows)))
     files = {path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")}
-    gone = named - files
+    gone = set(re.findall(r"`([\w/]+\.py)`", " ".join(rows))) - files
     assert not gone, "docs/ARCHITECTURE.md names files that do not exist"
-    missing = {name for name in files - named if not name.endswith(("__init__.py", "__main__.py"))}
+    missing = {name for name in files - named if name == "cli/__init__.py" or not name.endswith(("__init__.py", "__main__.py"))}
     assert not missing, "give each new file a row in the concern table of docs/ARCHITECTURE.md"
     assert not (DOCS / "MODULE_MAP.md").exists()
     index = (DOCS / "INDEX.md").read_text(encoding="utf-8")

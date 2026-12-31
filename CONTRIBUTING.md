@@ -85,6 +85,22 @@ Mental model: [docs/START_HERE.md](docs/START_HERE.md) (not a second CLI recipe)
 - Hard-cut regressions belong in `tests/regression/`.
 - Docs links from README / START_HERE / INDEX must resolve.
 
+### A change that needs another library's open PR
+
+Add a file `needs.txt` in the root, with one line for each library whose open PR you need:
+
+```text
+ux-dom @ git+https://github.com/bitplorer/ux-dom.git@<full commit>
+ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@<full commit>#subdirectory=python
+```
+
+Each commit is the newest one of a branch in that repository, never one of a PR from a fork: CI refuses
+everything else.
+
+CI then tests with these commits in place of the pins. By hand: `uv pip install --overrides needs.txt -e ".[dev]"`.
+The job "needs.txt is gone" is red as long as the file is there. When the other PR is on main, put its commit
+into `pyproject.toml` and delete the file.
+
 ### Changelog
 
 Do not edit the `Unreleased` part of `CHANGELOG.md` in a pull request: every merge would then

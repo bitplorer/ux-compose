@@ -10,7 +10,7 @@ import sys
 from dataclasses import replace
 from typing import Any, Dict, List, Optional, Type
 
-from ux_compose.component import Component
+from ux_compose.component import Component, painting_for
 from ux_compose.attach_notes import AttachNotes, note, using
 from ux_compose.progressive import Level
 
@@ -342,7 +342,8 @@ class App:
     def dispatch(self, action: str, /, **kwargs) -> List[Any]:
         self.use_behavior()
         kwargs = _unpack_action_kwargs(kwargs)
-        return self._behavior.dispatch(action, **kwargs) or []
+        with painting_for(self._behavior):
+            return self._behavior.dispatch(action, **kwargs) or []
 
     def control(self, action: str, /, **args) -> dict:
         from ux_compose.helpers import _require_control_arg_names

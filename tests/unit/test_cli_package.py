@@ -1118,7 +1118,8 @@ def test_an_app_that_pins_the_kit_ships_what_this_build_ran(app, tmp_path, capsy
             f"Metadata-Version: 2.1\nName: ux-components\nVersion: 0.1.0\nRequires-Dist: ux-compose @ git+https://x/c.git@{commit}\n",
             encoding="utf-8",
         )
-        (record / "direct_url.json").write_text(json.dumps({"vcs_info": {"commit_id": installed * 40}}), encoding="utf-8")
+        origin = {"url": "https://github.com/bitplorer/ux-components.git", "vcs_info": {"commit_id": installed * 40}}
+        (record / "direct_url.json").write_text(json.dumps(origin), encoding="utf-8")
         monkeypatch.syspath_prepend(str(record.parent))
     assert _package() == (0 if ok else 1)
     out = capsys.readouterr().out

@@ -1,0 +1,4 @@
+- ux-behavior @ `6c41e6a`.
+  - **Security:** every kind of state gives each visitor a copy of its start value, also one with `backend=` and one in an app without a Channel. Until now a change in place could show at the next visitor.
+  - `Saved(items=["a"])` works for a state with `backend=` too. The start value of each state must be deep-copyable.
+  - **Breaking:** an action taken from its class as text, such as `onclick=Cart.go`, is a `TypeError` that says `**bind(...)`.

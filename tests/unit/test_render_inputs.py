@@ -312,6 +312,10 @@ def test_an_action_does_not_get_a_default_for_what_the_address_of_the_page_gives
                 return []
 
             @action
+            def log(self, sku: str = ""):
+                pass
+
+            @action
             def wrong(self):
                 self.bought = self.sku
 
@@ -327,6 +331,7 @@ def test_an_action_does_not_get_a_default_for_what_the_address_of_the_page_gives
     with pytest.raises(AttributeError, match=r"Sku.sku comes from the address of the page.*bind\(self\..*, sku=sku\)"):
         app.behavior.dispatch("sku.wrong")
     assert "oak" in TestClient(asgi).get("/shop/oak").text
+    assert not app.behavior.dispatch("sku.log", sku="oak")  # nothing changed: this page is not painted
     app.behavior.dispatch("sku.buy", sku="oak")
     assert app.behavior.get("sku").bought == "oaklocal"
     with pytest.raises(RuntimeError, match="Sku: sku comes from the address of the page.*a component of its own"):

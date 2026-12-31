@@ -521,9 +521,10 @@ pass that key through as caller data.
 The component instance is bound positionally. A posted key named `self` is
 not that instance and is not passed into the action, including through
 `**kwargs`. When the signature does not accept the key at all, it comes
-back the same way as every other action validation error: the message
-(`unexpected keyword argument 'self'`) on the result, the same HTTP status,
-the same result shape, never a 500. There is no separate status for this key.
+back the same way as every other action validation error: the same
+sentence for the visitor on the result (the log says which key it was), the same
+HTTP status, the same result shape, never a 500. There is no separate status for
+this key.
 
 ## Visitor identity
 

@@ -22,8 +22,10 @@ import inspect
 import logging
 import operator
 import weakref
+from collections.abc import Mapping, MutableMapping, MutableSequence, MutableSet
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import fields, is_dataclass
 from types import MethodType
 from typing import TYPE_CHECKING, Any, AsyncIterator, Iterator
 
@@ -160,8 +162,12 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
 
     def bind_behavior(self, behavior: Any) -> None:
         for name, value in vars(self).items():
-            if type(value) in (list, dict, set) and not name.startswith("_"):
-                raise TypeError(_one_for_all(self, name, value))
+            if not name.startswith("_"):
+                _refuse_changeable(self, name, value)
+        for name in dir(type(self)):
+            if isinstance(known := inspect.getattr_static(type(self), name), _Input):
+                given = vars(self).get("_ux_kwargs", {}).get(name, known.default)
+                _refuse_changeable(self, name, given, is_input=True)
         super().bind_behavior(behavior)
         type(self)._ux_app = weakref.ref(behavior)
 
@@ -170,10 +176,10 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
         def __setattr__(self, name: str, value: Any) -> None:
             if _shared_in_page(self) and not may_write(self, name):
                 raise AttributeError(_not_in_a_page(self, name))
-            if type(value) in (list, dict, set) and vars(self).get("_behavior") is not None and not (
+            if vars(self).get("_behavior") is not None and not (
                 name.startswith("_") or "_ux_in_render" in vars(self) or may_write(self, name)
             ):
-                raise TypeError(_one_for_all(self, name, value))
+                _refuse_changeable(self, name, value)
             super().__setattr__(name, value)
 
         def __delattr__(self, name: str) -> None:
@@ -410,11 +416,37 @@ def _shared_in_page(inst: Any) -> bool:
     return behavior is not None and not is_guarded(inst) and behavior.components().get(inst.id) is inst
 
 
-def _one_for_all(inst: Any, name: str, value: Any) -> str:
-    cls, kind = type(inst).__name__, type(value).__name__
-    return (
-        f"{cls}.{name} is one {kind} that all visitors share: what a page or an action puts in it, everybody sees. "
-        f"Write {name} = MorphState(...) in the class, make it an input of render, or give it a tuple if it never changes"
+def _changeable(value: Any, is_input: bool) -> Any:
+    """The first list, dict or set of any class in it, also in a frozen value. A handle or a function is none."""
+    seen, todo = set(), [(value, is_input)]
+    while todo:
+        item, read_only_later = todo.pop()
+        if id(item) in seen:  # data can link to itself
+            continue
+        seen.add(id(item))
+        if read_only_later and type(item) in (list, dict, tuple):  # of an input: ``read_only`` converts these
+            todo += [(part, True) for part in (item.values() if type(item) is dict else item)]
+        elif isinstance(item, (MutableSequence, MutableMapping, MutableSet)):
+            return item
+        elif isinstance(item, (tuple, frozenset)):
+            todo += [(part, False) for part in item]
+        elif isinstance(item, Mapping):
+            todo += [(part, False) for part in item.values()]
+        elif is_dataclass(item) and not isinstance(item, type) and item.__dataclass_params__.frozen:
+            todo += [(getattr(item, field.name, None), False) for field in fields(item)]
+    return None
+
+
+def _refuse_changeable(inst: Any, name: str, value: Any, is_input: bool = False) -> None:
+    if (found := _changeable(value, is_input)) is None:
+        return
+    cls, kind = type(inst).__name__, type(found).__name__
+    raise TypeError(
+        f"{cls}.{name} has a {kind}, and every visitor has this one {cls}: what a page or an action puts in it, "
+        "everybody sees. " + (
+            "Give the input a tuple, a frozenset or a plain list" if is_input else
+            f"Write {name} = MorphState(...) in the class, make it an input of render, or give it a tuple if it never changes"
+        )
     )
 
 

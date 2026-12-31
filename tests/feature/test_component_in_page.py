@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse
 from tests.asgi_http import asgi_get
 from tests.visitor_flow import browser_intent, post
 from ux_behavior.guard import acting
+from ux_behavior.planes import DictBackend
 from ux_compose import App, Component, MorphState, RefState, action, bind, button, div, form, input_, update_with
 from ux_compose.build import build
 from ux_compose.component import painting_for
@@ -560,6 +561,47 @@ def test_lists_that_the_app_gives_are_not_shared_by_visitors(given):
     assert "value refused, choices s, more m." in str(ann.click("picks.change"))
     assert fresh in bob.page()
     assert start == ["a"]
+
+
+class Fewer(Picks):
+    def render(self):  # leaves the inputs out and reads their defaults
+        shown = f"choices {'+'.join(self.options[0].choices)}, more {'+'.join(self.more)}."
+        self.options[0].choices.append("painted")
+        self.more.append("painted")
+        return div(shown, f"then {'+'.join(self.more)}.")
+
+
+def test_a_default_that_a_subclass_leaves_out_is_not_shared_by_visitors():
+    _app, asgi = _site(lambda: _html(div(Fewer())), Fewer)
+    for _ in range(2):
+        page = Visitor(asgi).page()
+        assert "choices s, more m." in page
+        assert "then m+painted." in page  # one paint sees what it changed
+
+
+@pytest.mark.parametrize("state", [
+    MorphState((), backend="client"), MorphState((), backend="store"), MorphState((), backend=DictBackend()),
+], ids=["client", "store", "own"])
+def test_a_state_that_gives_no_copy_does_not_start_with_a_list(state):
+    kind = type("Kept", (Component,), {"value": state, "render": lambda self, note="": div(note)})
+    App.boot("Child").add(kind(value=("a",)))
+    with pytest.raises(TypeError, match=r"Kept.value has a list.*backend=.* starts with a tuple"):
+        App.boot("Child").add(kind(value=["a"]))
+
+
+@pytest.mark.parametrize("state", [
+    MorphState(()), MorphState((), shared=True), RefState(()), RefState((), shared=True),
+], ids=["MorphState", "MorphState-shared", "RefState", "RefState-shared"])
+def test_a_list_that_a_state_starts_with_is_copied_for_each_visitor(state):
+    def render(self, note=""):
+        shown = f"value {'+'.join(self.value)}."
+        self.value.append("painted")
+        return div(shown, note)
+
+    kind = type("Kept", (Component,), {"value": state, "render": render})
+    _app, asgi = _site(lambda: _html(div(kind())), kind(value=["a"]))
+    for _ in range(2):
+        assert "value a." in Visitor(asgi).page()
 
 
 def test_an_equal_tuple_beside_a_named_one_stays_what_it_is():

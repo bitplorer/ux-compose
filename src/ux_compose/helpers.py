@@ -82,7 +82,7 @@ def _require_control_arg_names(args: dict) -> None:
         )
 
 
-def _live_channel() -> Any:
+def _live_channel(behavior: Any = None) -> Any:
     """Isolation: Channel instance from App.use_channel, never ux_channel import.
 
     ImportError (wire/caps missing) → offline (None). Other errors fail loud
@@ -91,13 +91,25 @@ def _live_channel() -> Any:
     try:
         from ux_compose.wire.caps import live_channel
 
-        return live_channel()
+        return live_channel(behavior)
     except ImportError:
         return None
 
 
-def _minted_attrs(verb: str, args: dict) -> dict | None:
-    channel = _live_channel()
+def _minted_attrs(verb: str, args: dict, owner: Any = None) -> dict | None:
+    from ux_compose.component import _app
+
+    behavior = getattr(owner, "_behavior", None) or _app.get()
+    if behavior is None and (app := getattr(type(owner), "_ux_app", None)):
+        behavior = app()  # outside of a page and an action: an object that was not added, of a class that an app has
+    try:
+        channel = _live_channel(behavior)
+    except LookupError as exc:
+        if owner is not None:
+            return None  # a component of no app: nobody would take the click
+        raise LookupError(
+            f"bind({verb!r}) is {exc}: the name alone does not say whose button it is. Give the method, bind(cart.add)"
+        ) from None
     if channel is None:
         return None
     from ux_compose.wire.caps import control_attrs
@@ -127,7 +139,7 @@ def bind(action_obj, **kwargs):
     attrs = _behavior_bind(action_obj, **kwargs)
     verb = attrs.get("data-ux-action") or attrs.get("data-channel-action")
     if verb:
-        minted = _minted_attrs(str(verb), kwargs)
+        minted = _minted_attrs(str(verb), kwargs, action_obj.__self__)
         if minted is not None:
             merged = dict(attrs)
             merged.update(minted)

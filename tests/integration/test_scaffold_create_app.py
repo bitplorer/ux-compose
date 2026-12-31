@@ -91,6 +91,7 @@ def test_create_app_teaches_document_and_settings(tmp_path):
     assert used == {"accent", "on-accent", "surface", "line"}
     assert all(f"--color-{name}: light-dark(" in css for name in used)
     assert "stone-" not in pages and "bg-white" not in pages
+    assert ":root { color-scheme: light dark; }" in css  # follows the device
 
     assert "fastapi" in req
     assert "uvicorn" in req

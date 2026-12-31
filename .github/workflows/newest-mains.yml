@@ -36,7 +36,7 @@ jobs:
           enable-cache: false
       - name: The newest mains
         run: |
-          for lib in ux-valio ux-dom ux-channel ux-behavior ux-motion ux-components ux-bridges; do
+          for lib in ux-valio ux-dom ux-channel ux-behavior ux-motion ux-components ux-bridges ux-rtc ux-space; do
             git clone -q --depth 1 "https://github.com/bitplorer/$lib.git"
           done
           for lib in ux-*; do
@@ -55,7 +55,8 @@ jobs:
           END
           uv venv "$RUNNER_TEMP/venv" --python "$(python -c 'import sys; print(sys.executable)')"
           uv pip install --python "$RUNNER_TEMP/venv" --exclude-newer "$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
-            --overrides newest.txt -e "./ux-compose[dev]" -e ./ux-components -e ./ux-bridges
+            --overrides newest.txt -e "./ux-compose[dev]" -e ./ux-components -e ./ux-bridges \
+            -e "./ux-rtc[dev]" -e "./ux-space[channel]"
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       # The versions that the adapters of ux-bridges name.
       - name: The JavaScript libraries
@@ -74,7 +75,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           lags=0
-          for lib in ux-bridges ux-components; do
+          for lib in ux-bridges ux-components ux-rtc; do
             uv pip compile -q --exclude-newer "$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
               ux-compose/pyproject.toml "$lib/pyproject.toml" > /dev/null ||
               { echo "::error::$lib cannot be installed next to ux-compose, see above. If the pins differ, $lib lags behind: raise them"; lags=1; }
@@ -93,7 +94,7 @@ jobs:
         working-directory: ux-channel/python
         run: |
           python -c "import ux_dom"  # without it they would skip
-          python -m pytest tests/devtools/test_example_apps.py tests/ux_dom_glue tests/gate/test_ui_attr_names.py -q
+          python -m pytest tests/devtools/test_example_apps.py tests/ux_dom_glue tests/gate/test_ui_attr_names.py tests/host/test_names_for_a_framework.py -q
       # The files of ux-dom that load ux_dom.elements.
       - name: Tests of ux-dom with ux-valio
         if: ${{ !cancelled() }}
@@ -117,3 +118,11 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ux-motion
         run: PYTHONPATH=. python -m unittest discover -s tests
+      - name: Tests of ux-rtc
+        if: ${{ !cancelled() }}
+        working-directory: ux-rtc
+        run: python -m pytest -q -rs
+      - name: Tests of ux-space
+        if: ${{ !cancelled() }}
+        working-directory: ux-space
+        run: python -m unittest discover -s tests

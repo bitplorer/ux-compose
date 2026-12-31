@@ -109,6 +109,9 @@ class Sku(Component):  # routes/shop/[sku].py
         return div(sku, button("Buy", **bind(Cart().buy, sku=sku)), Cart())
 ```
 
+In a page and in an action `Cart()` is the cart of the app, with the state of this visitor. So an action of another
+component can write `Cart().items = ()` too, and end with `return update_with(Cart())`.
+
 ---
 
 ## JSON from a page unit

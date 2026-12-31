@@ -22,8 +22,11 @@ import inspect
 import logging
 import operator
 import weakref
+from collections.abc import Mapping, MutableMapping, MutableSequence, MutableSet
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import fields, is_dataclass
+from types import MethodType
 from typing import TYPE_CHECKING, Any, AsyncIterator, Iterator
 
 from ux_behavior import (  # type: ignore
@@ -35,7 +38,7 @@ from ux_behavior import (  # type: ignore
 )
 from ux_behavior.action import ActionMethod
 from ux_behavior.fields import Field
-from ux_behavior.guard import is_guarded, read_only
+from ux_behavior.guard import acting, is_guarded, may_write, read_only
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
 
@@ -69,7 +72,20 @@ class _AsChild:
         return lambda: iter((html_child(inst.render(), sink=f"{owner.__name__}.render()"),))
 
 
-class Component(_BehaviorComponent):
+class _ComponentMeta(type(_BehaviorComponent)):  # type: ignore[misc]
+    if not TYPE_CHECKING:
+
+        def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+            """`Cart()` in a page or an action is the app's cart. What an action writes on another one would be gone."""
+            inst = super().__call__(*args, **kwargs)
+            return inst if _app.get() is None else _registered(inst)
+
+        @property
+        def __signature__(cls) -> inspect.Signature:  # help() and editors would show the one of __call__
+            return inspect.signature(MethodType(cls.__init__, cls))
+
+
+class Component(_BehaviorComponent, metaclass=_ComponentMeta):
     """
     Unified Component.
 
@@ -145,8 +161,31 @@ class Component(_BehaviorComponent):
         return inst
 
     def bind_behavior(self, behavior: Any) -> None:
+        for name, value in vars(self).items():
+            if not name.startswith("_"):
+                _refuse_changeable(self, name, value)
+        for name in dir(type(self)):
+            if isinstance(known := inspect.getattr_static(type(self), name), _Input):
+                given = vars(self).get("_ux_kwargs", {}).get(name, known.default)
+                _refuse_changeable(self, name, given, is_input=True)
         super().bind_behavior(behavior)
         type(self)._ux_app = weakref.ref(behavior)
+
+    if not TYPE_CHECKING:
+
+        def __setattr__(self, name: str, value: Any) -> None:
+            if _shared_in_page(self) and not may_write(self, name):
+                raise AttributeError(_not_in_a_page(self, name))
+            if vars(self).get("_behavior") is not None and not (
+                name.startswith("_") or "_ux_in_render" in vars(self) or may_write(self, name)
+            ):
+                _refuse_changeable(self, name, value)
+            super().__setattr__(name, value)
+
+        def __delattr__(self, name: str) -> None:
+            if _shared_in_page(self) and not may_write(self, name, "__delete__"):
+                raise AttributeError(_not_in_a_page(self, name))
+            super().__delattr__(name)
 
     __iter__ = _AsChild()
 
@@ -242,8 +281,9 @@ class _Input:
         value = vars(inst).get("_ux_kwargs", {}).get(self.name, self.default)
         if value is _P.empty:
             raise AttributeError(f"{self.name} is not given: write {type(inst).__name__}({self.name}=...)")
-        if is_guarded(inst):  # in an action: every visitor has this same list
-            value = read_only(value, inst, self.name)
+        if is_guarded(inst) or _shared_in_page(inst):  # every visitor has this same list
+            with acting():
+                value = read_only(value, inst, self.name)
             if hasattr(value, "instead"):
                 value.instead = "An input stays as the app gave it. What a visitor changes is a MorphState"
         return value
@@ -364,10 +404,58 @@ def _registered(inst: Any) -> Any:
         raise LookupError(f"id {inst.id!r} of {name} belongs to another component, {type(found).__name__}: give {name} another id")
     if "_ux_given" in vars(inst):
         raise TypeError(
-            f"{name}(...) with arguments in a page: its next update would paint without them. Make it once, "
+            f"{name}(...) with arguments in a page or an action: its next update would paint without them. Make it once, "
             f"{found.id} = {name}(...), write app.add({found.id}) after build(), and use {found.id} in the page"
         )
     return found
+
+
+def _shared_in_page(inst: Any) -> bool:
+    """``Tasks()`` while a page is made. In an action ux-behavior asks the same."""
+    behavior = _app.get()
+    return behavior is not None and not is_guarded(inst) and behavior.components().get(inst.id) is inst
+
+
+def _changeable(value: Any, is_input: bool) -> Any:
+    """The first list, dict or set of any class in it, also in a frozen value. A handle or a function is none."""
+    seen, todo = set(), [(value, is_input)]
+    while todo:
+        item, read_only_later = todo.pop()
+        if id(item) in seen:  # data can link to itself
+            continue
+        seen.add(id(item))
+        if read_only_later and type(item) in (list, dict, tuple):  # of an input: ``read_only`` converts these
+            todo += [(part, True) for part in (item.values() if type(item) is dict else item)]
+        elif isinstance(item, (MutableSequence, MutableMapping, MutableSet)):
+            return item
+        elif isinstance(item, (tuple, frozenset)):
+            todo += [(part, False) for part in item]
+        elif isinstance(item, Mapping):
+            todo += [(part, False) for part in item.values()]
+        elif is_dataclass(item) and not isinstance(item, type) and item.__dataclass_params__.frozen:
+            todo += [(getattr(item, field.name, None), False) for field in fields(item)]
+    return None
+
+
+def _refuse_changeable(inst: Any, name: str, value: Any, is_input: bool = False) -> None:
+    if (found := _changeable(value, is_input)) is None:
+        return
+    cls, kind = type(inst).__name__, type(found).__name__
+    raise TypeError(
+        f"{cls}.{name} has a {kind}, and every visitor has this one {cls}: what a page or an action puts in it, "
+        "everybody sees. " + (
+            "Give the input a tuple, a frozenset or a plain list" if is_input else
+            f"Write {name} = MorphState(...) in the class, make it an input of render, or give it a tuple if it never changes"
+        )
+    )
+
+
+def _not_in_a_page(inst: Any, name: str) -> str:
+    cls = type(inst).__name__
+    return (
+        f"{cls}.{name} is no state, and every visitor has this one {cls}. What a page shows of it is an input: "
+        f"{cls}({name}=...) at the start of the app. What a visitor changes is a MorphState, which an action writes"
+    )
 
 
 @contextmanager

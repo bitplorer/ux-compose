@@ -22,7 +22,7 @@ from ux_behavior import ValidationError
 from ux_behavior.fields import Field
 from ux_behavior.validate import action_signature, bind_action_args
 
-from ux_compose.component import from_address
+from ux_compose.component import from_address, painting_for
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
 from ux_compose.visitor import (
@@ -441,14 +441,16 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
         async def _handler(**kw: Any) -> list[dict]:
             intent = _INTENT.get()  # now: the action may send another one
             try:
-                return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
+                with painting_for(behavior):
+                    return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
             except ValidationError as exc:
                 raise _refused(intent, exc) from exc
     else:
         def _handler(**kw: Any) -> list[dict]:
             intent = _INTENT.get()  # now: the action may send another one
             try:
-                return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
+                with painting_for(behavior):
+                    return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
             except ValidationError as exc:
                 raise _refused(intent, exc) from exc
 

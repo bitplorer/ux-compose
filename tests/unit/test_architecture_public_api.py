@@ -11,6 +11,8 @@ REQUIRED = {
     "RefState",
     "action",
     "bind",
+    "UploadFile",
+    "Uploads",
     "post_form",
     "notify",
     "focus",

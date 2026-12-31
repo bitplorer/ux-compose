@@ -78,6 +78,56 @@ class NewPassword:
 The visitor never reads the text of another error, because `int(value)` or a library may put the
 value in it. The field is refused with a neutral sentence, and the log says which hook raised what.
 
+## Files
+
+An action takes files only if it says which. As `routes/album.py` this is a page:
+
+```python
+from ux_compose import (
+    Component, MorphState, UploadFile, Uploads, action, bind, button, div, input_, p, post_form, progress,
+)
+
+
+class Album(Component):
+    sent = MorphState(())
+
+    def render(self, max_files: int = 5):
+        return div(
+            post_form(
+                input_(type="file", name="files", aria_label="Pictures"),
+                p(data_channel_error="files", role="alert", hidden=True),
+                progress(data_channel_upload_progress=True, aria_label="Upload", hidden=True),
+                button("Cancel", type="button", data_channel_upload_cancel=True, hidden=True),
+                button("Send", type="submit", **bind(self.add)),
+            ),
+            ", ".join(self.sent),
+        )
+
+    @action(uploads=lambda self: Uploads(max_bytes=5_000_000, max_files=self.max_files, types=(".jpg", ".png")))
+    def add(self, files: list[UploadFile]):
+        for file in files:
+            data = file.file.read()  # keep it under a name of your own, never file.filename
+        self.sent = tuple(file.filename for file in files)
+```
+
+- **One rule for both sides.** `bind` writes it on the button, so the browser refuses a wrong file before it
+  sends it. The server checks its own rule, whatever the page says.
+- The input has the name of the parameter with the type `list[UploadFile]`. `post_form` gives it `accept` and `multiple`
+  from the rule. `max_bytes` is for each file.
+- Without an input of the component in it, no function is needed: `@action(uploads=Uploads(max_bytes=5_000_000))`.
+  A function runs one time, when the app starts, not for each visitor. A state in it is an error; a limit that
+  differs for each visitor is checked in the action.
+- **Copy what you keep.** The files are closed when the action has ended. A task that you start needs its own copy.
+- **The ending is only what the visitor says.** A `.png` can hold HTML. ux-channel's
+  [Files](https://github.com/bitplorer/ux-channel/blob/main/python/docs/asgi/FASTAPI.md#files) says how to serve such a file.
+- While the files come the visitor can click other things, and the action then sees what those changed. The rules of the
+  form's other fields and `once=True` are checked when all files are there.
+- **A sign-in that ends while the files come** (`sign_out`, `sign_out_everywhere`, its time is over) refuses the upload:
+  the action does not run. `current_user()` and what you look up in the action, such as a role, are of the moment when all
+  files are there. With [your own sign-in](SIGN_IN.md#your-own-sign-in-instead) only the start of the request is known, so there ask your store in the action.
+- The progress bar and the Cancel button need `ux-channel.js`. Without the script the browser sends the form
+  itself, and all of it has to fit 256 KB (`channel_settings={"max_request_bytes": ...}`).
+
 ## What the form does not do
 
 - **It only checks.** The check may run two times for one click, so a form with a `post_set` or

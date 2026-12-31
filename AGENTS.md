@@ -52,7 +52,7 @@ Folders are import/copy laws. Full table: [docs/ARCHITECTURE.md](docs/ARCHITECTU
 
 From `__all__` (author verbs): `App`, `Component`, `MorphState`, `RefState`,
 `action`, `bind`, `post_form`, `notify`, `update_with`, `morph_play`,
-`AttachNote`, `attach_notes`, `Level`, `doctor`.
+`Uploads`, `UploadFile`, `AttachNote`, `attach_notes`, `Level`, `doctor`.
 
 Host / surface / motion also on `__all__`: `build`, `WebAssets`,
 `DirectoryRoutes`, `DirectoryASGI`, `RouterHooks`, `Surface` /

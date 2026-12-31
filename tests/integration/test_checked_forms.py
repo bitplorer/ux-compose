@@ -228,10 +228,11 @@ def test_a_button_gives_a_number_to_the_form(site):
 def test_the_guide_works_as_written(tmp_path, monkeypatch):
     monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     guide = (Path(__file__).parents[2] / "docs/guides/FORMS.md").read_text(encoding="utf-8")
-    newsletter, password = re.findall(r"```python\n(.*?)```", guide, re.S)
+    newsletter, password, album = re.findall(r"```python\n(.*?)```", guide, re.S)
     routes = tmp_path / "forms_guide_shop" / "routes"
     routes.mkdir(parents=True)
     (routes / "newsletter.py").write_text(newsletter + "\n\n" + password, encoding="utf-8")
+    (routes / "album.py").write_text(album, encoding="utf-8")
     site = build(routes.parent, name="shop", host="asgi", live="auto").asgi
     path = "/newsletter"
     cookie, page = visit(site, path=path)
@@ -240,3 +241,4 @@ def test_the_guide_works_as_written(tmp_path, monkeypatch):
     assert told(refused["ops"][0]["html"]) == {"age": "You have to be 18 or older."}
     assert send(site, cookie, action, path, email="ada@example.com", age="36")["ok"] is True
     assert "ada@example.com is on the list." in visit(site, cookie, path)[1]
+    assert "data-channel-uploads=" in visit(site, cookie, "/album")[1]

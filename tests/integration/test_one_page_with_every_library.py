@@ -207,7 +207,7 @@ def _keys(chrome, css, *names, alt=False):
 
 def _shows(chrome, *texts, timeout=30):
     for text in texts:
-        wait_for(chrome, f"document.body.innerText.includes({json.dumps(text)})", timeout)
+        wait_for(chrome, f"document.body?.innerText.includes({json.dumps(text)})", timeout)
 
 
 def test_a_visitor_uses_every_library_and_keeps_the_state_over_a_restart(site, chrome):

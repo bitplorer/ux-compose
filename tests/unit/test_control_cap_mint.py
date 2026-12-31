@@ -282,7 +282,8 @@ def test_helpers_bind_empty_mint_fails_loud_when_channel_live(_restore_live_chan
         def mint(self, action, args=None, **_kw):
             return ""
 
-    register_live_channel(_EmptyCap())
+    channel = _EmptyCap()
+    register_live_channel(channel)
     with pytest.raises(RuntimeError, match=r"empty Cap|failed to mint"):
         bind("hello.pulse")
 
@@ -290,7 +291,7 @@ def test_helpers_bind_empty_mint_fails_loud_when_channel_live(_restore_live_chan
 def test_helpers_live_channel_runtimeerror_fails_loud(monkeypatch):
     """live_channel() raising RuntimeError must not yield no-cap dual attrs."""
 
-    def _boom():
+    def _boom(behavior):
         raise RuntimeError("registry exploded")
 
     monkeypatch.setattr("ux_compose.wire.caps.live_channel", _boom)

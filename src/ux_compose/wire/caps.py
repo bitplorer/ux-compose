@@ -10,19 +10,24 @@ is Host-internal (specialist contract — do not change Behavior).
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import re
+from annotationlib import Format
 from collections.abc import Iterator
 from contextvars import ContextVar
-from inspect import Parameter, iscoroutinefunction
+from copy import copy
+from dataclasses import replace
+from inspect import Parameter, iscoroutinefunction, signature
 from types import MethodType
 from typing import Any, Mapping, Optional
+from weakref import WeakSet
 
 from ux_behavior import ValidationError
 from ux_behavior.fields import Field
 from ux_behavior.validate import action_signature, bind_action_args
 
-from ux_compose.component import SignInNeeded, closed_here, closed_tag, from_address, painting_for, sign_in_at
+from ux_compose.component import _app, SignInNeeded, closed_here, closed_tag, from_address, painting_for, sign_in_at
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
 from ux_compose.visitor import (
@@ -37,28 +42,35 @@ from ux_compose.visitor import (
     showing,
 )
 
-_PROCESS_CHANNEL: Any = None
-_LIVE: ContextVar[Any] = ContextVar("ux_compose_live_channel", default=None)
+_CHANNELS: WeakSet[Any] = WeakSet()  # of the apps in this process
 _INTENT: ContextVar[Any] = ContextVar("ux_compose_intent", default=None)  # the call that runs
 
 
 def register_live_channel(channel: Any) -> None:
-    """Process + ContextVar registry so helpers.control can mint without App in scope.
-
-    Set from ``App.use_channel``. ``channel=None`` clears the live door
-    (offline helpers keep dual action attrs, no Cap).
-    """
-    global _PROCESS_CHANNEL
-    _PROCESS_CHANNEL = channel
-    _LIVE.set(channel)
+    """Set from ``App.use_channel``. ``None`` forgets them all: then ``bind`` signs nothing."""
+    if channel is None:
+        _CHANNELS.clear()
+    else:
+        _CHANNELS.add(channel)
 
 
-def live_channel() -> Any:
-    """Return the Channel registered by ``App.use_channel``, or None."""
-    ctx = _LIVE.get()
-    if ctx is not None:
-        return ctx
-    return _PROCESS_CHANNEL
+def forget_channel(channel: Any) -> None:
+    """Its app takes another one."""
+    _CHANNELS.discard(channel)
+
+
+def live_channel(behavior: Any = None) -> Any:
+    """The Channel that signs a button: of the app of *behavior*, or of the page or action that runs here. Outside of
+    one it is that of the only app."""
+    behavior = _app.get() if behavior is None else behavior
+    if behavior is not None:
+        return behavior._wire
+    if len(_CHANNELS) > 1:
+        gc.collect()  # an app that is gone, as in a test before this one, does not count
+    channels = list(_CHANNELS)
+    if len(channels) > 1:
+        raise LookupError(f"outside of a page and an action, and {len(channels)} apps are in this process")
+    return channels[0] if channels else None
 
 
 def _hyphenate_keys(mapping: Mapping[str, Any]) -> dict[str, str]:
@@ -537,6 +549,51 @@ class _Owner:
         )
 
 
+class _NoState:
+    """Stands in for ux-behavior while ``uploads=`` of an action runs: every read of a state raises."""
+
+    def plane_get(self, _plane: str, inst: Any, state: Field) -> Any:
+        raise TypeError(
+            f"{type(inst).__name__}.{state.name} is a state, and the rule is made one time, at the start. "
+            "Read an input of render instead, or check in the action"
+        )
+
+    def ref_get(self, inst: Any, state: Field) -> Any:
+        self.plane_get("", inst, state)
+
+    shared_get = ref_get
+
+
+def _uploads_of(component: Any, action: Any, name: str) -> Any:
+    """The rule of ``@action(uploads=...)``. A function gets the component, so an input of it can be the limit."""
+    from ux_channel import Uploads  # Isolation: only wire/
+
+    rule = getattr(action, "_ux_behavior_uploads", None)
+    if rule is None:
+        return None
+    try:
+        if callable(rule):
+            stateless = copy(component)
+            stateless._behavior = _NoState()
+            rule = rule(stateless)
+        if not isinstance(rule, Uploads):
+            raise TypeError(f"needs an Uploads or a function that returns one, not {type(rule).__name__}")
+        params = signature(action.__func__, annotation_format=Format.FORWARDREF).parameters
+        if not rule.field:
+            files = [param.name for param in params.values() if "UploadFile" in str(param.annotation)]
+            if len(files) != 1:
+                raise TypeError("write the name of the parameter that gets the files: Uploads(\"files\", ...)")
+            rule = replace(rule, field=files[0])
+        if rule.field not in params:
+            raise TypeError(f"the action has no parameter {rule.field!r}")
+        kind = str(params[rule.field].annotation)
+        if "UploadFile" in kind and "list" not in kind.lower():  # one file comes as a list too
+            raise TypeError(f"write {rule.field}: list[UploadFile], also for one file")
+    except Exception as exc:
+        raise TypeError(f"uploads= of @action {name!r}: {exc}") from exc
+    return rule
+
+
 def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     """Register product @action names on Channel so Caps mint against author names.
 
@@ -545,7 +602,8 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
     started while the action runs does not inherit it. A bool does not
     grant trust. Attaching Channel does not skip the check by itself
     (ux-behavior >=0.4.0). ``@action(once=True)`` becomes Channel's policy: every
-    Cap for the action works one time.
+    Cap for the action works one time. ``@action(uploads=...)`` becomes Channel's rule
+    for its files; without it Channel refuses every file.
     """
     from ux_channel import ActionPolicy  # Isolation: only wire/
 
@@ -566,9 +624,12 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
             continue
 
         component_id, method = name.rsplit(".", 1)
-        once = getattr(getattr(behavior.get(component_id), method), "_ux_behavior_once", False)
+        component = behavior.get(component_id)
+        action = getattr(component, method)
+        policy = ActionPolicy(once=True) if getattr(action, "_ux_behavior_once", False) else None
+        uploads = _uploads_of(component, action, name)
         try:
-            registry.register(name, _bridge_handler(behavior, name), policy=ActionPolicy(once=True) if once else None)
+            registry.register(name, _bridge_handler(behavior, name), policy=policy, uploads=uploads)
         except ValueError as exc:
             why = str(exc)
             if bad := re.search(r"[^A-Za-z0-9_.]", name):
@@ -582,6 +643,7 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
 
 __all__ = [
     "register_live_channel",
+    "forget_channel",
     "live_channel",
     "control_attrs",
     "mint_cap",

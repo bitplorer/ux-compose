@@ -9,11 +9,11 @@ import textwrap
 import pytest
 from starlette.testclient import TestClient
 
-from tests.visitor_flow import browser_intent, next_cookie, post, visit
+from tests.visitor_flow import boot, browser_intent, forget_modules_of, next_cookie, post, visit
 from ux_behavior import AuthorityError
 from ux_behavior.ops import Op
 from ux_channel.protocol import ops as channel_ops
-from ux_compose import App, Component, MorphState, action, div, update_with
+from ux_compose import App, Component, MorphState, action, bind, button, div, sign_in, update_with
 from ux_compose.build import build
 from ux_compose.component import painting_for
 from ux_compose.helpers import _normalize_plan_ops
@@ -121,14 +121,12 @@ def site(tmp_path, monkeypatch):
         file.parent.mkdir(exist_ok=True)
         file.write_text(textwrap.dedent(text), encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
-    before = set(sys.modules)
     app, asgi, _ = build(tmp_path)
     app.add(sys.modules["guarded_parts"].Rows)
     ran = sys.modules["guarded_parts"].ran
     ran.clear()
     yield asgi, ran
-    for name in set(sys.modules) - before:
-        del sys.modules[name]
+    forget_modules_of(tmp_path)
 
 
 def _signed_in(asgi):
@@ -234,7 +232,6 @@ def test_a_page_with_inputs_and_one_with_an_address_go_to_the_login_too(tmp_path
         "class Sku(Component, signed_in='/login'):\n    def render(self, sku: int):\n        ran.append('item')\n        return div('secret')\n",
         encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
-    before = set(sys.modules)
     try:
         live = {"live": "null"} if host == "asgi" else {}
         app, asgi, _ = build(tmp_path, host=host, **live)
@@ -248,8 +245,7 @@ def test_a_page_with_inputs_and_one_with_an_address_go_to_the_login_too(tmp_path
             app.dispatch("vault.open")
         assert sys.modules["vault_card"].ran == []
     finally:
-        for name in set(sys.modules) - before:
-            del sys.modules[name]
+        forget_modules_of(tmp_path)
 
 
 def test_without_a_request_nobody_is_signed_in():
@@ -341,3 +337,104 @@ def test_the_op_of_another_component_stays(parts):
                {"op": "bridge.update", "id": "list", "props": {"items": [{"id": "safe"}]}}):
         with painting_for(parts.behavior):
             assert ops_to_wire([op, op]) == [op, op]
+
+
+def _shop(**signed_in):
+    """A page for everybody with a guarded part that shows ``Rows``, and an action that shows ``Rows`` too."""
+    class Rows(Component, **signed_in):
+        def render(self, title="rows"):
+            return div(title)
+
+        @action
+        def more(self): ...
+
+    class Desk(Component, signed_in="/login"):
+        def render(self):
+            return div(div(Rows()))
+
+    class Hall(Component):
+        def render(self):
+            return div(Desk(), *(button(name, **bind(getattr(self, name))) for name in ("enter", "rows")))
+
+        @action
+        def enter(self):
+            return sign_in(7, to="/")
+
+        @action
+        def rows(self):
+            return update_with(Rows())
+
+    app, asgi, _ = boot(Hall)
+    app.add(Desk, Rows, Rows(id="others"))
+    return app, asgi
+
+
+def _click(asgi, cookie, name):
+    answer = post(asgi, cookie, browser_intent(visit(asgi, cookie)[1], f"hall.{name}"))
+    assert answer.json()["ok"], answer.text
+    return next_cookie(cookie, answer)
+
+
+@pytest.mark.parametrize("guest_first", [True, False])
+def test_the_author_hears_of_a_part_of_a_guarded_component_that_a_guest_gets_elsewhere(caplog, guest_first):
+    app, asgi = _shop()
+    guest, user = visit(asgi)[0], _click(asgi, visit(asgi)[0], "enter")
+    see = [lambda: _click(asgi, guest, "rows"), lambda: visit(asgi, user)]
+    with caplog.at_level(logging.WARNING, "ux_compose"):
+        for step in see if guest_first else see[::-1]:
+            assert "Rows" not in caplog.text
+            step()
+        for step in see:  # said once
+            step()
+    [said] = [r.getMessage() for r in caplog.records if "Rows" in r.getMessage()]
+    assert "Desk" in said and 'signed_in="/login"' in said and "signed_in=False" in said
+
+
+@pytest.mark.parametrize("signed_in", [False, "/login"])
+def test_nothing_is_said_if_the_class_says_who_may_see_it(caplog, signed_in):
+    app, asgi = _shop(signed_in=signed_in)
+    visit(asgi, _click(asgi, visit(asgi)[0], "enter"))
+    cookie, page = visit(asgi)
+    answer = post(asgi, cookie, browser_intent(page, "hall.rows"))
+    assert (">rows<" in "".join(answer.json()["ops"][0]["html"].split())) is (signed_in is False)
+    assert "signed_in=False" not in caplog.text
+
+
+def test_a_component_with_an_equality_of_its_own_has_a_page():
+    class Same(Component):
+        def __eq__(self, other):  # then the class has no hash, as with a plain @dataclass
+            return type(other) is type(self)
+
+        def render(self):
+            return div("same")
+
+        @action
+        def more(self): ...
+
+    assert "same" in visit(boot(Same)[1])[1]
+
+
+def test_another_object_of_the_same_class_is_another_part(caplog):
+    app, asgi = _shop()
+    visit(asgi, _click(asgi, visit(asgi)[0], "enter"))
+    str(app.behavior.get("others").render())  # nobody is signed in here
+    assert "signed_in=False" not in caplog.text
+
+
+def test_signed_in_false_takes_no_guard_off():
+    class Desk(Component, signed_in="/login"):
+        def render(self):
+            return div()
+
+    class Search(Component, signed_in=False):
+        def render(self):
+            return div()
+
+    with pytest.raises(TypeError, match="signed_in=False.*Desk"):
+        class Open(Desk, signed_in=False): ...
+
+    class Both(Search, Desk): ...
+
+    class Private(Search, signed_in="/in"): ...
+
+    assert (Both._ux_signed_in, Private._ux_signed_in) == ("/login", "/in")

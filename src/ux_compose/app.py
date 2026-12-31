@@ -193,9 +193,9 @@ class App:
             if behavior is not None and getattr(behavior, "_wire", None) is not None:
                 behavior._wire = None
             self._channel = None
-            from ux_compose.wire.caps import register_live_channel
+            from ux_compose.wire.caps import forget_channel
 
-            register_live_channel(None)
+            forget_channel(kept)
         self.use_behavior()
         try:
             from ux_compose.wire.boot import attach_channel

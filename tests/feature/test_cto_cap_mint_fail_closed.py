@@ -1,7 +1,7 @@
 """CTO gate 2: Cap mint on bind() when Cap Host is live; fail-closed without cap.
 
 Isolation Law: product code never imports ux_channel. This suite mints through
-ux_compose.helpers.control / App.control and duck-typed Channel.control.
+ux_compose.bind and duck-typed Channel.control.
 No Cap re-implementation.
 """
 from __future__ import annotations

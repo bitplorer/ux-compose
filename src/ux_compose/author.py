@@ -78,8 +78,15 @@ def post_form(*children: Any, **attrs: Any):
     A browser without the script posts the form to Channel itself, with that button's Cap. If the
     action raises ``ValidationError(message, fields={name: text})``, the form is painted again with
     the message, each error at its field and the typed text. The next paint has none of it.
+
+    With an ``input_(type="file", name="files")`` it sends files, which the action takes with
+    ``@action(uploads=Uploads(max_bytes=...))``. Its ``accept`` and ``multiple`` come from that rule.
     """
     node = form(*children, method="post", **attrs)
+    inputs = [t.attributes for t, _ in _walk(node) if t.attributes.get("type") == "file" and t.attributes.get("name")]
+    files = {str(attributes["name"]) for attributes in inputs}
+    if files:
+        node["enctype"] = "multipart/form-data"  # without it a browser sends only the names
     submits = [
         tag.attributes
         for tag, _ in _walk(node)
@@ -92,6 +99,18 @@ def post_form(*children: Any, **attrs: Any):
     if not submit.get("data-channel-cap"):
         return node  # no Channel, so nothing takes the post
     action, args = submit["data-channel-action"], submit.get("data-channel-args") or ""
+    rule = json.loads(submit.get("data-channel-uploads") or "{}")
+    taken = rule.get("field")
+    if files and files != {taken}:
+        raise ValueError(
+            f"post_form() has files as {', '.join(sorted(files))}, but {action} takes "
+            + (f"them as {taken}" if taken else 'none. Give it @action(uploads=Uploads(max_bytes=...))')
+        )
+    for attributes in inputs:  # what the file dialog of the browser shows; what was written there stays
+        if rule["types"]:
+            attributes.setdefault("accept", ",".join(rule["types"]))
+        if rule["max_files"] > 1:
+            attributes.setdefault("multiple", "multiple")
     page = current_page()
     refused = page.refused if page else None
     if refused and (refused.action, refused.args) == (action, json.loads(args or "{}")):

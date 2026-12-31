@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -81,6 +82,20 @@ def test_dead_names_are_gone():
     assert 'return "pages"' not in src
     assert 'return "X"' not in src
     assert 'return "Y"' not in src
+
+
+def test_a_worker_does_not_get_the_port_of_the_origin(monkeypatch):
+    with listen_loopback() as held:
+        origin = held.getsockname()[1]
+    given = [origin]
+
+    class Socket(socket.socket):  # the system gives any free port, so also this one
+        def bind(self, address):
+            super().bind((address[0], given.pop() if given else address[1]))
+
+    monkeypatch.setattr("ux_compose.cli.serve_dev.socket.socket", Socket)
+    with listen_loopback(besides=origin) as worker:
+        assert not given and worker.getsockname()[1] != origin
 
 
 def test_listen_loopback_owns_the_port():

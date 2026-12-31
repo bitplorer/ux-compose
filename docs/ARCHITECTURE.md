@@ -52,6 +52,7 @@ This table is the module map. Do **not** add `docs/MODULE_MAP.md`.
 |---------|---------------|----------|
 | Isolation door | `wire/boot.py`, `wire/caps.py`, `wire/cek.py` | `ux_channel` import outside `wire/` |
 | Cap mint | `wire/caps.py` | empty-token dual attrs |
+| Files of an action | `wire/uploads.py` (the rule), `uploads.py` (its two public names) | a second limit beside Channel's |
 | Visitor identity | `visitor.py` (cookie, middleware), `wire/boot.py` (key, Channel principal) | a client-chosen subject; a second session cookie |
 | Theme | `theme.py` (`data-theme` on `<html>`), `visitor.py` (its cookie) | a general setter for attributes of the page |
 | Product CLI | `cli/__init__.py` | second verb, clock flags, library import of `ux_compose.cli` |

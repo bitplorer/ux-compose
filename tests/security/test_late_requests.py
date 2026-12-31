@@ -9,10 +9,14 @@ from fastapi import Request
 
 from tests.asgi_http import asgi_http
 from tests.visitor_flow import ORIGIN, boot, next_cookie, page_controls, post, visit
-from ux_compose import Component, action, bind, button, current_user, div, sign_in, sign_out, sign_out_everywhere
+from ux_compose import (
+    Component, UploadFile, Uploads, action, bind, button, current_user, div, input_, post_form, sign_in, sign_out,
+    sign_out_everywhere,
+)
 from ux_compose.visitor import SignIns
 
 ran: list = []
+editors: set = set()
 
 
 class Desk(Component):
@@ -20,6 +24,7 @@ class Desk(Component):
 
     def render(self):
         return div(
+            post_form(input_(type="file", name="files"), button("Send", type="submit", **bind(self.send))),
             *(button("Do", type="button", **bind(a)) for a in (self.enter, self.leave, self.everywhere, self.write)),
         )
 
@@ -39,10 +44,17 @@ class Desk(Component):
     def write(self):
         ran.append(current_user())
 
+    @action(uploads=Uploads("files", max_bytes=10))
+    def send(self, files: list[UploadFile]):
+        if current_user() in editors:
+            ran.append(current_user())
+
 
 @pytest.fixture
 def asgi():
     ran.clear()
+    editors.clear()
+    editors.add("ann")
     return boot(Desk)[1]
 
 
@@ -61,27 +73,42 @@ def click(asgi, cookie: str, name: str) -> None:
     assert answer.json()["ok"], answer.text
 
 
-def late(asgi, cookie: str, meanwhile, first: int = -1, path: str = "/ux-channel/action") -> tuple[int, dict]:
-    """A click on "write"; *meanwhile* runs while its body is on its way."""
-    body = json.dumps(intent(visit(asgi, cookie)[1], "write")).encode()
+def late(
+    asgi, cookie: str, meanwhile, first: int = -1, path: str = "/ux-channel/action", name: str = "write"
+) -> tuple[int, dict]:
+    """A click on *name*, or "send" with a file; *meanwhile* runs while its body is on its way."""
+    sent = intent(visit(asgi, cookie)[1], name)
     kind = "application/ux-channel+json"
-    heads = {**ORIGIN, "host": "testserver", "x-channel": "1", "cookie": cookie, "content-type": kind, "accept": kind}
+    if name == "send":
+        path, kind = "/ux-channel/upload", "application/ux-channel+upload"
+        sent["files"] = [{"name": "a.txt", "size": 1}]
+    body = json.dumps(sent).encode()
+    if name == "send":
+        body = len(body).to_bytes(4) + body + b"A"
+    heads = {**ORIGIN, "host": "testserver", "x-channel": "1", "cookie": cookie, "content-type": kind, "accept": "application/ux-channel+json"}
     code, _, answer = asgi_http(asgi, path, method="POST", body=body, headers=heads, meanwhile=meanwhile, first=first)
     return code, json.loads(answer)
 
 
+@pytest.mark.parametrize("name", ["write", "send"])
 @pytest.mark.parametrize("first", [-1, 0], ids=["last-byte", "whole-body"])
 @pytest.mark.parametrize("end", ["leave", "everywhere"])
-def test_a_request_whose_sign_in_ends_before_it_is_complete_does_not_run(asgi, first, end):
+def test_a_request_whose_sign_in_ends_before_it_is_complete_does_not_run(asgi, name, first, end):
     slow, other = signed_in(asgi), signed_in(asgi)
-    code, answer = late(asgi, slow, lambda: click(asgi, slow if end == "leave" else other, end), first)
+    code, answer = late(asgi, slow, lambda: click(asgi, slow if end == "leave" else other, end), first, name=name)
     assert (code, answer["error"]["code"], ran) == (401, "unauthorized", [])
 
 
-def test_a_sign_out_of_another_browser_does_not_stop_it(asgi):
+@pytest.mark.parametrize("name", ["write", "send"])
+def test_a_sign_out_of_another_browser_does_not_stop_it(asgi, name):
     slow, other = signed_in(asgi), signed_in(asgi)
-    code, answer = late(asgi, slow, lambda: click(asgi, other, "leave"))
+    code, answer = late(asgi, slow, lambda: click(asgi, other, "leave"), name=name)
     assert code == 200 and answer["ok"] and ran == ["ann"]
+
+
+def test_what_the_action_checks_itself_is_of_the_end_of_the_upload(asgi):
+    late(asgi, signed_in(asgi), editors.clear, name="send")
+    assert ran == []
 
 
 def test_a_route_of_the_app_sees_nobody_after_the_body_not_an_older_sign_in(asgi):

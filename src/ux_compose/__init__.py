@@ -10,6 +10,8 @@ from __future__ import annotations
 
 __version__ = "0.2.0"
 
+from typing import TYPE_CHECKING, Any
+
 from ux_compose.component import Component, Content, MorphState, RefState, ValidationError, action
 from ux_compose.helpers import bind, control, focus, notify, update_with, morph_play
 from ux_compose.app import App
@@ -102,6 +104,18 @@ from ux_compose.dom import (  # noqa: E402
     progress,
 )
 
+if TYPE_CHECKING:
+    from ux_compose.uploads import UploadFile, Uploads
+
+
+def __getattr__(name: str) -> Any:
+    if name not in ("UploadFile", "Uploads"):
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    import ux_compose.uploads as files  # they load ux-channel
+
+    return getattr(files, name)
+
+
 __all__ = [
     "App",
     "build",
@@ -120,6 +134,8 @@ __all__ = [
     "MorphState",
     "RefState",
     "ValidationError",
+    "UploadFile",
+    "Uploads",
     "action",
     "bind",
     "control",

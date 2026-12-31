@@ -20,7 +20,7 @@ Against the mission kill criteria and Composition Laws (mental model frozen).
 
 - Unified Component: `render()` returns ux-dom tag trees; Component does **not** subclass ux-dom Component (shared MRO with tree verbs collides now or later). Tags re-exported from `ux_compose`.
 - Live Cap mint path: `App.mint_cap` / `App.submit_intent` — checkout succeeds only with a real Channel Cap
-- Channel FastAPI host: `Behavior.attach(asgi)` owns `Channel.boot`; never `attach(Channel)` (include_router)
+- Channel FastAPI host: `Behavior.attach(asgi)` owns `Channel(...)`; never `attach(Channel)` (include_router)
 - CEK door via `wire/cek.py` (`App.use_cek`) — Isolation-safe, raises when the Channel runs on another Cap service
 - Product apps: `apps/atelier_shop`, `apps/nook`, `apps/pulse`, `apps/pulseboard`
 - Presence continuity cookbook: `cookbooks/PRESENCE.md`

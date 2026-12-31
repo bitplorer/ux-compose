@@ -15,7 +15,7 @@ PAGE = "from ux_compose import Component\n\nclass Item(Component):\n    def rend
 
 @pytest.fixture
 def shop(tmp_path, monkeypatch):
-    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UXCOMPOSE_STATE_STORE", "DEBUG"):
+    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UX_CHANNEL_STATE_FILE", "DEBUG"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     routes = tmp_path / "add_on_shop" / "routes" / "[shop]"

@@ -35,7 +35,7 @@ out.write_text("/*" + h.hexdigest() + ("min" if "--minify" in args else "") + "*
 
 @pytest.fixture(autouse=True)
 def _prod_env(monkeypatch, tmp_path):
-    for name in ("DEBUG", "UX_BEHAVIOR_SECRET", "REDIS_URL", "UXCOMPOSE_STATE_STORE", "SOURCE_DATE_EPOCH"):
+    for name in ("DEBUG", "UX_BEHAVIOR_SECRET", "REDIS_URL", "UX_CHANNEL_STATE_FILE", "SOURCE_DATE_EPOCH"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("UX_CHANNEL_SECRET", SECRET)
     fake = tmp_path / "bin" / "fake_tailwind.py"

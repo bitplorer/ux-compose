@@ -98,7 +98,7 @@ def _channel(host, booted):
     config = ChannelConfig.development(cek=booted)
     if host == "headless":
         return app.use_channel(config=config)
-    app._channel = Channel.boot(FastAPI(), config=config)
+    app._channel = Channel(FastAPI(), config=config)
     return app
 
 
@@ -145,7 +145,7 @@ def test_the_last_mode_named_before_the_channel_counts():
 
 @needs_channel
 def test_use_channel_boot_is_cek_runtime_not_classic_capservice():
-    """Channel.boot (same machine as from_config) applies the adapter.
+    """Channel(...) (same machine as from_config) applies the adapter.
 
     Compose must not assume classic CapService when cek=require. A later
     use_cek does not make a second machine.

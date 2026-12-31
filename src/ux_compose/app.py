@@ -108,7 +108,7 @@ class App:
                 "ux-behavior is required (Python ≥3.14). "
                 "ux-compose hard-depends on the pinned specialist stack."
             ) from exc
-        self._behavior = Behavior.boot(self.name, strict_caps=self.strict_caps)
+        self._behavior = Behavior(self.name, strict_caps=self.strict_caps)
         self._behavior.domain("focus", "1", pairs=(("ui", "focus"),))
         self._behavior.domain("theme", "1", pairs=(("ui", "theme"),))
         self._level = max(self._level, Level.L1)

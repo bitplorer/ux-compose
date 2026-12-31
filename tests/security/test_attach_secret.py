@@ -1,7 +1,7 @@
 """Outside dev, an attach failure must fail the boot.
 
 A 13-character secret is under Channel's 32-character minimum; attach refuses
-it before ``Channel.boot`` (``ATTACH_SECRET_REQUIRED``).
+it before ``Channel(...)`` (``ATTACH_SECRET_REQUIRED``).
 ``strict_attach=True`` makes ``live_asgi``, ``build()``, and the Atelier
 server exit non-zero instead of continuing without Caps.
 """

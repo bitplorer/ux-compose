@@ -7,11 +7,10 @@ Product code and the public surface of ux_compose never import from here
 except through the controlled App.use_channel / use_motion paths.
 
 Attach order (Attach Order Law):
-    Document.use(Motion, MotionChannel, ...); Channel.boot(asgi); Behavior.attach(asgi).
+    Document.use(Motion, MotionChannel, ...); Channel(asgi); Behavior.attach(asgi).
 
-Behavior.attach(asgi) owns Channel.boot(asgi). Passing a Channel instance as
-the asgi argument makes Channel.boot call include_router on Channel — that
-is the include_router soft-fail. This module never does that.
+Behavior.attach(asgi) owns Channel(asgi). Passing a Channel instance as
+the asgi argument is a TypeError. This module never does that.
 """
 
 from __future__ import annotations
@@ -141,14 +140,14 @@ def attach_channel(
 
     Isolation-safe host adapter:
       - If *asgi_app* is FastAPI/Starlette, Behavior.attach(asgi) owns
-        Channel.boot so include_router lands on the real ASGI app.
+        Channel(...) so include_router lands on the real ASGI app.
       - If *channel* is already a Channel, bind it as _wire — never
-        Channel.boot(channel) / Behavior.attach(channel).
-      - Headless (no ASGI): Channel.boot(config=) for mint/submit tests.
+        Channel(channel) / Behavior.attach(channel).
+      - Headless (no ASGI): Channel(config=) for mint/submit tests.
         Without config or secret it reads UX_CHANNEL_SECRET, then
         UX_BEHAVIOR_SECRET; only without either is the secret random.
         A refused secret raises (fail closed).
-      - Compose door is Channel.boot (not ActionRegistry.from_config —
+      - Compose door is Channel(...) (not ActionRegistry.from_config —
         that name is not a frozen wire import). Boot applies the same
         Cap adapter as from_config when cek != off. Do not assume
         classic CapService after boot with cek=require.
@@ -199,13 +198,13 @@ def attach_channel(
         _bridge(behavior, channel)
         return channel
 
-    # Behavior.attach owns Channel.boot on real ASGI
+    # Behavior.attach owns Channel(...) on real ASGI
     if asgi_app is not None:
         attach_kwargs: dict[str, Any] = dict(settings)
         if secret is not None:
             attach_kwargs["secret"] = secret
         # Any attach failure must raise: a short secret, a REDIS_URL
-        # Channel.boot refuses, anything else. The default leaves the
+        # Channel(...) refuses, anything else. The default leaves the
         # process up with no Caps.
         behavior.strict_attach = True
         behavior.attach(asgi_app, **attach_kwargs)
@@ -227,7 +226,7 @@ def attach_channel(
             config = ChannelConfig.production(secret, allow_memory_stores=True, **settings)
         else:
             config = ChannelConfig.development(secret=secret or "", **settings)
-    ch = Channel.boot(config=config)
+    ch = Channel(config=config)
     _bind_wire(behavior, ch)
     _bridge(behavior, ch)
     _bind_visitors(ch, None, behavior)
@@ -361,7 +360,7 @@ def attach_document_runtimes(
     if motion:
         motion_rt, channel_rt = attach_motion()
         runtimes.extend([motion_rt, channel_rt])
-    # Channel scripts are typically attached via Channel.boot / Document.use
+    # Channel scripts are typically attached via Channel(...) / Document.use
     if document is not None and hasattr(document, "use"):
         document.use(*runtimes)
     return document

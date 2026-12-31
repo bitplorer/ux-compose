@@ -443,16 +443,15 @@ def scan_fastapi_docs_collision(
 def scan_store_precedence() -> list[str]:
     """Fail-loud when both store envs are set.
 
-    Channel prefers ``REDIS_URL`` and ignores ``UXCOMPOSE_STATE_STORE``.
-    Exporting both is a lie (sqlite looks like the session; it is not).
+    Both say where the state is kept, so Channel refuses to start.
     """
-    file_path = (os.environ.get("UXCOMPOSE_STATE_STORE") or "").strip()
+    file_path = (os.environ.get("UX_CHANNEL_STATE_FILE") or "").strip()
     redis = (os.environ.get("REDIS_URL") or "").strip()
     if not file_path or not redis:
         return []
     return [
-        "Store precedence violation: both UXCOMPOSE_STATE_STORE and REDIS_URL "
-        "are set; Channel prefers Redis and ignores the sqlite path. Unset one."
+        "Store precedence violation: both UX_CHANNEL_STATE_FILE and REDIS_URL "
+        "are set; Channel refuses to start. Unset one."
     ]
 
 

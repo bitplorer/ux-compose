@@ -31,7 +31,7 @@ class Index(Component):
 
 @pytest.fixture
 def shop(tmp_path, monkeypatch):
-    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UXCOMPOSE_STATE_STORE", "DEBUG"):
+    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UX_CHANNEL_STATE_FILE", "DEBUG"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("UX_CHANNEL_SECRET", SECRET)
     routes = tmp_path / "asgi_channel_shop" / "routes"

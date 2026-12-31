@@ -540,15 +540,15 @@ def test_channel_health_formats_vs_codecs_documented():
     assert "/ux-channel/health" in spec
 
 
-def test_store_precedence_docs_name_redis_wins():
-    """Do not set UXCOMPOSE_STATE_STORE and REDIS_URL as if both were the session."""
+def test_store_precedence_docs_name_both_refused():
+    """Do not set UX_CHANNEL_STATE_FILE and REDIS_URL as if both were the session."""
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     hmr = (DOCS / "internals" / "hmr.md").read_text(encoding="utf-8")
     adr = (DOCS / "adr" / "0006-serve-dev-shared-store.md").read_text(encoding="utf-8")
     serve = _read("cli/serve_state.py")
     serve_dev = _read("cli/serve_dev.py")
     assert "REDIS_URL" in agents
-    assert "prefers Redis" in agents or "Redis wins" in agents
+    assert "refuses to\nstart: do not export both" in agents
     assert "REDIS_URL" in hmr
     assert "REDIS_URL" in serve
     assert "REDIS_URL" in serve_dev
@@ -572,20 +572,20 @@ def test_encyclopedia_teaches_cut3_leftovers():
     contrib = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert "serve_dev.py" in agents
     assert "985e58a" in agents
-    assert "Channel.boot" in agents
+    assert "Channel(...)" in agents
     assert "serve_dev.py" in start
     assert "argv only" in cli
     for doc in (agents, start, cli, own):
         assert "start_css_watcher" not in doc
     assert "Channel.attach(asgi)" not in own
-    assert "Channel.boot" in own
+    assert "Channel(...)" in own
     assert "serve_dev.py" in own
     assert "do not raise when a specialist is absent" not in adr4
     assert "fail loud" in adr4
     assert "start_css_watcher" not in adr4
     assert "_fragment_for_target" in adr4
     assert "authors import `build()`" in host
-    assert "Channel.boot" in host
+    assert "Channel(...)" in host
     assert "985e58a" in host
     assert "uxcompose serve apps.pulse" not in contrib
     assert "serve dev apps.pulse.server:app" in contrib

@@ -90,7 +90,7 @@ GOOD = {"email": " Ada@Example.com ", "password": "analytical", "again": "analyt
 
 @pytest.fixture(params=["fastapi", "asgi"])
 def site(request, tmp_path, monkeypatch):
-    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UXCOMPOSE_STATE_STORE", "DEBUG"):
+    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UX_CHANNEL_STATE_FILE", "DEBUG"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("UX_CHANNEL_SECRET", "only-for-tests-0123456789-abcdefghijklmnop")
     routes = tmp_path / "checked_forms_shop" / "routes"

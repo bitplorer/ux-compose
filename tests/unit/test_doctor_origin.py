@@ -60,11 +60,17 @@ def test_anything_else_fails(monkeypatch, url):
 
 
 @pytest.mark.parametrize(
-    "url", ["https://github.com@example.org/ux-dom.git", "https://ann:t0ken@example.org/ux-dom.git"]
+    "url",
+    [
+        "https://github.com@example.org/ux-dom.git",
+        "https://ann:t0ken@example.org/ux-dom.git",
+        "https://example.org/ux-dom.git?key=t0ken",
+        "https://example.org/ux-dom.git#t0ken",
+    ],
 )
-def test_what_stands_before_the_host_is_not_shown(monkeypatch, url):
+def test_a_token_in_the_address_is_not_shown(monkeypatch, url):
     (said,) = _found(monkeypatch, _Dist(url))
-    assert "from https://example.org/ux-dom.git." in said and "@" not in said
+    assert "from https://example.org/ux-dom.git." in said and "@" not in said and "t0ken" not in said
 
 
 @pytest.mark.parametrize("record", ["{", "[]", "{}", "null"])

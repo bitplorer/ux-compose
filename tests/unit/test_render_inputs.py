@@ -72,7 +72,7 @@ def test_what_one_visitor_does_leaves_nothing_on_the_shared_object():
     assert "ann" not in dict(pick.items)
 
 
-@pytest.mark.parametrize("name", ["value", "choose", "control"])
+@pytest.mark.parametrize("name", ["value", "choose", "bind_behavior"])
 def test_an_input_has_a_name_of_its_own(name):
     def render(self, **_kw):
         return div()

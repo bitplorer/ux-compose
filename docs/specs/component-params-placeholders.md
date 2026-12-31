@@ -347,5 +347,4 @@ The render signature stays the one contract (Decision P1). New:
   then sends its message without a paint. The routes tell the class their names at the start, so this is the same on a worker that never painted the page.
 - **Types.** No type can say "the parameters of `render`". A checker takes any argument to the constructor and
   any `self.<name>`.
-- **`_SEAMS`** (the slots that `arrange_slots` writes) is the older form of inputs. Classes with it get no inputs on `self`.
-  It goes together with `arrange.py`.
+- **`_SEAMS`, `arrange_slots` and `arrange.py`**, the older form of inputs, are gone.

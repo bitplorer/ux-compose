@@ -10,8 +10,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.testclient import TestClient
 
 from tests.visitor_flow import ORIGIN, Forms, readable
-from ux_compose import App, Component, MorphState, action, bind, control, div, input_, button, update_with
-from ux_compose.author import act, field, post_form
+from ux_compose import App, Component, MorphState, action, bind, div, input_, button, update_with
+from ux_compose.author import post_form
 from ux_dom.dom.src.htmltags import option, select, textarea
 
 EVIL = '<b>"x'
@@ -25,9 +25,9 @@ class Bag(Component):
     def render(self):
         return div(
             f"lines={len(self.lines)}",
-            *(act("bag.add", f"Add {sku}", sku=sku) for sku in ("oak", "elm")),
+            *(post_form(button(f"Add {sku}", type="submit", **bind(self.add, sku=sku))) for sku in ("oak", "elm")),
             post_form(
-                field("note"),
+                input_(type="text", name="note"),
                 input_(type="password", name="pin"),
                 textarea("", name="long"),
                 select(option("a", value="a", selected=True), option("b", value="b"), name="size"),
@@ -35,7 +35,7 @@ class Bag(Component):
                 input_(type="text", name="code", autocomplete="one-time-code"),
                 button("Send", type="submit", **bind(self.send)),
             ),
-            act("bag.place", "Place order"),
+            post_form(button("Place order", type="submit", **bind(self.place))),
             id=self.id,
         )
 
@@ -249,16 +249,16 @@ def test_a_password_is_never_painted_back(site):
 
 def test_a_form_without_an_action_is_a_mistake_of_the_author():
     with pytest.raises(ValueError, match="one submit button"):
-        post_form(field("q"), button("Go", type="submit"))
+        post_form(input_(name="q"), button("Go", type="submit"))
 
 
 def test_a_second_action_button_is_a_mistake_of_the_author():
     """The hidden fields name one action: without the script "Delete" would run "Keep"."""
-    keep = button("Keep", type="submit", **control("k.keep"))
-    for second in (button("Delete", **control("k.drop")), input_(type="submit", value="Delete", **control("k.drop"))):
+    keep = button("Keep", type="submit", **bind("k.keep"))
+    for second in (button("Delete", **bind("k.drop")), input_(type="submit", value="Delete", **bind("k.drop"))):
         with pytest.raises(ValueError, match="one submit button"):
             post_form(keep, second)
-    post_form(keep, button("Show", type="button", **control("k.show")))
+    post_form(keep, button("Show", type="button", **bind("k.show")))
 
 
 @pytest.mark.parametrize("words", ["billing cc-number", "section-pay CC-CSC", "username current-password"])
@@ -277,7 +277,7 @@ def test_without_a_channel_the_form_has_no_address():
     kept = live_channel()
     register_live_channel(None)
     try:
-        html = str(post_form(button("Go", type="submit", **control("a.b"))))
+        html = str(post_form(button("Go", type="submit", **bind("a.b"))))
     finally:
         register_live_channel(kept)
     assert 'method="post"' in html and "action=" not in html.replace("data-ux-action=", "").replace("data-channel-action=", "")

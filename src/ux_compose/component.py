@@ -143,7 +143,6 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
       Return a new tag each time, not one that is kept.
 
     - @action(caps=...) methods return None | list[Op] | Result
-    - control() via helpers for progressive attrs
     - __render__(pretty=False) re-runs render() — never a construct snapshot
     - __async_render__ yields that HTML for StreamingResponse / page-route plane
 
@@ -258,11 +257,6 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
             super().__delattr__(name)
 
     __iter__ = _AsChild()
-
-    def control(self, action_name: str, **args) -> dict:
-        """Progressive control attrs. Delegates to helpers.control."""
-        from ux_compose.helpers import control as _control
-        return _control(action_name, **args)
 
     def __render__(self, pretty: bool = False, **_kw) -> str:
         """Serialize live render() output. Always current MorphState, never a construct-time snapshot."""
@@ -405,8 +399,7 @@ class _Input:
 def _set_inputs(cls: type) -> None:
     """An ``_Input`` for each parameter of ``render``. With any other meaning for the name, one would win silently."""
     meta = getattr(cls.__dict__.get("render"), "__ux_meta__", None)
-    # Not with ``_SEAMS``: there ``arrange_slots`` writes the attributes.
-    own = meta.defaults if meta and meta.simple and not hasattr(cls, "_SEAMS") else {}
+    own = meta.defaults if meta and meta.simple else {}
     inherited = {name for base in cls.__mro__[1:] for name, value in vars(base).items() if isinstance(value, _Input)}
     for name in {*own, *inherited}:
         found = inspect.getattr_static(cls, name, None)
@@ -465,11 +458,6 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
                 raise TypeError(f"{name}(...): {exc}") from None
             self._ux_args = tuple(bound.args[1:])
             self._ux_kwargs = dict(bound.kwargs)
-        # Actions read slots too, so these go on the instance. They are not replayed:
-        # that would undo what an action has set.
-        for slot, attr in getattr(type(self), "_SEAMS", {}).items():
-            if slot in self._ux_kwargs and slot not in meta.names:
-                setattr(self, attr, self._ux_kwargs.pop(slot))
 
 
 def _refuse_unguarded(cls: Any) -> None:
@@ -695,7 +683,7 @@ def _render_copy(inst):
 
 def from_address(inst: Any) -> list[str]:
     """Which inputs of this page come from its address. An action has none, so it cannot paint the page."""
-    meta = None if hasattr(inst, "_SEAMS") else getattr(type(inst).render, "__ux_meta__", None)
+    meta = getattr(type(inst).render, "__ux_meta__", None)
     return [name for name in getattr(inst, "_ux_from_url", ()) if meta and (meta.var_kw or name in meta.names)]
 
 

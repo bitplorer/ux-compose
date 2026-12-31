@@ -116,8 +116,8 @@ def test_no_fragment_py_and_helpers_names_owner():
 def test_soft_use_keeps_channel_boot_cap_door():
     """Cap / mount_channel KEEP. Soft USE does not invent a compose remount."""
     boot = BOOT.read_text(encoding="utf-8")
-    assert "Channel.boot" in boot
-    assert "Compose door is Channel.boot" in boot
+    assert "Channel(...)" in boot
+    assert "Compose door is Channel(...)" in boot
     assert "ActionRegistry.from_config" in boot
     assert "def attach_channel" in boot
     assert "mount_channel(" not in boot

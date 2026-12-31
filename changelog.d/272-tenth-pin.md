@@ -1,0 +1,9 @@
+- ux-channel @ `f207b12`. **Breaking** where marked; more in its `changelog.d`.
+  - **Breaking:** a Channel starts with `Channel(app)`; `Channel.boot` and `create_channel` are gone. Settings are on `config=ChannelConfig...` only. Without `config=`, all `UX_CHANNEL_*` variables count.
+  - **Security, breaking:** `UX_CHANNEL_ENV` counts for `Channel(secret=...)` and the `uxchannel` commands too. With `production` they started as development.
+  - **Breaking:** `ch.draft` is `ch.shared`: one value for every visitor. `@ch.on` takes `notice`, `notice_level`, `auth` and `refresh`, no longer `toast`, `toast_level`, `login` and `after`. `ch.sign_ws` is `ch.sign_push`.
+  - **Breaking:** a paint changes the elements that are there, on every page, so focus, scroll and media stay. Idiomorph is inside; do not load it yourself. Give each row of a list the `id` of its record.
+  - A submit button with an action asks the browser's check of its form first. Give `type="button"` to a button that should work with an incomplete form, such as "Cancel".
+  - **New:** the op `refresh("#cart")` in an answer paints a part of the page that is no region.
+- ux-behavior @ `24dfd0b`. **Breaking:** `Behavior("Shop", ...)` makes a Behavior; `Behavior.boot(...)` is gone.
+- ux-dom @ `4251606`, with ux-valio @ `1014439`: `required=True` refuses the empty text too, and `EmailValidator` refuses more than 254 characters.

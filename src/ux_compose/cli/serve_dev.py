@@ -16,11 +16,11 @@ tunnel. ``cli/__init__.py`` is argv only.
 ``host`` is already ``--host`` / ``host=fastapi``. Do not reuse it.
 
 Both workers import ``app:asgi``. origin only forwards. Session /
-MorphState live on Channel (``ch.draft`` → ``ch.state``). Origin still
+MorphState live on Channel (``ch.shared`` → ``ch.state``). Origin still
 sends Document GET to ui. When ``REDIS_URL`` is unset, compose prepares
-one sqlite file (``UXCOMPOSE_STATE_STORE`` / ``.uxcompose-serve-dev.state``)
-and ``Channel.boot`` opens Channel's ``FileStateStore`` on that path.
-``REDIS_URL`` wins inside Channel — serve-dev will not export both.
+one sqlite file (``UX_CHANNEL_STATE_FILE`` / ``.uxcompose-serve-dev.state``)
+and ``Channel(...)`` opens Channel's ``FileStateStore`` on that path.
+With ``REDIS_URL`` set serve-dev exports no file: Channel refuses both.
 A ui reload does not wipe that bag, and a new Channel worker finds it as
 it was; ``serve restart-channel --fresh`` clears it (not Redis).
 

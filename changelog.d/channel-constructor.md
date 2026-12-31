@@ -1,0 +1,1 @@
+- **Breaking:** the state file of `serve dev` is named by `UX_CHANNEL_STATE_FILE`; `UXCOMPOSE_STATE_STORE` is gone, and a Channel raises where it is still set. A Channel also refuses to start with both `REDIS_URL` and `UX_CHANNEL_STATE_FILE`; before, it took Redis and ignored the file.

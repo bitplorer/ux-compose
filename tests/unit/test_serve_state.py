@@ -27,7 +27,7 @@ from ux_compose.visitor import SignIns
 
 
 def test_frozen_names():
-    assert STATE_STORE_ENV == "UXCOMPOSE_STATE_STORE"
+    assert STATE_STORE_ENV == "UX_CHANNEL_STATE_FILE"
     assert STATE_STORE_NAME == ".uxcompose-serve-dev.state"
     assert REDIS_URL_ENV == "REDIS_URL"
 

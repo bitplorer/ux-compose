@@ -9,7 +9,7 @@
 ADR 0005 isolates Channel from ui reload (origin + ui + channel).
 That split is not a durable store. Document GET stays on the ui
 worker (HMR for route edits). Caps stay on the channel worker.
-Both processes must see the same MorphState / `ch.draft`.
+Both processes must see the same MorphState / `ch.shared`.
 
 **Channel owns the store implementation.** `FileStateStore` lives
 next to `MemoryStateStore` / `RedisStateStore` in
@@ -19,15 +19,15 @@ ui + channel cannot lose increments.
 
 **Compose owns delivery lifecycle only.** When `REDIS_URL` is unset,
 `uxcompose serve dev` prepares `.uxcompose-serve-dev.state`, exports
-`UXCOMPOSE_STATE_STORE`, clears that sqlite bag on
+`UX_CHANNEL_STATE_FILE`, clears that sqlite bag on
 `serve restart-channel --fresh`, and unlinks WAL sidecars on shutdown. It
 does not export both envs. `src/ux_compose/serve_state.py` never
 imports `ux_channel` and does not define a store class. Doctor
 `scan_store_clone` / `scan_store_precedence` fail closed if a store
 class reappears or both envs are set.
 
-`Channel.boot` opens `FileStateStore` when `UXCOMPOSE_STATE_STORE`
-is set and `REDIS_URL` is not. Channel prefers Redis when both are
+`Channel(...)` opens `FileStateStore` when `UX_CHANNEL_STATE_FILE`
+is set and `REDIS_URL` is not. Channel refuses to start when both are
 set. `serve dev` will not export both. Compose does not duck-assign
 `channel.state`.
 
@@ -68,5 +68,5 @@ serve-dev accepted objects production Redis would stringify).
 
 ## Frozen names
 
-`UXCOMPOSE_STATE_STORE`, `.uxcompose-serve-dev.state`,
+`UX_CHANNEL_STATE_FILE`, `.uxcompose-serve-dev.state`,
 `serve restart-channel`. Do not rename.

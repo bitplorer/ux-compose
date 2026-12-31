@@ -25,7 +25,7 @@ HOSTS = ["asgi", "fastapi"]
 
 @pytest.fixture
 def shop(tmp_path, monkeypatch):
-    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UXCOMPOSE_STATE_STORE", "DEBUG"):
+    for name in ("REDIS_URL", "UX_BEHAVIOR_SECRET", "UX_CHANNEL_STATE_FILE", "DEBUG"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("UX_CHANNEL_SECRET", SECRET)
     for folder, text in (("routes", "shop"), ("pages", "other")):
@@ -188,7 +188,7 @@ def c_secret(shop, host):
 
 
 def c_channel(shop, host):
-    channel = Channel.boot(config=ChannelConfig.development(secret=OTHER))
+    channel = Channel(config=ChannelConfig.development(secret=OTHER))
     if host == "fastapi":
         refused("cannot use channel=", lambda: new().use_channel(asgi_app=FastAPI(), channel=channel))
         return
@@ -317,7 +317,7 @@ def test_a_second_different_channel_names_both_places_and_no_secret(shop, carrie
     for arguments, named in (
         ({"secret": OTHER}, "(secret)"),
         ({"config": ChannelConfig.development(secret=OTHER, path="/own")}, "config.secret"),
-        ({"channel": Channel.boot(config=ChannelConfig.development(secret=OTHER))}, "(channel)"),
+        ({"channel": Channel(config=ChannelConfig.development(secret=OTHER))}, "(channel)"),
     ):
         with pytest.raises(RuntimeError, match="already has a Channel") as caught:
             app.use_channel(**arguments, **asgi)
@@ -357,7 +357,7 @@ def test_an_app_that_has_started_is_refused_untouched(shop):
 def test_only_one_way_to_configure_the_channel(shop):
     config = ChannelConfig.development()
     refused("only one of config, secret", lambda: new().use_channel(config=config, secret=SECRET))
-    channel = Channel.boot(config=config)
+    channel = Channel(config=config)
     for own in ({"config": config}, {"channel": channel}):
         refused("channel_settings= cannot change", lambda: new().use_channel(channel_settings={"max_cap_age": 60}, **own))
 
@@ -388,5 +388,5 @@ def test_the_same_settings_again_are_not_another_channel(shop, monkeypatch, sett
 @pytest.mark.parametrize("host", HOSTS)
 def test_channel_settings_are_a_dict_of_values_channel_accepts(shop, host):
     asgi = {"asgi_app": FastAPI()} if host == "fastapi" else {}
-    refused("needs a dict", lambda: new().use_channel(channel_settings=Channel.boot(config=ChannelConfig.development()), **asgi), TypeError)
+    refused("needs a dict", lambda: new().use_channel(channel_settings=Channel(config=ChannelConfig.development()), **asgi), TypeError)
     refused("push_open", lambda: new().use_channel(channel_settings={"push_open": True}, **asgi))  # outside dev only

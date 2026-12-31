@@ -19,6 +19,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A PR that needs an open PR of another ux library is tested with it, and waits for it here.
+  needs-file:
+    name: needs.txt is gone
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          if [ -e needs.txt ]; then
+            echo "::error::Merge the PRs that needs.txt names first, then put their commits into pyproject.toml and delete the file"
+            exit 1
+          fi
+
   # serve dev and the unit suite on every OS. full-stack below also runs
   # the whole suite on Linux.
   serve-dev-os:
@@ -43,6 +57,9 @@ jobs:
         with:
           version: "0.12.23"
           enable-cache: false
+      - name: Commits of other open PRs (needs.txt)
+        if: hashFiles('needs.txt') != ''
+        run: python ci/needs.py
       - name: Dependency cooldown cutoff
         id: cooldown
         # GNU date -d is not on macOS; Python is.
@@ -123,6 +140,9 @@ jobs:
         with:
           version: "0.12.23"
           enable-cache: false
+      - name: Commits of other open PRs (needs.txt)
+        if: hashFiles('needs.txt') != ''
+        run: python ci/needs.py
       - name: Dependency cooldown cutoff
         id: cooldown
         run: |
@@ -221,6 +241,9 @@ jobs:
         with:
           version: "0.12.23"
           enable-cache: false
+      - name: Commits of other open PRs (needs.txt)
+        if: hashFiles('needs.txt') != ''
+        run: python ci/needs.py
       - name: Install this branch, and ux-components without its own pin
         run: |
           cutoff=$(date -u -d '14 days ago' +%Y-%m-%dT%H:%M:%SZ)

@@ -13,6 +13,7 @@ import socket
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from importlib import metadata
 from importlib.util import find_spec
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
@@ -522,7 +523,7 @@ def is_hard(diagnostic: str) -> bool:
     low = diagnostic.lower()
     return any(
         key in low
-        for key in ("violation", "dual-document risk", "incomplete stack", "the python standard library")
+        for key in ("violation", "dual-document risk", "incomplete stack", "the python standard library", "not from its repository")
     )
 
 
@@ -796,6 +797,38 @@ def _stack_diagnostics(caps: dict) -> list[str]:
     ]
 
 
+UX_LIBRARIES = (
+    "ux-valio", "ux-dom", "ux-channel", "ux-behavior", "ux-motion", "ux-compose",
+    "ux-components", "ux-bridges", "ux-rtc",
+)
+
+
+def _origin_diagnostics() -> list[str]:
+    """Each installed ux library that came neither from its own repository nor from this machine.
+
+    An install from an index has no ``direct_url.json`` (PEP 610) and is reported.
+    """
+    found = []
+    for name in UX_LIBRARIES:
+        ours = rf"(https://|ssh://git@)github\.com/bitplorer/{name}(\.git)?(/archive(/\w[\w.-]*)+)?"
+        for dist in metadata.distributions(name=name):
+            # A source folder on the path has PKG-INFO, not METADATA: it was not installed from anywhere.
+            if dist.read_text("METADATA") is None:
+                continue
+            record = dist.read_text("direct_url.json")
+            try:
+                url = str(json.loads(record)["url"]) if record else "a package index"
+            except (ValueError, KeyError, TypeError):
+                url = "a place that its install record does not say"
+            if not url.startswith("file:///") and not re.fullmatch(ours, url, re.ASCII | re.IGNORECASE):
+                shown = re.sub(r"//[^/]*@", "//", url)  # a user name or a token must not get into a build log
+                found.append(
+                    f"{name} is not from its repository but from {shown}. "
+                    f"Uninstall it, and install it from https://github.com/bitplorer/{name}."
+                )
+    return found
+
+
 def _teaching_for_level(level: int, caps: dict) -> list[str]:
     lines = []
     stack_ok = all(
@@ -850,6 +883,7 @@ def doctor(
         level = 0
     diagnostics: list[str] = []
     diagnostics.extend(_stack_diagnostics(caps))
+    diagnostics.extend(_origin_diagnostics())
     expanded: list[Path] = []
     roots: list[Path] = []
     if paths:

@@ -296,3 +296,8 @@ def test_helpers_live_channel_runtimeerror_fails_loud(monkeypatch):
     monkeypatch.setattr("ux_compose.wire.caps.live_channel", _boom)
     with pytest.raises(RuntimeError, match="registry exploded"):
         bind("hello.pulse")
+
+
+def test_a_value_can_have_any_name_that_a_parameter_can_have():
+    for name in ("action", "action_obj", "kwargs"):
+        assert bind("hello.pulse", **{name: "x"})[f"data-ux-arg-{name}"] == "x"

@@ -112,7 +112,7 @@ def _minted_attrs(verb: str, args: dict) -> dict | None:
     return minted
 
 
-def bind(action_obj, **kwargs):
+def bind(action_obj, /, **kwargs):
     """Symbol-safe UI attrs via ux-behavior.bind.
 
     A string is the name of an action, for a button outside its component.

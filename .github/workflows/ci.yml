@@ -10,7 +10,7 @@ permissions:
 
 env:
   # The commits of ux-components and ux-bridges that this workflow tests with.
-  UX_COMPONENTS_REF: 1e2ebc19f6d510483298d9b1c4b6d5d1c2e614b8
+  UX_COMPONENTS_REF: c015029d0232c5ba58d4eae45d42d699da140c92
   UX_BRIDGES_REF: 99d6b3438f710b6402f272c9e236b3749f97e4ec
 
 # A new push to a PR stops the run of the old commit. On main a run ends; of those that wait, the newest stays.

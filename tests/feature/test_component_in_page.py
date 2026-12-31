@@ -358,6 +358,57 @@ def test_the_same_without_a_server():
     assert Basket() is not app.behavior.get("basket")  # outside of a page and an action: a new one
 
 
+
+@pytest.mark.parametrize("write", [
+    lambda basket: setattr(basket, "note", "of ann"),
+    lambda basket: delattr(basket, "color"),
+])
+def test_a_page_cannot_write_on_the_component_that_every_visitor_shares(write):
+    """``Basket().note = ...`` in a page would be on the page of the next visitor."""
+    basket = Basket()
+    basket.color = "red"  # at the start of the app: free
+
+    class Writer(Component):
+        def render(self):
+            self.mine = "x"  # on the copy of this paint: free
+            write(Basket())
+            return div(Basket())
+
+    for home in (lambda: _html(div(Writer())), lambda: write(Basket())):
+        app, asgi = _site(home, basket)
+        with pytest.raises(AttributeError, match=r"Basket\.(note|color) is no state, and every visitor has this one Basket"):
+            Visitor(asgi).page()
+        assert "note" not in vars(basket) and basket.color == "red"
+
+
+
+@pytest.mark.parametrize("value", [[], {}, set()])
+def test_a_component_with_a_list_that_all_visitors_share_stops_the_start(value):
+    """``Basket().tags.append(...)`` in a page or an action would be on the page of the next visitor."""
+    app = App.boot("Child")
+    basket = Basket()
+    basket.tags = value
+    with pytest.raises(TypeError, match=rf"Basket.tags is one {type(value).__name__} that all visitors share"):
+        app.add(basket)
+    app.add(other := Basket(id="other"))
+    with pytest.raises(TypeError, match="Basket.tags is one"):  # also after the start
+        other.tags = value
+
+
+@pytest.mark.parametrize("change", [lambda got: got["a"].append("ann"), lambda got: got.update(b=1)])
+def test_a_page_cannot_change_the_list_in_an_input_for_the_next_visitor(change):
+    class Tray(Basket):
+        id = "tray"
+
+        def render(self, on_change={"a": ["x"]}):
+            return div(str(on_change))
+
+    app, asgi = _site(lambda: _html(div(change(Tray().on_change))), Tray)
+    with pytest.raises(RuntimeError, match="Tray.on_change is changed in place"):
+        Visitor(asgi).page()
+    assert app.behavior.get("tray").on_change == {"a": ["x"]}
+
+
 def test_an_action_that_names_a_component_the_app_does_not_have():
     app = App.boot("Child", level=1)
     app.add(Shelf)

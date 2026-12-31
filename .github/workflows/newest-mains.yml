@@ -94,7 +94,7 @@ jobs:
         working-directory: ux-channel/python
         run: |
           python -c "import ux_dom"  # without it they would skip
-          python -m pytest tests/devtools/test_example_apps.py tests/ux_dom_glue tests/gate/test_ui_attr_names.py -q
+          python -m pytest tests/devtools/test_example_apps.py tests/ux_dom_glue tests/gate/test_ui_attr_names.py tests/host/test_names_for_a_framework.py -q
       # The files of ux-dom that load ux_dom.elements.
       - name: Tests of ux-dom with ux-valio
         if: ${{ !cancelled() }}

@@ -580,18 +580,9 @@ def test_a_default_that_a_subclass_leaves_out_is_not_shared_by_visitors():
 
 
 @pytest.mark.parametrize("state", [
-    MorphState((), backend="client"), MorphState((), backend="store"), MorphState((), backend=DictBackend()),
-], ids=["client", "store", "own"])
-def test_a_state_that_gives_no_copy_does_not_start_with_a_list(state):
-    kind = type("Kept", (Component,), {"value": state, "render": lambda self, note="": div(note)})
-    App.boot("Child").add(kind(value=("a",)))
-    with pytest.raises(TypeError, match=r"Kept.value has a list.*backend=.* starts with a tuple"):
-        App.boot("Child").add(kind(value=["a"]))
-
-
-@pytest.mark.parametrize("state", [
     MorphState(()), MorphState((), shared=True), RefState(()), RefState((), shared=True),
-], ids=["MorphState", "MorphState-shared", "RefState", "RefState-shared"])
+    MorphState((), backend="client"), MorphState((), backend="store"), MorphState((), backend=DictBackend()),
+], ids=["MorphState", "MorphState-shared", "RefState", "RefState-shared", "client", "store", "own"])
 def test_a_list_that_a_state_starts_with_is_copied_for_each_visitor(state):
     def render(self, note=""):
         shown = f"value {'+'.join(self.value)}."

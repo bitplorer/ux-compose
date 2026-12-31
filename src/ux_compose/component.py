@@ -219,7 +219,8 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
 
     def bind_behavior(self, behavior: Any) -> None:
         for name, value in vars(self).items():
-            if not (name.startswith("_") or _copied_for_each(inspect.getattr_static(type(self), name, None))):
+            # A start value of a state is free: ux-behavior copies it for each visitor (a RefState without a Channel is the app's).
+            if not (name.startswith("_") or isinstance(inspect.getattr_static(type(self), name, None), Field)):
                 _refuse_changeable(self, name, value)
         for name in dir(type(self)):
             if isinstance(known := inspect.getattr_static(type(self), name), _Input):
@@ -519,11 +520,6 @@ def _shared_in_page(inst: Any) -> bool:
     return behavior is not None and not is_guarded(inst) and behavior.components().get(inst.id) is inst
 
 
-def _copied_for_each(state: Any) -> bool:
-    """ux-behavior gives each visitor a copy of the start value of these. Of ``client`` and ``store`` it does not."""
-    return isinstance(state, Field) and (state.shared or state.plane in ("session", "ref") and state.custom_backend is None)
-
-
 def _is_named(value: Any) -> bool:
     return isinstance(value, tuple) and hasattr(type(value), "_make")
 
@@ -578,8 +574,6 @@ def _refuse_changeable(inst: Any, name: str, value: Any, is_input: bool = False)
         f"{cls}.{name} has a {kind}, and every visitor has this one {cls}: what a page or an action puts in it, "
         "everybody sees. " + (
             "Give the input a tuple, a frozenset or a plain list" if is_input else
-            "A state with backend= starts with a tuple. One without it, or with shared=True, may start with a list"
-            if isinstance(inspect.getattr_static(type(inst), name, None), Field) else
             f"Write {name} = MorphState(...) in the class, make it an input of render, or give it a tuple if it never changes"
         )
     )

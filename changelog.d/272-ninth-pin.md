@@ -1,0 +1,8 @@
+- ux-channel @ `ccbe57b`. **Breaking** where marked; more in its `changelog.d`.
+  - **Breaking:** a second Channel at the same path of one app raises a `ValueError`. Only the first one got calls. Give each its own `path=`.
+  - **Security:** production refuses to start when the audit log cannot be attached. It ran without one.
+  - **Security:** `clear()` of a state store keeps used Caps and revoked tickets. A cleared store accepted them again.
+  - The browser sends the files of a form: it checks number, size and ending first, shows the progress, and asks before the visitor leaves the page.
+  - A second post of a form with the same Cap and another file is refused with a message. The new file was dropped without a word.
+  - A menu or dialog that is closed and opened again at once is open, and an arrow key right after Escape works.
+- The commits of the ux libraries stand in `pyproject.toml` only. `make specialists` installs from there.

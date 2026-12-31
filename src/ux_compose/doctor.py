@@ -821,7 +821,7 @@ def _origin_diagnostics() -> list[str]:
             except (ValueError, KeyError, TypeError):
                 url = "a place that its install record does not say"
             if not url.startswith("file:///") and not re.fullmatch(ours, url, re.ASCII | re.IGNORECASE):
-                shown = re.sub(r"//[^/]*@", "//", url)  # a user name or a token must not get into a build log
+                shown = re.split("[?#]", re.sub(r"//[^/]*@", "//", url))[0]  # a token must not get into a build log
                 found.append(
                     f"{name} is not from its repository but from {shown}. "
                     f"Uninstall it, and install it from https://github.com/bitplorer/{name}."

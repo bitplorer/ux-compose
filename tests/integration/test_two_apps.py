@@ -1,17 +1,20 @@
 """Two apps in one process, each with its own secret: a button is signed for the app that shows it."""
+import asyncio
 import gc
 import secrets
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 
 import pytest
-from starlette.responses import HTMLResponse
+from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from tests.visitor_flow import page_controls, post, visit
-from ux_compose import App, Component, action, bind, button, div
+from ux_compose import App, Component, action, bind, button, div, update_with
 from ux_compose.build import build
 
 HELLO = """
-from ux_compose import Component, MorphState, action, bind, button, div
+from ux_compose import Component, MorphState, action, bind, button, div, update_with
 
 class Hello(Component):
     n = MorphState(0)
@@ -90,6 +93,40 @@ def test_a_component_paints_without_a_request_whatever_apps_there_are(start):
     apps[0].add(Cart)
     cap = page_controls(str(Cart().render()))[0]["cap"]  # of the app that has this class
     assert [app.submit_intent("cart.add", cap=cap).ok for app in apps] == [True, False]
+
+
+class Shop(Component):
+    def render(self):
+        return div()
+
+    @action
+    def show(self):
+        return update_with(self, html=str(button("Show", **bind("shop.show"))))
+
+    @action
+    async def show_later(self):
+        return self.show()
+
+
+@pytest.mark.parametrize("name", ["shop.show", "shop.show_later"])
+def test_an_action_that_the_app_starts_itself_signs_for_this_app(start, name):
+    first, second = start("first"), start("second")
+    for app, _ in (first, second):
+        app.add(Shop())
+
+    def signs_for_itself(app):
+        async def call():
+            return await app.async_submit_intent(name, mint=True)
+
+        with ThreadPoolExecutor(1) as pool:  # a route of the other app has its own loop
+            answer = pool.submit(copy_context().run, asyncio.run, call()).result()
+        assert answer.ok, answer.error
+        cap = page_controls(answer.ops[0]["html"])[0]["cap"]
+        return [one.submit_intent("shop.show", cap=cap).ok for one, _ in (first, second)] == [one is app for one, _ in (first, second)]
+
+    assert signs_for_itself(first[0]) and signs_for_itself(second[0])
+    first[1].router.routes.append(Route("/other", lambda request: JSONResponse(signs_for_itself(second[0]))))
+    assert visit(first[1], path="/other")[1] == "true"
 
 
 def test_an_app_that_is_gone_does_not_count():

@@ -22,11 +22,15 @@ import inspect
 import logging
 import operator
 import weakref
+from collections.abc import Mapping, MutableMapping, MutableSequence, MutableSet
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import fields, is_dataclass
+from types import MethodType
 from typing import TYPE_CHECKING, Any, AsyncIterator, Iterator
 
 from ux_behavior import (  # type: ignore
+    AuthorityError,
     Component as _BehaviorComponent,
     MorphState,
     RefState,
@@ -35,9 +39,11 @@ from ux_behavior import (  # type: ignore
 )
 from ux_behavior.action import ActionMethod
 from ux_behavior.fields import Field
-from ux_behavior.guard import is_guarded, read_only
+from ux_behavior.guard import acting, is_guarded, may_write, read_only
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
+
+from ux_compose.visitor import current_user, is_local
 
 _DOM_TREE_NAMES = frozenset({"Component", "Tags", "dom_tag", "ReactiveComponent", "Fragment"})
 
@@ -58,6 +64,43 @@ def painting_for(behavior: Any) -> Iterator[None]:
         _app.reset(token)
 
 
+class SignInNeeded(AuthorityError):
+    """An action of a component with ``signed_in=`` ran for a visitor who is not. ``to``: where to sign in."""
+
+    def __init__(self, inst: Any, to: str) -> None:
+        super().__init__(f"{type(inst).__name__} is for signed-in users only")
+        self.to = to
+
+
+def sign_in_at(inst: Any) -> str | None:
+    """Where this visitor has to sign in before they get anything of the component. None: they may have it."""
+    to = getattr(type(inst), "_ux_signed_in", None)
+    return to if to is not None and current_user() is None else None
+
+
+def closed_here() -> dict[str, Any]:
+    """The components of this app that this visitor has to sign in for, by id."""
+    behavior = _app.get()
+    parts = {} if behavior is None else behavior.components()
+    return {id: part for id, part in parts.items() if sign_in_at(part) is not None}
+
+
+def closed_tag(inst: Any) -> Any:
+    """Instead of the component, for a visitor who is not signed in: an empty tag, where a later update finds its place."""
+    if sign_in_at(inst) is None:
+        return None
+    from ux_compose.dom import div
+
+    cls = type(inst)
+    if "_ux_said_closed" not in cls.__dict__:  # once: guests on a page with it are normal
+        cls._ux_said_closed = True
+        logging.getLogger("ux_compose").warning(
+            "%s was shown to a visitor who is not signed in. They get an empty tag, as it has signed_in=%r",
+            cls.__name__, cls._ux_signed_in,
+        )
+    return div(id=inst.id, hidden=True)
+
+
 class _AsChild:
     """``__iter__`` of an instance only: ux-dom takes an iterable as a child, and skips a class that is one."""
 
@@ -69,7 +112,20 @@ class _AsChild:
         return lambda: iter((html_child(inst.render(), sink=f"{owner.__name__}.render()"),))
 
 
-class Component(_BehaviorComponent):
+class _ComponentMeta(type(_BehaviorComponent)):  # type: ignore[misc]
+    if not TYPE_CHECKING:
+
+        def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+            """`Cart()` in a page or an action is the app's cart. What an action writes on another one would be gone."""
+            inst = super().__call__(*args, **kwargs)
+            return inst if _app.get() is None else _registered(inst)
+
+        @property
+        def __signature__(cls) -> inspect.Signature:  # help() and editors would show the one of __call__
+            return inspect.signature(MethodType(cls.__init__, cls))
+
+
+class Component(_BehaviorComponent, metaclass=_ComponentMeta):
     """
     Unified Component.
 
@@ -97,13 +153,24 @@ class Component(_BehaviorComponent):
     3. transition.play / scene targeting a dirty id suppresses that auto-morph
     4. enter(..., html=...) suppresses morph for that target (XOR)
     5. Prefer update_with(self, scene(...)) for morph + motion
+
+    ``class Desk(Component, signed_in="/login")``: only for signed-in users, as a page, in another
+    component, in an update and in every action. A class made from it is too.
     """
 
-    def __init_subclass__(cls, **kwargs):
+    _ux_signed_in: str | None = None
+
+    def __init_subclass__(cls, *, signed_in: str | None = None, **kwargs):
         super().__init_subclass__(**kwargs)
         if "render" in cls.__dict__ and not hasattr(cls.__dict__["render"], "__ux_render__"):
             cls.render = _bind_render(cls.__dict__["render"])
         cls._ux_never_awaits = _never_awaits(cls)
+        if signed_in is not None:
+            if not (isinstance(signed_in, str) and is_local(signed_in)):
+                raise TypeError(f"{cls.__name__}: signed_in= is the address of your login page, such as \"/login\"")
+            cls._ux_signed_in = signed_in
+        if cls._ux_signed_in is not None:
+            _refuse_unguarded(cls)
         _set_inputs(cls)
         # Classes whose render takes params get the binding __init__ (spec §2);
         # zero-param classes keep the behavior base __init__ (no extra frame).
@@ -146,12 +213,40 @@ class Component(_BehaviorComponent):
         return inst
 
     def bind_behavior(self, behavior: Any) -> None:
+        for name, value in vars(self).items():
+            if not name.startswith("_"):
+                _refuse_changeable(self, name, value)
+        for name in dir(type(self)):
+            if isinstance(known := inspect.getattr_static(type(self), name), _Input):
+                given = vars(self).get("_ux_kwargs", {}).get(name, known.default)
+                _refuse_changeable(self, name, given, is_input=True)
         super().bind_behavior(behavior)
         type(self)._ux_app = weakref.ref(behavior)
 
     def paints_after_action(self) -> bool:
         """Asked by ux-behavior after an action that returned nothing and changed no state."""
         return super().paints_after_action() and not from_address(self)
+
+    def _before_action(self) -> None:
+        super()._before_action()
+        if (to := sign_in_at(self)) is not None:
+            raise SignInNeeded(self, to)
+
+    if not TYPE_CHECKING:
+
+        def __setattr__(self, name: str, value: Any) -> None:
+            if _shared_in_page(self) and not may_write(self, name):
+                raise AttributeError(_not_in_a_page(self, name))
+            if vars(self).get("_behavior") is not None and not (
+                name.startswith("_") or "_ux_in_render" in vars(self) or may_write(self, name)
+            ):
+                _refuse_changeable(self, name, value)
+            super().__setattr__(name, value)
+
+        def __delattr__(self, name: str) -> None:
+            if _shared_in_page(self) and not may_write(self, name, "__delete__"):
+                raise AttributeError(_not_in_a_page(self, name))
+            super().__delattr__(name)
 
     __iter__ = _AsChild()
 
@@ -267,9 +362,10 @@ class _Input:
         value = vars(inst).get("_ux_kwargs", {}).get(self.name, self.default)
         if value is _P.empty:
             raise AttributeError(f"{self.name} is not given: write {type(inst).__name__}({self.name}=...)")
-        if is_guarded(inst):  # in an action: every visitor has this same list
+        if is_guarded(inst) or _shared_in_page(inst):  # every visitor has this same list
             _refuse_async(type(inst), self.name, value)  # the default of a parent that had no action
-            value = read_only(value, inst, self.name)
+            with acting():
+                value = read_only(value, inst, self.name)
             if hasattr(value, "instead"):
                 value.instead = "An input stays as the app gave it. What a visitor changes is a MorphState"
         return value
@@ -356,6 +452,16 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
                 setattr(self, attr, self._ux_kwargs.pop(slot))
 
 
+def _refuse_unguarded(cls: Any) -> None:
+    """``signed_in=`` holds where the wrapped ``render`` and ``_before_action`` run. Nothing may go past them."""
+    ours, look = ("__render__", "__async_render__", "__iter__", "_before_action"), inspect.getattr_static
+    past = [name for name in ours if look(cls, name) is not look(Component, name)]
+    if cls.render is not Component.render and not hasattr(cls.render, "__ux_render__"):
+        past.append("render")  # of a base that is no Component
+    if past:
+        raise TypeError(f"{cls.__name__} has signed_in=, which {past[0]} would go past: write render() in this class")
+
+
 def _refuse_shadowed_input(cls: type) -> None:
     """``title = "x"`` in a subclass does nothing if ``title`` is an input: the constructor writes over it."""
     inputs = inspect.signature(cls.__init__).parameters
@@ -393,10 +499,58 @@ def _registered(inst: Any) -> Any:
         raise LookupError(f"id {inst.id!r} of {name} belongs to another component, {type(found).__name__}: give {name} another id")
     if "_ux_given" in vars(inst):
         raise TypeError(
-            f"{name}(...) with arguments in a page: its next update would paint without them. Make it once, "
+            f"{name}(...) with arguments in a page or an action: its next update would paint without them. Make it once, "
             f"{found.id} = {name}(...), write app.add({found.id}) after build(), and use {found.id} in the page"
         )
     return found
+
+
+def _shared_in_page(inst: Any) -> bool:
+    """``Tasks()`` while a page is made. In an action ux-behavior asks the same."""
+    behavior = _app.get()
+    return behavior is not None and not is_guarded(inst) and behavior.components().get(inst.id) is inst
+
+
+def _changeable(value: Any, is_input: bool) -> Any:
+    """The first list, dict or set of any class in it, also in a frozen value. A handle or a function is none."""
+    seen, todo = set(), [(value, is_input)]
+    while todo:
+        item, read_only_later = todo.pop()
+        if (id(item), read_only_later) in seen:  # data can link to itself
+            continue
+        seen.add((id(item), read_only_later))
+        if read_only_later and type(item) in (list, dict, tuple):  # of an input: ``read_only`` converts these
+            todo += [(part, True) for part in (item.values() if type(item) is dict else item)]
+        elif isinstance(item, (MutableSequence, MutableMapping, MutableSet)):
+            return item
+        elif isinstance(item, (tuple, frozenset)):
+            todo += [(part, False) for part in item]
+        elif isinstance(item, Mapping):
+            todo += [(part, False) for part in item.values()]
+        elif is_dataclass(item) and not isinstance(item, type) and item.__dataclass_params__.frozen:
+            todo += [(getattr(item, field.name, None), False) for field in fields(item)]
+    return None
+
+
+def _refuse_changeable(inst: Any, name: str, value: Any, is_input: bool = False) -> None:
+    if (found := _changeable(value, is_input)) is None:
+        return
+    cls, kind = type(inst).__name__, type(found).__name__
+    raise TypeError(
+        f"{cls}.{name} has a {kind}, and every visitor has this one {cls}: what a page or an action puts in it, "
+        "everybody sees. " + (
+            "Give the input a tuple, a frozenset or a plain list" if is_input else
+            f"Write {name} = MorphState(...) in the class, make it an input of render, or give it a tuple if it never changes"
+        )
+    )
+
+
+def _not_in_a_page(inst: Any, name: str) -> str:
+    cls = type(inst).__name__
+    return (
+        f"{cls}.{name} is no state, and every visitor has this one {cls}. What a page shows of it is an input: "
+        f"{cls}({name}=...) at the start of the app. What a visitor changes is a MorphState, which an action writes"
+    )
 
 
 @contextmanager
@@ -524,7 +678,9 @@ def _bind_render(fn):
         def render(self):
             if self.__dict__.get("_ux_in_render"):
                 return fn(self)
-            with _paint(_registered(self)) as inst:
+            if (closed := closed_tag(found := _registered(self))) is not None:
+                return closed
+            with _paint(found) as inst:
                 return _with_id(inst, fn(inst))
 
         render.__ux_render__ = fn
@@ -537,6 +693,8 @@ def _bind_render(fn):
         if not d.get("_ux_in_render"):
             if (found := _registered(self)) is not self:
                 return found.render(*args, **kwargs)
+            if (closed := closed_tag(self)) is not None:
+                return closed
             for name in from_address(self):
                 if name not in {*kwargs, *meta.positional[: len(args)]}:
                     raise RuntimeError(

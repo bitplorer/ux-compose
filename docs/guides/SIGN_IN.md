@@ -202,7 +202,8 @@ well, or the thief signs in again.
 - **The browser** gets a cookie of its own for the sign-in, which scripts cannot read. Over https it is
   `Secure` and for this host only, so use https in production.
 - **After `sign_out_everywhere`** no request of those sign-ins gets in any more, from one
-  moment to the next. Their open connections close, on another worker within 20 seconds.
+  moment to the next. One that is still being sent does not run its action either; one that runs already goes on.
+  In a POST route of your own ask `current_user()` after you have read the body: it is `None` then. Their open connections close, on another worker within 20 seconds.
   If only the closing fails, the action still succeeds and the log has an error: the next sign-in
   or sign-out of that user tries again. Until then an open page can go on receiving
   what it had subscribed to. No clock ends that: only the page, the network or a

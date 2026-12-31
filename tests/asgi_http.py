@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, Callable
 
 
 def asgi_http(
@@ -14,19 +14,25 @@ def asgi_http(
     body: bytes = b"",
     headers: dict[str, str] | None = None,
     client: tuple[str, int] = ("test", 123),
+    meanwhile: Callable[[], Any] | None = None,
+    first: int = -1,
 ) -> tuple[int, dict[str, str], bytes]:
-    """One HTTP request against any ASGI app. Returns (status, headers, body)."""
+    """One HTTP request against any ASGI app. Returns (status, headers, body).
+
+    *meanwhile* runs while the body is on its way: after ``body[:first]``, so with ``first=0`` before all of it.
+    """
     status = {"code": 0, "headers": {}}
     chunks: list[bytes] = []
 
-    received = {"http": False}
     finished = asyncio.Event()
     payload = body or b""
+    parts = [payload] if meanwhile is None or not first else [payload[:first], payload[first:]]
 
     async def receive():
-        if not received["http"]:
-            received["http"] = True
-            return {"type": "http.request", "body": payload, "more_body": False}
+        if parts:
+            if len(parts) == 1 and meanwhile is not None:
+                await asyncio.to_thread(meanwhile)
+            return {"type": "http.request", "body": parts.pop(0), "more_body": bool(parts)}
         await asyncio.wait_for(finished.wait(), timeout=5)
         return {"type": "http.disconnect"}
 

@@ -41,8 +41,10 @@ def test_the_pins_stand_in_pyproject_only():
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     scaffold = (ROOT / "src" / "ux_compose" / "scaffold.py").read_text(encoding="utf-8")
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    docs = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "CONTRIBUTING.md", *(ROOT / "docs").rglob("*.md")]
+    texts = [makefile, scaffold, ci, *(doc.read_text(encoding="utf-8") for doc in docs if doc.parent.name != "plans")]
     for commit in _pins((ROOT / "pyproject.toml").read_text(encoding="utf-8")).values():
-        assert commit not in makefile + scaffold + ci
+        assert not [text for text in texts if commit[:7] in text], commit
     assert "cek-host>=0.2.0" in scaffold
     assert "cek-surface>=0.2.0" in scaffold
     assert 'COMPOSE_GIT = "https://github.com/bitplorer/ux-compose.git"' in scaffold

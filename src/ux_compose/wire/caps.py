@@ -13,12 +13,12 @@ import asyncio
 import gc
 import json
 import re
-import weakref
 from collections.abc import Iterator
 from contextvars import ContextVar
 from inspect import Parameter, iscoroutinefunction
 from types import MethodType
 from typing import Any, Mapping, Optional
+from weakref import WeakSet
 
 from ux_behavior import ValidationError
 from ux_behavior.fields import Field
@@ -39,7 +39,7 @@ from ux_compose.visitor import (
     showing,
 )
 
-_CHANNELS: weakref.WeakSet[Any] = weakref.WeakSet()  # of the apps in this process
+_CHANNELS: WeakSet[Any] = WeakSet()  # of the apps in this process
 _INTENT: ContextVar[Any] = ContextVar("ux_compose_intent", default=None)  # the call that runs
 
 

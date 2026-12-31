@@ -27,7 +27,6 @@ from ux_compose import (
 )
 from ux_compose.brand import GET_BRAND_ATTR
 from ux_compose.helpers import _serialize_tree
-from ux_compose.htmx import Htmx
 from ux_compose.live_client import CHANNEL_JS_URL
 from ux_behavior.wire import debug_requests_dev
 from ux_dom import Document, XElement
@@ -63,14 +62,12 @@ def _document():
                 href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Source+Sans+3:wght@400;500;600&display=swap",
             ),
             link(rel="stylesheet", href="/static/css/atelier.css"),
-            script(src="/static/idiomorph.min.js"),
             script(src="/ux-pkg/ux-motion/static/ux-motion-player.js"),
         ],
         body=[],
         ensure_csrf_token=False,
     ).use(
         XElement(),
-        Htmx(),
     )
 
 
@@ -78,7 +75,6 @@ DOCUMENT = _document()
 
 
 _STATIC = Path(__file__).resolve().parent / "static"
-_IDIOMORPH = _STATIC / "idiomorph.min.js"
 UX = App.boot("Atelier", strict_caps=True)
 UX.use_dom(DOCUMENT)
 UX.use_behavior()
@@ -167,7 +163,6 @@ def build_asgi():
             "channel": UX._channel is not None,
             "motion": bool(getattr(UX, "_motion", False)),
             "player": "/ux-pkg/ux-motion/static/ux-motion-player.js",
-            "idiomorph": _IDIOMORPH.is_file(),
             "css": (_STATIC / "css" / "atelier.css").is_file(),
             "routes": [p for p in paths if p],
         }
@@ -192,12 +187,6 @@ def build_asgi():
                 return Response(candidate.read_bytes(), media_type="image/jpeg")
         return Response(status_code=404)
 
-
-    @asgi.get("/static/idiomorph.min.js")
-    def idiomorph_js():
-        if not _IDIOMORPH.is_file():
-            return Response(status_code=404)
-        return FileResponse(_IDIOMORPH, media_type="application/javascript")
 
     @asgi.get("/static/css/atelier.css")
     def atelier_css():

@@ -85,7 +85,7 @@ def _register_board(app, bundle):
     return registry
 
 
-def main(*, use_htmx: bool = True):
+def main(*, use_htmx: bool = False):
     app, asgi, bundle = build(
         PACKAGE,
         name="Pulseboard",

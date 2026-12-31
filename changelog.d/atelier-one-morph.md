@@ -1,0 +1,1 @@
+- The example apps load no Idiomorph and no htmx of their own: `ux-channel.js` has Idiomorph inside, and no example uses htmx.

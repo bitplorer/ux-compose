@@ -45,6 +45,13 @@ def test_only_channel_takes_a_post(app):
     assert not _takes_post(asgi, "/act/cart.add") and not _takes_post(asgi, "/action/cart.add")
 
 
+@pytest.mark.parametrize("app", APPS)
+def test_no_page_loads_a_morph_of_its_own(app):
+    """``ux-channel.js`` has Idiomorph inside. htmx would bring another one, and no example uses htmx."""
+    page = TestClient(importlib.import_module(f"apps.{app}.server").app).get("/").text
+    assert "ux-channel.js" in page and "idiomorph" not in page and "htmx" not in page
+
+
 def test_an_order_without_the_script(visit):
     shop = visit("atelier_shop", "/")
     shop.click("cart.add", sku="linen-01")

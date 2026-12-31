@@ -246,19 +246,35 @@ def scan_surfaces(
         prefix = _folder_url_prefix(rel_parent, base_directory)
         url = _file_url(prefix, file.stem)
 
+        from ux_compose.routing.core import _stem_key, page_object
+
+        page = page_object(mod, file.stem)
+        if page is not None:
+            found.append(
+                Surface(
+                    id=page.id,
+                    cls=type(page),
+                    module=mod_name,
+                    symbol=type(page).__name__,
+                    source_file=str(file),
+                    is_page=True,
+                    url_path=url,
+                    actions=_action_infos(type(page)),
+                    instance=page,
+                )
+            )
+
         units_in_file: list[tuple[str, type]] = []
         for name, obj in vars(mod).items():
             if name.startswith("_") or not isinstance(obj, type):
                 continue
-            if not _is_unit_cls(obj):
+            if not _is_unit_cls(obj) or obj is type(page):
                 continue
             if getattr(obj, "__module__", None) not in (mod_name, module, file.stem):
                 continue
             units_in_file.append((name, obj))
 
-        page_assigned = False
-        from ux_compose.routing.core import _stem_key
-
+        page_assigned = page is not None
         stem = _stem_key(file.stem)
         for name, obj in units_in_file:
             sid = str(getattr(obj, "id", None) or obj.__name__.lower())
@@ -348,7 +364,7 @@ def mount_surfaces(
     bundle = SurfaceBundle(errors=list(errors))
 
     if compose_app is not None and surfaces:
-        classes = [s.cls for s in surfaces]
+        classes = [s.instance or s.cls for s in surfaces]
         if hasattr(compose_app, "add"):
             compose_app.add(*classes)
 

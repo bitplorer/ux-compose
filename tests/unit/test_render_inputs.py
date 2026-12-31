@@ -1,6 +1,8 @@
 """The inputs of a component are the parameters of ``render``. Its actions read them as ``self.<name>``."""
 from __future__ import annotations
 
+import asyncio
+import functools
 import inspect
 import textwrap
 
@@ -384,3 +386,99 @@ def test_an_input_that_is_needed_and_missing_says_so():
 
 def test_the_class_shows_its_inputs_and_start_values():
     assert list(inspect.signature(Pick).parameters) == ["items", "label", "on_change", "id", "value"]
+
+
+async def _send(text):
+    raise AssertionError("nothing awaits this")
+
+
+class _Mailer:
+    async def send(self, text):
+        raise AssertionError("nothing awaits this")
+
+
+class _AsyncCall:
+    async def __call__(self, text):
+        raise AssertionError("nothing awaits this")
+
+
+class Send(Component):
+    done = MorphState("")
+
+    def render(self, on_send=None):
+        return div(self.done)
+
+    @action
+    def send(self):
+        self.on_send("x")
+        self.done = "sent"
+
+
+@pytest.mark.parametrize("given", [_send, functools.partial(_send), _Mailer().send, _AsyncCall()], ids=["def", "partial", "method", "object"])
+def test_an_async_input_is_refused_where_no_action_can_await_it(given):
+    with pytest.raises(TypeError, match=r"Send\(on_send=...\) is async"):
+        Send(on_send=given)
+    with pytest.raises(TypeError, match=r"Mine\(on_send=...\) is async"):
+
+        class Mine(Send):
+            def render(self, on_send=given):
+                return super().render()
+
+
+def test_an_async_input_of_one_paint_is_refused_as_well():
+    with pytest.raises(TypeError, match="got a function that the actions of Send do not see"):
+        Send().render(on_send=_send)
+
+
+def test_an_async_default_of_a_parent_without_actions_is_refused_in_the_action():
+    class Shown(Component):
+        def render(self, on_send=_send):
+            return div()
+
+    class Sender(Shown):
+        @action
+        def send(self):
+            self.on_send("x")
+
+    app = App.boot("async", strict_caps=False)
+    app.add(Sender)
+    with pytest.raises(TypeError, match=r"Sender\(on_send=...\) is async"):
+        app.dispatch("sender.send")
+
+
+def test_an_async_input_is_fine_where_render_awaits_or_only_passes_it_on():
+    class Rows(Component):
+        async def render(self, items=None):
+            return div(*await items())
+
+        @action
+        def again(self):
+            pass
+
+    class Page(Component):
+        def render(self, on_send=None):
+            return div()
+
+    assert Rows(items=_send) and Page(on_send=_send)
+
+
+def test_an_async_action_awaits_its_async_input():
+    got = []
+
+    async def keep(text):
+        got.append(text)
+
+    class Later(Component):
+        done = MorphState("")
+
+        def render(self, on_send=None):
+            return div(self.done)
+
+        @action
+        async def send(self):
+            await self.on_send("x")
+
+    app = App.boot("async", strict_caps=False)
+    app.add(Later(on_send=keep))
+    asyncio.run(app._behavior.async_dispatch("later.send"))
+    assert got == ["x"]

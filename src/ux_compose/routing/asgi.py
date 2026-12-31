@@ -55,7 +55,7 @@ def match_record(
     records: list[RouteRecord],
     method: str,
     path: str,
-) -> Optional[tuple[RouteRecord, dict[str, str]]]:
+) -> Optional[tuple[RouteRecord, dict[str, Any]]]:
     """The page for exactly ``path``, which is ``scope["path"]`` as every middleware saw it.
 
     Never decode or repair it here (a missing or extra slash, a newline): the
@@ -76,8 +76,8 @@ def match_record(
             except DirectoryRoutesError:
                 continue
             m = rx.fullmatch(path)
-            if m:
-                return rec, m.groupdict()
+            if m and (given := rec.inputs(m.groupdict())) is not None:
+                return rec, given
     return None
 
 
@@ -119,7 +119,7 @@ def _invoke(rec: RouteRecord, hooks: RouterHooks, path_params: dict) -> Any:
         return None
     inst = None
     if resolve is not None:
-        inst = resolve(page_cls, rec.path, rec.name)
+        inst = resolve(rec.unit, rec.path, rec.name)
     if inst is None:
         inst = page_cls()
     render = getattr(inst, "render", None) or getattr(inst, "__render__", None)

@@ -30,6 +30,7 @@ import sysconfig
 import threading
 import time
 import weakref
+from annotationlib import Format
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional, Protocol, runtime_checkable
@@ -130,7 +131,7 @@ def _non_identifier_param(path: str) -> str | None:
 
 
 def call_with_path(paint: Callable, path_params: dict) -> Any:
-    """Once, with those path parameters that it takes: a second try would hide an error in the page."""
+    """Once, with those path parameters that it takes. A page takes all of them: ``_address_types``."""
     params = inspect.signature(paint).parameters.values() if path_params else ()
     if not any(p.kind is p.VAR_KEYWORD for p in params):
         names = {p.name for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
@@ -356,6 +357,48 @@ def _no_page(route_file: Any, exported: list, file: Path) -> str | None:
         f"{file} has no page: {rename if want.isidentifier() else 'no component can be named like the file. '}"
         f"If the file is not a page, start its name with an underscore: _{file.name}"
     )
+
+
+def page_object(route_file: Any, file_stem: str) -> Any:
+    """``login = Login(after="/desk")`` in ``routes/login.py``: the page is this object."""
+    from ux_compose.component import Component
+
+    stem = _stem_key(file_stem)
+    found = (obj for name, obj in vars(route_file).items() if isinstance(obj, Component) and _stem_key(name) == stem)
+    return next(found, None)
+
+
+def _two_pages(route_file: Any, page: Any, file: Path) -> str | None:
+    """An object beside a class of the same name: the page without the object might be the one with the checks."""
+    for name, cls in vars(route_file).items() if page is not None else ():
+        if isinstance(cls, type) and _stem_key(name) == _stem_key(file.stem) and cls is not type(page):
+            return (
+                f"{file}: class {name} and the object {type(page).__name__}(...) both have the name of the file, "
+                "so either could be the page. Give the one that is not the page another name"
+            )
+    return None
+
+
+def _address_types(page_cls: Any, names: frozenset, file: Path) -> tuple[frozenset, str | None]:
+    """The parts of the address that ``render`` takes as an ``int``, and why a part cannot be one of its inputs."""
+    params = inspect.signature(page_cls.render, annotation_format=Format.FORWARDREF).parameters if names else {}
+    params = {n: p for n, p in params.items() if p.kind not in (p.POSITIONAL_ONLY, p.VAR_POSITIONAL)}  # given by name
+    numbers = set()
+    for name in sorted(names):
+        kind = params[name].annotation if name in params else str
+        if name not in params and not any(p.kind is p.VAR_KEYWORD for p in params.values()):
+            return frozenset(), (
+                f"{file}: the address has {{{name}}}, but {page_cls.__name__}.render() does not take it. "
+                f"Write def render(self, {name}: str), or int for a number"
+            )
+        if kind in (int, "int"):
+            numbers.add(name)
+        elif kind not in (str, "str", inspect.Parameter.empty, Any, "Any"):
+            return frozenset(), (
+                f"{file}: {name} of {page_cls.__name__}.render() comes from the address, so its type is str or int, "
+                f"not {getattr(kind, '__name__', kind)}"
+            )
+    return frozenset(numbers), None
 
 
 def _returns_nothing(render: Any) -> bool:
@@ -1467,6 +1510,22 @@ class RouteRecord:
     handler: Any = None
     page_cls: Any = None
     kind: str = "page"  # page | explicit | route_module
+    page: Any = None  # the object, where the file has one and not only a class
+    numbers: frozenset = frozenset()  # the parts of the address that render takes as an int
+
+    @property
+    def unit(self) -> Any:
+        return self.page_cls if self.page is None else self.page
+
+    def inputs(self, address: dict) -> dict | None:
+        """The parts of the address in the types of ``render``. None: no such page."""
+        out = dict(address)
+        for name in self.numbers & out.keys():
+            # One address for each page, so no "007" or "+7"; and a number that every database takes.
+            if not re.fullmatch(r"0|-?[1-9][0-9]{0,18}", out[name]) or abs(int(out[name])) >= 2**63:
+                return None
+            out[name] = int(out[name])
+        return out
 
 
 @dataclass
@@ -1534,19 +1593,26 @@ class DirectoryRoutes:
                 continue
 
             exported = module_exports(route_file)
-            page_cls = pick_page_type(
+            page = page_object(route_file, file.stem)
+            page_cls = type(page) if page is not None else pick_page_type(
                 route_file,
                 exported,
                 file.stem,
                 accept_symbol=hooks.accept_symbol,
                 fail_closed=self.fail_closed,
             )
-            problem = None
-            if page_cls is None:
+            names = frozenset(seg[1:-1] for seg in path.split("/") if seg.startswith("{"))
+            numbers: frozenset = frozenset()
+            problem = _two_pages(route_file, page, file)
+            if problem is not None:
+                pass
+            elif page_cls is None:
                 if hooks.accept_symbol is None:  # with the hook, no page can be on purpose
                     problem = _no_page(route_file, exported, file)
             elif _returns_nothing(getattr(page_cls, "render", None)):
                 problem = f"{file}: {page_cls.__name__}.render() returns nothing. Is its `return` missing?"
+            elif hasattr(page_cls, "render"):
+                numbers, problem = _address_types(page_cls, names, file)
             if problem is not None:
                 if self.fail_closed:
                     raise DirectoryRoutesError(problem)
@@ -1555,7 +1621,7 @@ class DirectoryRoutes:
                 continue
 
             # An action has no path: ``Component`` refuses to read these in one.
-            page_cls._ux_from_url = frozenset(seg[1:-1] for seg in path.split("/") if seg.startswith("{"))
+            (page_cls if page is None else page)._ux_from_url = names
             # Page GET is always synthetic. HTTP verbs do not live on the
             # Component (FastAPI must not inspect classmethods). Extra APIs
             # are author routes on the FastAPI process.
@@ -1566,6 +1632,8 @@ class DirectoryRoutes:
                 handler=None,
                 page_cls=page_cls,
                 kind="page",
+                page=page,
+                numbers=numbers,
             )
             self._emit(rec, hooks)
 

@@ -128,18 +128,18 @@ class Hello(Component):
             button(
                 "+1",
                 type="button",
-                className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90",
                 **bind(self.inc),
             ),
             span(self.pulses, className="text-2xl font-semibold tabular-nums"),
             button(
                 "pulse",
                 type="button",
-                className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent/90",
                 **bind(self.pulse),
             ),
             id=self.id,
-            className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
+            className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-6 shadow-sm",
         )
 
     @action(caps=())

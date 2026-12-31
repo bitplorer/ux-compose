@@ -129,7 +129,7 @@ def test_scaffold_folder_named_app_starts_through_uvicorn(tmp_path):
             sys.executable,
             "-m",
             "uvicorn",
-            "app:asgi",
+            "app:app",
             "--host",
             "127.0.0.1",
             "--port",

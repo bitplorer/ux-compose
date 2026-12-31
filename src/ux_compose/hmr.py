@@ -354,7 +354,7 @@ def load_asgi(app_ref: str) -> Any:
 
 def asgi_factory() -> Any:
     """uvicorn factory: attach on every worker so --reload remounts the WS."""
-    spec = os.environ.get(APP_ENV, "app:asgi")
+    spec = os.environ.get(APP_ENV, "app:app")
     return attach_hmr(load_asgi(spec))
 
 

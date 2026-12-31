@@ -3,9 +3,8 @@ E2E demo — App.mount as a page-unit scan step (page unit + doctor evidence).
 
 The product front door is uxcompose create-app + build():
 
-    from ux_compose.build import build
-    from document import document
-    app, asgi, bundle = build(PACKAGE, host="auto", live="auto", document=document)
+    from ux_compose import build
+    app = build(__file__, name="Shop")
 
 This file keeps demonstrating App.mount (tests, surfaces). It is not the
 locked product path.
@@ -74,8 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  level:   {args.level}")
     print(f"  asgi:    {args.asgi}")
 
-    app = build(level=args.level, with_asgi=args.asgi)
-    asgi, bundle = app.asgi, app.bundle
+    app, asgi, bundle = build(level=args.level, with_asgi=args.asgi)
 
     print(f"\nApp.level: {int(app.level)} ({getattr(app.level, 'label', '')})")
     print(f"Surfaces:  {list(bundle.surfaces.keys())}")

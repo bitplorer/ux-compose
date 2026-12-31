@@ -35,7 +35,7 @@ def _app(tmp_path, name, params, line="pass", shown="", **settings):
     (tmp_path / name / "__init__.py").write_text("", encoding="utf-8")
     source = textwrap.dedent(PAGE).format(params=params, line=line, shown=shown or "''")
     (pages / "[sku].py").write_text(source, encoding="utf-8")
-    return build(tmp_path / name, **settings)[1]
+    return build(tmp_path / name, **settings).asgi
 
 
 @pytest.mark.parametrize("host", ["fastapi", "asgi"])

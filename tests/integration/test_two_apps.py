@@ -35,7 +35,8 @@ def start(tmp_path, monkeypatch):
         routes = tmp_path / name / "routes"
         routes.mkdir(parents=True)
         (routes / "hello.py").write_text(HELLO, encoding="utf-8")
-        return build(tmp_path / name, name=name, host=host)[:2]
+        app = build(tmp_path / name, name=name, host=host)
+        return app, app.asgi
 
     return app
 

@@ -2,7 +2,7 @@
 
 Does not upload secrets/cloud. Prepares Dockerfile / fly / render / railway / vps.
 Every target declares ``UX_CHANNEL_SECRET`` as required. No file holds its value.
-Default ASGI entry: ``app:asgi`` (uxcompose create-app composition root).
+Default ASGI entry: ``app:app`` (uxcompose create-app composition root).
 """
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ RUN useradd --system app && install -d -o app /data
 #   docker run -e UX_CHANNEL_SECRET ...
 USER app
 EXPOSE 8080
-CMD ["sh", "-c", "uvicorn app:asgi --reset-contextvars --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "uvicorn app:app --reset-contextvars --host 0.0.0.0 --port ${PORT:-8080}"]
 """
 
 # The file that each way of uploading reads. Render builds from git.
@@ -137,7 +137,7 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     # Render sets FORWARDED_ALLOW_IPS=*, which would make uvicorn believe any sender.
-    startCommand: uvicorn app:asgi --reset-contextvars --host 0.0.0.0 --port $PORT --no-proxy-headers
+    startCommand: uvicorn app:app --reset-contextvars --host 0.0.0.0 --port $PORT --no-proxy-headers
     envVars:
       - key: UX_CHANNEL_SECRET
         generateValue: true
@@ -148,7 +148,7 @@ _RAILWAY = """\
   "$schema": "https://railway.app/railway.schema.json",
   "build": { "builder": "NIXPACKS" },
   "deploy": {
-    "startCommand": "uvicorn app:asgi --reset-contextvars --host 0.0.0.0 --port $PORT --no-proxy-headers",
+    "startCommand": "uvicorn app:app --reset-contextvars --host 0.0.0.0 --port $PORT --no-proxy-headers",
     "restartPolicyType": "ON_FAILURE"
   }
 }
@@ -168,7 +168,7 @@ StateDirectory=uxcompose/{app_name}
 StateDirectoryMode=0700
 Environment=DATA_DIR=/var/lib/uxcompose/{app_name}
 EnvironmentFile=/etc/{app_name}.env
-ExecStart=/var/www/{app_name}/.venv/bin/uvicorn app:asgi --reset-contextvars --host 127.0.0.1 --port 8080
+ExecStart=/var/www/{app_name}/.venv/bin/uvicorn app:app --reset-contextvars --host 127.0.0.1 --port 8080
 Restart=always
 
 [Install]
@@ -196,7 +196,7 @@ def prepare_deploy(
 
     result.notes.append("uxcompose deploy prepares config only — does not upload.")
     host = "127.0.0.1" if provider == "vps" else "0.0.0.0"
-    result.notes.append(f"ASGI entry: uvicorn app:asgi --reset-contextvars --host {host} --port $PORT")
+    result.notes.append(f"ASGI entry: uvicorn app:app --reset-contextvars --host {host} --port $PORT")
     result.notes.append("Compile CSS first: uxcompose build  (output.css on disk before the image).")
 
     if provider == "checklist":
@@ -204,7 +204,7 @@ def prepare_deploy(
             "1. uxcompose build",
             "2. uxcompose doctor .",
             f"3. {_SECRET_STEP}",
-            "4. uvicorn app:asgi --reset-contextvars --host 0.0.0.0 --port 8080",
+            "4. uvicorn app:app --reset-contextvars --host 0.0.0.0 --port 8080",
             "5. TLS reverse proxy in front; name it in FORWARDED_ALLOW_IPS unless it runs on the same host",
         ]
         return result

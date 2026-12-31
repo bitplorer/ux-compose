@@ -782,7 +782,7 @@ def test_package_hint_is_one_command_per_line(app, capsys):
     hint = out[out.index("Run:\n") + 5 :]
     assert subprocess.run(["sh", "-n"], input=hint.encode(), check=False).returncode == 0
     readme = (app / "dist" / "demo" / "README.RUN.txt").read_text(encoding="utf-8")
-    assert "\n  uvicorn app:asgi --app-dir . --reset-contextvars --port 8080\n" in readme
+    assert "\n  uvicorn app:app --app-dir . --reset-contextvars --port 8080\n" in readme
 
 
 @pytest.mark.parametrize("folder", ["my app", "it's", "$(exit 3) `x`", "a 'b' $HOME", "“q” $x ‘y’", "a[1]", "$x [1]"])
@@ -845,7 +845,7 @@ def test_refuses_a_bundle_that_cannot_import_alone(app, capsys):
     )
     assert _package() == 1
     out = capsys.readouterr().out
-    assert "[FAIL] package: import app:asgi from the bundle alone failed: FileNotFoundError: " in out
+    assert "[FAIL] package: import app:app from the bundle alone failed: FileNotFoundError: " in out
     assert f"No such file or directory: {str(Path('lib/data.yaml'))!r}" in out  # the bundle copy's path is cut
     assert not (app / "dist").exists()
 
@@ -938,7 +938,7 @@ def test_run_sh(app):
     for rel in GENERATED:  # LF on every OS: sh rejects "\r", and the archive is the same bytes everywhere
         assert b"\r" not in (run_sh.parent / rel).read_bytes(), rel
     text = run_sh.read_text(encoding="utf-8")
-    assert 'exec uvicorn app:asgi --app-dir . --reset-contextvars --host "$HOST" --port "$PORT"' in text
+    assert 'exec uvicorn app:app --app-dir . --reset-contextvars --host "$HOST" --port "$PORT"' in text
     assert "secret_readiness" in text
     assert "PYTHONPATH" not in text
     assert subprocess.run(["sh", "-n", str(run_sh)], check=False).returncode == 0
@@ -982,7 +982,7 @@ def test_manifest(app):
         assert str(app) not in (bundle / rel).read_text(encoding="utf-8")
 
     assert manifest["generator"] == "uxcompose build --package"
-    assert manifest["entrypoint"] == "app:asgi"
+    assert manifest["entrypoint"] == "app:app"
     assert manifest["static_model"] == "single_copy_from_site_packages"
     assert {f["path"] for f in manifest["files"]} == SOURCE
     for f in manifest["files"]:
@@ -1052,9 +1052,9 @@ def test_deploy_files_copied_only_if_present(app):
 
 @pytest.mark.real_smoke_import
 def test_refuses_a_failing_build(app, capsys):
-    assert main(["build", "--skip-tailwind", "--package", "--app", "nope:asgi"]) == 1
+    assert main(["build", "--skip-tailwind", "--package", "--app", "nope:app"]) == 1
     out = capsys.readouterr().out
-    assert "[FAIL] package: import nope:asgi from the bundle alone failed: ModuleNotFoundError" in out
+    assert "[FAIL] package: import nope:app from the bundle alone failed: ModuleNotFoundError" in out
     assert "import:" not in out  # --package imports the bundle copy only, not the source too
     assert not (app / "dist").exists()
 
@@ -1282,7 +1282,7 @@ def test_a_blocked_import_or_sync_startup_is_one_line(app, capsys, monkeypatch, 
         )
     (app / "app.py").write_text((app / "app.py").read_text(encoding="utf-8") + "\n" + block, encoding="utf-8")
     want = (
-        "[FAIL] package: import app:asgi and its ASGI startup from the bundle alone did not finish "
+        "[FAIL] package: import app:app and its ASGI startup from the bundle alone did not finish "
         "within 2s; a blocking call at import time or in a sync startup handler?"
     )
     for argv in (["build", "--check"], ["build", "--skip-tailwind", "--skip-import", "--package"]):
@@ -1300,7 +1300,7 @@ def test_a_blocked_import_in_a_plain_build_is_one_line(app, capsys, monkeypatch)
         src.write("\nimport threading\nthreading.Event().wait()\n")
     assert main(["build", "--skip-tailwind"]) == 1
     out = capsys.readouterr().out
-    assert "[FAIL] import:app:asgi: did not finish within 2s; a blocking call at import time?" in out
+    assert "[FAIL] import:app:app: did not finish within 2s; a blocking call at import time?" in out
 
 
 def test_a_planted_venv_does_not_hide_a_source_dir(app, capsys):

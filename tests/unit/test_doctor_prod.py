@@ -187,7 +187,7 @@ def test_short_secret_reported_by_doctor_and_build_and_refused_at_boot(app, monk
     assert cli_main(["build", "--skip-tailwind"]) == 1
     out = capsys.readouterr().out
     assert (
-        f"[FAIL] import:app:asgi: Channel secret refused: ux_channel refuses the channel secret: {reason}\n"
+        f"[FAIL] import:app:app: Channel secret refused: ux_channel refuses the channel secret: {reason}\n"
     ) in out  # DEBUG=1 would not help a short secret, so build gives no local-build advice
     assert "Traceback" not in out
 
@@ -359,7 +359,7 @@ def test_deploy_vps_unit_with_environment_file_ok(app):
 def test_deploy_vps_unit_secret_line(app, line):
     unit = app / "deploy" / "demo.service"
     unit.parent.mkdir()
-    unit.write_text(f"[Service]\n{line}ExecStart=uvicorn app:asgi\n", encoding="utf-8")
+    unit.write_text(f"[Service]\n{line}ExecStart=uvicorn app:app\n", encoding="utf-8")
     row = _row(scan_product_readiness(app, env=PROD), "deploy:vps")
     assert row.startswith("[OK  ]" if line else "[FAIL] deploy:vps: deploy/demo.service sets")
 

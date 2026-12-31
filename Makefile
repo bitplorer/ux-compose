@@ -68,7 +68,7 @@ pulse:
 
 # output.css is not in the tree. --skip-import: apps.nook only imports from the repo root.
 nook:
-	$(PY314) -m ux_compose.cli build --skip-import --app apps/nook/app:asgi
+	$(PY314) -m ux_compose.cli build --skip-import --app apps/nook/app:app
 	$(PY314) -m uvicorn apps.nook.server:app --reset-contextvars --host 127.0.0.1 --port 8080
 
 pulseboard:

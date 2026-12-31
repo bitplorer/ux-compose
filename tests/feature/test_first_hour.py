@@ -102,7 +102,7 @@ def test_create_app_can_serve_dev_and_keeps_secrets_out_of_git(tmp_path):
 @pytest.mark.parametrize("mode", ["dev", "prod"])
 def test_serve_in_a_folder_without_an_app(tmp_path, monkeypatch, capsys, mode):
     monkeypatch.chdir(tmp_path)
-    assert main(["serve", mode, "nosuchapp:asgi"]) == 2
+    assert main(["serve", mode, "nosuchapp:app"]) == 2
     err = capsys.readouterr().err
     assert "there is no nosuchapp.py in" in err and "create-app" in err
 

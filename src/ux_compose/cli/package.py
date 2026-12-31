@@ -657,7 +657,7 @@ def _check_staged(staged: Path, entry: str, warnings: list[str]) -> dict:
     return _resolved(staged, warnings)
 
 
-def check_bundle(root: Path, *, entry: str = "app:asgi") -> tuple[list[str], list[str]]:
+def check_bundle(root: Path, *, entry: str = "app:app") -> tuple[list[str], list[str]]:
     """Every ``write_bundle`` check on a throwaway copy in the system temp dir.
 
     Returns the URLs the smoke import GOT and the warnings.
@@ -679,7 +679,7 @@ def write_bundle(
     *,
     out_dir: Path,
     name: str,
-    entry: str = "app:asgi",
+    entry: str = "app:app",
     archive: bool = False,
 ) -> Bundle:
     """Write ``OUT/name/`` (and ``OUT/name.tar.gz``), or raise ``PackageError`` having written nothing.

@@ -89,7 +89,7 @@ def test_check_writes_nothing_and_passes(built, capsys):
     assert _snapshot(built) == before
     assert list(_rows(out)) == ["app.py", "tailwind", "doctor", "package"]
     assert f"[OK  ] tailwind: {CSS} matches a fresh env compile" in out
-    assert "[OK  ] package: would pass: doctor --prod, import app:asgi, ASGI startup, GET /ux-dom/static/x_element.js, /css/output.css from the bundle alone" in out
+    assert "[OK  ] package: would pass: doctor --prod, import app:app, ASGI startup, GET /ux-dom/static/x_element.js, /css/output.css from the bundle alone" in out
     assert out.rstrip().endswith("BUILD OK (--check: nothing written)")
 
 
@@ -201,7 +201,7 @@ def test_import_failure_is_the_package_message(built, capsys):
     assert main(["build", "--check"]) == 1
     check = _rows(capsys.readouterr().out)["package"]
     assert _snapshot(built) == before
-    assert check.startswith("[FAIL] package: import app:asgi from the bundle alone failed: ")
+    assert check.startswith("[FAIL] package: import app:app from the bundle alone failed: ")
     assert "lib.json" in check
     assert main(["build", "--skip-tailwind", "--package"]) == 1
     assert _rows(capsys.readouterr().out)["package"] == check
@@ -302,4 +302,4 @@ def test_the_scaffold_boots_and_packages(built, capsys):
 
 def test_default_build_steps_unchanged(app, capsys):
     assert main(["build"]) == 0
-    assert list(_rows(capsys.readouterr().out)) == ["app.py", "tailwind", "import:app:asgi", "doctor"]
+    assert list(_rows(capsys.readouterr().out)) == ["app.py", "tailwind", "import:app:app", "doctor"]

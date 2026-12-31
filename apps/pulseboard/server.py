@@ -9,9 +9,10 @@ from __future__ import annotations
 from ux_behavior.wire import debug_requests_dev
 from ux_compose import doctor
 
-from apps.pulseboard.app import BUNDLE, UX, asgi as _asgi
+from apps.pulseboard.app import app as UX
 
-app = _asgi
+app = UX.asgi
+BUNDLE = UX.bundle
 
 
 def attach_doors(asgi, ux=UX):

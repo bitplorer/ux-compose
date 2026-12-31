@@ -175,7 +175,7 @@ def build():
     app._pulse_wrap = wrap
 
     if asgi is None or not hasattr(asgi, "get"):
-        return app, asgi, bundle
+        return app
 
     if STATIC.exists() and StaticFiles is not None:
         asgi.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
@@ -212,7 +212,7 @@ def build():
             "dom": True,
         }
 
-    return app, asgi, bundle
+    return app
 
 
 UX = build()

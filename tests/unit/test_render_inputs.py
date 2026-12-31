@@ -326,7 +326,8 @@ def test_an_action_does_not_get_a_default_for_what_the_address_of_the_page_gives
                 self.bought = "x"
     """
     (pages / "[sku].py").write_text(textwrap.dedent(source), encoding="utf-8")
-    app, asgi = build(tmp_path / "url_input_app", live="null")[:2]
+    app = build(tmp_path / "url_input_app", live="null")
+    asgi = app.asgi
     from starlette.testclient import TestClient
 
     # No paint before it: another worker may have painted the page.

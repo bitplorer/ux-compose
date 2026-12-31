@@ -35,7 +35,7 @@ The built `/css/output.css` is not in the repo. Any other way to run needs it bu
 and again after you change classes:
 
 ```bash
-uxcompose build --skip-import --app apps/nook/app:asgi
+uxcompose build --skip-import --app apps/nook/app:app
 ```
 
 `python -m uvicorn apps.nook.server:app --reset-contextvars` also needs `DEBUG=1`, or your own `UX_CHANNEL_SECRET`,
@@ -44,7 +44,7 @@ in the environment. Without either it refuses to start.
 Create-app path (page units under `routes/`, composition root `app.py`):
 
 ```bash
-uxcompose serve dev apps.nook.app:asgi
+uxcompose serve dev apps.nook.app:app
 ```
 
 From the repo root it does not rebuild Nook's CSS: run the build above after you change classes.

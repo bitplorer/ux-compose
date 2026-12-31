@@ -260,7 +260,7 @@ dist/<name>/run.sh
     Secrets belong in the environment, not in the app tree; the `package`
     row says so.
 - Import check: after doctor, `python -I -B` imports the entry
-  (`app:asgi`) from a copy of the assembled bundle, with only the bundle
+  (`app:app`) from a copy of the assembled bundle, with only the bundle
   dir on `sys.path` (no source root, no `PYTHONPATH`, no user site). A
   failure FAILs the build with the last error line, so a module or data
   file the allowlist missed cannot give BUILD OK. In the same process it
@@ -281,7 +281,7 @@ dist/<name>/run.sh
   0.0.0.0 defaults, activates `.venv` if present (in a copy or an unpacked
   archive: the next build refuses to replace a bundle holding one), runs `python3` to print
   the one-line `Channel secret refused: …` and exit 1 when the secret is
-  not usable, then `exec uvicorn app:asgi --app-dir . --reset-contextvars`; `--app` sets the
+  not usable, then `exec uvicorn app:app --app-dir . --reset-contextvars`; `--app` sets the
   entry, no `PYTHONPATH`), `README.RUN.txt`, and `MANIFEST.json`
   (`generator`, `name`, `entrypoint`, `static_model:
   single_copy_from_site_packages`, each file's `path` / `sha256` / `bytes`,

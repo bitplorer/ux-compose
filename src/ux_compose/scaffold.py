@@ -2,9 +2,8 @@
 
 Emits the locked product path:
 
-- settings.py          environment SSoT (BASE_DIR, DEBUG, WebAssets)
-- document.py          Document SSoT + .use(XElement, Csp, Channel.optional)
-- app.py               composition root via build(host=, live=, level=, document=, cek=)
+- app.py               app = build(__file__, name=)
+- document.py          only with --brand
 - routes/index.py      GET / alias so the app root is not 404
 - routes/hello.py      page unit (module stem == class name)
 - assets/css/input.css Tailwind tokens + @source
@@ -34,144 +33,28 @@ from ux_compose.doctor import DATA_NAMES, KEY_NAMES
 
 
 APP_PY = dedent('''\
-    """Progressive ux-compose app (level={level_repr}, host={host}).
-
-    Composition root: host + live set only in build().
-    Document SSoT lives in document.py.
-    Environment in settings.py.
-    """
-    from __future__ import annotations
-
-    from pathlib import Path
-
-    from ux_compose.build import build
-    from ux_compose import doctor
-    {chrome_import}from document import document
-    from settings import webassets
-
-    PACKAGE = Path(__file__).resolve().parent
-
-
-    def _mount_css(asgi):
-        """Serve compiled CSS at /css/output.css. Returns asgi (maybe wrapped)."""
-        if asgi is None or webassets is None:
-            return asgi
-        mount = getattr(webassets, "mount_css", None)
-        if callable(mount):
-            return mount(asgi)
-        css_dir = getattr(getattr(webassets, "static", None), "css", None)
-        if css_dir is None:
-            return asgi
-        from pathlib import Path as _P
-        from starlette.staticfiles import StaticFiles
-
-        _P(str(css_dir)).mkdir(parents=True, exist_ok=True)
-        asgi.mount(
-            "/css",
-            StaticFiles(directory=str(css_dir), check_dir=False),
-            name="css",
-        )
-        return asgi
-
-
-    def main(*, use_htmx: bool = False):
-        app, asgi, bundle = build(
-            PACKAGE,
-            name="{name}",
-            host="{host}",
-            live="auto",
-            level={level_boot},
-            base="routes",
-            use_htmx=use_htmx,
-            document=document,
-            wrap={wrap_expr},
-            cek="require",
-        )
-        asgi = _mount_css(asgi)
-        return app, asgi, bundle
-
-
-    if __name__ == "__main__":
-        app, asgi, bundle = main()
-        print("Level:", int(app.level), f"({{app.level.label}})")
-        print("Host ASGI:", type(asgi).__name__ if asgi is not None else None)
-        print("Surfaces:", list(bundle.surfaces.keys()) if bundle else [])
-        print("Routes:", [r.get("path") for r in (bundle.route_table or [])] if bundle else [])
-        if int(app.level) < 2:
-            # Live apps keep state per visitor: a bare dispatch has none. Click in a browser.
-            for op in app.dispatch("hello.inc"):
-                print(" ", op)
-        report = doctor([], fail=False, bundle=bundle, app=app)
-        print("Doctor surfaces:", report.surfaces)
-        print("Doctor routes:", report.routes)
-        if asgi is not None:
-            print("Path: uxcompose serve dev")
-
-    # ASGI attribute for uvicorn app:asgi
-    _app, asgi, _bundle = main()
+    """{name}: the pages in routes/, the components in components/, the CSS in assets/."""
+    from ux_compose import build
+    {imports}app = build(__file__, name="{name}"{settings})
 ''')
 
 
-SETTINGS_PY = dedent('''\
-    """Environment SSoT — paths, debug, app asset layout.
-
-    Document emits ``<link href=\"/css/output.css\">``. This module owns the
-    disk folders. Isolation Law: Channel stays behind compose wire/.
-    """
-    from __future__ import annotations
-
-    from pathlib import Path
-
-    from ux_behavior.wire import debug_requests_dev
-    from ux_compose import WebAssets
-
-    BASE_DIR = Path(__file__).resolve().parent
-    # Same switch as Channel attach: UX_CHANNEL_ENV decides; without it,
-    # DEBUG=1/true/yes/on is dev, unset is prod. uxcompose serve dev is dev.
-    DEBUG = debug_requests_dev()
-
-    # FastAPI Swagger / ReDoc / OpenAPI JSON. Off so routes/docs.py can own GET /docs.
-    # Opt in: OPENAPI = True, or build(openapi=True).
-    OPENAPI = False
-
-    ASSETS_DIR = BASE_DIR / "assets"
-    OUTPUT_CSS = "output.css"
-
-    # dry_run=False creates assets/static/file/css (compiler output dir)
-    webassets = WebAssets(base_dir=ASSETS_DIR, dry_run=False)
-''')
-
-
+# Only with a brand: build() has this shell itself.
 DOCUMENT_PY = dedent('''\
-    """Document SSoT — one HTML shell for every GET.
-
-    Document.use(XElement(), Csp.auto(), Channel.optional()) is the full
-    shell (CSP + Channel client tags). Channel is the ux_dom Document-plugin
-    alias — never ux_channel.Channel. Isolation: this module never imports
-    ux_channel.
-
-    ux-channel bridges are opt-in: Channel.optional(bridge=True) loads
-    ux-bridge.js. HTMX is opt-in via build(use_htmx=True). Component.render() stays a
-    fragment (the morph payload) — never put the stylesheet link inside render().
-    """
-    from __future__ import annotations
-
+    """The HTML page around each fragment."""
     from ux_dom import Channel, Csp, Document, XElement
     from ux_dom.dom import link, meta, title
 
-    from settings import OUTPUT_CSS
-
-    _plugins = (XElement(), Csp.auto(), Channel.optional())
     document = Document(
         head=[
             meta(charset="utf-8"),
             meta(name="viewport", content="width=device-width, initial-scale=1"),
-            title("Hello"),
-            link(href=f"/css/{OUTPUT_CSS}", rel="stylesheet"),
+            title("{name}"),
+            link(href="/css/output.css", rel="stylesheet"),
         ],
         body=[],
         ensure_csrf_token=False,
-    ).use(*[p for p in _plugins if p is not None])
+    ).use(XElement(), Csp.auto(), Channel.optional())
 ''')
 
 
@@ -711,41 +594,21 @@ GITIGNORE = "\n".join(
 README = dedent('''\
     # {name}
 
-    Progressive ux-compose app (level={level_repr}, host={host}).
-
     ## Files
 
-    - `settings.py` — environment (BASE_DIR, DEBUG, WebAssets on ux-compose)
-    - `document.py` — the HTML around every page
-    - `app.py` — composition root: `build(host=, live=, level=, document=, wrap=, cek=)`
-    - `routes/index.py` — GET `/` (index alias; keep `/hello`)
-    - `routes/hello.py` — page unit (`render()` is a fragment; host wraps Document)
-    - `assets/css/input.css` — Tailwind tokens; compile with `uxcompose build`
+    - `app.py` — the app: `app = build(__file__, name=...)`
+    - `routes/index.py` — the page `/`; `routes/hello.py` — the page `/hello`
+    - `components/` — what pages use, such as a cart. Each component in it belongs to the app
+    - `assets/css/input.css` — the colors and the Tailwind classes of your own
 
-    ## Composition root
+    `render()` returns the tags of a component alone. `build()` puts the HTML page around them, with the title,
+    the stylesheet and a Content Security Policy. For other tags in `<head>` write your own ux-dom `Document`
+    and give it: `build(__file__, document=document)`.
 
-    ```python
-    from ux_compose.build import build
-    {readme_chrome_import}from document import document
-    app, asgi, bundle = build(
-        Path(__file__).parent,
-        host="{host}",   # auto | fastapi | asgi
-        live="auto",     # auto | channel | null
-        level={level_repr_py},
-        document=document,
-        wrap={wrap_expr},
-        cek="require",   # product Cap Host via App.use_cek (waits for a Channel)
-    )
-    ```
+    `app.asgi` is the FastAPI app, for routes and middleware of your own: `@app.asgi.get("/health")`.
 
     Without a Channel (`level=1` or `live="null"`) pages render, but a click on
     a button does nothing. `build()` logs a warning for each component.
-
-    Host is set **only** in `build(host=...)` — swap without rewriting page units.
-
-    Brand bar (optional): `wrap=brand_wrap(document, brand="Acme")`
-    from `ux_compose.brand`. Keep `render()` a fragment — never put nav brand
-    inside `routes/*.py`.
 
     ## Product path
 
@@ -775,7 +638,7 @@ README = dedent('''\
 
     - Isolation: product modules never import `ux_channel` or CEK
     - Cap Law: protected actions fail closed (`strict_caps=True` is the default)
-    - HTMX is opt-in (`use_htmx=True` in main)
+    - HTMX is opt-in (`build(__file__, use_htmx=True)`)
 ''')
 
 
@@ -839,54 +702,26 @@ def create_app(
         raise ValueError(f"unknown host {host!r}: use auto|fastapi|asgi")
 
     if isinstance(level, str) and level.lower() == "auto":
-        level_repr = "auto"
-        level_boot = '"auto"'
-        level_repr_py = '"auto"'
-    else:
-        lv = int(level)
-        if lv not in (1, 2, 3):
-            raise ValueError(f"unknown level {level!r}: use auto|1|2|3")
-        level_repr = str(lv)
-        level_boot = str(lv)
-        level_repr_py = str(lv)
-
+        level = "auto"
+    elif int(level) not in (1, 2, 3):
+        raise ValueError(f"unknown level {level!r}: use auto|1|2|3")
     root = Path(dest)
     root.mkdir(parents=True, exist_ok=True)
 
-    brand_label = str(brand).strip() if brand else ""
-    if brand_label:
-        chrome_import = "from ux_compose.brand import brand_wrap\n"
-        wrap_expr = f"brand_wrap(document, brand={brand_label!r})"
-        readme_chrome_import = "from ux_compose.brand import brand_wrap\n"
-    else:
-        chrome_import = ""
-        wrap_expr = "document"
-        readme_chrome_import = ""
+    imports, settings = "\n", ""  # what differs from the defaults of build()
+    if level != "auto":
+        settings += f", level={int(level)}"
+    if host_l != "auto":
+        settings += f', host="{host_l}"'
+    if brand and (label := str(brand).strip()):
+        imports = "from ux_compose.brand import brand_wrap\n\nfrom document import document\n\n"
+        settings += f", document=document, wrap=brand_wrap(document, brand={label!r})"
+        (root / "document.py").write_text(DOCUMENT_PY.replace("{name}", name), encoding="utf-8")
 
     (root / "app.py").write_text(
-        APP_PY.format(
-            name=name,
-            level_repr=level_repr,
-            level_boot=level_boot,
-            host=host_l,
-            chrome_import=chrome_import,
-            wrap_expr=wrap_expr,
-        ),
-        encoding="utf-8",
+        APP_PY.format(name=name, imports=imports, settings=settings), encoding="utf-8"
     )
-    (root / "settings.py").write_text(SETTINGS_PY, encoding="utf-8")
-    (root / "document.py").write_text(DOCUMENT_PY, encoding="utf-8")
-    (root / "README.md").write_text(
-        README.format(
-            name=name,
-            level_repr=level_repr,
-            level_repr_py=level_repr_py,
-            host=host_l,
-            wrap_expr=wrap_expr,
-            readme_chrome_import=readme_chrome_import,
-        ),
-        encoding="utf-8",
-    )
+    (root / "README.md").write_text(README.format(name=name), encoding="utf-8")
     (root / "requirements.txt").write_text(
         REQUIREMENTS.format(compose=compose), encoding="utf-8"
     )

@@ -213,7 +213,7 @@ def test_the_pure_asgi_host_sends_to_the_login_too(tmp_path):
         "class Vault(Component, signed_in='/login'):\n    def render(self):\n        return div('secret')\n",
         encoding="utf-8",
     )
-    answer = TestClient(build(tmp_path, host="asgi", live="null")[1], follow_redirects=False).get("/vault")
+    answer = TestClient(build(tmp_path, host="asgi", live="null"), follow_redirects=False).get("/vault")
     assert (answer.status_code, answer.headers["location"], answer.text) == (303, "/login", "")
 
 

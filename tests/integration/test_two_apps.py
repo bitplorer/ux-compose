@@ -1,0 +1,80 @@
+"""Two apps in one process, each with its own secret: a button is signed for the app that shows it."""
+import secrets
+
+import pytest
+from starlette.responses import HTMLResponse
+from starlette.routing import Route
+
+from tests.visitor_flow import page_controls, post, visit
+from ux_compose import bind, button
+from ux_compose.build import build
+
+HELLO = """
+from ux_compose import Component, MorphState, action, bind, button, div
+
+class Hello(Component):
+    n = MorphState(0)
+
+    def render(self):
+        return div(str(self.n), button("Method", **bind(self.inc)), button("Name", **bind("hello.inc")))
+
+    @action
+    def inc(self):
+        self.n += 1
+"""
+
+
+@pytest.fixture
+def start(tmp_path, monkeypatch):
+    def app(name, host="fastapi"):
+        monkeypatch.setenv("UX_CHANNEL_SECRET", secrets.token_urlsafe(48))
+        routes = tmp_path / name / "routes"
+        routes.mkdir(parents=True)
+        (routes / "hello.py").write_text(HELLO, encoding="utf-8")
+        return build(tmp_path / name, name=name, host=host)[:2]
+
+    return app
+
+
+def _click(asgi, cookie, control):
+    return post(asgi, cookie, {"action": control["action"], "args": control["sealed"], "cap": control["cap"]})
+
+
+@pytest.mark.parametrize("host", ["fastapi", "asgi"])
+def test_each_app_takes_the_buttons_of_its_own_pages(start, host):
+    for asgi in [start(name, host)[1] for name in ("first", "second")]:
+        cookie, page = visit(asgi, path="/hello")
+        controls = page_controls(page)
+        assert len(controls) == 2
+        for control in controls:
+            answer = _click(asgi, cookie, control)
+            assert answer.status_code == 200, answer.text
+            for painted in page_controls(answer.json()["ops"][0]["html"]):
+                assert _click(asgi, cookie, painted).status_code == 200
+
+
+def test_a_route_of_your_own_that_shows_no_component_too(start):
+    for asgi in [start(name)[1] for name in ("first", "second")]:
+        asgi.router.routes.append(Route("/own", lambda request: HTMLResponse(str(button("x", **bind("hello.inc"))))))
+        cookie, page = visit(asgi, path="/own")
+        assert _click(asgi, cookie, page_controls(page)[0]).status_code == 200
+
+
+def test_outside_a_request_the_method_says_which_app_and_a_name_is_an_error(start):
+    apps = [start(name)[0] for name in ("first", "second")]
+    for app in apps:
+        cap = bind(app.behavior.get("hello").inc)["data-channel-cap"]
+        assert [_signed_by(one, cap) for one in apps] == [one is app for one in apps]
+    with pytest.raises(LookupError, match=r"bind\('hello.inc'\).*2 apps.*bind\(cart.add\)"):
+        bind("hello.inc")
+
+
+def test_outside_a_request_a_name_is_for_the_only_app(start):
+    app, _ = start("only")
+    app.use_channel()  # again: still one app
+    assert _signed_by(app, bind("hello.inc")["data-channel-cap"])
+
+
+def _signed_by(app, cap):
+    answer = app.submit_intent("hello.inc", cap=cap)  # refused in both, as there is no visitor
+    return "signature" not in answer.error.message

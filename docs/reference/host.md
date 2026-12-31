@@ -310,11 +310,11 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
   `App.channel` is read-only and raises `RuntimeError` when the app has no Channel. A page
   answers no WebSocket and no POST, so it hides none of those routes of the add-on. A page
   with a parameter in each part of the address does hide a GET route with `host="fastapi"`.
-- Cap door is `Channel.boot` (wire/ only). `ActionRegistry.from_config` is
+- Cap door is `Channel(...)` (wire/ only). `ActionRegistry.from_config` is
   not a frozen compose import. Boot applies the Cap adapter when
   `cek != "off"`. Do not assume classic `CapService` at `cek=require`.
-- Channel prefers Redis when `REDIS_URL` is set. serve-dev will not export
-  both `REDIS_URL` and `UXCOMPOSE_STATE_STORE`. The pin is in
+- Channel refuses to start with both `REDIS_URL` and `UX_CHANNEL_STATE_FILE`
+  set. serve-dev will not export both. The pin is in
   `pyproject.toml` (Python ≥3.14 tip; Cut C floor `985e58a`).
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.
@@ -680,7 +680,7 @@ one limit.
 
 Outside dev, `Behavior.attach` requires `UX_CHANNEL_SECRET` (or
 `UX_BEHAVIOR_SECRET`). A secret shorter than 32 characters, and any other
-error `Channel.boot` raises, is an attach failure too. `wire/boot.py`
+error `Channel(...)` raises, is an attach failure too. `wire/boot.py`
 sets `strict_attach=True` before `attach`, so the error propagates.
 `use_channel` raises when that call returns no channel. A `TypeError`
 from `attach` stops the boot; compose does not retry without `secret=`.

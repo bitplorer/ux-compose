@@ -145,7 +145,7 @@ def build_asgi():
     if not HAS_FASTAPI:
         return None
     asgi = FastAPI(title="Atelier")
-    # Channel via wire door — Isolation held. Behavior.attach owns Channel.boot.
+    # Channel via wire door — Isolation held. Behavior.attach owns Channel(...).
     UX.use_channel(asgi_app=asgi)
     UX.use_motion()
     UX.use_cek()

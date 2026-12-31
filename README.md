@@ -151,7 +151,7 @@ Pages and components stay as they are when the app gets a Channel or motion.
 - HMR / tunnel are delivery under `uxcompose serve dev`, not Document APIs
 - Frozen serve verbs: `dev` / `prod` / `restart-channel`. argv
   `development` / `production` / `restart_channel` fail closed
-- Cap door is `Channel.boot` (pin in `pyproject.toml`; Cut C floor `985e58a`)
+- Cap door is `Channel(...)` (pin in `pyproject.toml`; Cut C floor `985e58a`)
 - Authors do not import `ux_channel` outside compose `wire/`
 - Do not reimplement specialists in this repo
 

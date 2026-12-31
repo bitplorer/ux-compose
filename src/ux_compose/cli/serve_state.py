@@ -1,9 +1,8 @@
 """Serve-dev shared-store *lifecycle* — not the store.
 
 Channel owns ``FileStateStore`` (JSON sqlite) and opens it from
-``UXCOMPOSE_STATE_STORE``. Redis (``REDIS_URL``) still wins inside
-``Channel.boot``. Do not export both — Channel prefers Redis and
-would ignore the sqlite path.
+``UX_CHANNEL_STATE_FILE``. Do not export it together with ``REDIS_URL``:
+``Channel(...)`` refuses to start with both.
 
 This module never imports ``ux_channel``. Origin prepares a cwd file
 when Redis is unset, exports the env both workers inherit, clears the
@@ -18,7 +17,7 @@ from pathlib import Path
 
 logger = logging.getLogger("ux_compose.cli.serve_state")
 
-STATE_STORE_ENV = "UXCOMPOSE_STATE_STORE"
+STATE_STORE_ENV = "UX_CHANNEL_STATE_FILE"
 STATE_STORE_NAME = ".uxcompose-serve-dev.state"
 REDIS_URL_ENV = "REDIS_URL"
 
@@ -38,8 +37,8 @@ def state_store_path() -> Path | None:
 def prepare_shared_state(cwd: str | Path) -> Path | None:
     """Origin: pick a cwd file, drop leftovers, export env for both workers.
 
-    When ``REDIS_URL`` is set, Channel prefers Redis. Do not also export
-    ``UXCOMPOSE_STATE_STORE`` — that pair is a lie (sqlite is unused).
+    When ``REDIS_URL`` is set, that is the store: ``UX_CHANNEL_STATE_FILE`` is
+    taken out, as Channel refuses to start with both.
     """
     if redis_url():
         os.environ.pop(STATE_STORE_ENV, None)

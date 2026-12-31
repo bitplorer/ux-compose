@@ -13,8 +13,10 @@ import asyncio
 import copy
 import json
 import re
+from annotationlib import Format
 from collections.abc import Iterator
 from contextvars import ContextVar
+from dataclasses import replace
 from inspect import Parameter, iscoroutinefunction, signature
 from types import MethodType
 from typing import Any, Mapping, Optional
@@ -515,7 +517,13 @@ def _uploads_of(component: Any, action: Any, name: str) -> Any:
             rule = rule(stateless)
         if not isinstance(rule, Uploads):
             raise TypeError(f"needs an Uploads or a function that returns one, not {type(rule).__name__}")
-        if rule.field not in signature(action.__func__).parameters:
+        params = signature(action.__func__, annotation_format=Format.FORWARDREF).parameters
+        if not rule.field:
+            files = [param.name for param in params.values() if "UploadFile" in str(param.annotation)]
+            if len(files) != 1:
+                raise TypeError("write the name of the parameter that gets the files: Uploads(\"files\", ...)")
+            rule = replace(rule, field=files[0])
+        if rule.field not in params:
             raise TypeError(f"the action has no parameter {rule.field!r}")
     except Exception as exc:
         raise TypeError(f"uploads= of @action {name!r}: {exc}") from exc

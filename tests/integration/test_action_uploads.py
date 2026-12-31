@@ -33,7 +33,7 @@ class Album(Component):
     def render(self, max_files: int = 2):
         return div(
             post_form(
-                input_(type="file", name="files", multiple=True),
+                input_(type="file", name="files"),
                 input_(name="note"),
                 button("Send", type="submit", **bind(self.send, folder="f1")),
             ),
@@ -41,7 +41,7 @@ class Album(Component):
             "|".join(self.names),
         )
 
-    @action(uploads=lambda self: Uploads("files", max_bytes=10, max_files=self.max_files, types=(".txt",)))
+    @action(uploads=lambda self: Uploads(max_bytes=10, max_files=self.max_files, types=(".txt",)))
     def send(self, files: list[UploadFile], folder: str = "", note: str = ""):
         got.append((files, [file.file.read() for file in files], folder, note, self.seen))
         if note == "bad":
@@ -220,10 +220,38 @@ def test_a_rule_that_reads_a_state_is_an_error_at_the_start(state):
     (True, "not bool"),
     (lambda self: None, "not NoneType"),
     (lambda self: Uploads("files", max_bytes=0), "max_bytes"),
+    (Uploads(max_bytes=0), "max_bytes"),
 ])
 def test_a_wrong_rule_is_an_error_at_the_start_that_names_the_action(rule, why):
     with pytest.raises(TypeError, match=f"'wrong.send': .*{why}"):
         _started(rule)
+
+
+def test_the_name_can_be_left_out_only_if_one_parameter_takes_files():
+    class Two(Component):
+        def render(self):
+            return div()
+
+        @action(uploads=Uploads(max_bytes=1))
+        def send(self, front: list[UploadFile], back: list[UploadFile]): ...
+
+    with pytest.raises(TypeError, match=r"'two.send': write the name of the parameter .*Uploads\(\"files\""):
+        boot(Two)
+
+
+def test_the_file_input_shows_the_rule_and_keeps_what_is_written_there():
+    def tag(most):
+        return re.search(r"<input[^>]*type=\"file\"[^>]*>", Browser(Album(max_files=most)).page)[0]
+
+    assert 'accept=".txt"' in tag(2) and "multiple" in tag(2) and "multiple" not in tag(1)
+
+    class Own(Order):
+        def render(self):
+            return post_form(
+                input_(type="file", name="files", accept="image/*"), button("Send", type="submit", **bind(self.send))
+            )
+
+    assert 'accept="image/*"' in Browser(Own).page
 
 
 @pytest.mark.parametrize("name, act, why", [("photos", "send", "takes them as files"), ("files", "look", "takes none")])

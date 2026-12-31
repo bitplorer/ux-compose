@@ -94,7 +94,7 @@ class Album(Component):
     def render(self, max_files: int = 5):
         return div(
             post_form(
-                input_(type="file", name="files", multiple=True, accept=".jpg,.png", aria_label="Pictures"),
+                input_(type="file", name="files", aria_label="Pictures"),
                 p(data_channel_error="files", role="alert", hidden=True),
                 progress(data_channel_upload_progress=True, aria_label="Upload", hidden=True),
                 button("Cancel", type="button", data_channel_upload_cancel=True, hidden=True),
@@ -103,7 +103,7 @@ class Album(Component):
             ", ".join(self.sent),
         )
 
-    @action(uploads=lambda self: Uploads("files", max_bytes=5_000_000, max_files=self.max_files, types=(".jpg", ".png")))
+    @action(uploads=lambda self: Uploads(max_bytes=5_000_000, max_files=self.max_files, types=(".jpg", ".png")))
     def add(self, files: list[UploadFile]):
         for file in files:
             data = file.file.read()  # keep it under a name of your own, never file.filename
@@ -112,8 +112,9 @@ class Album(Component):
 
 - **One rule for both sides.** `bind` writes it on the button, so the browser refuses a wrong file before it
   sends it. The server checks its own rule, whatever the page says.
-- `"files"` is the name of the input and of the parameter, which always gets a list. `max_bytes` is for each file.
-- Without an input of the component in it, no function is needed: `@action(uploads=Uploads("files", max_bytes=5_000_000))`.
+- The input has the name of the parameter with the type `list[UploadFile]`. `post_form` gives it `accept` and `multiple`
+  from the rule. `max_bytes` is for each file.
+- Without an input of the component in it, no function is needed: `@action(uploads=Uploads(max_bytes=5_000_000))`.
   A function runs one time, when the app starts, not for each visitor. A state in it is an error; a limit that
   differs for each visitor is checked in the action.
 - **Copy what you keep.** The files are closed when the action has ended. A task that you start needs its own copy.

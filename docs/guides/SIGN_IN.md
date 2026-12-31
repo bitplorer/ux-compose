@@ -160,7 +160,11 @@ class Desk(Component, signed_in="/login"):
 - **Inside another page or component**, and in an update from one, they get an empty tag in its place. The first time,
   the log says so.
 
-A class made from `Desk` has it as well. It does not hold for a method that you call yourself: what
+A class made from `Desk` has it as well. It guards the component and what it paints; a component in it that is
+painted elsewhere too needs its own `signed_in=`. When a visitor who is not signed in gets such a one, the log names
+it. If that is meant, such as a search field, say so: `class Search(Component, signed_in=False)`.
+
+It does not hold for a method that you call yourself: what
 `Desk().total()` returns, your page shows.
 
 What one user may see or change is your rule: look it up by `current_user()`, never by an id from the browser. For a

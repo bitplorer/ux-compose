@@ -471,7 +471,7 @@ def discover_css_io(root: Path) -> Optional[tuple[Path, Path]]:
 
 
 def css_entry(root: Path, input_css: Path) -> Path:
-    """What Tailwind compiles: ``input_css``, plus the classes of ux-components if the app imports it.
+    """What Tailwind compiles: ``input_css``, plus the classes and colors of ux-components if the app imports it.
 
     The app's sources decide, not what is installed: ``uxcompose add`` needs the
     package too, and its copies have their classes in the app.
@@ -500,7 +500,9 @@ def css_entry(root: Path, input_css: Path) -> Path:
     folder = tempfile.mkdtemp(prefix="uxcompose-css-")
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
     entry = Path(folder) / "input.css"
-    entry.write_text(f'@import "{app}";\n@source "{package}/**/*.py";\n', encoding="utf-8")
+    # The colors by name (@theme default), so an app that sets none has them. The app's own @theme wins.
+    theme = f'@import "{package}/theme.css";\n' if (kit / "theme.css").is_file() else ""
+    entry.write_text(f'@import "{app}";\n{theme}@source "{package}/**/*.py";\n', encoding="utf-8")
     return entry
 
 

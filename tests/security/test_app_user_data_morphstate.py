@@ -26,8 +26,8 @@ class Cart(ShopCart):
 
 @pytest.fixture(autouse=True)
 def _json_store(tmp_path, monkeypatch):
-    """Channel.boot opens FileStateStore on this path (JSON values, as in serve dev)."""
-    monkeypatch.setenv("UXCOMPOSE_STATE_STORE", str(tmp_path / "state.sqlite"))
+    """Channel(...) opens FileStateStore on this path (JSON values, as in serve dev)."""
+    monkeypatch.setenv("UX_CHANNEL_STATE_FILE", str(tmp_path / "state.sqlite"))
     monkeypatch.delenv("REDIS_URL", raising=False)
 
 

@@ -139,15 +139,15 @@ Changelog lines go into a file of their own in `changelog.d/`, not into `CHANGEL
 Cold import never pulls the wire. `App.use_channel(asgi_app=…)` is the live door.
 `app.use_motion()` is the motion door. Level 1 code remains correct at L2/L3.
 
-`uxcompose serve dev` session lives with Channel (`ch.draft`). Origin still
+`uxcompose serve dev` session lives with Channel (`ch.shared`). Origin still
 sends Document GET to the ui worker. When `REDIS_URL` is unset, compose
-prepares one sqlite path (`UXCOMPOSE_STATE_STORE`); `Channel.boot` opens
-Channel's `FileStateStore`. Channel prefers Redis when `REDIS_URL` is set
-— do not export both. Do not reimplement that store in this tree. Redis
+prepares one sqlite path (`UX_CHANNEL_STATE_FILE`); `Channel(...)` opens
+Channel's `FileStateStore`. With `REDIS_URL` set as well Channel refuses to
+start: do not export both. Do not reimplement that store in this tree. Redis
 (`REDIS_URL`) is the product multi-worker path. Do not route HTML GET to
 channel — that would drop HMR for route edits.
 
-Cap door is `Channel.boot` (not `ActionRegistry.from_config` — that name
+Cap door is `Channel(...)` (not `ActionRegistry.from_config` — that name
 is not a frozen wire import). The pins are in `pyproject.toml` (cek-host 0.2.0;
 Cut C floor `985e58a`).
 

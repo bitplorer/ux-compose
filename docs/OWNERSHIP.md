@@ -23,8 +23,8 @@ ux-compose  PRODUCT    create-app · build · serve · deploy · doctor
             + DELIVERY HTTP bind, host strategy, live units
             + CHANNEL  wire/ only
             + DEV      origin + ui + channel · HMR · CSS sibling --watch · tunnel
-                       prepares UXCOMPOSE_STATE_STORE unless REDIS_URL
-                       (Channel prefers Redis when both would be set)
+                       prepares UX_CHANNEL_STATE_FILE unless REDIS_URL
+                       (Channel refuses to start with both)
 
 ux-behavior units, MorphState, @action (offline)
 ux-channel  Intent/Caps behind wire/ only. StateStore protocol +
@@ -77,8 +77,8 @@ Frozen serve verbs: `dev` / `prod` /
 `restart-channel`. No `serve/` / `services/` ghost packages. Library modules do not
 import `ux_compose.cli`.
 Three clocks on `serve dev` only: process reload (`*.py`) · browser WS live-reload · sibling Tailwind `--watch` + client HEAD `/css/output.css`. No watcher and no `Popen` in `hmr.py`. CSS save must not kill the worker.
-Cap door is `Channel.boot` (pin in `pyproject.toml`; Cut C floor
-`985e58a`). Channel prefers Redis.
+Cap door is `Channel(...)` (pin in `pyproject.toml`; Cut C floor
+`985e58a`).
 
 ## 6. Forbidden
 
@@ -106,7 +106,7 @@ Page GET is one pipeline. Authors never implement it. Spec:
 
 ```text
 host.open  →  App L1  →  Document  →  App.use_channel(asgi)  →  host.bind
-                                                          Channel.boot
+                                                          Channel(...)
                                                           document.mount
                                                           page routes
 ```

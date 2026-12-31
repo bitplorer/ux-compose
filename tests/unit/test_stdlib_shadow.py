@@ -27,7 +27,7 @@ LINE = (
 
 @pytest.fixture(autouse=True)
 def _prod_env(monkeypatch):
-    for name in ("DEBUG", "UX_BEHAVIOR_SECRET", "REDIS_URL", "UXCOMPOSE_STATE_STORE", "SOURCE_DATE_EPOCH"):
+    for name in ("DEBUG", "UX_BEHAVIOR_SECRET", "REDIS_URL", "UX_CHANNEL_STATE_FILE", "SOURCE_DATE_EPOCH"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("UX_CHANNEL_SECRET", SECRET)
 

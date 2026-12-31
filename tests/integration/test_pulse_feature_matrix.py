@@ -146,7 +146,7 @@ def test_matrix_1_dom_extract_by_id_fragment_path(pulse):
 
 
 def test_matrix_2_channel_boot_and_mount_http(pulse):
-    """Channel.boot via wire/ + mount_channel HTTP door on Pulse ASGI."""
+    """Channel(...) via wire/ + mount_channel HTTP door on Pulse ASGI."""
     ux, asgi, _ = pulse
     wire = getattr(getattr(ux, "_behavior", None), "_wire", None)
     assert wire is not None
@@ -228,7 +228,7 @@ def test_matrix_3_bind_action_verified_ops(pulse):
 
 
 def test_matrix_3_behavior_attach_owns_channel_boot(pulse):
-    """Behavior.attach(asgi) owns Channel.boot — wire is Channel, not a remount."""
+    """Behavior.attach(asgi) owns Channel(...) — wire is Channel, not a remount."""
     ux, asgi, _ = pulse
     behavior = ux._behavior
     assert behavior is not None

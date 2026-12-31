@@ -1,6 +1,6 @@
 """Which Cap service an App runs on: ``off`` or ``require``.
 
-``Channel.boot`` picks the service from ``ChannelConfig(cek=...)``. This
+``Channel(...)`` picks the service from ``ChannelConfig(cek=...)``. This
 module only compares that service with the mode the author asked for, so the
 two cannot disagree. ``require`` is the **Cap Host** (cek-runtime via the
 Channel façade). That noun is not the HTTP Product host (Clock A / compose

@@ -41,7 +41,7 @@ from ux_behavior.guard import is_guarded, read_only
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
 
-from ux_compose.visitor import current_user
+from ux_compose.visitor import current_user, is_local
 
 _DOM_TREE_NAMES = frozenset({"Component", "Tags", "dom_tag", "ReactiveComponent", "Fragment"})
 
@@ -72,17 +72,25 @@ class SignInNeeded(AuthorityError):
 
 def sign_in_at(inst: Any) -> str | None:
     """Where this visitor has to sign in before they get anything of the component. None: they may have it."""
-    to = getattr(type(inst), "_ux_signed_in", None)
+    to = getattr(inst if isinstance(inst, type) else type(inst), "_ux_signed_in", None)
     return to if to is not None and current_user() is None else None
 
 
-def _closed(inst: Any) -> Any:
+def in_this_app(component: Any) -> Any:
+    """The component that has this id, if there is one. What is no text stays."""
+    behavior = _app.get()
+    if not isinstance(component, str) or behavior is None:
+        return component
+    return behavior.components().get(component.removeprefix("#"), component)
+
+
+def closed_tag(inst: Any) -> Any:
     """Instead of the component, for a visitor who is not signed in: an empty tag, where a later update finds its place."""
     if sign_in_at(inst) is None:
         return None
     from ux_compose.dom import div
 
-    cls = type(inst)
+    cls = inst if isinstance(inst, type) else type(inst)
     if "_ux_said_closed" not in cls.__dict__:  # once: guests on a page with it are normal
         cls._ux_said_closed = True
         logging.getLogger("ux_compose").warning(
@@ -156,7 +164,7 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
         if "render" in cls.__dict__ and not hasattr(cls.__dict__["render"], "__ux_render__"):
             cls.render = _bind_render(cls.__dict__["render"])
         if signed_in is not None:
-            if not (isinstance(signed_in, str) and signed_in.startswith("/") and not signed_in.startswith("//")):
+            if not (isinstance(signed_in, str) and is_local(signed_in)):
                 raise TypeError(f"{cls.__name__}: signed_in= is the address of your login page, such as \"/login\"")
             cls._ux_signed_in = signed_in
         if cls._ux_signed_in is not None:
@@ -392,8 +400,8 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
 
 def _refuse_unguarded(cls: Any) -> None:
     """``signed_in=`` holds where the wrapped ``render`` and ``_before_action`` run. Nothing may go past them."""
-    ours = ("__render__", "__async_render__", "_before_action")
-    past = [name for name in ours if getattr(cls, name) is not getattr(Component, name)]
+    ours, look = ("__render__", "__async_render__", "__iter__", "_before_action"), inspect.getattr_static
+    past = [name for name in ours if look(cls, name) is not look(Component, name)]
     if cls.render is not Component.render and not hasattr(cls.render, "__ux_render__"):
         past.append("render")  # of a base that is no Component
     if past:
@@ -568,7 +576,7 @@ def _bind_render(fn):
         def render(self):
             if self.__dict__.get("_ux_in_render"):
                 return fn(self)
-            if (closed := _closed(found := _registered(self))) is not None:
+            if (closed := closed_tag(found := _registered(self))) is not None:
                 return closed
             with _paint(found) as inst:
                 return _with_id(inst, fn(inst))
@@ -583,7 +591,7 @@ def _bind_render(fn):
         if not d.get("_ux_in_render"):
             if (found := _registered(self)) is not self:
                 return found.render(*args, **kwargs)
-            if (closed := _closed(self)) is not None:
+            if (closed := closed_tag(self)) is not None:
                 return closed
             for name in from_address(self):
                 if name not in {*kwargs, *meta.positional[: len(args)]}:

@@ -406,6 +406,14 @@ def _note_intent(intent: Any, _args: Any) -> None:
     _INTENT.set(intent)
 
 
+def _login_first(behavior: Any, intent: Any, _args: Any) -> Any:
+    """Who may call comes before what they sent: Channel asks this before it reads the values."""
+    from ux_channel import Result  # Isolation: only wire/
+
+    to = sign_in_at(behavior.components().get(intent.action.rpartition(".")[0]))
+    return None if to is None else Result.success(*ops_to_wire([_load(to)]))
+
+
 def _bridge_handler(behavior: Any, name: str) -> Any:
     """The Channel handler for one action. Channel reads the action's own signature, with the fields of
     a form in place of the form: it converts the arguments and fills ``principal`` and ``ctx`` when the
@@ -433,8 +441,6 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
 
     def _check(bound: dict[str, Any]) -> None:
         # Channel asks before it spends a once-Cap: a call that cannot run spends none.
-        if sign_in_at(behavior.get(component_id)) is not None:
-            return  # the handler sends them to the login, whatever they typed
         try:
             bind_action_args(action, _posted(bound))
         except ValidationError as exc:
@@ -445,9 +451,8 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
             intent = _INTENT.get()  # now: the action may send another one
             try:
                 with painting_for(behavior):
-                    behavior.get(component_id)._before_action()  # before the values are read
                     return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
-            except SignInNeeded as exc:
+            except SignInNeeded as exc:  # an action that this one called
                 return ops_to_wire([_load(exc.to)])
             except ValidationError as exc:
                 raise _refused(intent, exc) from exc
@@ -456,9 +461,8 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
             intent = _INTENT.get()  # now: the action may send another one
             try:
                 with painting_for(behavior):
-                    behavior.get(component_id)._before_action()  # before the values are read
                     return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
-            except SignInNeeded as exc:
+            except SignInNeeded as exc:  # an action that this one called
                 return ops_to_wire([_load(exc.to)])
             except ValidationError as exc:
                 raise _refused(intent, exc) from exc
@@ -516,6 +520,9 @@ def bridge_actions(behavior: Any, channel: Any) -> list[str]:
         return registered
     if _note_intent not in registry.hooks.before:
         registry.before(_note_intent)
+    login_first = MethodType(_login_first, behavior)
+    if login_first not in registry.hooks.before:
+        registry.before(login_first)
     for name in behavior.actions():
         get = getattr(registry, "get", None)
         if callable(get) and get(name) is not None:

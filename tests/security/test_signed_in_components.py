@@ -61,7 +61,7 @@ FILES = {
                 desk = Desk()
                 return div(
                     "welcome", desk, Rows(),
-                    *(button(name, **bind(getattr(self, name))) for name in ("paint", "html", "play", "call", "none")),
+                    *(button(name, **bind(getattr(self, name))) for name in ("paint", "html", "html_class", "html_id", "html_selector", "play", "call", "none")),
                     button("Direct", **bind(desk.write, count=2)),
                     button("Later", **bind(desk.later)),
                     post_form(input_(name="count"), button("Typed", **bind(desk.write))),
@@ -74,6 +74,18 @@ FILES = {
             @action
             def html(self):
                 return update_with(Desk(), html="<div id='desk'>secret</div>")
+
+            @action
+            def html_class(self):
+                return update_with(Desk, html="<div id='desk'>secret</div>")
+
+            @action
+            def html_id(self):
+                return update_with("desk", html="<div id='desk'>secret</div>")
+
+            @action
+            def html_selector(self):
+                return update_with("#desk", html="<div id='desk'>secret</div>")
 
             @action
             def play(self):
@@ -138,7 +150,7 @@ def test_in_another_page_a_guest_gets_an_empty_tag_and_the_author_a_line_in_the_
     assert "secret 0" in page and "secret Rows" in page and 'hidden="hidden"' not in page
 
 
-@pytest.mark.parametrize("name", ["paint", "html", "play", "none"])
+@pytest.mark.parametrize("name", ["paint", "html", "html_class", "html_id", "html_selector", "play", "none"])
 def test_an_update_from_another_component_holds_nothing_of_it(site, name):
     asgi, ran = site
     cookie, page = visit(asgi, path="/home")
@@ -154,6 +166,7 @@ def test_an_update_from_another_component_holds_nothing_of_it(site, name):
     ("desk.write", {"count": 2}, None),
     ("desk.write", {}, {"count": "7"}),
     ("desk.write", {}, {"count": "7", "mail": "x"}),  # refused values: the login comes first
+    ("desk.write", {}, {"count": "many"}),
     ("desk.later", {}, None),
     ("home.call", {}, None),
 ])
@@ -209,13 +222,13 @@ def test_without_a_request_nobody_is_signed_in():
         Safe().open()
 
 
-@pytest.mark.parametrize("address", ["login", "", "//evil.test", "https://evil.test/", True])
+@pytest.mark.parametrize("address", ["login", "", "//evil.test", "https://evil.test/", "/\\evil.test", "/a\nb", True])
 def test_the_address_is_one_of_this_site(address):
     with pytest.raises(TypeError, match="signed_in= is the address of your login page"):
         type("Bad", (Component,), {}, signed_in=address)
 
 
-@pytest.mark.parametrize("name", ["__render__", "__async_render__", "_before_action", "render"])
+@pytest.mark.parametrize("name", ["__render__", "__async_render__", "__iter__", "_before_action", "render"])
 def test_a_class_whose_paint_or_action_would_go_past_it_is_refused(name):
     base = type("Plain", (), {name: lambda self, **kw: "secret"})
     with pytest.raises(TypeError, match=f"signed_in=, which {name} would go past"):

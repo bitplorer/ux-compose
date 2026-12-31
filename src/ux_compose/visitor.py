@@ -276,12 +276,16 @@ def _end(visit: Visit, sign_ins: "SignIns", ended: str = "") -> None:
     visit.came = {}
 
 
+def is_local(to: str) -> bool:
+    """A path of this site, also as a browser reads it."""
+    return to.startswith("/") and to.isprintable() and not to.startswith("//") and "\\" not in to
+
+
 def _load(to: str) -> Any:
     """Load ``to``, or this page again. ``to`` may come from the address, so only a path of this site counts."""
     from ux_behavior.ops import Op
 
-    ok = to.startswith("/") and to.isprintable() and not to.startswith("//") and "\\" not in to
-    return Op("nav", "push", {"href": to if ok else "/" if to else ""})
+    return Op("nav", "push", {"href": to if is_local(to) else "/" if to else ""})
 
 
 class SignIns:

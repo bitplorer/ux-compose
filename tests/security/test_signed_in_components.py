@@ -400,6 +400,20 @@ def test_nothing_is_said_if_the_class_says_who_may_see_it(caplog, signed_in):
     assert "signed_in=False" not in caplog.text
 
 
+def test_a_component_with_an_equality_of_its_own_has_a_page():
+    class Same(Component):
+        def __eq__(self, other):  # then the class has no hash, as with a plain @dataclass
+            return type(other) is type(self)
+
+        def render(self):
+            return div("same")
+
+        @action
+        def more(self): ...
+
+    assert "same" in visit(boot(Same)[1])[1]
+
+
 def test_another_object_of_the_same_class_is_another_part(caplog):
     app, asgi = _shop()
     visit(asgi, _click(asgi, visit(asgi)[0], "enter"))

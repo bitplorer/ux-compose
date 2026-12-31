@@ -559,13 +559,15 @@ def _not_in_a_page(inst: Any, name: str) -> str:
     )
 
 
-# Beside the component: nothing of a visit is kept on the shared object.
-_seen_by: weakref.WeakKeyDictionary[Any, dict[str, Any]] = weakref.WeakKeyDictionary()
+# By id(component), beside it: nothing of a visit is kept on the shared object, and one with __eq__ may have no hash.
+_seen_by: dict[int, dict[str, Any]] = {}
 
 
 def _note_who_sees(inst: Any, guard: str) -> None:
     """``signed_in=`` of a component does not cover one in it that is shown elsewhere too. Said once, when a guest got it."""
-    seen = _seen_by.setdefault(inst, {})
+    if id(inst) not in _seen_by:
+        weakref.finalize(inst, _seen_by.pop, id(inst), None)
+    seen = _seen_by.setdefault(id(inst), {})
     if guard:
         seen["guard"] = guard
     elif "guest" not in seen and current_user() is None:

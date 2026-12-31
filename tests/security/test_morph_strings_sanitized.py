@@ -27,7 +27,7 @@ from ux_compose import (
     Component,
     MorphState,
     action,
-    control,
+    bind,
     fade,
     scene,
     update_with,
@@ -158,7 +158,7 @@ _TREE_TEXT = "(document.getElementById('tree-btn') || {}).textContent || ''"
 
 def _page(inst) -> str:
     buttons = "".join(
-        str(button(name, id=f"do-{name}", **control(f"xss.{name}")))
+        str(button(name, id=f"do-{name}", **bind(f"xss.{name}")))
         for name in (*UNTRUSTED, *TRUSTED, "tree")
     )
     return (

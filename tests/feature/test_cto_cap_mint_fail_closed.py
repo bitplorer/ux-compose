@@ -1,4 +1,4 @@
-"""CTO gate 2: Cap mint on control() when Cap Host is live; fail-closed without cap.
+"""CTO gate 2: Cap mint on bind() when Cap Host is live; fail-closed without cap.
 
 Isolation Law: product code never imports ux_channel. This suite mints through
 ux_compose.helpers.control / App.control and duck-typed Channel.control.
@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ux_compose.helpers import control
+from ux_compose.helpers import bind
 from ux_compose.doctor import scan_isolation
 from ux_compose.scaffold import ROUTES_HELLO_PY, create_app
 from tests.intent_from_control import intent_from_control
@@ -82,37 +82,23 @@ def test_isolation_product_never_imports_ux_channel():
                 assert not mod.startswith("ux_channel"), path
 
 
-def test_control_offline_has_no_cap():
-    attrs = control("hello.inc")
+def test_bind_offline_has_no_cap():
+    attrs = bind("hello.inc")
     assert attrs["data-ux-action"] == "hello.inc"
     assert attrs["data-channel-action"] == "hello.inc"
     assert "data-channel-cap" not in attrs
 
 
-def test_control_mints_cap_when_cap_host_live():
+def test_bind_mints_cap_when_cap_host_live():
     from ux_compose.wire.caps import register_live_channel
 
     ch = _FakeChannel(cap="tok.cto")
     register_live_channel(ch)
-    attrs = control("hello.inc", sku="tee")
+    attrs = bind("hello.inc", sku="tee")
     assert attrs["data-channel-cap"] == "tok.cto"
     assert attrs["data-channel-action"] == "hello.inc"
     assert attrs["data-ux-action"] == "hello.inc"
     assert ch.seen == [("hello.inc", {"sku": "tee"})]
-
-
-def test_app_control_mints_product_verb_when_cap_host_live():
-    from ux_compose import App
-    from ux_compose.wire.caps import register_live_channel
-
-    ch = _FakeChannel(cap="tok.app")
-    app = App.boot("Shop", strict_caps=False)
-    app._channel = ch
-    register_live_channel(ch)
-    attrs = app.control("hello.inc")
-    assert attrs["data-channel-cap"] == "tok.app"
-    assert attrs["data-channel-action"] == "hello.inc"
-    assert "dispatch" not in attrs["data-channel-action"]
 
 
 def test_dispatch_fail_closed_without_cap_for_caps_required_action():
@@ -150,9 +136,9 @@ def test_dispatch_fail_closed_without_cap_for_caps_required_action():
 
 @pytest.mark.skipif(not (HAS_CHANNEL and HAS_BEHAVIOR), reason="ux-channel + ux-behavior")
 def test_intent_without_cap_fails_closed_for_caps_required_action():
-    """Live Cap Host: Intent without cap is refused; minted control() cap is ok."""
+    """Live Cap Host: Intent without cap is refused; minted bind() cap is ok."""
     from ux_compose import App, Component, action, notify
-    from ux_compose.helpers import control as live_control
+    from ux_compose.helpers import bind as live_bind
     from ux_compose.wire.caps import register_live_channel
 
     class Cart(Component):
@@ -174,7 +160,7 @@ def test_intent_without_cap_fails_closed_for_caps_required_action():
         f"Intent without cap must fail closed, got {refused!r}"
     )
 
-    attrs = live_control("cart.checkout")
+    attrs = live_bind("cart.checkout")
     cap = attrs.get("data-channel-cap")
     assert isinstance(cap, str) and cap.strip(), attrs
     assert attrs["data-channel-action"] == "cart.checkout"
@@ -277,7 +263,7 @@ def test_scaffold_hello_pulse_dispatch_fail_closed_without_cap(tmp_path):
 def test_scaffold_hello_pulse_intent_without_cap_unauthorized_mint_ok(tmp_path):
     """Live Cap Host: hello.pulse Intent without cap is unauthorized; minted cap is ok."""
     from ux_compose import App
-    from ux_compose.helpers import control as live_control
+    from ux_compose.helpers import bind as live_bind
     from ux_compose.wire.caps import register_live_channel
 
     root = create_app(tmp_path / "live", name="live", level=1, host="asgi")
@@ -294,7 +280,7 @@ def test_scaffold_hello_pulse_intent_without_cap_unauthorized_mint_ok(tmp_path):
         f"Intent without cap must be unauthorized, got {refused!r}"
     )
 
-    attrs = live_control("hello.pulse")
+    attrs = live_bind("hello.pulse")
     cap = attrs.get("data-channel-cap")
     assert isinstance(cap, str) and cap.strip(), attrs
     assert attrs["data-channel-action"] == "hello.pulse"

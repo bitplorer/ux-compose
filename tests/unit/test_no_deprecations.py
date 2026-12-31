@@ -55,11 +55,6 @@ def test_no_back_compat_paths_left_in_examples():
     assert bad == []
 
 
-def test_components_import_arrange_helpers_directly():
-    bad = [p.name for p in (SRC / "components").glob("*.py") if "kit_construct" in p.read_text(encoding="utf-8")]
-    assert bad == []
-
-
 @pytest.mark.parametrize("mod", ["ux_compose.routing", "ux_compose.routing.core"])
 def test_directory_router_error_alias_removed(mod):
     m = importlib.import_module(mod)

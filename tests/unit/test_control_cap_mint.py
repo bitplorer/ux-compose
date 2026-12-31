@@ -1,4 +1,4 @@
-"""helpers.control/bind mint Caps when Cap Host is live; offline stays dual-attr.
+"""bind mints Caps when Cap Host is live; offline it stays dual-attr.
 
 Isolation: product/helpers never import ux_channel. Mint is duck-typed
 Channel.control / Channel.mint behind ux_compose.wire.caps.
@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ux_compose.helpers import bind, control
+from ux_compose.helpers import bind
 from ux_compose.doctor import scan_isolation
 
 HAS_CHANNEL = importlib.util.find_spec("ux_channel") is not None
@@ -95,8 +95,8 @@ def _restore_live_channel():
         register_live_channel(prev)
 
 
-def test_helpers_control_offline_unchanged(_restore_live_channel):
-    attrs = control("hello.inc", sku="tee")
+def test_helpers_bind_offline_unchanged(_restore_live_channel):
+    attrs = bind("hello.inc", sku="tee")
     assert attrs["data-ux-action"] == "hello.inc"
     assert attrs["data-channel-action"] == "hello.inc"
     assert attrs["data-ux-arg-sku"] == "tee"
@@ -104,20 +104,12 @@ def test_helpers_control_offline_unchanged(_restore_live_channel):
     assert "data-channel-cap" not in attrs
 
 
-def test_helpers_bind_offline_unchanged(_restore_live_channel):
-    attrs = bind("cart.add", sku="oak")
-    assert attrs["data-ux-action"] == "cart.add"
-    assert attrs["data-channel-action"] == "cart.add"
-    assert attrs["data-ux-arg-sku"] == "oak"
-    assert "data-channel-cap" not in attrs
-
-
-def test_helpers_control_emits_cap_when_channel_live(_restore_live_channel):
+def test_helpers_bind_emits_cap_when_channel_live(_restore_live_channel):
     from ux_compose.wire.caps import register_live_channel
 
     ch = _FakeChannel(cap="tok.hello")
     register_live_channel(ch)
-    attrs = control("hello.inc", sku="tee")
+    attrs = bind("hello.inc", sku="tee")
     assert attrs["data-ux-action"] == "hello.inc"
     assert attrs["data-channel-action"] == "hello.inc"
     assert attrs["data-channel-cap"] == "tok.hello"
@@ -125,13 +117,13 @@ def test_helpers_control_emits_cap_when_channel_live(_restore_live_channel):
     assert ch.seen == [("hello.inc", {"sku": "tee"})]
 
 
-def test_helpers_control_hello_pulse_emits_cap_when_channel_live(_restore_live_channel):
+def test_helpers_bind_hello_pulse_emits_cap_when_channel_live(_restore_live_channel):
     """Same mint path as hello.inc — Reviewer-visible pulse coverage."""
     from ux_compose.wire.caps import register_live_channel
 
     ch = _FakeChannel(cap="tok.pulse")
     register_live_channel(ch)
-    attrs = control("hello.pulse")
+    attrs = bind("hello.pulse")
     cap = attrs.get("data-channel-cap")
     assert isinstance(cap, str) and cap.strip()
     assert cap == "tok.pulse"
@@ -140,38 +132,27 @@ def test_helpers_control_hello_pulse_emits_cap_when_channel_live(_restore_live_c
     assert ch.seen == [("hello.pulse", {})]
 
 
-def test_helpers_control_normalizes_underscore_keys(_restore_live_channel):
+def test_helpers_bind_normalizes_underscore_keys(_restore_live_channel):
     from ux_compose.wire.caps import register_live_channel
 
     ch = _FakeChannel(cap="tok.hyphen", underscore=True)
     register_live_channel(ch)
-    attrs = control("hello.inc")
+    attrs = bind("hello.inc")
     assert "data-channel-cap" in attrs
     assert "data_channel_cap" not in attrs
     assert attrs["data-channel-cap"] == "tok.hyphen"
 
 
-def test_helpers_control_falls_back_to_mint(_restore_live_channel):
+def test_helpers_bind_falls_back_to_mint(_restore_live_channel):
     from ux_compose.wire.caps import register_live_channel
 
     ch = _MintOnlyChannel(cap="tok.mint")
     register_live_channel(ch)
-    attrs = control("hello.inc", n="1")
+    attrs = bind("hello.inc", n="1")
     assert attrs["data-channel-cap"] == "tok.mint"
     assert attrs["data-channel-action"] == "hello.inc"
     assert attrs["data-ux-action"] == "hello.inc"
     assert attrs["data-ux-arg-n"] == "1"
-
-
-def test_helpers_bind_enriches_when_channel_live(_restore_live_channel):
-    from ux_compose.wire.caps import register_live_channel
-
-    ch = _FakeChannel(cap="tok.bind")
-    register_live_channel(ch)
-    attrs = bind("cart.add", sku="oak")
-    assert attrs["data-channel-cap"] == "tok.bind"
-    assert attrs["data-ux-action"] == "cart.add"
-    assert attrs["data-channel-action"] == "cart.add"
 
 
 @pytest.mark.skipif(not HAS_BEHAVIOR, reason="ux-behavior")
@@ -195,24 +176,6 @@ def test_bind_action_method_enriches_when_channel_live(_restore_live_channel):
     assert attrs["data-channel-action"] == "hello.inc"
 
 
-def test_app_control_mints_product_verb_not_dispatch_remap(_restore_live_channel):
-    from ux_compose import App
-    from ux_compose.wire.caps import register_live_channel
-
-    ch = _FakeChannel(cap="tok.app")
-    app = App.boot("Shop", strict_caps=False)
-    app._channel = ch
-    register_live_channel(ch)
-    attrs = app.control("hello.inc", sku="tee")
-    assert attrs["data-channel-action"] == "hello.inc"
-    assert attrs["data-ux-action"] == "hello.inc"
-    assert attrs["data-channel-cap"] == "tok.app"
-    assert ch.seen == [("hello.inc", {"sku": "tee"})]
-    for action, _trust in ch.seen:
-        assert action != "ux_behavior.dispatch"
-        assert "dispatch" not in action
-
-
 def test_use_channel_registers_live_channel_for_helpers(_restore_live_channel):
     from ux_compose import App
     from ux_compose.wire.caps import live_channel
@@ -229,18 +192,6 @@ def test_use_channel_registers_live_channel_for_helpers(_restore_live_channel):
         if app._channel is None:
             pytest.skip("Channel did not boot")
     assert live_channel() is app._channel
-
-
-def test_component_control_mints_via_helpers(_restore_live_channel):
-    from ux_compose import Component
-    from ux_compose.wire.caps import register_live_channel
-
-    ch = _FakeChannel(cap="tok.comp")
-    register_live_channel(ch)
-    comp = Component()
-    attrs = comp.control("hello.inc")
-    assert attrs["data-channel-cap"] == "tok.comp"
-    assert attrs["data-channel-action"] == "hello.inc"
 
 
 def test_isolation_helpers_and_app_never_import_ux_channel():
@@ -264,9 +215,9 @@ def test_isolation_helpers_and_app_never_import_ux_channel():
 
 
 @pytest.mark.skipif(not (HAS_CHANNEL and HAS_BEHAVIOR), reason="ux-channel + ux-behavior")
-def test_intent_without_cap_fails_minted_cap_from_control_ok(_restore_live_channel):
+def test_intent_without_cap_fails_minted_cap_from_bind_ok(_restore_live_channel):
     from ux_compose import App, Component, MorphState, action, update_with
-    from ux_compose.helpers import control as live_control
+    from ux_compose.helpers import bind as live_bind
     from ux_compose.wire.caps import register_live_channel
 
     class Hello(Component):
@@ -291,7 +242,7 @@ def test_intent_without_cap_fails_minted_cap_from_control_ok(_restore_live_chann
     refused = app.submit_intent("hello.inc", args={})
     assert getattr(refused, "ok", None) is False
 
-    attrs = live_control("hello.inc")
+    attrs = live_bind("hello.inc")
     cap = attrs.get("data-channel-cap")
     assert isinstance(cap, str) and len(cap) > 8
     assert attrs["data-channel-action"] == "hello.inc"
@@ -299,17 +250,12 @@ def test_intent_without_cap_fails_minted_cap_from_control_ok(_restore_live_chann
     ok = app.submit_intent("hello.inc", cap=cap, args={})
     assert getattr(ok, "ok", True) is True
 
-    app_attrs = app.control("hello.inc")
-    assert app_attrs["data-channel-action"] == "hello.inc"
-    assert app_attrs.get("data-channel-cap")
-    assert "dispatch" not in app_attrs["data-channel-action"]
-
 
 @pytest.mark.skipif(not HAS_CHANNEL, reason="ux-channel")
-def test_hello_pulse_control_emits_nonempty_cap_when_cap_host_live(_restore_live_channel):
-    """control('hello.pulse') mints a non-empty Cap on the same path as hello.inc."""
+def test_hello_pulse_bind_emits_nonempty_cap_when_cap_host_live(_restore_live_channel):
+    """bind('hello.pulse') mints a non-empty Cap on the same path as hello.inc."""
     from ux_compose import App
-    from ux_compose.helpers import control as live_control
+    from ux_compose.helpers import bind as live_bind
     from ux_compose.wire.caps import register_live_channel
 
     app = App.boot("Demo", strict_caps=False)
@@ -318,19 +264,14 @@ def test_hello_pulse_control_emits_nonempty_cap_when_cap_host_live(_restore_live
         pytest.skip("Channel did not boot")
     register_live_channel(app._channel)
 
-    attrs = live_control("hello.pulse")
+    attrs = live_bind("hello.pulse")
     cap = attrs.get("data-channel-cap")
     assert isinstance(cap, str) and cap.strip(), attrs
     assert attrs["data-channel-action"] == "hello.pulse"
     assert attrs["data-ux-action"] == "hello.pulse"
 
-    app_attrs = app.control("hello.pulse")
-    app_cap = app_attrs.get("data-channel-cap")
-    assert isinstance(app_cap, str) and app_cap.strip(), app_attrs
-    assert app_attrs["data-channel-action"] == "hello.pulse"
 
-
-def test_helpers_control_empty_mint_fails_loud_when_channel_live(_restore_live_channel):
+def test_helpers_bind_empty_mint_fails_loud_when_channel_live(_restore_live_channel):
     """Registered Channel + empty Cap must not fall back to no-cap dual attrs."""
     from ux_compose.wire.caps import register_live_channel
 
@@ -344,7 +285,7 @@ def test_helpers_control_empty_mint_fails_loud_when_channel_live(_restore_live_c
     channel = _EmptyCap()
     register_live_channel(channel)
     with pytest.raises(RuntimeError, match=r"empty Cap|failed to mint"):
-        control("hello.pulse")
+        bind("hello.pulse")
 
 
 def test_helpers_live_channel_runtimeerror_fails_loud(monkeypatch):
@@ -355,4 +296,9 @@ def test_helpers_live_channel_runtimeerror_fails_loud(monkeypatch):
 
     monkeypatch.setattr("ux_compose.wire.caps.live_channel", _boom)
     with pytest.raises(RuntimeError, match="registry exploded"):
-        control("hello.pulse")
+        bind("hello.pulse")
+
+
+def test_a_value_can_have_any_name_that_a_parameter_can_have():
+    for name in ("action", "action_obj", "kwargs"):
+        assert bind("hello.pulse", **{name: "x"})[f"data-ux-arg-{name}"] == "x"

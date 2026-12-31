@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from ux_compose.author import act
+from ux_compose import bind, button, post_form
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -38,7 +38,7 @@ def test_every_form_posts_and_has_a_submit_button(path, call):
     """Read from the source, so a form that shows only in some state counts too."""
     if any(k.arg is None for k in call.keywords):
         assert path == "src/ux_compose/author.py", "write method=\"post\" in the call, so this test can see it"
-        assert 'method="post"' in str(act("a.b", "Go"))
+        assert 'method="post"' in str(post_form(button("Go", type="submit", **bind("a.b"))))
         return
     assert _constant(call, "method") == "post", 'write method="post"'
     assert "submit" in [_constant(b, "type") for b in _calls(call, "button")], 'the main button needs type="submit"'

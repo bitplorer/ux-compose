@@ -14,14 +14,14 @@ from apps.atelier_shop.shop import Cart as ShopCart
 from apps.pulse.routes.shop import Shop
 from apps.pulseboard.widgets import PulseSlider, PulseWatchlist
 from tests.visitor_flow import boot, browser_post, visit
-from ux_compose import App, button, control, div
+from ux_compose import App, bind, button, div
 
 
 class Cart(ShopCart):
     """The atelier Cart plus an add control (the shop grid paints it elsewhere). Same name, same actions."""
 
     def render(self):
-        return div(super().render(), button("Add", **control("cart.add", sku="linen-01")))
+        return div(super().render(), button("Add", **bind("cart.add", sku="linen-01")))
 
 
 @pytest.fixture(autouse=True)

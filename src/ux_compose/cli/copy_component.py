@@ -26,7 +26,6 @@ _IMPORT_REWRITES = [
     (_KIT_MODULE_IMPORT, r"from .\1 import"),
     (re.compile(r"from ux_components import"), "from . import"),
 ]
-# Widget helpers live in ``ux_compose.arrange``. Copies keep that library import.
 
 
 def kit_catalog():

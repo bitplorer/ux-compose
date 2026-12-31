@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
 from tests.asgi_http import asgi_get
-from tests.visitor_flow import browser_intent, post
+from tests.visitor_flow import browser_intent, forget_modules_of, post
 from ux_compose.build import build
 
 GUIDE = Path(__file__).resolve().parents[2] / "docs/guides/SIGN_IN.md"
@@ -69,11 +68,9 @@ def site(tmp_path, monkeypatch):
         (tmp_path / name).write_text(text, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.syspath_prepend(str(tmp_path))
-    before = set(sys.modules)
     _app, asgi, _bundle = build(tmp_path, name="guide", host="fastapi", live="channel", level="auto", base="routes")
     yield Browser(asgi)
-    for name in set(sys.modules) - before:
-        del sys.modules[name]
+    forget_modules_of(tmp_path)
 
 
 class Browser:

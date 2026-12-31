@@ -10,7 +10,7 @@ from starlette.testclient import TestClient
 from ux_compose import App
 from ux_compose.build import build
 
-PAGE = "from ux_compose import Component\n\nclass Item(Component):\n    def render(self):\n        return '<p>page</p>'\n"
+PAGE = "from ux_compose import Component\n\nclass Item(Component):\n    def render(self, **address):\n        return '<p>page</p>'\n"
 
 
 @pytest.fixture

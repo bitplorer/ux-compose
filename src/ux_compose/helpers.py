@@ -458,6 +458,8 @@ def update_with(
     drops scripts, handlers, unsafe URLs and ``hx-*`` / ``x-*``. Pass a
     ``Markup`` only for HTML you trust; tree ``render()`` output is trusted.
     """
+    from ux_compose.component import sign_in_at
+
     target = str(getattr(component, "id", None) or getattr(
         component, "__name__", component if isinstance(component, str) else "component"
     ))
@@ -469,7 +471,7 @@ def update_with(
     }
     if fields:
         morph_payload["fields"] = list(fields)
-    if html is not None:
+    if html is not None and sign_in_at(component) is None:
         trusted = html_text(html, sink="update_with(html=)")
         morph_payload["html"] = TrustedHtml(_fragment_for_target(trusted, target))
     else:

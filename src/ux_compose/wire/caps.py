@@ -22,11 +22,12 @@ from ux_behavior import ValidationError
 from ux_behavior.fields import Field
 from ux_behavior.validate import action_signature, bind_action_args
 
-from ux_compose.component import from_address, painting_for
+from ux_compose.component import SignInNeeded, from_address, painting_for, sign_in_at
 from ux_compose.dom import html_text
 from ux_compose.helpers import _require_control_arg_names, update_with
 from ux_compose.visitor import (
     _ANON,
+    _load,
     Refused,
     UserId,
     current_page,
@@ -432,6 +433,8 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
 
     def _check(bound: dict[str, Any]) -> None:
         # Channel asks before it spends a once-Cap: a call that cannot run spends none.
+        if sign_in_at(behavior.get(component_id)) is not None:
+            return  # the handler sends them to the login, whatever they typed
         try:
             bind_action_args(action, _posted(bound))
         except ValidationError as exc:
@@ -442,7 +445,10 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
             intent = _INTENT.get()  # now: the action may send another one
             try:
                 with painting_for(behavior):
+                    behavior.get(component_id)._before_action()  # before the values are read
                     return ops_to_wire(await behavior.async_dispatch_verified(name, _posted(kw)))
+            except SignInNeeded as exc:
+                return ops_to_wire([_load(exc.to)])
             except ValidationError as exc:
                 raise _refused(intent, exc) from exc
     else:
@@ -450,7 +456,10 @@ def _bridge_handler(behavior: Any, name: str) -> Any:
             intent = _INTENT.get()  # now: the action may send another one
             try:
                 with painting_for(behavior):
+                    behavior.get(component_id)._before_action()  # before the values are read
                     return ops_to_wire(behavior.dispatch_verified(name, _posted(kw)))
+            except SignInNeeded as exc:
+                return ops_to_wire([_load(exc.to)])
             except ValidationError as exc:
                 raise _refused(intent, exc) from exc
 

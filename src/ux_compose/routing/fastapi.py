@@ -130,6 +130,9 @@ def page_endpoint(
     partial: Optional[Callable[[Any], bool]] = None,
 ) -> Callable:
     """Closed-signature GET. Path params come from the Request, not Component."""
+    from starlette.responses import RedirectResponse
+
+    from ux_compose.component import sign_in_at
 
     async def endpoint(request: Any = None):
         path_params: dict[str, Any] = {}
@@ -141,6 +144,8 @@ def page_endpoint(
             inst = _live_instance(rec, resolve_unit, path_params)
             if inst is None:
                 return _as_html_response("")
+            if (to := sign_in_at(inst)) is not None:
+                return RedirectResponse(to, 303)
             tree = _call_render(inst, path_params)
         if inspect.isawaitable(tree):
             tree = await tree

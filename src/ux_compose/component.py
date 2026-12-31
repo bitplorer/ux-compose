@@ -28,6 +28,7 @@ from types import MethodType
 from typing import TYPE_CHECKING, Any, AsyncIterator, Iterator
 
 from ux_behavior import (  # type: ignore
+    AuthorityError,
     Component as _BehaviorComponent,
     MorphState,
     RefState,
@@ -39,6 +40,8 @@ from ux_behavior.fields import Field
 from ux_behavior.guard import is_guarded, read_only
 
 from ux_dom.dom import Component as _DomComponent, dom_tag as _dom_tag  # type: ignore
+
+from ux_compose.visitor import current_user
 
 _DOM_TREE_NAMES = frozenset({"Component", "Tags", "dom_tag", "ReactiveComponent", "Fragment"})
 
@@ -57,6 +60,36 @@ def painting_for(behavior: Any) -> Iterator[None]:
         yield
     finally:
         _app.reset(token)
+
+
+class SignInNeeded(AuthorityError):
+    """An action of a component with ``signed_in=`` ran for a visitor who is not. ``to``: where to sign in."""
+
+    def __init__(self, inst: Any, to: str) -> None:
+        super().__init__(f"{type(inst).__name__} is for signed-in users only")
+        self.to = to
+
+
+def sign_in_at(inst: Any) -> str | None:
+    """Where this visitor has to sign in before they get anything of the component. None: they may have it."""
+    to = getattr(type(inst), "_ux_signed_in", None)
+    return to if to is not None and current_user() is None else None
+
+
+def _closed(inst: Any) -> Any:
+    """Instead of the component, for a visitor who is not signed in: an empty tag, where a later update finds its place."""
+    if sign_in_at(inst) is None:
+        return None
+    from ux_compose.dom import div
+
+    cls = type(inst)
+    if "_ux_said_closed" not in cls.__dict__:  # once: guests on a page with it are normal
+        cls._ux_said_closed = True
+        logging.getLogger("ux_compose").warning(
+            "%s was shown to a visitor who is not signed in. They get an empty tag, as it has signed_in=%r",
+            cls.__name__, cls._ux_signed_in,
+        )
+    return div(id=inst.id, hidden=True)
 
 
 class _AsChild:
@@ -111,12 +144,23 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
     3. transition.play / scene targeting a dirty id suppresses that auto-morph
     4. enter(..., html=...) suppresses morph for that target (XOR)
     5. Prefer update_with(self, scene(...)) for morph + motion
+
+    ``class Desk(Component, signed_in="/login")``: only for signed-in users, as a page, in another
+    component, in an update and in every action. A class made from it is too.
     """
 
-    def __init_subclass__(cls, **kwargs):
+    _ux_signed_in: str | None = None
+
+    def __init_subclass__(cls, *, signed_in: str | None = None, **kwargs):
         super().__init_subclass__(**kwargs)
         if "render" in cls.__dict__ and not hasattr(cls.__dict__["render"], "__ux_render__"):
             cls.render = _bind_render(cls.__dict__["render"])
+        if signed_in is not None:
+            if not (isinstance(signed_in, str) and signed_in.startswith("/") and not signed_in.startswith("//")):
+                raise TypeError(f"{cls.__name__}: signed_in= is the address of your login page, such as \"/login\"")
+            cls._ux_signed_in = signed_in
+        if cls._ux_signed_in is not None:
+            _refuse_unguarded(cls)
         _set_inputs(cls)
         # Classes whose render takes params get the binding __init__ (spec §2);
         # zero-param classes keep the behavior base __init__ (no extra frame).
@@ -161,6 +205,11 @@ class Component(_BehaviorComponent, metaclass=_ComponentMeta):
     def bind_behavior(self, behavior: Any) -> None:
         super().bind_behavior(behavior)
         type(self)._ux_app = weakref.ref(behavior)
+
+    def _before_action(self) -> None:
+        super()._before_action()
+        if (to := sign_in_at(self)) is not None:
+            raise SignInNeeded(self, to)
 
     __iter__ = _AsChild()
 
@@ -341,6 +390,16 @@ def _param_init(self, *args: Any, **kwargs: Any) -> None:
                 setattr(self, attr, self._ux_kwargs.pop(slot))
 
 
+def _refuse_unguarded(cls: Any) -> None:
+    """``signed_in=`` holds where the wrapped ``render`` and ``_before_action`` run. Nothing may go past them."""
+    ours = ("__render__", "__async_render__", "_before_action")
+    past = [name for name in ours if getattr(cls, name) is not getattr(Component, name)]
+    if cls.render is not Component.render and not hasattr(cls.render, "__ux_render__"):
+        past.append("render")  # of a base that is no Component
+    if past:
+        raise TypeError(f"{cls.__name__} has signed_in=, which {past[0]} would go past: write render() in this class")
+
+
 def _refuse_shadowed_input(cls: type) -> None:
     """``title = "x"`` in a subclass does nothing if ``title`` is an input: the constructor writes over it."""
     inputs = inspect.signature(cls.__init__).parameters
@@ -509,7 +568,9 @@ def _bind_render(fn):
         def render(self):
             if self.__dict__.get("_ux_in_render"):
                 return fn(self)
-            with _paint(_registered(self)) as inst:
+            if (closed := _closed(found := _registered(self))) is not None:
+                return closed
+            with _paint(found) as inst:
                 return _with_id(inst, fn(inst))
 
         render.__ux_render__ = fn
@@ -522,6 +583,8 @@ def _bind_render(fn):
         if not d.get("_ux_in_render"):
             if (found := _registered(self)) is not self:
                 return found.render(*args, **kwargs)
+            if (closed := _closed(self)) is not None:
+                return closed
             for name in from_address(self):
                 if name not in {*kwargs, *meta.positional[: len(args)]}:
                     raise RuntimeError(

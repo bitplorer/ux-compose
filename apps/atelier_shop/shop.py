@@ -13,8 +13,7 @@ from ux_compose import (
     action,
     notify,
     update_with,
-    act,
-    control,
+    bind,
     div,
     span,
     h2,
@@ -135,7 +134,6 @@ class Cart(Component):
     id = "cart"
     # Session holds references, never a quantity: one sku per piece, so a count
     # is derived and prices come from CATALOG.
-    dirty = MorphState("idle")
     notice = MorphState("")  # a page read shows it too, so a form without the script has it
     lines = MorphState(())  # one sku per piece, per visitor: nobody orders another's bag
     reviewing = MorphState(False)
@@ -181,7 +179,7 @@ class Cart(Component):
                         span(f"× {qty} · {_money(prod['price'])}", className="bag-line-meta"),
                         span(_money(line_total), className="bag-line-sum"),
                         post_form(
-                            button("Remove", type="submit", className="text-btn", **control("cart.remove", sku=sku)),
+                            button("Remove", type="submit", className="text-btn", **bind(self.remove, sku=sku)),
                             className="inline",
                         ),
                         className="bag-line",
@@ -202,7 +200,7 @@ class Cart(Component):
                         "Review order",
                         type="submit",
                         className="btn-primary",
-                        **control("cart.open_checkout"),
+                        **bind(self.open_checkout),
                     ),
                 )
             )
@@ -218,8 +216,14 @@ class Cart(Component):
                 h2("Place this order", id="confirm-title"),
                 p(f"{count} piece(s) · {_money(self.subtotal())}", className="modal-copy"),
                 div(
-                    act("cart.close_checkout", "Keep looking", kind="ghost"),
-                    act("cart.checkout", "Place order", kind="primary"),
+                    post_form(
+                        button("Keep looking", type="submit", className="btn-ghost", **bind(self.close_checkout)),
+                        className="inline",
+                    ),
+                    post_form(
+                        button("Place order", type="submit", className="btn-primary", **bind(self.checkout)),
+                        className="inline",
+                    ),
                     className="modal-actions",
                 ),
                 className="modal-panel",
@@ -239,7 +243,6 @@ class Cart(Component):
             return update_with(self, extra_ops=[notify("The bag is full")])
         self.lines = (*(self.lines or ()), sku)
         self.notice = f"Added {prod['name']}"
-        self.dirty = "bag"
         plan = None
         if scene is not None and rise is not None:
             try:
@@ -252,7 +255,6 @@ class Cart(Component):
     def remove(self, sku: str = ""):
         self.lines = tuple(s for s in (self.lines or ()) if s != sku)
         self.notice = "Removed"
-        self.dirty = "bag" if self.lines else "idle"
         return update_with(self, extra_ops=[notify("Removed")])
 
     @action(caps=())
@@ -288,7 +290,6 @@ class Cart(Component):
         total = self.subtotal()
         self.lines = ()
         self.notice = f"Order placed · {_money(total)}"
-        self.dirty = "placed"
         plan = None
         if scene is not None and fade is not None:
             try:
@@ -298,7 +299,7 @@ class Cart(Component):
         return update_with(self, plan, extra_ops=[notify("Order placed")])
 
 
-def catalog_grid():
+def catalog_grid(cart: Cart):
     cards = []
     for prod in CATALOG:
         cards.append(
@@ -315,7 +316,7 @@ def catalog_grid():
                         "Add to bag",
                         type="submit",
                         className="btn-secondary",
-                        **control("cart.add", sku=prod["sku"]),
+                        **bind(cart.add, sku=prod["sku"]),
                     ),
                 ),
                 className=f"card tone-{prod['tone']}",

@@ -106,7 +106,9 @@ class Component(_BehaviorComponent):
         _set_inputs(cls)
         # Classes whose render takes params get the binding __init__ (spec §2);
         # zero-param classes keep the behavior base __init__ (no extra frame).
-        if getattr(cls.render, "__ux_meta__", None) is not None and "__init__" not in cls.__dict__:
+        # An __init__ that an author wrote, here or in a parent, stays.
+        ours = cls.__init__ is Component.__init__ or hasattr(cls.__init__, "__ux_inputs__")
+        if ours and getattr(cls.render, "__ux_meta__", None) is not None:
             cls.__init__ = _init_of(cls)
         if "__init__" not in cls.__dict__ and not hasattr(cls.__init__, "__ux_inputs__"):  # _set_inputs did those
             _refuse_shadowed_input(cls)
@@ -418,9 +420,10 @@ def _render_copy(inst):
     One instance serves every visitor, so anything left on it would show in the
     next visitor's page. A ``render`` called inside it shares its copy.
     """
-    inst = copy.copy(inst)
+    shared, inst = inst, copy.copy(inst)
     vars(inst).update({name: _own_tags(value) for name, value in vars(inst).items()})
     inst._ux_in_render = True
+    inst._ux_shared = shared  # an action runs on that one
     inst._ux_reads = {}  # ux-behavior: one read of the store per paint, for all shared fields
     return inst
 
@@ -439,13 +442,41 @@ def _with_id(inst: Any, node: Any) -> Any:
     return node
 
 
+def _refuse_unseen_function(inst: Any, given: dict) -> None:
+    """A check or an ``on_change`` for one paint only: the page would follow it, and the action skip it."""
+    shared = vars(inst)["_ux_shared"]
+
+    def told_apart(fn: Any) -> Any:
+        """``self.check`` is a new object at each access, and in a paint it belongs to the copy."""
+        if not hasattr(fn, "__func__"):
+            return fn
+        return fn.__func__, shared if fn.__self__ is inst else fn.__self__
+
+    for name, value in given.items():
+        if not callable(value) or isinstance(value, _dom_tag):
+            continue
+        known = inspect.getattr_static(type(inst), name, None)
+        if not isinstance(known, _Input):
+            continue
+        seen = vars(shared).get("_ux_kwargs", {}).get(name, known.default)
+        if told_apart(value) != told_apart(seen):
+            cls = type(inst).__name__
+            raise TypeError(
+                f"{cls}: render({name}=...) got a function that the actions of {cls} do not see. They read self.{name}. "
+                f"Give it to the constructor, {cls}({name}=...), or make it the default of {name} in the render of {cls}"
+            )
+
+
 def _run(fn: Any, meta: _RenderMeta, inst: Any, args: tuple, kwargs: dict) -> Any:
     """``fn`` on the copy of this paint. In it ``self.items`` is ``items``, also for a method that ``fn`` calls."""
     if not meta.simple:
         return fn(inst, *args, **kwargs)
     d = vars(inst)
+    given = {**dict(zip(meta.positional, args)), **kwargs}
+    if type(inst)._ux_live:
+        _refuse_unseen_function(inst, given)
     before = d.get("_ux_kwargs", {})
-    d["_ux_kwargs"] = {**before, **meta.defaults, **dict(zip(meta.positional, args)), **kwargs}
+    d["_ux_kwargs"] = {**before, **meta.defaults, **given}
     try:
         return fn(inst, *args, **kwargs)
     finally:

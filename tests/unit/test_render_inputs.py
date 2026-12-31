@@ -142,6 +142,25 @@ def test_a_subclass_gives_a_method_of_its_own_as_an_input():
     assert (mine.got, mine.value) == ("one", "one")
 
 
+def test_a_subclass_runs_the_constructor_that_its_parent_wrote():
+    class Mine(Pick):
+        def __init__(self, more=1, **inputs):
+            super().__init__(label="Mine", **inputs)
+            self.more = more
+
+    class Plain(Mine):
+        pass
+
+    class Adds(Mine):
+        def render(self, note="", **inputs):
+            return div(super().render(**inputs), p(note))
+
+    for cls in (Plain, Adds):
+        assert (cls().label, cls().more, cls(more=2, value="two").value) == ("Mine", 1, "two")
+        assert 'aria-label="Mine"' in cls().__render__()
+    assert "Local" in Adds(note="Local").__render__()
+
+
 def test_a_subclass_whose_render_takes_nothing_has_the_defaults():
     class Plain(Pick):
         def render(self):
@@ -162,6 +181,77 @@ def test_super_render_with_another_value_is_for_this_paint_only():
     card = Card()
     _app(card).dispatch("card.choose", key="two")
     assert 'aria-label="Woods: two"' in card.__render__() and card.label == "Woods"
+
+
+def _keep(key):
+    """An on_change."""
+
+
+@pytest.mark.parametrize(
+    ("seen", "painted", "raises"),
+    [
+        (None, _keep, True),
+        (None, "own", True),
+        (_keep, lambda key: None, True),
+        ("own", _keep, True),
+        (_keep, _keep, False),
+        ("own", "own", False),
+        ("choose", "choose", False),
+        (None, "choose", True),
+        ("own", "choose", True),
+        (_keep, None, False),
+        (None, "a text", False),
+        (None, div("a tag"), False),
+    ],
+)
+def test_a_function_for_one_paint_only_raises_as_the_action_would_skip_it(seen, painted, raises):
+    class Card(Pick):
+        def __init__(self):
+            super().__init__(on_change=self._mine(seen))
+
+        def _mine(self, given):
+            """The name of a method or of an action: that one of this component."""
+            return getattr(self, given) if given in ("own", "choose") else given
+
+        def own(self, key):
+            """An on_change."""
+
+        def render(self, **inputs):
+            return super().render(**{**inputs, "on_change": self._mine(painted)})
+
+    card = Card()
+    _app(card)
+    if not raises:
+        assert "One" in card.__render__()
+        return
+    with pytest.raises(TypeError, match=r"actions of Card do not see.*make it the default of on_change in the render of Card"):
+        card.__render__()
+
+
+def test_a_function_as_the_default_of_a_subclass_is_seen_by_its_actions():
+    got = []
+
+    class Card(Pick):
+        def render(self, on_change=got.append, **inputs):
+            return super().render(on_change=on_change, **inputs)
+
+    card = Card()
+    app = _app(card)
+    assert "One" in card.__render__()
+    app.dispatch("card.choose", key="two")
+    assert got == ["two"]
+
+
+def test_a_component_without_actions_takes_a_function_for_one_paint():
+    class Rows(Component):
+        def render(self, rows=tuple):
+            return div(*map(p, rows()))
+
+    class Two(Rows):
+        def render(self):
+            return super().render(rows=lambda: ("one", "two"))
+
+    assert "two" in Two().__render__()
 
 
 def test_a_subclass_has_a_start_value_of_its_own_and_a_render_without_parameters():

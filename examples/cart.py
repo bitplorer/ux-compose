@@ -18,7 +18,7 @@ from ux_compose import (
     action,
     notify,
     update_with,
-    control,
+    bind,
     doctor,
     div,
     h1,
@@ -46,7 +46,7 @@ class Cart(Component):
         return div(
             h1(f"Items: {len(self.lines)}"),
             span(last, className="last"),
-            button("+ tee", **control("cart.add", sku="tee")),
+            button("+ tee", **bind(self.add, sku="tee")),
             id="cart",
             className="cart",
         )

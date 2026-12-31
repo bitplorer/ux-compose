@@ -74,7 +74,7 @@ Product CSS is **`uxcompose build`** (`ux_compose.tailwind` finds / ensures the 
 
 ```python
 from ux_compose import (
-    App, Component, MorphState, action, update_with, notify, control,
+    App, Component, MorphState, action, bind, notify, update_with,
     div, h1, button,
 )
 
@@ -85,7 +85,7 @@ class Cart(Component):
     def render(self):
         return div(
             h1(f"Items: {self.count}"),
-            button("+ tee", **control("cart.add", sku="tee")),
+            button("+ tee", **bind(self.add, sku="tee")),
             id=self.id,
         )
 
@@ -182,7 +182,7 @@ Public names are `ux_compose.__all__` (re-exported specialists + compose’s own
 | Export | Role |
 |--------|------|
 | `App` | Composition root: `boot`, `add`, `mount`, `use_channel`, `use_motion`, `dispatch` |
-| `Component`, `MorphState`, `RefState`, `action`, `bind`, `control`, `notify`, `focus`, `update_with` | Behavior surface (via ux-behavior) |
+| `Component`, `MorphState`, `RefState`, `action`, `bind`, `notify`, `focus`, `update_with` | Behavior surface (via ux-behavior) |
 | `div`, `h1`, `button`, … | Tag constructors (via ux-dom) |
 | `scene`, `fade`, `rise`, `morph_play` | Motion surface (via ux-motion) |
 | `Surface`, `mount_surfaces`, `scan_surfaces` | Surface bundles |

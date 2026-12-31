@@ -35,7 +35,7 @@ tour, open [UI.md](UI.md).
 | 4 | [HMR + tunnel](#4-hmr-and-tunnel) | Browser morph + optional public URL |
 | 5 | [Tailwind](#5-tailwind) | `className` + `assets/css/input.css` |
 | 6 | [Composition](#6-composition-root) | `build()` / levels 0–3 |
-| 7 | [Control flow](#7-control-flow) | `dispatch`, `bind` / `control`, Caps |
+| 7 | [Control flow](#7-control-flow) | `dispatch`, `bind`, Caps |
 | 8 | [Motion](#8-motion-xor) | Morph-then-Play, no `html=` on the plan |
 | 9 | [Live](#9-go-live) | Channel through `wire/`, Isolation held |
 
@@ -107,13 +107,13 @@ uxcompose build
 - `id` is the morph target (`#hello`).
 - `MorphState` mutation means this unit must repaint.
 - `render()` returns a **ux-dom tag tree** with Tailwind `className`.
-- `@action(caps=())` is open mint / no Cap predicate (Intent still requires the control-minted cap under Cap Host require). Non-empty caps add a Cap predicate (or fail closed).
-- `control("hello.inc")` stamps `data-ux-action` and `data-channel-action` (+ args) on the button.
-- `control("hello.pulse")` is the gated twin: `@action(caps=("pulse.refresh",))` fail-closes without a minted Cap.
+- `**bind(self.inc)` makes the button run the action `inc`. Arguments go along: `**bind(self.add, sku="tee")`.
+- `@action(caps=())` asks for no permission. Still the action runs only from a button that this app painted: the button carries a signed Cap.
+- `@action(caps=("pulse.refresh",))` asks for a permission of its own, and is refused without a Cap for it.
 - `update_with(self, extra_ops=[notify(...)])` morphs live `render()` HTML (XOR-safe).
 
 ```python
-from ux_compose import Component, MorphState, action, control, notify, update_with
+from ux_compose import Component, MorphState, action, bind, notify, update_with
 from ux_compose import div, span, button
 
 
@@ -123,34 +123,33 @@ class Hello(Component):
     pulses = MorphState(0)
 
     def render(self):
-        n = int(self.n or 0)
-        pulses = int(self.pulses or 0)
-        inc_attrs = control("hello.inc")
-        pulse_attrs = control("hello.pulse")
-        btn = (
-            "rounded-full bg-stone-900 text-stone-50 "
-            "px-4 py-2 text-sm font-medium hover:bg-stone-800"
-        )
         return div(
-            span(str(n), className="text-2xl font-semibold tabular-nums"),
-            button("+1", type="button", className=btn, **inc_attrs),
-            span(str(pulses), className="text-2xl font-semibold tabular-nums"),
-            button("pulse", type="button", className=btn, **pulse_attrs),
-            id=self.id,
-            className=(
-                "flex items-center gap-3 rounded-2xl "
-                "border border-stone-200 bg-white p-6 shadow-sm"
+            span(self.n, className="text-2xl font-semibold tabular-nums"),
+            button(
+                "+1",
+                type="button",
+                className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                **bind(self.inc),
             ),
+            span(self.pulses, className="text-2xl font-semibold tabular-nums"),
+            button(
+                "pulse",
+                type="button",
+                className="rounded-full bg-stone-900 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-stone-800",
+                **bind(self.pulse),
+            ),
+            id=self.id,
+            className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm",
         )
 
     @action(caps=())
     def inc(self):
-        self.n = int(self.n or 0) + 1
+        self.n += 1
         return update_with(self, extra_ops=[notify("incremented")])
 
     @action(caps=("pulse.refresh",))
     def pulse(self):
-        self.pulses = int(self.pulses or 0) + 1
+        self.pulses += 1
         return update_with(self, extra_ops=[notify("pulsed")])
 ```
 
@@ -297,7 +296,7 @@ app, asgi, bundle = build(
 |-------|---------|
 | 0 | Document + static Components + DirectoryRoutes |
 | 1 | + Behavior + MorphState + `@action` |
-| 2 | + Channel + Caps + `control()` |
+| 2 | + Channel + Caps |
 | 3 | + Motion / Scenes |
 
 Isolation Law: product modules never `import ux_channel`.
@@ -313,7 +312,7 @@ uxcompose doctor . --no-fail
 A click posts an action name + args. The server runs `@action` and returns Ops.
 
 Prefer `update_with(self, plan, extra_ops=[notify(...)])`.
-Prefer `bind(self.add, sku="tee")` over stringly `control`.
+A button gets its action with `**bind(self.add, sku="tee")`.
 
 `App.submit_intent(action, cap=..., mint=False)` is the live door. Tests stay
 on `dispatch`.

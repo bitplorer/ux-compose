@@ -94,6 +94,9 @@ ux-dom @ git+https://github.com/bitplorer/ux-dom.git@<full commit>
 ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@<full commit>#subdirectory=python
 ```
 
+Each commit is the newest one of a branch in that repository, never one of a PR from a fork: CI refuses
+everything else.
+
 CI then tests with these commits in place of the pins. By hand: `uv pip install --overrides needs.txt -e ".[dev]"`.
 The job "needs.txt is gone" is red as long as the file is there. When the other PR is on main, put its commit
 into `pyproject.toml` and delete the file.

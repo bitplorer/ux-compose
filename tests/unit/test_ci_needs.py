@@ -14,6 +14,31 @@ DOM = f"ux-dom @ git+https://github.com/bitplorer/ux-dom.git@{COMMIT}"
 CHANNEL = f"ux-channel[asgi] @ git+https://github.com/bitplorer/ux-channel.git@{COMMIT}#subdirectory=python"
 
 
+def _git(folder, *args):
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"]
+    return subprocess.run(["git", *who, *args], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def github(tmp_path, monkeypatch):
+    """ux-dom.git and ux-channel.git in a folder that git takes for github.com/bitplorer/. Returns their commits:
+    an old one of the branch, its head, and the one of a PR from a fork."""
+    commits = {}
+    for name in ("ux-dom", "ux-channel"):
+        repo = tmp_path / "github" / f"{name}.git"
+        repo.mkdir(parents=True)
+        _git(repo, "init", "-q", "-b", "fix/one")
+        for which in ("old", "head", "fork"):
+            _git(repo, "commit", "-q", "--allow-empty", "-m", f"{name} {which}")
+            commits[name, which] = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "update-ref", "refs/pull/7/head", "HEAD")
+        _git(repo, "reset", "-q", "--hard", "HEAD~1")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.{(tmp_path / 'github').as_uri()}/.insteadOf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://github.com/bitplorer/")
+    return commits
+
+
 def _run(tmp_path, text):
     (tmp_path / "needs.txt").write_text(text, encoding="utf-8")
     env = tmp_path / "env"
@@ -24,10 +49,19 @@ def _run(tmp_path, text):
     return done, env.read_text(encoding="utf-8") if env.exists() else ""
 
 
-def test_uv_gets_the_file(tmp_path):
-    done, env = _run(tmp_path, f"{DOM}\n{CHANNEL}\n")
+def test_uv_gets_the_file(tmp_path, github):
+    dom, channel = (github[name, "head"] for name in ("ux-dom", "ux-channel"))
+    done, env = _run(tmp_path, f"{DOM.replace(COMMIT, dom)}\n{CHANNEL.replace(COMMIT, channel)}\n")
     assert done.returncode == 0, done.stderr
     assert env == f"UV_OVERRIDE={(tmp_path / 'needs.txt').resolve()}\n"
+
+
+@pytest.mark.parametrize("which", ["fork", "old"])
+def test_only_the_head_of_a_branch_is_taken(tmp_path, github, which):
+    line = CHANNEL.replace(COMMIT, github["ux-channel", which])
+    done, env = _run(tmp_path, f"{DOM.replace(COMMIT, github['ux-dom', 'head'])}\n{line}\n")
+    assert done.returncode == 1 and line in done.stderr and "ux-dom" not in done.stderr
+    assert env == ""
 
 
 @pytest.mark.parametrize(

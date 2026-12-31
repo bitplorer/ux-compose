@@ -1,6 +1,7 @@
 """A sign-in that ends while a request of it is still on its way."""
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -101,10 +102,11 @@ def test_without_an_answer_of_the_store_nothing_runs_and_the_visitor_can_try_aga
         try:
             await request.body()
         except Exception:
+            users.append(current_user())
             return {"the app": "caught it"}
         ran.append("own")
 
-    cookie = signed_in(asgi)
+    users, cookie = [], signed_in(asgi)
 
     def broken(*_):
         raise ConnectionError("no store")
@@ -113,4 +115,29 @@ def test_without_an_answer_of_the_store_nothing_runs_and_the_visitor_can_try_aga
         with monkeypatch.context() as patch:
             code, answer = late(asgi, cookie, lambda: patch.setattr(SignIns, "user", broken), path=path)
         assert (code, answer["error"]["message"], ran) == (503, "Please try again in a moment.", [])
+    assert users == [None]
     assert late(asgi, cookie, lambda: None)[0] == 200 and ran == ["ann"]
+
+
+@pytest.mark.parametrize("more, user", [(True, None), (False, "ann")], ids=["body-cut-off", "body-complete"])
+def test_who_is_signed_in_when_the_sender_is_gone(asgi, more, user):
+    users = []
+
+    @asgi.post("/own")
+    async def own(request: Request):
+        messages = [await request.receive(), await request.receive()]
+        assert [message["type"] for message in messages] == ["http.request", "http.disconnect"]
+        users.append(current_user())
+
+    sent = [{"type": "http.request", "body": b"{", "more_body": more}, {"type": "http.disconnect"}]
+
+    async def receive():
+        return sent.pop(0)
+
+    async def send(message):
+        pass
+
+    heads = [(b"host", b"testserver"), (b"cookie", signed_in(asgi).encode())]
+    scope = {"type": "http", "method": "POST", "path": "/own", "query_string": b"", "headers": heads}
+    asyncio.run(asgi(scope, receive, send))
+    assert users == [user]

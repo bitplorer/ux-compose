@@ -658,21 +658,27 @@ class VisitorMiddleware:
         page = Page(_address(scope), refused=scope.get(REFUSED)) if http else None
 
         started = unknown = False  # the answer; who is signed in, as the store failed
+        complete = reads or not http  # the body
 
         # uvicorn can start the next request of the connection with a copy of the
         # context that its receive or send ran in, so neither runs as this visitor.
         async def receive_as_nobody() -> dict:
-            nonlocal unknown
+            nonlocal unknown, complete
             with self._bound(None):
                 message = await receive()
-            whole = message["type"] == "http.request" and not message.get("more_body")
-            if whole and not reads and visit.user is not None and not visit.by_host:
+            if complete or message.get("more_body"):
+                return message
+            complete = True
+            if visit.user is not None and not visit.by_host:
                 # The body can come long after the headers: ask again, before anything acts on it.
+                user = None  # also if the sender is gone before its end, or the store fails: the app may go on
                 try:
-                    user = await asyncio.to_thread(self.sign_ins.user, visit.subject)
+                    if message["type"] == "http.request":
+                        user = await asyncio.to_thread(self.sign_ins.user, visit.subject)
                 except Exception:
                     logger.exception("the store cannot say who is signed in")
                     unknown = not started
+                    visit.subject = visit.user = None
                     raise
                 if user is None:  # nobody then: not another sign-in of this browser, whose state is not the one read here
                     visit.came = {name: None if one == visit.subject else one for name, one in visit.came.items()}

@@ -1,4 +1,5 @@
 """Two apps in one process, each with its own secret: a button is signed for the app that shows it."""
+import gc
 import secrets
 
 import pytest
@@ -6,7 +7,7 @@ from starlette.responses import HTMLResponse
 from starlette.routing import Route
 
 from tests.visitor_flow import page_controls, post, visit
-from ux_compose import bind, button
+from ux_compose import App, Component, action, bind, button, div
 from ux_compose.build import build
 
 HELLO = """
@@ -73,6 +74,37 @@ def test_outside_a_request_a_name_is_for_the_only_app(start):
     app, _ = start("only")
     app.use_channel()  # again: still one app
     assert _signed_by(app, bind("hello.inc")["data-channel-cap"])
+
+
+class Cart(Component):
+    def render(self):
+        return div(button("Add", **bind(self.add)))
+
+    @action
+    def add(self): ...
+
+
+def test_a_component_paints_without_a_request_whatever_apps_there_are(start):
+    apps = [start(name)[0] for name in ("first", "second")]
+    assert "cart.add" in str(Cart().render()) and "data-channel-cap" not in str(Cart().render())
+    apps[0].add(Cart)
+    cap = page_controls(str(Cart().render()))[0]["cap"]  # of the app that has this class
+    assert [app.submit_intent("cart.add", cap=cap).ok for app in apps] == [True, False]
+
+
+def test_an_app_that_is_gone_does_not_count():
+    def one():
+        app = App.boot("one")
+        app.add(Cart)
+        return app.use_channel(secret=secrets.token_urlsafe(48))
+
+    gc.disable()  # else it could come in between, by chance
+    try:
+        one()
+        app = one()
+        assert app.submit_intent("cart.add", cap=bind("cart.add")["data-channel-cap"]).ok
+    finally:
+        gc.enable()
 
 
 def _signed_by(app, cap):

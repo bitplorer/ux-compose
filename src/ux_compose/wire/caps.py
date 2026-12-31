@@ -10,6 +10,7 @@ is Host-internal (specialist contract — do not change Behavior).
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import re
 import weakref
@@ -61,6 +62,9 @@ def live_channel(behavior: Any = None) -> Any:
     if behavior is not None:
         return behavior._wire
     channels = list(_CHANNELS)
+    if len(channels) > 1:
+        gc.collect()  # an app that is gone, as in a test before this one, does not count
+        channels = list(_CHANNELS)
     if len(channels) > 1:
         raise LookupError(f"outside of a page and an action, and {len(channels)} apps are in this process")
     return channels[0] if channels else None

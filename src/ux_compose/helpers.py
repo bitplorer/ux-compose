@@ -96,10 +96,15 @@ def _live_channel(behavior: Any = None) -> Any:
         return None
 
 
-def _minted_attrs(verb: str, args: dict, behavior: Any = None) -> dict | None:
+def _minted_attrs(verb: str, args: dict, owner: Any = None) -> dict | None:
+    behavior = getattr(owner, "_behavior", None)
+    if behavior is None and (app := getattr(type(owner), "_ux_app", None)):
+        behavior = app()  # an object that was not added, of a class that an app has
     try:
         channel = _live_channel(behavior)
     except LookupError as exc:
+        if owner is not None:
+            return None  # a component of no app: nobody would take the click
         raise LookupError(
             f"bind({verb!r}) is {exc}: the name alone does not say whose button it is. Give the method, bind(cart.add)"
         ) from None
@@ -132,7 +137,7 @@ def bind(action_obj, **kwargs):
     attrs = _behavior_bind(action_obj, **kwargs)
     verb = attrs.get("data-ux-action") or attrs.get("data-channel-action")
     if verb:
-        minted = _minted_attrs(str(verb), kwargs, getattr(action_obj.__self__, "_behavior", None))
+        minted = _minted_attrs(str(verb), kwargs, action_obj.__self__)
         if minted is not None:
             merged = dict(attrs)
             merged.update(minted)

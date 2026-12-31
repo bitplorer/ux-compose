@@ -10,42 +10,50 @@ to a stream-prepared tag tree.
 Composition root stays:
 
 ```python
-from pathlib import Path
-from ux_compose.build import build
-from document import document
+from ux_compose import build
 
-app, asgi, bundle = build(
-    Path(__file__).parent,
-    host="auto",
-    live="auto",
-    document=document,
-)
+app = build(__file__, name="Shop")
 ```
 
 ---
 
 ## HTML page (default)
 
-`routes/hello.py` → `GET /hello`. `render()` is a fragment. The host wraps
-the **author** Document (CSP, shell, stylesheet). A synthesized Document
-(tests that omit `document=`) is mounted for CSP/static only — it does not
-swallow the fragment. Product path is `build(document=, wrap=document)`.
-`Document.use(Channel.optional())` owns Channel client tags. `live="null"`
-stays a bare fragment.
+`routes/hello.py` → `GET /hello`. `render()` is a fragment. The host puts the HTML page around it: with the title, a
+Content Security Policy, the script of the app and `/css/output.css`. An update after an action is the fragment alone.
 
-The brand bar belongs on the author Document, not inside `render()` (morph
-would nest the brand). Use `brand_wrap` so nav brand is GET-only:
+Other tags in `<head>` need a `Document` of your own. It replaces the one of `build()`, so it names all of that itself:
+
+```python
+from ux_compose import build
+from ux_dom import Channel, Csp, Document, XElement
+from ux_dom.dom import link, meta, title
+
+document = Document(
+    head=[
+        meta(charset="utf-8"),
+        meta(name="viewport", content="width=device-width, initial-scale=1"),
+        title("Shop"),
+        link(rel="icon", href="/static/shop.svg"),
+        link(rel="stylesheet", href="/css/output.css"),
+    ],
+    body=[],
+    ensure_csrf_token=False,
+).use(XElement(), Csp.auto(), Channel.optional())
+
+app = build(__file__, document=document)
+```
+
+What each page shows, such as a header with links, belongs in `wrap=`, not in `render()` (an update would nest it).
+`brand_wrap` makes a header with the brand:
 
 ```python
 from ux_compose.brand import brand_wrap
-from document import document
 
-app, asgi, bundle = build(
-    PACKAGE,
-    document=document,
-    wrap=brand_wrap(document, brand="Acme"),
-)
+app = build(__file__, document=document, wrap=brand_wrap(document, brand="Acme"))
 ```
+
+`wrap=None` sends each fragment without a page.
 
 `Component.render()` stays the `#hello` fragment. The page has the brand once,
 an update after an action has none.
@@ -93,7 +101,7 @@ An action has no address. In one, `self.sku` raises, and an update of the page a
 action changes into a component of its own, and let the button send what it needs:
 
 ```python
-class Cart(Component):  # in components/cart.py, and app.add(Cart) after build()
+class Cart(Component):  # in components/cart.py
     items = MorphState(())
 
     def render(self):
@@ -130,20 +138,20 @@ class Health:
 ## JSON on the FastAPI process (extra API)
 
 Page units stay `render()`. Extra endpoints are ordinary FastAPI routes on the
-same process `build()` returned. A route may have the path of a page: the page
+same process, `app.asgi`. A route may have the path of a page: the page
 answers GET and HEAD, the route its own methods. Where the route answers GET, the
 page does not answer HEAD either.
 
 ```python
-app, asgi, bundle = build(PACKAGE, document=document)
+app = build(__file__)
 
-@asgi.get("/api/health")
+@app.asgi.get("/api/health")
 def health():
     return {"ok": True}
 
 from fastapi import Depends
 
-@asgi.post("/api/import", dependencies=[Depends(app.csrf_guard)])
+@app.asgi.post("/api/import", dependencies=[Depends(app.csrf_guard)])
 async def import_rows(rows: list[dict]):
     return {"saved": await save(rows)}
 ```
@@ -263,9 +271,9 @@ Do not set `router.route_class = StreamingRoute`. That is leftover ux-dom.
 ## Swap host without rewriting units
 
 ```python
-build(PACKAGE, host="auto")      # FastAPI if installed
-build(PACKAGE, host="fastapi")   # fail closed if missing
-build(PACKAGE, host="asgi")      # DirectoryASGI; FastAPI only carries the live Channel
+build(__file__, host="auto")      # FastAPI if installed
+build(__file__, host="fastapi")   # fail closed if missing
+build(__file__, host="asgi")      # DirectoryASGI; FastAPI only carries the live Channel
 # any other host= → ValueError
 ```
 

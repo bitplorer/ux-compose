@@ -22,7 +22,6 @@ from ux_compose.scaffold import create_app
 SECRET = "explicit-secret-0123456789abcdef"
 SOURCE = {
     "app.py",
-    "document.py",
     "settings.py",
     "requirements.txt",
     "README.md",
@@ -80,6 +79,8 @@ def _stub_smoke_import(request, monkeypatch):
 def app(tmp_path, monkeypatch):
     root = create_app(tmp_path / "demo", name="demo")
     monkeypatch.chdir(root)
+    (root / "settings.py").write_text("from pathlib import Path\n", encoding="utf-8")
+    (root / "app.py").write_text((root / "app.py").read_text(encoding="utf-8") + "\nimport settings\n", encoding="utf-8")
     (root / "components").mkdir()
     for name in ("__init__.py", "login.py"):
         (root / "components" / name).write_text("# the app's own\n", encoding="utf-8")
@@ -641,7 +642,7 @@ def test_a_work_folder_name_under_routes_is_still_checked(app, capsys):
 
 def test_a_leftover_work_folder_is_not_app_source(app, capsys):
     """Neither for doctor nor for a bundle written to another --out."""
-    _write(app, {"dist/.uxcompose-dead/new/demo/document.py": (app / "document.py").read_text(encoding="utf-8")})
+    _write(app, {"dist/.uxcompose-dead/new/demo/document.py": "from ux_dom import Document\n\ndocument = Document(head=[], body=[])\n"})
     assert _package("--out", "dist2") == 0
     assert "dist/.uxcompose-dead/" in _excluded(capsys.readouterr().out)
     assert _tree(app / "dist2" / "demo") == SOURCE | GENERATED

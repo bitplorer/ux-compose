@@ -174,7 +174,7 @@ def test_attach_document_fail_loud(monkeypatch):
         return real_import(name, globals, locals, fromlist, level)
 
     class _App:
-        def use_dom(self, document, *, author=True):
+        def use_dom(self, document):
             self.document = document
 
     monkeypatch.setattr(builtins, "__import__", fake)

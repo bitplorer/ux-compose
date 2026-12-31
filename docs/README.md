@@ -55,7 +55,7 @@ Maintainer:   OWNERSHIP · resilience/MATRIX · AGENTS
 | Level | Attach |
 |-------|--------|
 | **0** | Static Document — complete install (ux-dom hard dep) |
-| **1** | Offline MorphState + `@action` — `App.boot` |
+| **1** | Offline MorphState + `@action` — `App(name)` |
 | **2** | Live Caps + Intent — `App.use_channel(asgi_app=…)` |
 | **3** | Motion — `App.use_motion()` |
 

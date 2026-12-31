@@ -12,11 +12,7 @@ Usage::
     from ux_compose.brand import brand_wrap
     from document import document
 
-    app, asgi, bundle = build(
-        PACKAGE,
-        document=document,
-        wrap=brand_wrap(document, brand="Acme"),
-    )
+    app = build(__file__, document=document, wrap=brand_wrap(document, brand="Acme"))
 """
 from __future__ import annotations
 

@@ -161,10 +161,10 @@ Read [docs/reference/host.md](docs/reference/host.md) **before** changing
 Do not invent a second HTTP pipeline. Payload type picks media type (`dict` →
 JSON, generator → stream, tree/`str` → HTML). Do not set FastAPI
 `default_response_class`. Do not use `StreamingRoute`. Do not put HTTP verbs
-on page units. Do not boot Channel in `App.boot("auto")`. New media types
+on page units. `App(name)` starts no Channel. New media types
 follow spec §10 (predicate + both hosts + `tests/unit/test_host.py` + the spec
-page in the same change). `build()` wraps GET only with the author Document
-(`wrap=`). `attach_motion()` returns instances, not classes.
+page in the same change). `build()` wraps GET with its own Document, or the author's
+(`document=`, `wrap=`). `attach_motion()` returns instances, not classes.
 `App.mount` / `attach_page_router` pass the same `wrap=` as `build()`.
 Page routes attach through one verb (`routing.host.bind`); `materialize`/`mount` are gone. Scaffold does not emit `page()`.
 Examples (`examples/live_asgi.py`) use `build()` for Clock A GET — not a

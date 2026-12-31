@@ -28,7 +28,7 @@ wrap trees and pass everything else through. Compose must keep the L1 HTML
 2. `routing/fastapi.py` owns page GET. Units have no HTTP verbs. Path params
    come from the Request.
 3. `routing/host.py` owns order: `open()` then `bind()` (Document.mount + pages).
-4. `App.boot("auto")` is Level 1. Channel binds in `build()` after the process
+4. `App(name)` is Level 1. Channel binds in `build()` after the process
    exists; `use_channel(asgi_app=)` rebinds if a headless wire landed first.
 5. One path law in `http_path`: `index.py`/`route.py` → `/`, `[param]` → `{param}`.
 6. **Payload type picks media type** — not `Accept`, not a route class, not
@@ -48,19 +48,18 @@ wrap trees and pass everything else through. Compose must keep the L1 HTML
 
 ## Consequences
 
-- Authors: `build(PACKAGE, document=document)` — no `HTMLResponse`, no
+- Authors: `app = build(__file__)` — no `HTMLResponse`, no
   `Hello.get`, no `JSONResponse` for a dict, no `StreamingResponse` for a
   generator.
 - Maintainers: GET `/hello` is `routing/fastapi.py`; process order is
   `routing/host.py`; predicates are `routing/core.py`. Spec:
   [../reference/host.md](../reference/host.md).
-- Extra APIs (`/api/…`) are FastAPI routes on the process `build()`
-  returned, not methods on the page class.
+- Extra APIs (`/api/…`) are FastAPI routes on `app.asgi`,
+  not methods on the page class.
 - New media types follow the protocol in the spec §10 (predicate + both hosts
   + test + this ADR's spec page). Conflicts get **ADR 0003**, not a second
   pipeline.
-- GET wrap is the author Document (`wrap=`). Synthesized Document is
-  mount-only. Motion runtimes are instances.
+- GET wrap is the Document of `build()`, or the author's (`document=`, `wrap=`). Motion runtimes are instances.
 
 ## Not Cap Host
 

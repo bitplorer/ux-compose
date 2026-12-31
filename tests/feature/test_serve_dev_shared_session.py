@@ -36,21 +36,6 @@ def _hello_counters(html: str) -> list[int]:
     return [int(n) for n in re.findall(r"tabular-nums[^>]*>\s*(\d+)", html)]
 
 
-def _load_document(root: Path, mod_name: str):
-    root_s = str(root.resolve())
-    sys.path.insert(0, root_s)
-    try:
-        path = root / "document.py"
-        spec = importlib.util.spec_from_file_location(mod_name, path)
-        assert spec is not None and spec.loader is not None
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod.document
-    finally:
-        if sys.path and sys.path[0] == root_s:
-            sys.path.pop(0)
-
-
 # serve dev hands every worker one UX_CHANNEL_SECRET, so a visitor cookie
 # minted by one worker verifies on the other.
 _SECRET = "serve-dev-shared-secret-for-tests-0123456789"
@@ -81,16 +66,7 @@ def _clicks(asgi, path: str, action: str, times: int) -> dict:
 def _build_worker(root: Path, *, name: str):
     from ux_compose.build import build
 
-    document = _load_document(root, f"{name}_document")
-    return build(
-        root,
-        name=name,
-        host="fastapi",
-        live="auto",
-        level=2,
-        document=document,
-        wrap=document,
-    )
+    return build(root, name=name, host="fastapi", live="auto", level=2)
 
 
 @pytest.mark.skipif(
@@ -109,7 +85,8 @@ def test_ui_document_get_paints_channel_morphstate_via_shared_store(tmp_path, mo
     channel_root = create_app(tmp_path / "chapp", name="chapp", level=1, host="fastapi")
     ui_root = create_app(tmp_path / "uiapp", name="uiapp", level=1, host="fastapi")
 
-    app_ch, asgi_ch, _ = _build_worker(channel_root, name="chapp")
+    app_ch = _build_worker(channel_root, name="chapp")
+    asgi_ch = app_ch.asgi
     if asgi_ch is None or app_ch._channel is None:
         pytest.skip("Channel did not bind ASGI")
 
@@ -121,7 +98,8 @@ def test_ui_document_get_paints_channel_morphstate_via_shared_store(tmp_path, mo
     assert ch_counts, channel_after.text[:500]
     assert ch_counts[0] >= 3, ch_counts
 
-    app_ui, asgi_ui, _ = _build_worker(ui_root, name="uiapp")
+    app_ui = _build_worker(ui_root, name="uiapp")
+    asgi_ui = app_ui.asgi
     if asgi_ui is None or app_ui._channel is None:
         pytest.skip("UI Channel did not bind ASGI")
 
@@ -150,7 +128,8 @@ def test_without_shared_store_ui_get_stays_at_default(tmp_path, monkeypatch):
     ch_root = create_app(tmp_path / "memch", name="memch", level=1, host="fastapi")
     ui_root = create_app(tmp_path / "memui", name="memui", level=1, host="fastapi")
 
-    app_ch, asgi_ch, _ = _build_worker(ch_root, name="memch")
+    app_ch = _build_worker(ch_root, name="memch")
+    asgi_ch = app_ch.asgi
     if asgi_ch is None or app_ch._channel is None:
         pytest.skip("Channel did not bind ASGI")
 
@@ -160,7 +139,7 @@ def test_without_shared_store_ui_get_stays_at_default(tmp_path, monkeypatch):
     ch_counts = _hello_counters(ch_page.text)
     assert ch_counts and ch_counts[0] == 2, ch_counts
 
-    _app_ui, asgi_ui, _ = _build_worker(ui_root, name="memui")
+    asgi_ui = _build_worker(ui_root, name="memui").asgi
     if asgi_ui is None:
         pytest.skip("UI ASGI missing")
     ui_page = asgi_get(asgi_ui, "/hello", headers=visitor)

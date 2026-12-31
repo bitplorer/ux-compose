@@ -74,7 +74,7 @@ class Cart(Component):
         self.count += 1
         return notify(f"Added {sku}")
 
-app = App.boot("Shop", level=1)
+app = App("Shop")
 app.add(Cart)
 print(app.dispatch("cart.add", sku="tee"))
 print(int(app.level), app.level.label)
@@ -186,7 +186,7 @@ root = Path(".")
 found = scan_surfaces(root, base_directory="routes")
 validate_surfaces(found)   # fail-closed id / path clashes
 
-app = App.boot("Shop", level=1)
+app = App("Shop")
 bundle = mount_surfaces(
     package_dir=root,
     base_directory="routes",
@@ -201,27 +201,16 @@ print(list(bundle.surfaces), bundle.errors)
 
 <a id="co-build"></a>
 
-One place to set host + live plane. Authors never implement adapters (Invisible Strategy).
+The app of the folder that this file is in: `routes/`, `components/` and `assets/`.
 
 ```python
-from pathlib import Path
 from ux_compose import build
 
-app, asgi, bundle = build(
-    Path(__file__).parent,
-    name="Shop",
-    host="auto",    # auto | fastapi | asgi
-    live="auto",    # auto | channel | null
-    level="auto",
-    base="routes",
-    cek="require",  # product Cap Host; Channel(...) applies the adapter (waits for a Channel)
-)
-print(app.name, app.level, bundle)
+app = build(__file__, name="Shop")
+print(app.name, app.level, list(app.bundle.surfaces))
 ```
 
-Product path is `build(..., document=document, wrap=document)`. Morph stays a fragment.
-GET brand bar: `wrap=brand_wrap(document, brand="Acme")` from
-`ux_compose.brand` — still outside `render()`.
+`app` is what uvicorn loads, `app.asgi` the FastAPI app under it. All arguments: [PATH.md](PATH.md#6-composition-root).
 
 ### GET brand bar (Document path)
 
@@ -230,19 +219,14 @@ GET brand bar: `wrap=brand_wrap(document, brand="Acme")` from
 The brand belongs in `wrap=`, never inside `Component.render()`.
 
 ```python
-from pathlib import Path
-from ux_compose.build import build
+from ux_compose import build
 from ux_compose.brand import brand_wrap
 from document import document
 
-app, asgi, bundle = build(
-    Path(__file__).parent,
-    document=document,
-    wrap=brand_wrap(document, brand="Acme"),
-)
+app = build(__file__, document=document, wrap=brand_wrap(document, brand="Acme"))
 ```
 
-`uxcompose create-app myapp --brand Acme` wires the same `wrap=`. Hello
+`uxcompose create-app myapp --brand Acme` writes `document.py` and the same `wrap=`. Hello
 `render()` stays a fragment (GET brand=1, morph brand=0).
 
 ### use_host / use_channel / use_motion
@@ -254,7 +238,7 @@ Pages and components stay as they are when the app gets a Channel or motion. `bu
 ```python
 from ux_compose import App, Level
 
-app = App.boot("Shop", level=1)
+app = App("Shop")
 print(int(app.level), app.level.label)   # 1 offline interactive
 
 app.use_host("fastapi")                  # auto | fastapi | asgi
@@ -293,9 +277,9 @@ class Ticks:
 Extra APIs stay on the FastAPI process, not on the class:
 
 ```python
-app, asgi, bundle = build(PACKAGE, document=document)
+app = build(__file__)
 
-@asgi.get("/api/health")
+@app.asgi.get("/api/health")
 def health():
     return {"ok": True}
 ```

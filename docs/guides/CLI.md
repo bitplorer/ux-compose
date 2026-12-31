@@ -74,7 +74,7 @@ live in `cli/serve_dev.py` (sibling Tailwind `--watch` + tunnel). No `serve/` /
 ### Channel secret and `DEBUG`
 
 Dev is ux-behavior's `debug_requests_dev()`: `DEBUG` in `1` / `true` /
-`yes` / `on`. Unset `DEBUG` is prod, in the scaffold's `settings.py` too.
+`yes` / `on`. Unset `DEBUG` is prod.
 `UX_CHANNEL_ENV=production` or `development` decides instead when it is set.
 Outside dev, Channel attach needs `UX_CHANNEL_SECRET` (or
 `UX_BEHAVIOR_SECRET`): 32 or more random characters.

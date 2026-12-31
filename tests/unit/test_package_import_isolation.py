@@ -166,10 +166,9 @@ def test_myapp_main_py_builds_at_import(tmp_path, monkeypatch):
         },
     )
     (pkg / "main.py").write_text(
-        "from pathlib import Path\n"
-        "from ux_compose.build import build\n"
-        "app, asgi, bundle = build(\n"
-        "    Path(__file__).resolve().parent,\n"
+        "from ux_compose import build\n"
+        "app = build(\n"
+        "    __file__,\n"
         "    name='My',\n"
         "    host='asgi',\n"
         "    live='null',\n"
@@ -183,7 +182,7 @@ def test_myapp_main_py_builds_at_import(tmp_path, monkeypatch):
         sys.modules.pop("myapp.main", None)
         importlib.invalidate_caches()
         main = importlib.import_module("myapp.main")
-        response = asgi_get(main.asgi, "/hello")
+        response = asgi_get(main.app, "/hello")
         assert response.status_code == 200
         assert response.text == "from-main"
     finally:
@@ -2660,7 +2659,7 @@ def _lock_inversion_once(
         f"{gate_name}.IN.set()\n"
         f"{gate_name}.OUT.wait(120)\n"
         "build(\n"
-        "    Path(__file__).resolve().parent,\n"
+        "    __file__,\n"
         "    name='B',\n"
         "    host='asgi',\n"
         "    live='null',\n"

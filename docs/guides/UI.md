@@ -5,7 +5,7 @@
 > Ready-made ones: [ux-components](https://github.com/bitplorer/ux-components).
 
 Each widget is **one `Component`**. Copy the class into `routes/{stem}.py`
-(stem == class name) or `app.add(TheClass)`.
+(stem == class name) or into a file of `components/`.
 
 Public names only: `Component`, `MorphState`, `RefState`, `action`, `bind`,
 `notify`, `update_with`, `div`, `button`, `span`, … from `ux_compose`.
@@ -51,7 +51,7 @@ Register and drive from the backend:
 ```python
 from ux_compose import App
 
-app = App.boot("Shop", level=1)
+app = App("Shop")
 app.add(Toggle, Tabs, ConfirmModal, Cart)
 print(app.dispatch("toggle.flip"))
 print(app.dispatch("tabs.select", tab="make"))
@@ -70,13 +70,9 @@ class Desk(Component):
         return div(h1("My desk"), Tasks())
 ```
 
-A class in a file under `routes/` belongs to the app by itself. One from
-elsewhere needs a line in `main()` of `app.py`, after `build()`. That gives it no
-page address:
-
-```python
-app.add(Tasks)
-```
+A component in a file under `routes/` or `components/` belongs to the app by itself. A file of `components/` has no page
+address. One from elsewhere, such as an installed package, needs `app.add(Tasks)` after `build()`. A name with `_` in
+front, of a file or a component, is left out.
 
 - **An action of `Tasks`** paints only `Tasks` again. An action of `Desk` paints
   both, each as it is now.
@@ -86,9 +82,6 @@ app.add(Tasks)
   ```python
   # components/work.py
   work = Tasks(id="work")
-
-  # app.py, after build()
-  app.add(work)
 
   # in the page
   div(work, button("Clear", **bind(work.clear)))
@@ -200,7 +193,7 @@ login_dialog = Dialog(
 )
 ```
 
-`app.add(login, login_dialog)` goes into `main()`, after `build()`. The page shows
+Both belong to the app, since they are in a file of `components/`. The page shows
 `login_dialog`: the button that opens the dialog, and the dialog itself.
 
 Sheet, Popover and Card have the same `body`.

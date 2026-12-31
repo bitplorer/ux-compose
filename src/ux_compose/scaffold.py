@@ -61,8 +61,8 @@ DOCUMENT_PY = dedent('''\
 ROUTES_HELLO_PY = dedent('''\
     """The page /hello. A page has the name of its file: hello.py, Hello.
 
-    render() returns the tags of this component alone. document.py puts the rest
-    of the page around them, and after an action only this component is sent again.
+    render() returns the tags of this component alone. build() puts the HTML
+    page around them, and after an action only this component is sent again.
 
     **bind(self.inc) makes a button run the action inc. The action works only from
     a button that this app painted. pulse asks for a permission of its own,

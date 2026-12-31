@@ -294,22 +294,6 @@ HAS_FASTAPI = importlib.util.find_spec("fastapi") is not None
 HAS_CEK = importlib.util.find_spec("cek_host") is not None
 
 
-def _load_scaffold_document(root: Path):
-    """Load create-app document.py (imports settings from the app root)."""
-    root_s = str(root.resolve())
-    sys.path.insert(0, root_s)
-    try:
-        path = root / "document.py"
-        spec = importlib.util.spec_from_file_location("cto_hello_document", path)
-        assert spec is not None and spec.loader is not None
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod.document
-    finally:
-        if sys.path and sys.path[0] == root_s:
-            sys.path.pop(0)
-
-
 @pytest.mark.skipif(
     not (HAS_CHANNEL and HAS_BEHAVIOR and HAS_FASTAPI and HAS_CEK),
     reason="ux-channel + ux-behavior + fastapi + cek-host",
@@ -325,15 +309,12 @@ def test_scaffold_hello_inc_intent_http_401_without_cap_200_with_minted(tmp_path
     from tests.asgi_http import asgi_get, asgi_post_json
 
     root = create_app(tmp_path / "inc401", name="inc401", level=1, host="fastapi")
-    document = _load_scaffold_document(root)
     app = build(
         root,
         name="inc401",
         host="fastapi",
         live="auto",
         level=2,
-        document=document,
-        wrap=document,
         cek="require",
     )
     asgi, bundle = app.asgi, app.bundle

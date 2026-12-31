@@ -16,17 +16,12 @@ pytest.importorskip("fastapi")
 
 
 def test_pulseboard_build_health_and_home():
-    from apps.pulseboard.app import main
+    from apps.pulseboard.app import app as ux
     from tests.asgi_http import asgi_get
 
-    ux, asgi, bundle = main()
-    from apps.pulseboard.server import attach_doors
+    from apps.pulseboard.server import app as asgi
 
-    asgi = attach_doors(asgi, ux)
-    assert ux is not None
-    assert bundle is not None
-    if asgi is None:
-        pytest.skip("FastAPI ASGI not built")
+    assert asgi is ux.asgi
 
     r = asgi_get(asgi, "/api/health")
     assert r.status_code == 200
@@ -48,12 +43,10 @@ def test_pulseboard_build_health_and_home():
 
 
 def test_pulseboard_kpi_action_morphs():
-    from apps.pulseboard.app import main
-    from apps.pulseboard.server import attach_doors
+    from apps.pulseboard.app import app as ux
+    from apps.pulseboard.server import app as asgi
     from tests import visitor_flow
 
-    ux, asgi, _ = main()
-    asgi = attach_doors(asgi, ux)
     if asgi is None:
         pytest.skip("no asgi")
     cookie, page = visitor_flow.visit(asgi)

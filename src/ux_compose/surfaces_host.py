@@ -7,8 +7,8 @@ Authors never see this module. Host choice happens via::
 
 Preferred path: ``ux_compose.routing.host.open/bind``.
 
-``wrap=`` is the author HTML shell. ``document=`` is mounted (CSP/static).
-Same split as ``build()``. A synthesized Document never wraps GET.
+``wrap=`` is the HTML page around a fragment. ``document=`` is mounted (CSP/static).
+Same split as ``build()``.
 """
 from __future__ import annotations
 

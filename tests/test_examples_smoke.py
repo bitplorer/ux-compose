@@ -88,7 +88,7 @@ CARTS = [
 def test_every_button_of_a_cart_in_the_docs_names_an_action(tmp_path, block):
     page = tmp_path / "shop" / "routes" / "cart.py"
     page.parent.mkdir(parents=True)
-    page.write_text(block.split("\napp = App.boot")[0], encoding="utf-8")
+    page.write_text(block.split("\napp = App(")[0], encoding="utf-8")
     res = _press(tmp_path / "shop", "/cart", "cart.add", buttons=block.count("button(\""))
     assert res.status_code == 200, res.text
 

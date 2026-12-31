@@ -36,7 +36,7 @@ matching the Rust peer. Compose does not re-implement that body. Product
 
 ```text
 host.open(name, host)          # FastAPI() or DirectoryASGI
-App.boot(..., level=1)         # Behavior only (strict_caps=True by default)
+App(name)                      # Behavior only (strict_caps=True by default)
 _attach_document(...)          # author's Document SSoT
 App.use_channel(asgi_app=)     # after the process exists
 DirectoryRoutes.discover()     # one path law
@@ -44,20 +44,15 @@ host.bind(...)                 # document.mount then page routes
 ```
 
 `routing/host.py` owns order: `open()` then `bind(document=, wrap=)`.
-`build()` passes the author Document as `wrap` (or an explicit `wrap=`) and
-the (possibly synthesized) Document as `document`. Synthesized Document is
-**mount-only** (CSP / static). Wrapping GET with a shell the author did not
-write drops HTML-string fragments (ux-dom treats a positional `str` on
-`<body>` as a script `src`).
-
-Product path is `build(document=, wrap=document)`. The brand bar lives on the
-author Document — not a string `wrap_get_chrome` / `shell.py` dual floor.
+`build()` gives one Document to both: `document` for the CSP and the package files, `wrap` for the page around each
+fragment. Without `document=` it makes one, with the title, the stylesheet, `XElement()`, `Csp.auto()` and
+`Channel.optional()`. `wrap=None` leaves the fragments bare. The brand bar lives in `wrap=`.
 `ux_compose.brand.brand_wrap(document, brand=…)` returns `wrap(child)` that
 puts nav brand outside `Component.render()` (GET brand=1, morph brand=0).
 Do not put brand / `stunning-root` / `class="nav"` inside `routes/*.py`
 `render()` (morph payloads stay fragments).
 
-`App.boot("auto")` is **Level 1**. Channel never boots headless on auto —
+`App(name)` is **Level 1**: no Channel by default, since
 `Behavior.attach` is idempotent on `_wire`, so a headless Channel would never
 land on FastAPI. `use_channel(asgi_app=)` rebinds if a headless wire landed
 first (tests / explicit `level=2`).
@@ -183,9 +178,8 @@ does an update of the page.
 
 ```text
 shop/
-├── app.py                 composition root — build() only
-├── document.py            Document SSoT (.use(XElement, Csp, Channel.optional)); host wraps GET
-├── settings.py            BASE_DIR, DEBUG, WebAssets
+├── app.py                 app = build(__file__, name=)
+├── document.py            only with --brand
 ├── requirements.txt
 ├── README.md
 ├── routes/
@@ -198,9 +192,8 @@ shop/
 
 | File | Owns | Must not |
 |------|------|----------|
-| `settings.py` | env, disk folders | Channel, Document |
-| `document.py` | one Document | `ux_channel`, page routes |
-| `app.py` | `build(host=, live=, level=, document=, wrap=document)` | HTML wrap, HTTP verbs |
+| `app.py` | `build(__file__, name=)` | HTML, HTTP verbs |
+| `document.py`, if there is one | one Document | `ux_channel`, page routes |
 | `routes/*.py` | `render()` + `@action` | `get()`, `HTMLResponse`, Document.mount |
 
 Gone: `Hello.get()`, `document.mount(asgi)` in `main()`, class HTTP verbs.
@@ -303,8 +296,8 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
 - An add-on of ux-channel gets the app and `App.channel` after `build()`:
 
   ```python
-  app, asgi, _ = build(PACKAGE)
-  rtc = ux_rtc.attach(asgi, app.channel)
+  app = build(__file__)
+  rtc = ux_rtc.attach(app.asgi, app.channel)
   ```
 
   `App.channel` is read-only and raises `RuntimeError` when the app has no Channel. A page
@@ -319,22 +312,18 @@ OpenAPI / Swagger is **off** by default (`docs_url=None`, `redoc_url=None`,
 - A production boot with `REDIS_URL` set needs `ux-channel[redis]` installed;
   without it Channel refuses to start.
 - Cold import never pulls `wire/`.
-- Document is SSoT: one `Document` in `document.py`. `build(document=)` attaches
-  it. Dual-Document is a doctor fail.
+- One Document per app: the one of `build()`, or yours with `document=`. Two are a doctor fail.
 - `document.mount(asgi)` (CSP middleware, package static) runs in `host.bind`
-  using the (possibly synthesized) Document. Page GET wraps **only** the
-  author `document=` (`wrap=`). Both hosts take the same call. DirectoryASGI
+  using that Document. Page GET wraps with it, or with `wrap=`. Both hosts take the same call. DirectoryASGI
   imports Starlette only to serve files (`/ux-dom/static/*`, `/css/*`); without
-  it, `build()` raises. The Document made when you pass none has package files too.
+  it, `build()` raises.
 - HTMX is opt-in (`build(use_htmx=True)` / `Document.use(Htmx())`, from
   `ux_compose.htmx`). With `use_htmx=True` a page GET with `HX-Request: true`
   that is not a history restore gets the fragment, not the Document shell.
   HTML page responses then send `Vary: HX-Request`.
 - `Document.use(XElement(), Csp.auto(), Channel.optional())` (the
   `ux_dom` Document-plugin alias, not `ux_channel.Channel`) is the full shell.
-  Product path is `build(document=, wrap=document)`. There is no
-  Document-absent live-client / `wrap_get_chrome` primary. GET brand bar
-  is `wrap=brand_wrap(document, brand=…)` on the Document path.
+  `build()` makes that one when you pass none. The brand bar is `wrap=brand_wrap(document, brand=…)`.
   `live="null"`
   stays offline Behavior. Complete documents and `/css` are not
   double-wrapped.
@@ -467,14 +456,13 @@ Do **not**:
 | `StreamingRoute` / `route_class` | every GET chunked; CSP after first byte |
 | `Accept` negotiation on page GET | second clock; caches fork |
 | HTTP verbs on the Component (`get`/`post`) | FastAPI inspects classmethods; two scanners |
-| Channel boot in `App.boot("auto")` | headless Channel, `attach` no-ops on real ASGI |
+| A Channel in `App(name)` by default | headless Channel, `attach` no-ops on real ASGI |
 | `document.mount` in scaffold `main()` | host.bind already does it |
 | `HTMLResponse` in page units | host wraps; Isolation of concerns |
 | A second path function next to `http_path` | two scanners, two URLs |
 | Mini HTML builder when `HAS_DOM` is false | invents a sixth product; ux-dom is a hard dep |
-| Wrap GET with a synthesized Document | HTML `str` becomes script `src`; fragment vanishes |
 | Scaffold `page()` as the GET wrap | host calls `document(child)`; two wrap stories |
-| Document-absent `wrap_get_chrome` / `shell.py` primary | dual floor; product path is `wrap=document` |
+| Document-absent `wrap_get_chrome` / `shell.py` primary | dual floor; product path is the Document of `build()` |
 
 If a future need conflicts with the payload law, write **ADR 0003**. Do not
 quietly add a second pipeline.

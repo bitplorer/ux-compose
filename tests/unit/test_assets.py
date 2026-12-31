@@ -58,22 +58,6 @@ def test_discover_css_io_none_without_input(tmp_path):
     assert discover_css_io(root) is None
 
 
-def test_scaffold_settings_imports_compose_webassets(tmp_path):
-    root = create_app(tmp_path / "p", name="p")
-    settings = (root / "settings.py").read_text(encoding="utf-8")
-    document = (root / "document.py").read_text(encoding="utf-8")
-    app = (root / "app.py").read_text(encoding="utf-8")
-    assert "from ux_compose import WebAssets" in settings
-    assert "from ux_dom import WebAssets" not in settings
-    assert "webassets=" not in document
-    assert "/css/{OUTPUT_CSS}" in document
-    assert "from document import document" in app
-    assert "from settings import webassets" in app
-    assert "wrap=document" in app
-    assert "except Exception:" not in app
-    assert "except ImportError" not in app
-
-
 def test_mount_css_requires_asgi(tmp_path):
     wa = WebAssets(base_dir=tmp_path / "assets", dry_run=False)
     try:

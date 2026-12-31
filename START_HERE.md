@@ -56,12 +56,10 @@ CSS watch and tunnel. Frozen serve verbs: `dev` / `prod` /
 
 ## 3. First product shape
 
-Filesystem page units under `routes/` + `build(document=)`:
+Filesystem page units under `routes/`, components under `components/`, and `build(__file__)`:
 
 ```text
 myapp/
-  settings.py
-  document.py
   app.py
   assets/css/input.css
   requirements.txt
@@ -71,17 +69,9 @@ myapp/
 ```
 
 ```python
-from pathlib import Path
-from ux_compose.build import build
-from document import document
+from ux_compose import build
 
-app, asgi, bundle = build(
-    Path(__file__).parent,
-    host="auto",
-    live="auto",
-    level="auto",   # 1 has no Channel: clicks would do nothing
-    document=document,
-)
+app = build(__file__, name="Shop")
 ```
 
 Product path is `uxcompose create-app` then `build()` — not `App.mount`.
@@ -109,7 +99,7 @@ class Cart(Component):
         self.count += 1
         return notify(f"Added {sku}")
 
-app = App.boot("Shop")
+app = App("Shop")
 app.add(Cart)
 print(app.dispatch("cart.add", sku="tee"))
 ```
